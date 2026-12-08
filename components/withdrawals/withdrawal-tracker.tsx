@@ -97,8 +97,8 @@ export function WithdrawalTracker({ id }: { id: string }) {
         <ArrowLeft className="h-3.5 w-3.5" /> All withdrawals
       </Link>
 
-      <div className="grid gap-5 lg:grid-cols-[1.25fr_1fr]">
-        <div className="space-y-4">
+      <div className="grid gap-5 grid-cols-1 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
+        <div className="min-w-0 space-y-4">
           <div className="card relative overflow-hidden p-6">
             <div className="pointer-events-none absolute -right-16 -top-20 h-56 w-56 rounded-full bg-mint-400/[0.09] blur-3xl" />
             <div className="relative">
@@ -239,7 +239,7 @@ export function WithdrawalTracker({ id }: { id: string }) {
           </div>
         </div>
 
-        <div className="space-y-4">
+        <div className="min-w-0 space-y-4">
           <div className="card p-5">
             <p className="label">Payout details</p>
             <dl className="mt-3 space-y-3 text-[11px]">

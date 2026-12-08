@@ -3,7 +3,7 @@ import { ArrowLeft, BadgeCheck, Coins, Radio, Wallet } from 'lucide-react';
 
 export default function AuthLayout({ children }: { children: React.ReactNode }) {
   return (
-    <div className="min-h-dvh lg:grid lg:grid-cols-[1.05fr_1fr]">
+    <div className="min-h-dvh lg:grid grid-cols-1 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)]">
       <div className="relative hidden overflow-hidden border-r border-white/[0.06] bg-ink-900/40 p-12 lg:flex lg:flex-col lg:justify-between">
         <div className="pointer-events-none absolute inset-0 grid-lines opacity-30" />
         <div className="pointer-events-none absolute -left-24 top-1/3 h-72 w-72 rounded-full bg-mint-400/10 blur-3xl" />

@@ -128,7 +128,7 @@ export default function NotificationsPage() {
         </div>
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-[1.5fr_1fr]">
+      <div className="grid gap-4 grid-cols-1 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
         <div className="card overflow-hidden">
           <div className="flex items-center gap-1.5 border-b border-white/[0.06] px-4 py-3">
             {FILTERS.map((item) => (

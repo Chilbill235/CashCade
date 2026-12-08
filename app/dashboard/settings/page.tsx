@@ -265,7 +265,7 @@ export default function SettingsPage() {
       </div>
 
       {tab === 'profile' && (
-        <div className="grid gap-4 lg:grid-cols-[1.3fr_1fr]">
+        <div className="grid gap-4 grid-cols-1 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
           <div className="card p-5">
             <p className="text-sm font-semibold text-white">Public profile</p>
             <p className="mt-1 text-[11px] text-slate-500">Your username appears on your dashboard and referral links.</p>
@@ -346,7 +346,7 @@ export default function SettingsPage() {
       )}
 
       {tab === 'notifications' && (
-        <div className="grid gap-4 lg:grid-cols-[1.3fr_1fr]">
+        <div className="grid gap-4 grid-cols-1 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
           <div className="card p-5">
             <div className="flex items-center justify-between">
               <div>
@@ -492,7 +492,7 @@ export default function SettingsPage() {
       )}
 
       {tab === 'security' && (
-        <div className="grid gap-4 lg:grid-cols-[1.1fr_1fr]">
+        <div className="grid gap-4 grid-cols-1 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
           <div className="card p-5">
             <div className="flex items-center gap-2">
               <KeyRound className="h-4 w-4 text-mint-300" />

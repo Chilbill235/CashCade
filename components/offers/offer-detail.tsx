@@ -200,7 +200,7 @@ export function OfferDetail({ slug }: { slug: string }) {
         </div>
       </div>
 
-      <div className="grid gap-5 lg:grid-cols-[1.15fr_1fr]">
+      <div className="grid gap-5 grid-cols-1 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
         <div className="space-y-4">
           <div className="card p-5">
             <p className="label">About this offer</p>

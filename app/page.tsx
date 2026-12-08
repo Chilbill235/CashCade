@@ -104,7 +104,7 @@ export default function LandingPage() {
       </header>
 
       <section className="relative z-10">
-        <div className="shell grid items-center gap-14 pb-20 pt-16 lg:grid-cols-[1.05fr_0.95fr] lg:pb-28 lg:pt-24">
+        <div className="shell grid items-center gap-14 pb-20 pt-16 grid-cols-1 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)] lg:pb-28 lg:pt-24">
           <div className="animate-fade-up">
             <div className="pill border-mint-400/25 bg-mint-400/10 text-mint-300">
               <span className="relative flex h-1.5 w-1.5">

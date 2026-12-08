@@ -148,7 +148,7 @@ export default function QuestsPage() {
         </Badge>
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-[1.35fr_1fr]">
+      <div className="grid gap-4 grid-cols-1 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
         <div className="card relative overflow-hidden p-5">
           {celebrate > 0 && <Confetti key={celebrate} />}
           <div className="relative">

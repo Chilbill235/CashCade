@@ -78,7 +78,7 @@ export default function DashboardOverview() {
         </div>
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-[1.55fr_1fr]">
+      <div className="grid gap-4 grid-cols-1 lg:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]">
         <div className="card relative overflow-hidden p-6">
           <div className="pointer-events-none absolute -right-16 -top-24 h-64 w-64 rounded-full bg-mint-400/10 blur-3xl" />
           <div className="relative">
@@ -188,7 +188,7 @@ export default function DashboardOverview() {
         />
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-[1.55fr_1fr]">
+      <div className="grid gap-4 grid-cols-1 lg:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]">
         <div className="card p-6">
           <EarningsChart data={snapshot.series} />
         </div>

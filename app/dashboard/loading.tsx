@@ -5,7 +5,7 @@ export default function DashboardLoading() {
         <div className="h-8 w-56 animate-pulse rounded-lg bg-white/[0.06]" />
         <div className="h-4 w-72 animate-pulse rounded bg-white/[0.04]" />
       </div>
-      <div className="grid gap-4 lg:grid-cols-[1.55fr_1fr]">
+      <div className="grid gap-4 grid-cols-1 lg:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]">
         <div className="h-56 animate-pulse rounded-2xl border border-white/[0.06] bg-white/[0.03]" />
         <div className="h-56 animate-pulse rounded-2xl border border-white/[0.06] bg-white/[0.03]" />
       </div>

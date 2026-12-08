@@ -144,7 +144,7 @@ export default function SecurityPage() {
         ))}
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-[1.4fr_1fr]">
+      <div className="grid gap-4 grid-cols-1 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
         <div className="card overflow-hidden">
           <div className="flex items-center justify-between border-b border-white/[0.06] px-5 py-4">
             <div>

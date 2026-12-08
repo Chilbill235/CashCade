@@ -63,7 +63,7 @@ export default function LeaderboardPage() {
         </div>
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-[1.5fr_1fr]">
+      <div className="grid gap-4 grid-cols-1 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
         <div className="card p-5">
           {!data ? (
             <div className="flex items-center gap-2 py-16 text-sm text-slate-500">
