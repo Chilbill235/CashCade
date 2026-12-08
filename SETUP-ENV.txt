@@ -348,6 +348,18 @@ Do these in the NOWPayments dashboard (account.nowpayments.io):
       the base32 secret for the same account, and the server clock must be
       correct (TOTP allows ±30s).
 
+  /payout returns "Insufficient balance"
+      The NOWPayments balance does not cover the payout plus its network fee.
+      "Funded" is not the same as "funded enough": a dust balance still fails.
+      Top up the balance in the payout currency, then rerun
+      `npm run payout:check -- --currency <code> --amount <usd>`.
+
+  /payout returns "external_id is not allowed"
+      The payout body carried a field NOWPayments does not accept. Only
+      ipn_callback_url, payout_description and withdrawals[] are allowed at the
+      top level; the correlation id belongs on each withdrawal as
+      unique_external_id. The app no longer sends a top-level external_id.
+
   "validate-address" fails
       The address is not on the NOWPayments wallet allowlist, or the currency
       code is wrong (sol, btc, eth, usdt...).

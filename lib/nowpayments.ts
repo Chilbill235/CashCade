@@ -449,7 +449,9 @@ export async function createPayout(input: {
     method: 'POST',
     body: JSON.stringify({
       ipn_callback_url: input.ipnUrl,
-      external_id: input.externalId,
+      // NOWPayments rejects unknown top-level fields (e.g. `external_id is not
+      // allowed`). The correlation id belongs on the withdrawal as
+      // `unique_external_id`, which is what the payout IPN echoes back.
       withdrawals: [
         {
           address: input.address,

@@ -22,10 +22,11 @@ const option = (name) => {
 const positional = args.filter((value, index) => !value.startsWith('--') && !(index > 0 && args[index - 1].startsWith('--')));
 
 if (flag('help') || flag('h')) {
-  console.log(`Usage: npm run payout:check -- [--address <wallet>] [--currency <code>] [--force]
+  console.log(`Usage: npm run payout:check -- [--address <wallet>] [--currency <code>] [--amount <usd>] [--force]
 
   --address   destination wallet to validate (also PAYOUT_ADDRESS)
   --currency  payout currency, default sol (also PAYOUT_CURRENCY)
+  --amount    payout size in USD to check balance coverage for, default 5 (also PAYOUT_AMOUNT)
   --force     ignore a cached/pasted JWT and test email + password against /auth
 `);
   process.exit(0);
@@ -111,15 +112,13 @@ console.log('→ NOWPayments payout preflight');
 console.log(`  api base: ${base}${base.includes('sandbox') ? ' (sandbox)' : ''}`);
 
 const balance = await call('/balance');
-const funded = balance.response.ok
-  ? Object.entries(balance.data)
-      .filter(([, entry]) => Number(entry?.amount ?? 0) > 0)
-      .map(([code]) => code)
-  : [];
+const available = Number(balance.data?.[currency]?.amount ?? 0);
 record(
   balance.response.ok,
   'API key + balance endpoint',
-  balance.response.ok ? `HTTP 200 · funded: ${funded.join(', ') || 'none'}` : `${balance.response.status} ${JSON.stringify(balance.data).slice(0, 140)}`,
+  balance.response.ok
+    ? `HTTP 200 · ${currency} balance ${available}`
+    : `${balance.response.status} ${JSON.stringify(balance.data).slice(0, 140)}`,
 );
 
 if (address) {
@@ -136,6 +135,31 @@ if (address) {
   record(valid, `Destination address (${currency})`, valid ? 'allowlisted + valid' : JSON.stringify(validation.data).slice(0, 140));
 } else {
   console.log('  • address check skipped — pass --address <wallet> --currency <code>');
+}
+
+// A payout only succeeds if the provider balance covers the amount plus the
+// network fee. "Any non-zero balance" is not enough: a dust balance makes
+// POST /payout fail with "Insufficient balance" after the withdrawal exists.
+const amountUsd = Number(option('amount') || process.env.PAYOUT_AMOUNT || 5);
+const STABLECOINS = new Set(['usdttrc20', 'usdterc20', 'usdcsol', 'usdcmatic', 'usdcbsc']);
+let required = amountUsd;
+if (!STABLECOINS.has(currency)) {
+  const quote = await call(
+    `/estimate?amount=${amountUsd.toFixed(2)}&currency_from=usd&currency_to=${encodeURIComponent(currency)}`,
+  );
+  required = Number(quote.data?.estimated_amount ?? NaN);
+}
+if (balance.response.ok && Number.isFinite(required) && required > 0) {
+  const covered = available >= required;
+  record(
+    covered,
+    `Payout balance (${currency})`,
+    covered
+      ? `${available} available · covers ${required} for $${amountUsd.toFixed(2)}`
+      : `${available} available · ${required} needed for $${amountUsd.toFixed(2)} plus network fee — top up the NOWPayments balance`,
+  );
+} else {
+  console.log(`  • balance coverage check skipped — could not quote ${currency} for $${amountUsd.toFixed(2)}`);
 }
 
 const preset = envValue('NOWPAYMENTS_PAYOUT_TOKEN') ?? envValue('NOWPAYMENTS_PAYOUT_JWT');
