@@ -348,6 +348,16 @@ Do these in the NOWPayments dashboard (account.nowpayments.io):
       the base32 secret for the same account, and the server clock must be
       correct (TOTP allows ±30s).
 
+  Vercel keeps saying "NOWPayments rate-limits the payout auth check"
+      The /auth block is now stored in Postgres (provider_state), so every
+      serverless instance shares one deadline instead of retrying and holding
+      the block open. If it still reports 429 after that minute, the deployment
+      is failing the login for a different reason: open owner console → payout
+      auth banner and compare its env fingerprints with `npm run payout:check`
+      locally. Different email/password fingerprint = the Vercel value differs
+      (re-enter it and redeploy — env changes need a new deployment). Same
+      fingerprints but 401/403 = the provider is refusing that egress IP.
+
   /payout returns "Insufficient balance"
       The NOWPayments balance does not cover the payout plus its network fee.
       "Funded" is not the same as "funded enough": a dust balance still fails.

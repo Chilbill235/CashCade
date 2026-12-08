@@ -9,7 +9,16 @@ type PayoutAuthStatus = {
   configured: boolean;
   ok: boolean;
   error: string | null;
+  code?: string | null;
   checkedAt: string;
+  env?: {
+    emailFingerprint: string | null;
+    emailDomain: string | null;
+    passwordFingerprint: string | null;
+    passwordLength: number | null;
+    apiKeyFingerprint: string | null;
+    presetJwt: boolean;
+  };
 };
 
 /**
@@ -109,6 +118,15 @@ export function PayoutAuthBanner() {
         </button>
       </div>
       {status.error && <p className="mt-2 break-words text-xs leading-relaxed text-coral/90">{status.error}</p>}
+      {status.env && (
+        <p className="mt-2 break-all text-[10px] leading-relaxed text-coral/60">
+          env here: email @{status.env.emailDomain ?? 'missing'} #{status.env.emailFingerprint ?? 'missing'} · password{' '}
+          {status.env.passwordLength ?? 0} chars #{status.env.passwordFingerprint ?? 'missing'} · api key #
+          {status.env.apiKeyFingerprint ?? 'missing'}
+          {status.env.presetJwt ? ' · payout JWT preset' : ''}
+          {' '}— compare with `npm run payout:check` locally; a different fingerprint is a different secret.
+        </p>
+      )}
       <ul className="mt-2 space-y-1 text-[11px] leading-relaxed text-coral/70">
         {!status.configured && <li>• Set NOWPAYMENTS_EMAIL + NOWPAYMENTS_PASSWORD (the dashboard login, not the API key).</li>}
         <li>• NOWPAYMENTS_PAYOUT_TOKEN must be a 3-part JWT or empty — an API key pasted there is ignored.</li>

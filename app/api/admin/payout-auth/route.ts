@@ -1,6 +1,11 @@
 import { handler, ok, assertSameOrigin } from '@/lib/api';
 import { requireOwner } from '@/lib/auth';
-import { demoPayoutsEnabled, paymentsConfigured, payoutAuthProbe } from '@/lib/nowpayments';
+import {
+  demoPayoutsEnabled,
+  paymentsConfigured,
+  payoutAuthDiagnostics,
+  payoutAuthProbe,
+} from '@/lib/nowpayments';
 
 export const dynamic = 'force-dynamic';
 
@@ -11,7 +16,9 @@ async function status(force: boolean) {
     configured: paymentsConfigured(),
     ok: auth.ok,
     error: auth.error,
+    code: auth.code,
     checkedAt: new Date().toISOString(),
+    env: payoutAuthDiagnostics(),
   };
 }
 

@@ -7,7 +7,7 @@
 //   npm run payout:check -- --force     always test email/password, even with a JWT set
 //
 // Exit code 0 means the payout path is ready on this machine.
-import { createHmac } from 'node:crypto';
+import { createHash, createHmac } from 'node:crypto';
 import { loadEnv } from './env.mjs';
 
 loadEnv();
@@ -110,6 +110,16 @@ const record = (ok, label, detail = '') => {
 
 console.log('→ NOWPayments payout preflight');
 console.log(`  api base: ${base}${base.includes('sandbox') ? ' (sandbox)' : ''}`);
+
+// Fingerprints, not secrets: they are stable across machines, so a deployment
+// whose values differ from a working local .env can be spotted by comparison.
+const fingerprint = (value) =>
+  value ? createHash('sha256').update(`cashcade:${value}`).digest('hex').slice(0, 10) : null;
+const loginEmail = envValue('NOWPAYMENTS_EMAIL');
+const loginPassword = envValue('NOWPAYMENTS_PASSWORD');
+console.log(
+  `  env fingerprint: email ${loginEmail ? `${loginEmail.split('@')[1]} ${fingerprint(loginEmail)}` : 'missing'} · password ${loginPassword ? `${loginPassword.length} chars ${fingerprint(loginPassword)}` : 'missing'} · api key ${fingerprint(key)}`,
+);
 
 const balance = await call('/balance');
 const available = Number(balance.data?.[currency]?.amount ?? 0);

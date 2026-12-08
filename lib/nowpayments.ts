@@ -1,5 +1,6 @@
-import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
+import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { HttpError } from './api';
+import { dbReady, one, query } from './db';
 import type { WithdrawalStatus } from './currencies';
 
 const STABLECOINS = new Set(['usdttrc20', 'usdterc20', 'usdcsol', 'usdcmatic', 'usdcbsc']);
@@ -92,6 +93,81 @@ function authThrottleWindowMs(response: Response, data: any): number {
   return Math.min(Math.max(window, 1_000), AUTH_THROTTLE_MAX_MS);
 }
 
+type AuthSnapshot = {
+  throttleUntil?: number;
+  probeUntil?: number;
+  ok?: boolean;
+  error?: string | null;
+  code?: string | null;
+  checkedAt?: string;
+  lastStatus?: number | null;
+  lastMessage?: string | null;
+};
+
+/**
+ * Serverless instances each own a copy of the module, so an in-memory cooldown
+ * is invisible to the next cold Lambda: it logs in again, eats another 429 and
+ * holds the block open forever. The same snapshot is kept in Postgres so every
+ * instance sees one deadline and one cached probe result.
+ */
+const AUTH_STATE_KEY = 'nowpayments:payout-auth';
+let stateTableReady = false;
+let stateTableBroken = false;
+
+async function ensureStateTable(): Promise<boolean> {
+  if (stateTableReady) return true;
+  if (stateTableBroken || !dbReady()) return false;
+  try {
+    await query(
+      `create table if not exists provider_state (
+         key text primary key,
+         value jsonb not null,
+         updated_at timestamptz not null default now()
+       )`,
+    );
+    stateTableReady = true;
+    return true;
+  } catch (error) {
+    stateTableBroken = true;
+    console.warn('[nowpayments] shared auth state table unavailable', error);
+    return false;
+  }
+}
+
+async function readAuthSnapshot(): Promise<AuthSnapshot | null> {
+  if (!(await ensureStateTable())) return null;
+  try {
+    const row = await one<{ value: AuthSnapshot }>(
+      `select value from provider_state where key = $1`,
+      [AUTH_STATE_KEY],
+    );
+    return row?.value ?? null;
+  } catch (error) {
+    console.warn('[nowpayments] could not read shared auth state', error);
+    return null;
+  }
+}
+
+async function mergeAuthSnapshot(patch: AuthSnapshot): Promise<void> {
+  if (!(await ensureStateTable())) return;
+  try {
+    await query(
+      `insert into provider_state (key, value) values ($1, $2::jsonb)
+       on conflict (key) do update set value = provider_state.value || $2::jsonb, updated_at = now()`,
+      [AUTH_STATE_KEY, JSON.stringify(patch)],
+    );
+  } catch (error) {
+    console.warn('[nowpayments] could not persist shared auth state', error);
+  }
+}
+
+/** The farthest-known block, from this instance or from any other one. */
+async function throttleDeadline(): Promise<number> {
+  const shared = Number((await readAuthSnapshot())?.throttleUntil ?? 0);
+  if (shared > authThrottleUntil) authThrottleUntil = shared;
+  return authThrottleUntil;
+}
+
 function authThrottleError(remainingMs: number): HttpError {
   const wait = Math.max(1, Math.ceil(remainingMs / 1000));
   return new HttpError(
@@ -111,7 +187,8 @@ async function mintPayoutJwt(force = false): Promise<string> {
       'payout_auth_unconfigured',
     );
   }
-  if (authThrottleUntil > Date.now()) throw authThrottleError(authThrottleUntil - Date.now());
+  const blockedUntil = await throttleDeadline();
+  if (blockedUntil > Date.now()) throw authThrottleError(blockedUntil - Date.now());
   if (!force && authCache && authCache.expiresAt > Date.now() + 30_000) return authCache.token;
 
   const { response, data } = await npFetch('/auth', {
@@ -119,12 +196,23 @@ async function mintPayoutJwt(force = false): Promise<string> {
     body: JSON.stringify({ email, password }),
   });
   if (!response.ok || !data?.token) {
+    const detail = data?.message || data?.error || `HTTP ${response.status}`;
     if (authThrottled(response, data)) {
       const window = authThrottleWindowMs(response, data);
       authThrottleUntil = Date.now() + window;
+      await mergeAuthSnapshot({
+        throttleUntil: authThrottleUntil,
+        lastStatus: response.status,
+        lastMessage: detail,
+        checkedAt: new Date().toISOString(),
+      });
       throw authThrottleError(window);
     }
-    const detail = data?.message || data?.error || `HTTP ${response.status}`;
+    await mergeAuthSnapshot({
+      lastStatus: response.status,
+      lastMessage: detail,
+      checkedAt: new Date().toISOString(),
+    });
     throw new HttpError(
       502,
       `NOWPayments rejected the payout credentials (${detail}). Use the account's login email and password — the API key alone cannot mint a payout JWT.`,
@@ -133,6 +221,12 @@ async function mintPayoutJwt(force = false): Promise<string> {
   }
 
   authThrottleUntil = 0;
+  await mergeAuthSnapshot({
+    throttleUntil: 0,
+    lastStatus: response.status,
+    lastMessage: null,
+    checkedAt: new Date().toISOString(),
+  });
   const token = String(data.token);
   const expiresAt = jwtExpiresAt(token) ?? Date.now() + 4 * 60_000;
   authCache = { token, expiresAt };
@@ -212,6 +306,23 @@ export async function payoutAuthProbe(options: { force?: boolean } = {}): Promis
     if (!expiresAt || expiresAt > Date.now() + 30_000) return { ok: true, error: null, code: null };
   }
 
+  // Shared probe result first: a Lambda that starts cold must not repeat a
+  // check another instance just ran, and must not re-trigger a block.
+  if (!options.force) {
+    const shared = await readAuthSnapshot();
+    if (shared && Number(shared.probeUntil ?? 0) > Date.now()) {
+      const blocked = Number(shared.throttleUntil ?? 0);
+      if (shared.code === 'payout_auth_rate_limited' && blocked > Date.now()) {
+        return {
+          ok: false,
+          error: authThrottleError(blocked - Date.now()).message,
+          code: 'payout_auth_rate_limited',
+        };
+      }
+      return { ok: Boolean(shared.ok), error: shared.error ?? null, code: shared.code ?? null };
+    }
+  }
+
   if (!options.force && authProbe && Date.now() < authProbe.until) {
     return { ok: authProbe.ok, error: authProbe.error, code: authProbe.code };
   }
@@ -231,7 +342,36 @@ export async function payoutAuthProbe(options: { force?: boolean } = {}): Promis
       code,
     };
   }
+  await mergeAuthSnapshot({
+    probeUntil: authProbe.until,
+    ok: authProbe.ok,
+    error: authProbe.error,
+    code: authProbe.code,
+    checkedAt: new Date().toISOString(),
+  });
   return { ok: authProbe.ok, error: authProbe.error, code: authProbe.code };
+}
+
+function fingerprint(value: string | undefined): string | null {
+  if (!value) return null;
+  return createHash('sha256').update(`cashcade:${value}`).digest('hex').slice(0, 10);
+}
+
+/**
+ * Secret-free view of the payout config this instance sees. The fingerprints
+ * are stable across machines, so a Vercel value that differs from a working
+ * local .env shows up by comparison instead of guesswork.
+ */
+export function payoutAuthDiagnostics() {
+  const { email, password } = payoutCredentials();
+  return {
+    emailFingerprint: fingerprint(email),
+    emailDomain: email?.split('@')[1] ?? null,
+    passwordFingerprint: fingerprint(password),
+    passwordLength: password?.length ?? null,
+    apiKeyFingerprint: fingerprint(envValue('NOWPAYMENTS_API_KEY')),
+    presetJwt: Boolean(payoutJwtFromEnv()),
+  };
 }
 
 async function payoutFetch(path: string, init: RequestInit = {}) {

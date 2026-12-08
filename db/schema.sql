@@ -493,5 +493,13 @@ create table if not exists video_sessions (
   ip text,
   user_agent text
 );
+-- Small shared key/value store for state that must outlive a serverless
+-- instance (payout-auth cooldown and cached probe result).
+create table if not exists provider_state (
+  key text primary key,
+  value jsonb not null,
+  updated_at timestamptz not null default now()
+);
+
 create index if not exists video_sessions_account_idx on video_sessions (account_id, started_at desc);
 create index if not exists video_sessions_offer_idx on video_sessions (offer_id, started_at desc);
