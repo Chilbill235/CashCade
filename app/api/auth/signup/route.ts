@@ -4,6 +4,7 @@ import { createAccount, createSession, setSessionCookie, logAudit } from '@/lib/
 import { notify } from '@/lib/notify';
 import { rateLimit } from '@/lib/rate-limit';
 import { assertIpAllowed } from '@/lib/moderation';
+import { assertDeviceAllowed, assertNetworkAllowed, recordDevice } from '@/lib/device';
 import { getWalletSnapshot } from '@/lib/wallet';
 import { raiseOwnerAlert } from '@/lib/alerts';
 
@@ -18,6 +19,8 @@ export async function POST(req: Request) {
     await rateLimit(`signup:${ip}`, 6, 600);
 
     const body = signupSchema.parse(await readJson(req));
+    await assertDeviceAllowed(body.device);
+    await assertNetworkAllowed(ip);
     const accountId = await createAccount({
       email: body.email,
       username: body.username,
@@ -28,6 +31,7 @@ export async function POST(req: Request) {
 
     const session = await createSession(accountId, { ip, userAgent: ua });
     await setSessionCookie(session.token, session.expiresAt);
+    await recordDevice(accountId, body.device, { ip, userAgent: ua, strict: true });
     await logAudit(accountId, 'signup', { ip, userAgent: ua });
     await raiseOwnerAlert({
       kind: 'signup',

@@ -95,7 +95,7 @@ export function PushToggle({ configured }: { configured: boolean }) {
         <p className="mt-4 flex items-start gap-2 rounded-xl border border-gold/25 bg-gold/[0.07] px-3 py-2.5 text-[11px] text-gold">
           <ShieldAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" />
           Add NEXT_PUBLIC_VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY to this deployment to deliver real pushes. You can still
-          preview the in-app notification centre.
+          preview the in-app notification center.
         </p>
       )}
       {!supported && (

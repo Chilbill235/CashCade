@@ -6,6 +6,7 @@ import { notify } from './notify';
 import { logAudit } from './auth';
 import { clearIpBanCache } from './moderation';
 import { publish } from './realtime';
+import { banAccountDevices, unbanAccountDevices } from './device';
 import { getOwnerAlertCount, getOwnerAlerts, raiseOwnerAlert, type OwnerAlert } from './alerts';
 
 export type AdminStats = {
@@ -20,6 +21,7 @@ export type AdminStats = {
   balanceTotalCents: number;
   pendingWithdrawals: number;
   ipBans: number;
+  deviceBans: number;
   offerEvents24h: number;
 };
 
@@ -38,6 +40,11 @@ export type AdminUser = {
   offersCompleted: number;
   sessions: number;
   lastIp: string | null;
+  devices: number;
+  deviceId: string | null;
+  fingerprint: string | null;
+  deviceCountry: string | null;
+  vpnSuspected: boolean;
 };
 
 export type FraudGroup = {
@@ -47,12 +54,22 @@ export type FraudGroup = {
   lastSeen: string;
   usernames: string[];
   offers: string[];
-  accountsDetail: Array<{ id: string; username: string; status: string }>;
+  accountsDetail: Array<{ id: string; username: string; status: string; role?: string }>;
 };
 
 export type AdminIpBan = {
   ip: string;
   reason: string;
+  createdAt: string;
+  expiresAt: string | null;
+  createdBy: string | null;
+};
+
+export type AdminDeviceBan = {
+  deviceId: string;
+  fingerprint: string | null;
+  reason: string;
+  account: string | null;
   createdAt: string;
   expiresAt: string | null;
   createdBy: string | null;
@@ -80,6 +97,7 @@ export type AdminSummary = {
   users: AdminUser[];
   reports: FraudGroup[];
   ipBans: AdminIpBan[];
+  deviceBans: AdminDeviceBan[];
   audit: AdminModAction[];
   signals: AdminSignal[];
   /** Owner-only feed: empty for moderators. */
@@ -99,7 +117,7 @@ export async function getAdminSummary(
   const pattern = `%${term.replace(/[%_]/g, '')}%`;
   const showAlerts = viewerRole === 'owner';
 
-  const [statsRow, userRows, reportRows, banRows, auditRows, signalRows] = await Promise.all([
+  const [statsRow, userRows, reportRows, banRows, deviceBanRows, auditRows, signalRows] = await Promise.all([
     one<any>(`select
         (select count(*) from accounts)::int as accounts,
         (select count(*) from accounts where status = 'active')::int as active,
@@ -113,6 +131,7 @@ export async function getAdminSummary(
         (select coalesce(sum(balance_cents), 0)::float8 from accounts)::float8 as balance_total,
         (select count(*) from withdrawals where status in ('queued', 'processing', 'sent'))::int as pending_withdrawals,
         (select count(*) from ip_bans where expires_at is null or expires_at > now())::int as ip_bans,
+        (select count(*) from device_bans where expires_at is null or expires_at > now())::int as device_bans,
         (select count(*) from offer_events where created_at >= now() - interval '24 hours')::int as offer_events`),
     query<any>(
       `select a.id, a.email, a.username, a.role, a.status, a.status_reason,
@@ -124,10 +143,17 @@ export async function getAdminSummary(
               (select count(*) from sessions s
                 where s.account_id = a.id and s.revoked_at is null and s.expires_at > now())::int as sessions,
               (select s.ip from sessions s
-                where s.account_id = a.id order by s.last_seen_at desc limit 1) as last_ip
+                where s.account_id = a.id order by s.last_seen_at desc limit 1) as last_ip,
+              (select count(*) from device_profiles d where d.account_id = a.id)::int as devices,
+              d.device_id, d.fingerprint, d.country as device_country, d.vpn as device_vpn
          from accounts a
+         left join lateral (
+           select device_id, fingerprint, country, vpn
+             from device_profiles where account_id = a.id
+            order by last_seen_at desc limit 1
+         ) d on true
         where $1 = '' or a.email ilike $2 or a.username ilike $2 or a.id::text = $1
-        order by a.created_at desc
+        order by (a.role = 'owner') desc, a.created_at desc
         limit 60`,
       [term, pattern],
     ),
@@ -138,7 +164,7 @@ export async function getAdminSummary(
               max(e.created_at) as last_seen,
               array_agg(distinct a.username) as usernames,
               array_agg(distinct e.offer_id) as offers,
-              json_agg(distinct jsonb_build_object('id', e.account_id::text, 'username', a.username, 'status', a.status)) as account_list
+              json_agg(distinct jsonb_build_object('id', e.account_id::text, 'username', a.username, 'status', a.status, 'role', a.role)) as account_list
          from offer_events e
          join accounts a on a.id = e.account_id
         where e.ip is not null and e.ip <> ''
@@ -151,6 +177,16 @@ export async function getAdminSummary(
     query<any>(
       `select b.ip, b.reason, b.created_at, b.expires_at, a.username as created_by
          from ip_bans b left join accounts a on a.id = b.created_by
+        order by b.created_at desc limit 60`,
+    ),
+    query<any>(
+      `select b.device_id, b.fingerprint, b.reason, b.created_at, b.expires_at,
+              a.username as created_by,
+              (select o.username
+                 from device_profiles d join accounts o on o.id = d.account_id
+                where d.device_id = b.device_id
+                order by d.last_seen_at desc limit 1) as device_owner
+         from device_bans b left join accounts a on a.id = b.created_by
         order by b.created_at desc limit 60`,
     ),
     query<any>(
@@ -187,6 +223,7 @@ export async function getAdminSummary(
     balanceTotalCents: Number(statsRow?.balance_total ?? 0),
     pendingWithdrawals: Number(statsRow?.pending_withdrawals ?? 0),
     ipBans: Number(statsRow?.ip_bans ?? 0),
+    deviceBans: Number(statsRow?.device_bans ?? 0),
     offerEvents24h: Number(statsRow?.offer_events ?? 0),
   };
 
@@ -207,6 +244,11 @@ export async function getAdminSummary(
       offersCompleted: Number(row.offers_completed ?? 0),
       sessions: Number(row.sessions ?? 0),
       lastIp: row.last_ip ?? null,
+      devices: Number(row.devices ?? 0),
+      deviceId: row.device_id ?? null,
+      fingerprint: row.fingerprint ?? null,
+      deviceCountry: row.device_country ?? null,
+      vpnSuspected: Boolean(row.device_vpn),
     })),
     reports: reportRows.map((row) => ({
       ip: row.ip,
@@ -220,6 +262,15 @@ export async function getAdminSummary(
     ipBans: banRows.map((row) => ({
       ip: row.ip,
       reason: row.reason,
+      createdAt: iso(row.created_at) ?? new Date().toISOString(),
+      expiresAt: iso(row.expires_at),
+      createdBy: row.created_by ?? null,
+    })),
+    deviceBans: deviceBanRows.map((row) => ({
+      deviceId: row.device_id,
+      fingerprint: row.fingerprint ?? null,
+      reason: row.reason,
+      account: row.device_owner ?? null,
       createdAt: iso(row.created_at) ?? new Date().toISOString(),
       expiresAt: iso(row.expires_at),
       createdBy: row.created_by ?? null,
@@ -250,15 +301,24 @@ export type AdminActionInput =
   | { action: 'ban' | 'freeze' | 'unban' | 'unfreeze'; accountId: string; reason?: string }
   | { action: 'revoke_sessions'; accountId: string }
   | { action: 'credit'; accountId: string; amountCents: number; reason: string }
-  | { action: 'set_role'; accountId: string; role: 'user' | 'mod' | 'owner' }
+  | { action: 'set_role'; accountId: string; role: 'user' | 'mod' }
   | { action: 'ban_ip'; ip: string; reason?: string; hours?: number }
-  | { action: 'unban_ip'; ip: string };
+  | { action: 'unban_ip'; ip: string }
+  | { action: 'ban_device'; deviceId: string; fingerprint?: string; reason?: string; hours?: number }
+  | { action: 'unban_device'; deviceId: string };
 
 const STATUS_LABEL: Record<string, string> = {
   banned: 'banned',
   frozen: 'frozen',
   active: 'active',
 };
+
+/** Owner accounts are immutable from the moderation console. */
+function assertOwnerProtected(_admin: Account, target: { role: string }) {
+  if (target.role === 'owner') {
+    throw new HttpError(403, 'Owner accounts are protected from moderation actions.', 'owner_protected');
+  }
+}
 
 async function requireTargetAccount(accountId: string) {
   const target = await one<{ id: string; username: string; email: string; status: string; role: string }>(
@@ -297,6 +357,7 @@ export async function runAdminAction(admin: Account, input: AdminActionInput) {
     case 'unban':
     case 'unfreeze': {
       const target = await requireTargetAccount(input.accountId);
+      assertOwnerProtected(admin, target);
       if (target.id === admin.id) {
         throw new HttpError(400, 'You cannot change your own account status.', 'self_action');
       }
@@ -308,6 +369,16 @@ export async function runAdminAction(admin: Account, input: AdminActionInput) {
         [target.id, next, reason],
       );
 
+      if (next === 'banned') {
+        await banAccountDevices(target.id, admin.id, reason ?? 'Account ban');
+      } else if (next === 'active') {
+        await unbanAccountDevices(target.id);
+      }
+
+      // Push the status change before notifications so an open tab reacts even
+      // if a notification write fails.
+      await publish(target.id, 'account_status', { status: next, reason });
+
       if (next === 'active') {
         await notify({
           accountId: target.id,
@@ -315,19 +386,30 @@ export async function runAdminAction(admin: Account, input: AdminActionInput) {
           title: 'Account restored',
           body: 'Your account is active again. Offers and cashouts are available.',
           url: '/dashboard',
+          toastKey: 'account-status:active',
         });
       } else if (next === 'frozen') {
         await notify({
           accountId: target.id,
           type: 'system',
           title: 'Account frozen',
-          body: `Earning and cashouts are paused: ${reason}. Reply to this from Support if you need help.`,
-          url: '/dashboard/support',
+          body: `Earning and cashouts are paused: ${reason}. Open your status page to appeal.`,
+          url: '/suspended',
           priority: 'high',
+          toastKey: 'account-status:frozen',
+        });
+      } else if (next === 'banned') {
+        await notify({
+          accountId: target.id,
+          type: 'system',
+          title: 'Account banned',
+          body: `Your account was banned: ${reason}. Open your status page for the appeal details.`,
+          url: '/suspended?state=banned',
+          priority: 'high',
+          toastKey: 'account-status:banned',
         });
       }
 
-      await publish(target.id, 'account_status', { status: next, reason });
       await writeModAction({ admin, targetId: target.id, action: input.action, reason, meta: { status: next } });
       if (admin.role !== 'owner' && (input.action === 'ban' || input.action === 'freeze')) {
         await raiseOwnerAlert({
@@ -344,6 +426,7 @@ export async function runAdminAction(admin: Account, input: AdminActionInput) {
 
     case 'revoke_sessions': {
       const target = await requireTargetAccount(input.accountId);
+      assertOwnerProtected(admin, target);
       const rows = await query<{ id: string }>(
         `update sessions set revoked_at = now()
           where account_id = $1 and revoked_at is null returning id`,
@@ -360,6 +443,7 @@ export async function runAdminAction(admin: Account, input: AdminActionInput) {
 
     case 'credit': {
       const target = await requireTargetAccount(input.accountId);
+      assertOwnerProtected(admin, target);
       const amount = Math.trunc(input.amountCents);
       if (!Number.isFinite(amount) || amount === 0) {
         throw new HttpError(400, 'Enter a non-zero amount.', 'bad_amount');
@@ -410,16 +494,25 @@ export async function runAdminAction(admin: Account, input: AdminActionInput) {
         throw new HttpError(403, 'Only an owner can change roles.', 'forbidden');
       }
       const target = await requireTargetAccount(input.accountId);
+      if (target.role === 'owner') {
+        throw new HttpError(403, 'Owner roles cannot be changed from the console.', 'owner_protected');
+      }
       if (target.id === admin.id) {
         throw new HttpError(400, 'You cannot change your own role.', 'self_action');
       }
-      if (target.role === 'owner' && input.role !== 'owner') {
-        const owners = await one<{ count: number }>(`select count(*)::int as count from accounts where role = 'owner'`);
-        if (Number(owners?.count ?? 0) <= 1) {
-          throw new HttpError(400, 'Promote another owner before demoting the last one.', 'last_owner');
-        }
-      }
       await query(`update accounts set role = $2, updated_at = now() where id = $1`, [target.id, input.role]);
+      // Publish before the notification write so an open moderator tab is
+      // kicked even if notification delivery has a transient failure.
+      await publish(target.id, 'account_role', { role: input.role });
+      await notify({
+        accountId: target.id,
+        type: 'system',
+        title: 'Account permissions updated',
+        body: `Your account role is now ${input.role}. ${input.role === 'mod' ? 'You can open the moderation console.' : 'Moderator tools are no longer available.'}`,
+        url: input.role === 'mod' ? '/dashboard/admin' : '/dashboard',
+        priority: 'high',
+        toastKey: `account-role:${input.role}`,
+      });
       await writeModAction({ admin, targetId: target.id, action: 'set_role', meta: { role: input.role } });
       return { ok: true, role: input.role };
     }
@@ -458,6 +551,50 @@ export async function runAdminAction(admin: Account, input: AdminActionInput) {
       clearIpBanCache(ip);
       await writeModAction({ admin, action: 'unban_ip', ip });
       return { ok: true, ip };
+    }
+
+    case 'ban_device': {
+      // Device bans outlive an account, so only an owner may create one.
+      if (admin.role !== 'owner') {
+        throw new HttpError(403, 'Only an owner can block devices.', 'forbidden');
+      }
+      const deviceId = input.deviceId.trim();
+      if (!/^[A-Za-z0-9_-]{8,80}$/.test(deviceId)) {
+        throw new HttpError(400, 'That is not a valid device id.', 'bad_device');
+      }
+      const fingerprint = input.fingerprint?.trim() || null;
+      if (fingerprint && !/^[a-f0-9]{64}$/.test(fingerprint)) {
+        throw new HttpError(400, 'That is not a valid device fingerprint.', 'bad_device');
+      }
+      const reason = input.reason?.trim() || 'Fraud / ban evasion';
+      const expires = input.hours && input.hours > 0
+        ? new Date(Date.now() + Math.min(input.hours, 24 * 365) * 3_600_000)
+        : null;
+      await query(
+        `insert into device_bans (device_id, fingerprint, reason, created_by, expires_at)
+         values ($1, $2, $3, $4, $5)
+         on conflict (device_id) do update set
+           fingerprint = coalesce(excluded.fingerprint, device_bans.fingerprint),
+           reason = excluded.reason, created_by = excluded.created_by, expires_at = excluded.expires_at`,
+        [deviceId, fingerprint, reason, admin.id, expires],
+      );
+      await writeModAction({
+        admin,
+        action: 'ban_device',
+        reason,
+        meta: { deviceId, fingerprint, expiresAt: expires?.toISOString() ?? null },
+      });
+      return { ok: true, deviceId };
+    }
+
+    case 'unban_device': {
+      if (admin.role !== 'owner') {
+        throw new HttpError(403, 'Only an owner can unblock devices.', 'forbidden');
+      }
+      const deviceId = input.deviceId.trim();
+      await query(`delete from device_bans where device_id = $1`, [deviceId]);
+      await writeModAction({ admin, action: 'unban_device', meta: { deviceId } });
+      return { ok: true, deviceId };
     }
 
     default:

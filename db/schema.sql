@@ -221,6 +221,7 @@ alter table notification_prefs add column if not exists quiet_hours_enabled bool
 alter table notification_prefs add column if not exists quiet_hours_start integer not null default 22;
 alter table notification_prefs add column if not exists quiet_hours_end integer not null default 8;
 alter table notification_prefs add column if not exists timezone text not null default 'UTC';
+alter table notification_prefs add column if not exists weekly_goal_cents bigint not null default 0;
 
 create table if not exists daily_checkins (
   id uuid primary key default gen_random_uuid(),
@@ -380,6 +381,23 @@ create table if not exists app_install_sessions (
 create index if not exists app_install_sessions_account_idx on app_install_sessions (account_id, started_at desc);
 create index if not exists app_install_sessions_offer_idx on app_install_sessions (offer_id, started_at desc);
 
+-- Live page presence. Push is suppressed while a signed-in tab is visible and
+-- focused. Toasts are suppressed while it is hidden or unfocused.
+create table if not exists account_presence (
+  account_id uuid not null references accounts(id) on delete cascade,
+  tab_id text not null default 'legacy',
+  visible boolean not null default false,
+  focused boolean not null default false,
+  path text,
+  last_seen_at timestamptz not null default now(),
+  primary key (account_id, tab_id)
+);
+
+-- Upgrade older single-row presence tables without losing the latest row.
+alter table account_presence add column if not exists tab_id text not null default 'legacy';
+alter table account_presence drop constraint if exists account_presence_pkey;
+alter table account_presence add primary key (account_id, tab_id);
+
 -- Installed PWA devices. One bonus per account, not per device.
 create table if not exists pwa_devices (
   id uuid primary key default gen_random_uuid(),
@@ -395,6 +413,66 @@ create table if not exists pwa_devices (
   unique (account_id, install_id)
 );
 create index if not exists pwa_devices_account_idx on pwa_devices (account_id, last_open_at desc);
+
+-- Device identity and network intelligence. A device id is a client UUID
+-- stored locally. The fingerprint is a server-side hash of browser/device
+-- characteristics. Neither is trusted on its own, but both make multi-account
+-- abuse and ban evasion much harder.
+create table if not exists device_profiles (
+  id uuid primary key default gen_random_uuid(),
+  account_id uuid not null references accounts(id) on delete cascade,
+  device_id text not null,
+  fingerprint text,
+  user_agent text,
+  platform text,
+  timezone text,
+  language text,
+  screen text,
+  touch boolean,
+  memory numeric,
+  ip text,
+  country text,
+  proxy boolean not null default false,
+  hosting boolean not null default false,
+  vpn boolean not null default false,
+  risk_score integer not null default 0,
+  blocked boolean not null default false,
+  first_seen_at timestamptz not null default now(),
+  last_seen_at timestamptz not null default now(),
+  unique (account_id, device_id)
+);
+create index if not exists device_profiles_device_idx on device_profiles (device_id, last_seen_at desc);
+create index if not exists device_profiles_fingerprint_idx on device_profiles (fingerprint);
+create index if not exists device_profiles_ip_idx on device_profiles (ip, last_seen_at desc);
+
+create table if not exists ip_intel (
+  ip text primary key,
+  country text,
+  region text,
+  city text,
+  asn text,
+  org text,
+  proxy boolean not null default false,
+  hosting boolean not null default false,
+  vpn boolean not null default false,
+  raw jsonb not null default '{}'::jsonb,
+  checked_at timestamptz not null default now()
+);
+
+create table if not exists device_bans (
+  device_id text primary key,
+  fingerprint text,
+  reason text not null default 'Fraud / ban evasion',
+  created_by uuid references accounts(id) on delete set null,
+  created_at timestamptz not null default now(),
+  expires_at timestamptz
+);
+create index if not exists device_bans_fingerprint_idx on device_bans (fingerprint) where fingerprint is not null;
+
+alter table sessions add column if not exists device_id text;
+alter table sessions add column if not exists fingerprint text;
+alter table sessions add column if not exists ip_country text;
+alter table sessions add column if not exists vpn_suspected boolean not null default false;
 
 -- YouTube watch sessions. Elapsed time is wall-clock server time, and
 -- watched seconds only advance when heartbeats report forward playback.

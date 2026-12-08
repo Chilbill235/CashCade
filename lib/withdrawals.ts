@@ -121,7 +121,7 @@ export async function requestWithdrawal(input: {
     );
     if (existing) {
       const detail = await getWithdrawalDetail(input.account.id, existing.id);
-      return { withdrawal: detail!, warning: null as string | null, replayed: true };
+      return { withdrawal: detail!, warning: null as string | null, pendingVerification: false, replayed: true };
     }
   }
 
@@ -203,6 +203,7 @@ export async function requestWithdrawal(input: {
 
   const withdrawalId = prepared.withdrawal.id as string;
   let warning: string | null = null;
+  let pendingVerification = false;
 
   await raiseOwnerAlert({
     kind: 'cashout',
@@ -213,8 +214,9 @@ export async function requestWithdrawal(input: {
     accountId: input.account.id,
   });
 
+  let payout: Awaited<ReturnType<typeof createPayout>> | null = null;
   try {
-    const payout = await createPayout({
+    payout = await createPayout({
       amountCents,
       currency: currency.code,
       address,
@@ -222,8 +224,23 @@ export async function requestWithdrawal(input: {
       ipnUrl: `${(process.env.APP_URL || 'http://localhost:3000').replace(/\/$/, '')}/api/nowpayments/ipn`,
       label: `Cashcade payout ${shortId(withdrawalId)}`,
     });
+  } catch (error) {
+    // createPayout only throws when no provider batch exists. From this point
+    // on a batch may be live, so later tracking errors must never refund.
+    const message = error instanceof Error ? error.message : 'Payout engine rejected the request.';
+    await failAndRefund(withdrawalId, input.account.id, amountCents, message);
+    warning = `${message} Your balance was refunded.`;
+  }
 
-    const status = payout.status;
+  if (!payout) {
+    const detail = await getWithdrawalDetail(input.account.id, withdrawalId);
+    return { withdrawal: detail!, warning, pendingVerification, replayed: false };
+  }
+
+  pendingVerification = payout.requiresVerification;
+  const status = payout.requiresVerification ? 'queued' : payout.status;
+
+  try {
     await query(
       `update withdrawals
           set nowpayments_payout_id = $2,
@@ -249,17 +266,33 @@ export async function requestWithdrawal(input: {
     await addEvent(
       withdrawalId,
       status,
-      payout.demo
-        ? `Demo payout engine accepted the request (${payout.cryptoAmount} ${currency.ticker}).`
-        : `NOWPayments accepted the payout batch (${payout.cryptoAmount} ${currency.ticker}).`,
+      payout.requiresVerification
+        ? `NOWPayments created payout batch ${payout.payoutId ?? '—'} and is waiting for 2FA verification. No funds were refunded.`
+        : payout.demo
+          ? `Demo payout engine accepted the request (${payout.cryptoAmount} ${currency.ticker}).`
+          : `NOWPayments accepted the payout batch (${payout.cryptoAmount} ${currency.ticker}).`,
       'nowpayments',
     );
+
+    if (payout.requiresVerification) {
+      await raiseOwnerAlert({
+        kind: 'payout_verification',
+        severity: 'critical',
+        title: `Payout needs 2FA verification · ${formatCents(amountCents)}`,
+        body: `${input.account.username}'s payout batch ${payout.payoutId ?? '—'} was created but not verified. ${payout.verificationError ?? 'Add NOWPAYMENTS_2FA_SECRET so future payouts verify automatically.'}`,
+        url: `/dashboard/withdrawals/${withdrawalId}`,
+        accountId: input.account.id,
+        dedupeKey: `payout-verification:${withdrawalId}`,
+      });
+    }
 
     await notify({
       accountId: input.account.id,
       type: 'cashout',
-      title: 'Withdrawal submitted',
-      body: `${formatCents(amountCents)} in ${currency.ticker} is on its way to your ${currency.network} wallet.`,
+      title: payout.requiresVerification ? 'Withdrawal created · verification pending' : 'Withdrawal submitted',
+      body: payout.requiresVerification
+        ? `${formatCents(amountCents)} in ${currency.ticker} is queued. The payout provider is verifying the batch; funds are not refunded.`
+        : `${formatCents(amountCents)} in ${currency.ticker} is on its way to your ${currency.network} wallet.`,
       url: `/dashboard/withdrawals/${withdrawalId}`,
       toastKey: `withdrawal-submitted:${withdrawalId}`,
     });
@@ -270,17 +303,27 @@ export async function requestWithdrawal(input: {
       currency: currency.code,
     });
   } catch (error) {
-    const message = error instanceof Error ? error.message : 'Payout engine rejected the request.';
-    await failAndRefund(withdrawalId, input.account.id, amountCents, message);
-    warning = `${message} Your balance was refunded.`;
+    console.error('[withdrawal] provider batch created but tracking update failed', error);
+    await raiseOwnerAlert({
+      kind: 'payout_tracking',
+      severity: 'critical',
+      title: `Payout batch created but tracking failed · ${formatCents(amountCents)}`,
+      body: `${input.account.username}'s batch ${payout.payoutId ?? '—'} exists at the provider, but the local tracker could not be updated. Do not refund; reconcile it manually.`,
+      url: `/dashboard/withdrawals/${withdrawalId}`,
+      accountId: input.account.id,
+      dedupeKey: `payout-tracking:${withdrawalId}`,
+    }).catch(() => undefined);
+    pendingVerification = true;
   }
 
   const detail = await getWithdrawalDetail(input.account.id, withdrawalId);
-  return { withdrawal: detail!, warning, replayed: false };
+  return { withdrawal: detail!, warning, pendingVerification, replayed: false };
 }
 
-async function failAndRefund(withdrawalId: string, accountId: string, amountCents: number, reason: string) {
-  await tx(async (client) => {
+async function failAndRefund(withdrawalId: string, accountId: string, amountCents: number, reason: string): Promise<boolean> {
+  // IPN retries and the reconciliation cron can race. Only the transaction that
+  // actually flips the row out of a live status may refund and notify.
+  const refunded = await tx(async (client) => {
     const updated = await client.query(
       `update withdrawals
           set status = 'failed', stage = 'failed', failure_reason = $2, updated_at = now()
@@ -288,7 +331,7 @@ async function failAndRefund(withdrawalId: string, accountId: string, amountCent
         returning id`,
       [withdrawalId, reason.slice(0, 500)],
     );
-    if (!updated.rows.length) return;
+    if (!updated.rows.length) return false;
     await client.query(
       `update accounts
           set balance_cents = balance_cents + $2::bigint,
@@ -318,7 +361,10 @@ async function failAndRefund(withdrawalId: string, accountId: string, amountCent
        values ($1, 'failed', $2, 'system')`,
       [withdrawalId, `Payout failed: ${reason.slice(0, 300)}. Funds were returned to your balance.`],
     );
+    return true;
   });
+
+  if (!refunded) return false;
 
   await notify({
     accountId,
@@ -327,6 +373,7 @@ async function failAndRefund(withdrawalId: string, accountId: string, amountCent
     body: `${formatCents(amountCents)} was returned to your balance. ${reason.slice(0, 160)}`,
     url: `/dashboard/withdrawals/${withdrawalId}`,
     priority: 'high',
+    dedupeKey: `withdrawal-refunded:${withdrawalId}`,
     toastKey: `withdrawal-refunded:${withdrawalId}`,
   });
   await raiseOwnerAlert({
@@ -339,6 +386,7 @@ async function failAndRefund(withdrawalId: string, accountId: string, amountCent
     dedupeKey: `payout-failed:${withdrawalId}`,
   });
   await publish(accountId, 'withdrawal_failed', { id: withdrawalId, reason });
+  return true;
 }
 
 const FINAL_STATUSES = new Set(['completed', 'failed', 'cancelled']);
@@ -373,13 +421,12 @@ async function applyStatus(
     // A failed payout always returns the funds, whether the failure comes from
     // the payout call, a status poll or a NOWPayments IPN callback.
     if (row.status === 'failed') return false;
-    await failAndRefund(
+    return failAndRefund(
       row.id,
       row.account_id,
       Number(row.amount_cents),
       next.failureReason ?? 'The payout provider reported a failure.',
     );
-    return true;
   }
 
   if (next.status === row.status && (next.txHash ?? row.tx_hash) === row.tx_hash) {

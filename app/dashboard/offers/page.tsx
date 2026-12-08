@@ -1,9 +1,12 @@
 import type { Metadata } from 'next';
 import { OffersBrowser } from '@/components/offers/offers-browser';
+import { requireEarningPage } from '@/lib/earning-guard';
 
+export const dynamic = 'force-dynamic';
 export const metadata: Metadata = { title: 'Offer wall' };
 
-export default function OffersPage() {
+export default async function OffersPage() {
+  await requireEarningPage('/dashboard/offers');
   return (
     <div className="space-y-5">
       <div>

@@ -3,7 +3,8 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
-import { ArrowRight, Loader2, Lock, Mail, ShieldCheck, User } from 'lucide-react';
+import { getClientDevice } from '@/lib/device-client';
+import { ArrowRight, BadgeCheck, Loader2, Lock, Mail, ShieldCheck, User, Wallet } from 'lucide-react';
 
 type Mode = 'login' | 'signup';
 
@@ -63,15 +64,17 @@ export function AuthForm({
     setFieldErrors({});
 
     const endpoint = mode === 'login' ? '/api/auth/login' : '/api/auth/signup';
+    const device = getClientDevice();
     const payload =
       mode === 'login'
-        ? { email: form.email, password: form.password }
+        ? { email: form.email, password: form.password, device }
         : {
             email: form.email,
             password: form.password,
             username: form.username,
             country: form.country,
             referral: form.referral,
+            device,
           };
 
     try {
@@ -96,23 +99,64 @@ export function AuthForm({
   }
 
   return (
-    <form onSubmit={onSubmit} className="space-y-4">
-      {googleEnabled && (
-        <div className="space-y-4">
+    <form onSubmit={onSubmit} className="space-y-4 rounded-3xl border border-white/[0.08] bg-ink-900/45 p-4 shadow-[0_30px_90px_-50px_rgba(0,0,0,0.9)] backdrop-blur-sm sm:p-5">
+      <div className="flex rounded-xl border border-white/[0.08] bg-ink-950/50 p-1" role="tablist" aria-label="Account access">
+        <Link
+          href="/login"
+          role="tab"
+          aria-selected={mode === 'login'}
+          className={`flex-1 rounded-lg px-3 py-2 text-center text-xs font-semibold transition ${
+            mode === 'login' ? 'bg-white/[0.08] text-white' : 'text-slate-500 hover:text-slate-300'
+          }`}
+        >
+          Sign in
+        </Link>
+        <Link
+          href="/signup"
+          role="tab"
+          aria-selected={mode === 'signup'}
+          className={`flex-1 rounded-lg px-3 py-2 text-center text-xs font-semibold transition ${
+            mode === 'signup' ? 'bg-white/[0.08] text-white' : 'text-slate-500 hover:text-slate-300'
+          }`}
+        >
+          Create account
+        </Link>
+      </div>
+
+      <div className="space-y-3">
+        {googleEnabled ? (
           <a
             href={`/api/auth/google?next=${encodeURIComponent(nextPath && nextPath.startsWith('/') ? nextPath : '/dashboard')}`}
-            className="btn-ghost w-full justify-center gap-2.5 py-3 text-sm font-semibold"
+            className="group flex min-h-12 w-full items-center justify-center gap-3 rounded-xl bg-white px-4 py-3 text-sm font-semibold text-ink-950 shadow-[0_12px_40px_-20px_rgba(255,255,255,0.6)] transition hover:bg-slate-100 active:translate-y-px"
           >
-            <GoogleMark />
-            {mode === 'login' ? 'Continue with Google' : 'Sign up with Google'}
+            <span className="grid h-7 w-7 place-items-center rounded-full bg-white shadow-sm">
+              <GoogleMark className="h-4 w-4" />
+            </span>
+            {mode === 'login' ? 'Continue with Google' : 'Create account with Google'}
+            <ArrowRight className="ml-auto h-4 w-4 text-ink-950/40 transition group-hover:translate-x-0.5 group-hover:text-ink-950" />
           </a>
-          <div className="flex items-center gap-3" aria-hidden="true">
-            <span className="h-px flex-1 bg-white/[0.08]" />
-            <span className="text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-600">or use email</span>
-            <span className="h-px flex-1 bg-white/[0.08]" />
-          </div>
+        ) : (
+          <button
+            type="button"
+            onClick={() => setError('Google sign-in needs GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET configured first.')}
+            className="flex min-h-12 w-full items-center justify-center gap-3 rounded-xl border border-white/10 bg-white/[0.04] px-4 py-3 text-sm font-semibold text-slate-300 transition hover:border-white/20 hover:bg-white/[0.07]"
+            title="Google OAuth credentials are not configured"
+          >
+            <span className="grid h-7 w-7 place-items-center rounded-full bg-white/90">
+              <GoogleMark className="h-4 w-4" />
+            </span>
+            {mode === 'login' ? 'Continue with Google' : 'Create account with Google'}
+            <span className="ml-auto rounded-md bg-gold/10 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-gold">
+              Setup needed
+            </span>
+          </button>
+        )}
+        <div className="flex items-center gap-3" aria-hidden="true">
+          <span className="h-px flex-1 bg-white/[0.08]" />
+          <span className="text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-600">or use email</span>
+          <span className="h-px flex-1 bg-white/[0.08]" />
         </div>
-      )}
+      </div>
 
       {error && (
         <div className="rounded-xl border border-coral/30 bg-coral/10 px-4 py-3 text-sm text-coral">{error}</div>
@@ -224,10 +268,21 @@ export function AuthForm({
         )}
       </button>
 
-      <p className="flex items-center justify-center gap-1.5 text-center text-[11px] text-slate-500">
-        <ShieldCheck className="h-3.5 w-3.5 text-mint-400/70" />
-        Session cookies · device alerts · <span className="text-slate-400">no card required</span>
-      </p>
+      <div className="grid grid-cols-3 gap-1.5 pt-1">
+        {[
+          { icon: ShieldCheck, label: 'Secure session' },
+          { icon: Wallet, label: 'Crypto payouts' },
+          { icon: BadgeCheck, label: 'No card needed' },
+        ].map((item) => (
+          <span
+            key={item.label}
+            className="flex min-w-0 flex-col items-center gap-1 rounded-xl border border-white/[0.05] bg-white/[0.02] px-1.5 py-2 text-center text-[9px] font-medium text-slate-500"
+          >
+            <item.icon className="h-3.5 w-3.5 text-mint-400/70" />
+            {item.label}
+          </span>
+        ))}
+      </div>
 
       <p className="pt-1 text-center text-sm text-slate-500">
         {mode === 'login' ? (

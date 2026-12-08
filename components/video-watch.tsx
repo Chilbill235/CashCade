@@ -2,7 +2,17 @@
 
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { CheckCircle2, ExternalLink, Loader2, PauseCircle, PlayCircle, ShieldCheck, Timer } from 'lucide-react';
+import {
+  AlertTriangle,
+  CheckCircle2,
+  ExternalLink,
+  Loader2,
+  PauseCircle,
+  PlayCircle,
+  RotateCcw,
+  ShieldCheck,
+  Timer,
+} from 'lucide-react';
 import { formatCents } from '@/lib/format';
 
 type Result = {
@@ -16,6 +26,7 @@ type YTPlayer = {
   getCurrentTime?: () => number;
   pauseVideo?: () => void;
   playVideo?: () => void;
+  seekTo?: (seconds: number, allowSeekAhead?: boolean) => void;
   destroy?: () => void;
 };
 
@@ -46,21 +57,62 @@ export function VideoWatch({
   const mountRef = useRef<HTMLDivElement | null>(null);
   const playerRef = useRef<YTPlayer | null>(null);
   const beatingRef = useRef(false);
+  const lastPositionRef = useRef(0);
+  const baseWatchedRef = useRef(initialWatched);
+  const lastBeatAtRef = useRef(Date.now());
+  const lastResetAtRef = useRef(0);
+
   const [playerReady, setPlayerReady] = useState(false);
   const [playerError, setPlayerError] = useState(false);
   const [playing, setPlaying] = useState(false);
   const [watched, setWatched] = useState(initialWatched);
+  const [displayWatched, setDisplayWatched] = useState(initialWatched);
   const [required, setRequired] = useState(requiredSeconds);
   const [verifying, setVerifying] = useState(false);
   const [result, setResult] = useState<Result | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [warning, setWarning] = useState<string | null>(null);
+
+  const restartPlayer = useCallback((message: string) => {
+    if (Date.now() - lastResetAtRef.current < 1200) return;
+    lastResetAtRef.current = Date.now();
+    lastPositionRef.current = 0;
+    lastBeatAtRef.current = Date.now();
+    baseWatchedRef.current = 0;
+    setWatched(0);
+    setDisplayWatched(0);
+    setWarning(message);
+    setNotice(null);
+    setPlaying(true);
+    try {
+      playerRef.current?.seekTo?.(0, true);
+      playerRef.current?.playVideo?.();
+    } catch {
+      /* player may not be ready yet */
+    }
+  }, []);
 
   const heartbeat = useCallback(
     async (isPlaying: boolean) => {
       if (beatingRef.current || result) return;
       beatingRef.current = true;
       try {
-        const position = Number(playerRef.current?.getCurrentTime?.() ?? 0);
+        let position = Number(playerRef.current?.getCurrentTime?.() ?? 0);
+        const previous = lastPositionRef.current;
+        const secondsSinceBeat = Math.max(0, (Date.now() - lastBeatAtRef.current) / 1000);
+        const expectedMax = Math.max(5, secondsSinceBeat + 3);
+        const jumped = position - previous > expectedMax || position - previous < -1.5;
+
+        // Catch a seek before the round trip so the player restarts immediately.
+        if (jumped) {
+          restartPlayer('Seek detected — the video restarted and the watch timer went back to 0.');
+          position = 0;
+        } else {
+          lastPositionRef.current = position;
+        }
+        lastBeatAtRef.current = Date.now();
+
         const response = await fetch(`/api/watch/${token}`, {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
@@ -72,12 +124,22 @@ export function VideoWatch({
           if (response.status === 429) setPlaying(false);
           return;
         }
+
         setError(null);
-        setWatched(Number(data.progress?.watchedSeconds ?? 0));
+        const nextWatched = Number(data.progress?.watchedSeconds ?? 0);
+        setWatched(nextWatched);
+        baseWatchedRef.current = nextWatched;
+        lastBeatAtRef.current = Date.now();
         setRequired(Number(data.progress?.requiredSeconds ?? requiredSeconds));
+
+        if (data.progress?.reset) {
+          restartPlayer('The server detected a skip — the video and timer were reset.');
+        }
+
         if (data.result) {
           setResult(data.result as Result);
           setPlaying(false);
+          setVerifying(false);
           playerRef.current?.pauseVideo?.();
         } else if (data.progress?.ready) {
           setVerifying(true);
@@ -88,7 +150,7 @@ export function VideoWatch({
         beatingRef.current = false;
       }
     },
-    [token, requiredSeconds, result],
+    [token, requiredSeconds, result, restartPlayer],
   );
 
   // Load the YouTube IFrame API once and attach it to this session's player.
@@ -111,10 +173,18 @@ export function VideoWatch({
           onStateChange: (event: { data: number }) => {
             if (event.data === 1) {
               setPlaying(true);
+              setNotice(null);
+              lastBeatAtRef.current = Date.now();
               void heartbeat(true);
             } else {
               setPlaying(false);
-              if (event.data === 2) void heartbeat(false);
+              if (event.data === 2) {
+                setNotice('Paused — the watch clock is frozen until you press play again.');
+                void heartbeat(false);
+              } else if (event.data === 0) {
+                setNotice('Video ended. Replay it to keep watching.');
+                void heartbeat(false);
+              }
             }
           },
         },
@@ -149,36 +219,55 @@ export function VideoWatch({
     };
   }, [videoId, heartbeat]);
 
-  // If the embed is blocked, say so instead of showing "Loading player…" forever.
   useEffect(() => {
     if (playerReady) return;
     const timer = setTimeout(() => setPlayerError(true), 12_000);
     return () => clearTimeout(timer);
   }, [playerReady]);
 
-  // Heartbeats only while the tab is visible and the player says it is playing.
+  // Fast heartbeats keep the server count close to the player; the display is
+  // interpolated between them so the counter moves every 200ms rather than in
+  // visible 2s jumps.
+  useEffect(() => {
+    if (!playing || result) {
+      setDisplayWatched(Math.min(watched, required));
+      return;
+    }
+    const timer = setInterval(() => {
+      const estimate = baseWatchedRef.current + (Date.now() - lastBeatAtRef.current) / 1000;
+      setDisplayWatched(Math.min(required, Math.max(watched, estimate)));
+    }, 200);
+    return () => clearInterval(timer);
+  }, [playing, result, watched, required]);
+
   useEffect(() => {
     if (!playing || result) return;
     const timer = setInterval(() => {
       if (document.visibilityState === 'visible') void heartbeat(true);
-    }, 4000);
+    }, 2000);
     return () => clearInterval(timer);
   }, [playing, result, heartbeat]);
 
-  // Hiding the tab pauses the player, so background playback cannot farm time.
+  useEffect(() => {
+    if (!warning) return;
+    const timer = setTimeout(() => setWarning(null), 8000);
+    return () => clearTimeout(timer);
+  }, [warning]);
+
   useEffect(() => {
     function onVisibility() {
       if (document.hidden) {
         playerRef.current?.pauseVideo?.();
         setPlaying(false);
-        setError('Paused because the tab was hidden. Press play again to continue.');
+        setNotice('Paused because the tab was hidden. Press play again to continue the clock.');
+        void heartbeat(false);
       }
     }
     document.addEventListener('visibilitychange', onVisibility);
     return () => document.removeEventListener('visibilitychange', onVisibility);
-  }, []);
+  }, [heartbeat]);
 
-  const percent = Math.min(100, Math.round((watched / Math.max(1, required)) * 100));
+  const percent = Math.min(100, Math.round((displayWatched / Math.max(1, required)) * 100));
 
   if (result) {
     return (
@@ -243,26 +332,46 @@ export function VideoWatch({
         </div>
 
         <div className="space-y-3 p-4">
-          <div className="flex items-center justify-between text-[11px]">
-            <span className="flex items-center gap-1.5 text-slate-400">
-              {playing ? <PlayCircle className="h-3.5 w-3.5 text-mint-300" /> : <PauseCircle className="h-3.5 w-3.5 text-slate-500" />}
-              {playing ? 'Watching — keep this tab visible' : playerReady ? 'Press play in the video to start the clock' : 'Preparing player'}
+          <div className="flex items-center justify-between gap-2 text-[11px]">
+            <span className="flex min-w-0 items-center gap-1.5 text-slate-400">
+              {playing ? (
+                <>
+                  <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-mint-400" />
+                  <PlayCircle className="h-3.5 w-3.5 text-mint-300" />
+                  <span className="truncate">Tracking live — keep this tab visible</span>
+                </>
+              ) : (
+                <>
+                  <PauseCircle className="h-3.5 w-3.5 text-slate-500" />
+                  <span className="truncate">
+                    {playerReady ? 'Paused — the clock is stopped' : 'Preparing player'}
+                  </span>
+                </>
+              )}
             </span>
-            <span className="num text-slate-400">
-              {Math.min(watched, required)}s / {required}s
+            <span className="num shrink-0 text-slate-300" aria-live="polite">
+              {Math.min(displayWatched, required).toFixed(1)}s / {required}s
             </span>
           </div>
           <div className="h-2 overflow-hidden rounded-full bg-white/[0.08]">
             <div
-              className="h-full rounded-full bg-gradient-to-r from-mint-500 to-mint-300 transition-all"
+              className="h-full rounded-full bg-gradient-to-r from-mint-500 to-mint-300 transition-[width] duration-200"
               style={{ width: `${percent}%` }}
             />
           </div>
-          <p className="flex items-start gap-1.5 text-[10px] leading-relaxed text-slate-600">
-            <ShieldCheck className="mt-0.5 h-3 w-3 shrink-0" />
-            Server-side wall clock + player position. Seeking, pausing, muting the tab or backgrounding it stops the
-            count. Completion credits automatically the moment both clocks reach {required}s.
-          </p>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="flex items-start gap-1.5 text-[10px] leading-relaxed text-slate-600">
+              <ShieldCheck className="mt-0.5 h-3 w-3 shrink-0" />
+              Server clock + player position. Seeking, skipping, pausing or hiding the tab restarts/stops the count.
+            </p>
+            <button
+              type="button"
+              onClick={() => restartPlayer('Timer restarted from 0.')}
+              className="inline-flex items-center gap-1 text-[10px] font-medium text-slate-500 transition hover:text-slate-300"
+            >
+              <RotateCcw className="h-3 w-3" /> Restart timer
+            </button>
+          </div>
         </div>
       </div>
 
@@ -272,8 +381,15 @@ export function VideoWatch({
         </div>
       )}
 
+      {(warning || notice) && (
+        <div className="flex items-start gap-2 rounded-xl border border-gold/30 bg-gold/[0.07] px-4 py-3 text-[11px] leading-relaxed text-gold" role="status">
+          <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+          {warning || notice}
+        </div>
+      )}
+
       {error && (
-        <div className="rounded-xl border border-gold/30 bg-gold/[0.07] px-4 py-3 text-[11px] leading-relaxed text-gold">
+        <div className="rounded-xl border border-coral/30 bg-coral/[0.07] px-4 py-3 text-[11px] leading-relaxed text-coral">
           {error}
         </div>
       )}

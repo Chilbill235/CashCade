@@ -12,6 +12,7 @@
     "db:seed": "node scripts/db-seed.mjs",
     "vapid": "node scripts/gen-vapid.mjs",
     "payout:check": "node scripts/payout-check.mjs",
+    "refund:drill": "node scripts/refund-drill.mjs",
     "ipn:check": "node scripts/ipn-check.mjs"
   },
   "dependencies": {

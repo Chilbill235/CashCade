@@ -6,30 +6,67 @@ const STABLECOINS = new Set(['usdttrc20', 'usdterc20', 'usdcsol', 'usdcmatic', '
 
 const baseUrl = () => (process.env.NOWPAYMENTS_API_BASE || 'https://api.nowpayments.io/v1').replace(/\/+$/, '');
 
-export function paymentsConfigured(): boolean {
-  return Boolean(
-    process.env.NOWPAYMENTS_API_KEY &&
-      (process.env.NOWPAYMENTS_PAYOUT_TOKEN ||
-        (process.env.NOWPAYMENTS_EMAIL && process.env.NOWPAYMENTS_PASSWORD)),
-  );
+/**
+ * .env templates routinely contain values like `NOWPAYMENTS_PAYOUT_TOKEN=""`.
+ * Treat quoted blanks as absent; otherwise NOWPayments receives an empty
+ * Authorization header and rejects every payout.
+ */
+function envValue(name: string): string | undefined {
+  const raw = process.env[name];
+  if (!raw) return undefined;
+  let value = raw.trim();
+  if (
+    (value.startsWith('"') && value.endsWith('"')) ||
+    (value.startsWith("'") && value.endsWith("'"))
+  ) {
+    value = value.slice(1, -1).trim();
+  }
+  return value || undefined;
 }
 
+const payoutJwtFromEnv = () => envValue('NOWPAYMENTS_PAYOUT_TOKEN') ?? envValue('NOWPAYMENTS_PAYOUT_JWT');
+const payoutCredentials = () => ({
+  email: envValue('NOWPAYMENTS_EMAIL'),
+  password: envValue('NOWPAYMENTS_PASSWORD'),
+});
 const looksLikeJwt = (value: string) => value.split('.').length === 3;
+
+function jwtExpiresAt(token: string): number | null {
+  try {
+    const payload = JSON.parse(Buffer.from(token.split('.')[1] ?? '', 'base64url').toString('utf8'));
+    return typeof payload?.exp === 'number' ? payload.exp * 1000 : null;
+  } catch {
+    return null;
+  }
+}
+
+export function paymentsConfigured(): boolean {
+  const credentials = payoutCredentials();
+  const preset = payoutJwtFromEnv();
+  const presetUsable = Boolean(
+    preset &&
+      looksLikeJwt(preset) &&
+      ((jwtExpiresAt(preset) ?? Number.POSITIVE_INFINITY) > Date.now() + 30_000),
+  );
+  return Boolean(
+    envValue('NOWPAYMENTS_API_KEY') &&
+      (presetUsable || (credentials.email && credentials.password)),
+  );
+}
 
 let authCache: { token: string; expiresAt: number } | null = null;
 
 /** NOWPayments mints a short-lived payout JWT from the account credentials. */
-async function mintPayoutJwt(): Promise<string> {
-  const email = process.env.NOWPAYMENTS_EMAIL;
-  const password = process.env.NOWPAYMENTS_PASSWORD;
+async function mintPayoutJwt(force = false): Promise<string> {
+  const { email, password } = payoutCredentials();
   if (!email || !password) {
     throw new HttpError(
       503,
-      'Live payouts need NOWPAYMENTS_EMAIL + NOWPAYMENTS_PASSWORD (or a JWT in NOWPAYMENTS_PAYOUT_TOKEN).',
+      'Live payouts need NOWPAYMENTS_EMAIL + NOWPAYMENTS_PASSWORD so the payout JWT can be refreshed automatically.',
       'payout_auth_unconfigured',
     );
   }
-  if (authCache && authCache.expiresAt > Date.now() + 30_000) return authCache.token;
+  if (!force && authCache && authCache.expiresAt > Date.now() + 30_000) return authCache.token;
 
   const { response, data } = await npFetch('/auth', {
     method: 'POST',
@@ -44,26 +81,103 @@ async function mintPayoutJwt(): Promise<string> {
   }
 
   const token = String(data.token);
-  let expiresAt = Date.now() + 4 * 60_000;
-  try {
-    const payload = JSON.parse(Buffer.from(token.split('.')[1] ?? '', 'base64url').toString('utf8'));
-    if (payload?.exp) expiresAt = Number(payload.exp) * 1000;
-  } catch {
-    /* opaque token — fall back to the short cache window */
-  }
+  const expiresAt = jwtExpiresAt(token) ?? Date.now() + 4 * 60_000;
   authCache = { token, expiresAt };
   return token;
 }
 
 async function payoutAuthHeaders(): Promise<Record<string, string>> {
-  const preset = process.env.NOWPAYMENTS_PAYOUT_TOKEN?.trim();
+  const preset = payoutJwtFromEnv();
   if (preset) {
-    // Dashboard-issued JWT, or the legacy email-verification token.
-    return looksLikeJwt(preset)
-      ? { Authorization: `Bearer ${preset}` }
-      : { 'x-email-verification-token': preset };
+    if (!looksLikeJwt(preset)) {
+      throw new HttpError(
+        503,
+        'NOWPAYMENTS_PAYOUT_TOKEN is not a payout JWT. Set NOWPAYMENTS_EMAIL + NOWPAYMENTS_PASSWORD for automatic JWT refresh instead.',
+        'payout_auth_unconfigured',
+      );
+    }
+    const expiresAt = jwtExpiresAt(preset);
+    if (expiresAt && expiresAt <= Date.now() + 30_000) {
+      const { email, password } = payoutCredentials();
+      if (!email || !password) {
+        throw new HttpError(
+          503,
+          'The NOWPayments payout JWT has expired. Add NOWPAYMENTS_EMAIL + NOWPAYMENTS_PASSWORD so it can be refreshed automatically.',
+          'payout_auth_expired',
+        );
+      }
+      return { Authorization: `Bearer ${await mintPayoutJwt(true)}` };
+    }
+    return { Authorization: `Bearer ${preset}` };
   }
   return { Authorization: `Bearer ${await mintPayoutJwt()}` };
+}
+
+async function payoutFetch(path: string, init: RequestInit = {}) {
+  let result = await npFetch(path, { ...init, headers: { ...(init.headers ?? {}), ...(await payoutAuthHeaders()) } });
+  // A JWT can be revoked or expire between cache checks. Refresh once and retry
+  // when the account credentials are available.
+  if (result.response.status === 401) {
+    const { email, password } = payoutCredentials();
+    if (email && password) {
+      authCache = null;
+      result = await npFetch(path, { ...init, headers: { ...(init.headers ?? {}), ...(await payoutAuthHeaders()) } });
+    }
+  }
+  return result;
+}
+
+/** RFC 6238 TOTP (SHA-1, 6 digits, 30s) for automatic payout verification. */
+function base32Decode(input: string): Buffer {
+  const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+  const clean = input.replace(/[^A-Z2-7]/gi, '').toUpperCase();
+  let bits = 0;
+  let value = 0;
+  const bytes: number[] = [];
+  for (const character of clean) {
+    const index = alphabet.indexOf(character);
+    if (index === -1) continue;
+    value = (value << 5) | index;
+    bits += 5;
+    if (bits >= 8) {
+      bytes.push((value >>> (bits - 8)) & 0xff);
+      bits -= 8;
+    }
+  }
+  return Buffer.from(bytes);
+}
+
+function payoutTotp(): string | null {
+  const secret = envValue('NOWPAYMENTS_2FA_SECRET');
+  if (!secret) return null;
+  const key = base32Decode(secret);
+  if (!key.length) return null;
+  const counter = Math.floor(Date.now() / 1000 / 30);
+  const buffer = Buffer.alloc(8);
+  buffer.writeUInt32BE(Math.floor(counter / 2 ** 32), 0);
+  buffer.writeUInt32BE(counter % 2 ** 32, 4);
+  const digest = createHmac('sha1', key).update(buffer).digest();
+  const offset = digest[digest.length - 1] & 0x0f;
+  const code = ((digest.readUInt32BE(offset) & 0x7fffffff) % 1_000_000).toString().padStart(6, '0');
+  return code;
+}
+
+async function verifyPayoutBatch(batchId: string): Promise<{ verified: boolean; error?: string }> {
+  const code = payoutTotp();
+  if (!code) {
+    return { verified: false, error: 'NOWPAYMENTS_2FA_SECRET is not configured.' };
+  }
+  const { response, data } = await payoutFetch(`/payout/${encodeURIComponent(batchId)}/verify`, {
+    method: 'POST',
+    body: JSON.stringify({ verification_code: code }),
+  });
+  if (!response.ok) {
+    return {
+      verified: false,
+      error: data?.message || data?.error || `Payout verification returned HTTP ${response.status}.`,
+    };
+  }
+  return { verified: true };
 }
 
 /**
@@ -72,8 +186,10 @@ async function payoutAuthHeaders(): Promise<Record<string, string>> {
  * unless CASHOUT_DEMO_MODE is explicitly true.
  */
 export function demoPayoutsEnabled(): boolean {
-  if (process.env.CASHOUT_DEMO_MODE === 'true') return true;
-  return !paymentsConfigured();
+  if (envValue('CASHOUT_DEMO_MODE') === 'true') return true;
+  // An API key means the deployment is trying to pay live. Never silently fake
+  // a withdrawal just because payout auth is incomplete.
+  return !envValue('NOWPAYMENTS_API_KEY');
 }
 
 export function mapPayoutStatus(raw?: string | null): WithdrawalStatus {
@@ -116,15 +232,16 @@ export const stageForStatus = (status: string): string => {
 };
 
 async function npFetch(path: string, init: RequestInit = {}) {
-  if (!process.env.NOWPAYMENTS_API_KEY) {
+  const apiKey = envValue('NOWPAYMENTS_API_KEY');
+  if (!apiKey) {
     throw new HttpError(503, 'NOWPayments is not configured on this deployment.', 'payments_unconfigured');
   }
   const response = await fetch(`${baseUrl()}${path}`, {
     ...init,
     // A hung provider must never hold a page render open.
-    signal: init.signal ?? AbortSignal.timeout(Number(process.env.NOWPAYMENTS_TIMEOUT_MS || 12_000)),
+    signal: init.signal ?? AbortSignal.timeout(Number(envValue('NOWPAYMENTS_TIMEOUT_MS') || '12000')),
     headers: {
-      'x-api-key': process.env.NOWPAYMENTS_API_KEY,
+      'x-api-key': apiKey,
       'content-type': 'application/json',
       ...(init.headers ?? {}),
     },
@@ -164,6 +281,9 @@ export type PayoutStart = {
   status: WithdrawalStatus;
   txHash: string | null;
   cryptoAmount: number;
+  /** A live batch exists but still needs its 2FA verification call. */
+  requiresVerification: boolean;
+  verificationError: string | null;
 };
 
 export async function createPayout(input: {
@@ -174,11 +294,20 @@ export async function createPayout(input: {
   ipnUrl: string;
   label: string;
 }): Promise<PayoutStart> {
-  const cryptoAmount = demoPayoutsEnabled()
+  const demo = demoPayoutsEnabled();
+  if (!demo && !paymentsConfigured()) {
+    throw new HttpError(
+      503,
+      'Live payouts are paused: add NOWPAYMENTS_EMAIL + NOWPAYMENTS_PASSWORD (or a valid payout JWT) so the provider can authenticate. No payout was created.',
+      'payout_auth_unconfigured',
+    );
+  }
+
+  const cryptoAmount = demo
     ? Number(((input.amountCents / 100) * (STABLECOINS.has(input.currency) ? 1 : 0.000016)).toFixed(8))
     : await quoteCryptoAmount(input.amountCents, input.currency);
 
-  if (demoPayoutsEnabled()) {
+  if (demo) {
     return {
       demo: true,
       payoutId: `demo_${randomBytes(6).toString('hex')}`,
@@ -186,12 +315,13 @@ export async function createPayout(input: {
       status: 'queued',
       txHash: null,
       cryptoAmount,
+      requiresVerification: false,
+      verificationError: null,
     };
   }
 
-  const { response, data } = await npFetch('/payout', {
+  const { response, data } = await payoutFetch('/payout', {
     method: 'POST',
-    headers: await payoutAuthHeaders(),
     body: JSON.stringify({
       ipn_callback_url: input.ipnUrl,
       external_id: input.externalId,
@@ -220,13 +350,39 @@ export async function createPayout(input: {
   }
 
   const withdrawal = Array.isArray(data?.withdrawals) ? data.withdrawals[0] : null;
+  const payoutId =
+    data?.id != null
+      ? String(data.id)
+      : data?.batch_withdrawal_id != null
+        ? String(data.batch_withdrawal_id)
+        : null;
+  const rawStatus = String(data?.status ?? withdrawal?.status ?? 'creating').toLowerCase();
+  const needsVerification = Boolean(payoutId) && ['creating', 'waiting', 'new'].includes(rawStatus);
+  let verificationError: string | null = null;
+
+  if (needsVerification && payoutId) {
+    // The batch already exists at this point. A verification timeout or auth
+    // error must leave it queued for manual verification, never bubble up and
+    // trigger a refund while the provider may still send the payout.
+    try {
+      const verification = await verifyPayoutBatch(payoutId);
+      if (!verification.verified) {
+        verificationError = verification.error ?? 'Payout verification failed.';
+      }
+    } catch (error) {
+      verificationError = error instanceof Error ? error.message : 'Payout verification request failed.';
+    }
+  }
+
   return {
     demo: false,
-    payoutId: data?.id != null ? String(data.id) : null,
+    payoutId,
     withdrawalId: withdrawal?.id != null ? String(withdrawal.id) : null,
     status: mapPayoutStatus(data?.status ?? withdrawal?.status),
     txHash: withdrawal?.hash ?? null,
     cryptoAmount,
+    requiresVerification: needsVerification && Boolean(verificationError),
+    verificationError,
   };
 }
 

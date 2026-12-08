@@ -4,6 +4,7 @@ import { redirect } from 'next/navigation';
 import { ArrowLeft, LifeBuoy, Lock, Mail, ShieldAlert, Snowflake } from 'lucide-react';
 import { getSessionAccount } from '@/lib/auth';
 import { SuspendedActions } from '@/components/auth/suspended-actions';
+import { SuspendedWatcher } from '@/components/auth/suspended-watcher';
 
 export const metadata: Metadata = { title: 'Account unavailable', robots: { index: false, follow: false } };
 export const dynamic = 'force-dynamic';
@@ -11,10 +12,11 @@ export const dynamic = 'force-dynamic';
 export default async function SuspendedPage({
   searchParams,
 }: {
-  searchParams: Promise<{ state?: string }>;
+  searchParams: Promise<{ state?: string; reason?: string }>;
 }) {
   const account = await getSessionAccount().catch(() => null);
   const query = await searchParams;
+  const blocked = query.state === 'blocked';
 
   if (!account) {
     return (
@@ -40,10 +42,18 @@ export default async function SuspendedPage({
     );
   }
 
-  if (account.status === 'active') redirect('/dashboard');
+  if (account.status === 'active' && !blocked) redirect('/dashboard');
 
   const banned = account.status === 'banned' || query.state === 'banned';
-  const reason = account.status_reason;
+  const blockReason =
+    query.reason === 'vpn_blocked'
+      ? 'VPN, proxy or hosting network detected. Disconnect the VPN and retry.'
+      : query.reason === 'device_banned'
+        ? 'This device or browser is blocked for offer-policy violations.'
+        : query.reason === 'ip_banned'
+          ? 'This network is blocked by our fraud-prevention policy.'
+          : 'Access from this network was blocked by our fraud-prevention policy.';
+  const reason = blocked ? blockReason : account.status_reason;
 
   return (
     <div className="shell flex min-h-dvh max-w-lg flex-col justify-center py-16">
@@ -66,23 +76,27 @@ export default async function SuspendedPage({
           </span>
           <div>
             <p className={`text-[10px] font-semibold uppercase tracking-[0.18em] ${banned ? 'text-coral' : 'text-sky-300'}`}>
-              {banned ? 'Account banned' : 'Account frozen'}
+              {blocked ? 'Access restricted' : banned ? 'Account banned' : 'Account frozen'}
             </p>
-            <h1 className="h-display text-xl font-semibold">{banned ? 'Your account is banned' : 'Your account is frozen'}</h1>
+            <h1 className="h-display text-xl font-semibold">
+              {blocked ? 'Earning access is blocked' : banned ? 'Your account is banned' : 'Your account is frozen'}
+            </h1>
           </div>
         </div>
 
         <div className="space-y-4 px-6 py-6">
           <p className="text-sm leading-relaxed text-slate-300">
-            {banned
-              ? `Signed in as ${account.username} (${account.email}). This account can no longer complete offers or request payouts.`
-              : `Signed in as ${account.username} (${account.email}). Earning and cashouts are paused while we review your account, but you can still browse your dashboard.`}
+            {blocked
+              ? `Signed in as ${account.username} (${account.email}). Offers and cashouts are blocked until the network or device issue is resolved.`
+              : banned
+                ? `Signed in as ${account.username} (${account.email}). This account can no longer complete offers or request payouts.`
+                : `Signed in as ${account.username} (${account.email}). Earning and cashouts are paused while we review your account, but you can still browse your dashboard.`}
           </p>
 
           <div className="rounded-xl border border-white/[0.07] bg-ink-950/60 px-4 py-3">
             <p className="label">Reason on record</p>
             <p className="mt-1 text-sm text-white">
-              {reason || (banned ? 'Offer policy violation.' : 'Manual review in progress.')}
+              {reason || (blocked ? blockReason : banned ? 'Offer policy violation.' : 'Manual review in progress.')}
             </p>
           </div>
 
@@ -111,7 +125,8 @@ export default async function SuspendedPage({
           </div>
         </div>
       </div>
-      <p className="mt-4 text-center text-[11px] text-slate-600">
+      <SuspendedWatcher status={account.status} statusReason={reason} blocked={blocked} />
+      <p className="mt-2 text-center text-[11px] text-slate-600">
         Cashcade Trust &amp; Safety · case notes are kept for 12 months
       </p>
     </div>

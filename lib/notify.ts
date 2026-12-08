@@ -1,6 +1,7 @@
 import { one, query } from './db';
 import { publish } from './realtime';
 import { pushConfigured, sendPushToAccount, withinQuietHours, type PushAction } from './push';
+import { isAccountOnPage } from './presence';
 
 export type NotificationType = 'login' | 'cashout' | 'offer' | 'bonus' | 'system' | 'marketing';
 
@@ -30,6 +31,7 @@ export type Prefs = {
   quiet_hours_start: number;
   quiet_hours_end: number;
   timezone: string;
+  weekly_goal_cents: number;
 };
 
 const DEFAULT_PREFS: Prefs = {
@@ -43,6 +45,7 @@ const DEFAULT_PREFS: Prefs = {
   quiet_hours_start: 22,
   quiet_hours_end: 8,
   timezone: 'UTC',
+  weekly_goal_cents: 0,
 };
 
 const PREF_FOR_TYPE: Record<NotificationType, keyof Prefs> = {
@@ -57,7 +60,7 @@ const PREF_FOR_TYPE: Record<NotificationType, keyof Prefs> = {
 export async function getPrefs(accountId: string): Promise<Prefs> {
   const row = await one<Prefs>(
     `select login_alerts, cashout_updates, offer_updates, bonus_alerts, marketing, push_enabled,
-            quiet_hours_enabled, quiet_hours_start, quiet_hours_end, timezone
+            quiet_hours_enabled, quiet_hours_start, quiet_hours_end, timezone, weekly_goal_cents
        from notification_prefs where account_id = $1`,
     [accountId],
   );
@@ -129,7 +132,10 @@ export async function notify(input: NotifyInput): Promise<string | null> {
   const isUrgent = input.priority === 'high';
   const quiet = withinQuietHours(prefs) && !isUrgent;
 
-  if (input.push !== false && prefs.push_enabled && pushConfigured() && !quiet) {
+  // While the user is actively looking at a focused tab, the SSE toast is the
+  // notification. Push is reserved for hidden/unfocused/closed tabs.
+  const onPage = await isAccountOnPage(input.accountId).catch(() => false);
+  if (input.push !== false && !onPage && prefs.push_enabled && pushConfigured() && !quiet) {
     await sendPushToAccount(
       input.accountId,
       {

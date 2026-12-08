@@ -71,7 +71,7 @@ export async function GET(req: Request) {
         accountId: row.id,
         type: 'system',
         title: `${Number(row.unread)} updates waiting`,
-        body: 'Payout stages, offer credits and security alerts are in your notification centre.',
+        body: 'Payout stages, offer credits and security alerts are in your notification center.',
         url: '/dashboard/notifications',
         dedupeKey: `digest-${new Date().toISOString().slice(0, 10)}`,
         push: false,

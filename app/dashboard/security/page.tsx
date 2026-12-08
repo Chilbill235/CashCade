@@ -124,7 +124,7 @@ export default function SecurityPage() {
   return (
     <div className="space-y-5">
       <div>
-        <h1 className="h-display text-2xl font-semibold sm:text-3xl">Security centre</h1>
+        <h1 className="h-display text-2xl font-semibold sm:text-3xl">Security center</h1>
         <p className="mt-1 text-sm text-slate-500">
           Device history, login attempts, data export and account closure — all in one place.
         </p>

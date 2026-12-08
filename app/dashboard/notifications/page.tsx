@@ -1,12 +1,12 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Bell, BellRing, CheckCheck, CheckCircle2, ExternalLink, Loader2, Send, Settings2, Smartphone, Sparkles, Trash2, XCircle } from 'lucide-react';
 import { useLive } from '@/components/live-provider';
 import { Badge, Empty } from '@/components/ui';
 import { PushToggle } from '@/components/push-toggle';
-import { formatDateTime, relativeTime } from '@/lib/format';
+import { formatDate, formatDateTime, relativeTime } from '@/lib/format';
 import type { NotificationView } from '@/lib/types';
 
 const FILTERS = [
@@ -120,6 +120,25 @@ export default function NotificationsPage() {
     return true;
   });
 
+  // Day headings make a long history scannable; the buckets follow the
+  // viewer's local calendar rather than UTC.
+  const grouped = useMemo(() => {
+    const dayKey = (date: Date) => `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`;
+    const today = new Date();
+    const todayKey = dayKey(today);
+    const yesterdayKey = dayKey(new Date(today.getTime() - 86_400_000));
+    const buckets = new Map<string, NotificationView[]>();
+    for (const notification of visible) {
+      const created = new Date(notification.createdAt);
+      const key = dayKey(created);
+      const label = key === todayKey ? 'Today' : key === yesterdayKey ? 'Yesterday' : formatDate(created);
+      const bucket = buckets.get(label);
+      if (bucket) bucket.push(notification);
+      else buckets.set(label, [notification]);
+    }
+    return Array.from(buckets, ([label, items]) => ({ label, items }));
+  }, [visible]);
+
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
@@ -129,7 +148,7 @@ export default function NotificationsPage() {
             {snapshot.stats.unread} unread · delivered in-app and by browser push when enabled.
           </p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex w-full flex-wrap gap-2 sm:w-auto sm:justify-end">
           <Link href="/dashboard/settings?tab=notifications" className="btn-ghost btn-sm">
             <Settings2 className="h-3.5 w-3.5" />
             Preferences
@@ -144,7 +163,7 @@ export default function NotificationsPage() {
             <Trash2 className="h-3.5 w-3.5" />
             {clearing ? 'Clearing…' : 'Clear all'}
           </button>
-          <button type="button" onClick={markAll} className="btn-primary btn-sm">
+          <button type="button" onClick={markAll} className="btn-primary btn-sm flex-1 justify-center sm:flex-none">
             <CheckCheck className="h-3.5 w-3.5" />
             Mark all read
           </button>
@@ -184,55 +203,64 @@ export default function NotificationsPage() {
               />
             </div>
           ) : (
-            <div className="divide-y divide-white/[0.05]">
-              {visible.map((notification) => (
-                <div
-                  key={notification.id}
-                  className={`group flex gap-3 px-5 py-4 transition hover:bg-white/[0.02] ${
-                    notification.readAt ? 'opacity-70' : ''
-                  }`}
-                >
-                  <span
-                    className={`mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-lg text-xs font-semibold ${
-                      notification.type === 'cashout'
-                        ? 'bg-mint-400/15 text-mint-300'
-                        : notification.type === 'login'
-                          ? 'bg-plum-500/15 text-plum-300'
-                          : notification.type === 'bonus'
-                            ? 'bg-gold/15 text-gold'
-                            : 'bg-sky-400/15 text-sky-300'
-                    }`}
-                  >
-                    {notification.icon ?? notification.type.slice(0, 1).toUpperCase()}
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-2">
-                      <p className="truncate text-sm font-medium text-white">{notification.title}</p>
-                      {!notification.readAt && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-mint-400" />}
-                      {notification.priority === 'high' && <Badge tone="coral">priority</Badge>}
-                    </div>
-                    <p className="mt-1 text-xs leading-relaxed text-slate-500">{notification.body}</p>
-                    <div className="mt-1.5 flex items-center gap-3 text-[10px] text-slate-600">
-                      <span>{formatDateTime(notification.createdAt)}</span>
-                      {notification.url && (
-                        <Link
-                          href={notification.url}
-                          onClick={() => void markOne(notification.id)}
-                          className="inline-flex items-center gap-1 text-mint-300/80 hover:text-mint-300"
+            <div>
+              {grouped.map((group) => (
+                <div key={group.label}>
+                  <p className="border-b border-white/[0.04] bg-white/[0.02] px-5 py-2 text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-600">
+                    {group.label}
+                  </p>
+                  <div className="divide-y divide-white/[0.05]">
+                    {group.items.map((notification) => (
+                      <div
+                        key={notification.id}
+                        className={`group flex gap-3 px-5 py-4 transition hover:bg-white/[0.02] ${
+                          notification.readAt ? 'opacity-70' : ''
+                        }`}
+                      >
+                        <span
+                          className={`mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-lg text-xs font-semibold ${
+                            notification.type === 'cashout'
+                              ? 'bg-mint-400/15 text-mint-300'
+                              : notification.type === 'login'
+                                ? 'bg-plum-500/15 text-plum-300'
+                                : notification.type === 'bonus'
+                                  ? 'bg-gold/15 text-gold'
+                                  : 'bg-sky-400/15 text-sky-300'
+                          }`}
                         >
-                          Open <ExternalLink className="h-2.5 w-2.5" />
-                        </Link>
-                      )}
-                      {!notification.readAt && (
-                        <button
-                          type="button"
-                          onClick={() => void markOne(notification.id)}
-                          className="opacity-0 transition group-hover:opacity-100"
-                        >
-                          Mark read
-                        </button>
-                      )}
-                    </div>
+                          {notification.icon ?? notification.type.slice(0, 1).toUpperCase()}
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-2">
+                            <p className="truncate text-sm font-medium text-white">{notification.title}</p>
+                            {!notification.readAt && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-mint-400" />}
+                            {notification.priority === 'high' && <Badge tone="coral">priority</Badge>}
+                          </div>
+                          <p className="mt-1 text-xs leading-relaxed text-slate-500">{notification.body}</p>
+                          <div className="mt-1.5 flex items-center gap-3 text-[10px] text-slate-600">
+                            <span>{formatDateTime(notification.createdAt)}</span>
+                            {notification.url && (
+                              <Link
+                                href={notification.url}
+                                onClick={() => void markOne(notification.id)}
+                                className="inline-flex items-center gap-1 text-mint-300/80 hover:text-mint-300"
+                              >
+                                Open <ExternalLink className="h-2.5 w-2.5" />
+                              </Link>
+                            )}
+                            {!notification.readAt && (
+                              <button
+                                type="button"
+                                onClick={() => void markOne(notification.id)}
+                                className="opacity-0 transition group-hover:opacity-100"
+                              >
+                                Mark read
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    ))}
                   </div>
                 </div>
               ))}

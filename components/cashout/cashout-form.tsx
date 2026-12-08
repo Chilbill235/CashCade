@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowRight,
@@ -71,6 +71,18 @@ export function CashoutForm() {
   >([]);
   const [saveAddress, setSaveAddress] = useState(true);
   const [addressLabel, setAddressLabel] = useState('');
+  const formStepRef = useRef<HTMLDivElement | null>(null);
+  const confirmRef = useRef<HTMLButtonElement | null>(null);
+
+  // Keep the primary action in view when entering review. Submitting no longer
+  // swaps the whole panel, so the page cannot jump to the bottom.
+  useEffect(() => {
+    if (step !== 'review') return;
+    const frame = requestAnimationFrame(() =>
+      confirmRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }),
+    );
+    return () => cancelAnimationFrame(frame);
+  }, [step]);
 
   const loadMeta = useCallback(async () => {
     setLoadError(false);
@@ -125,7 +137,9 @@ export function CashoutForm() {
   const feeCents = currency?.feeCents ?? 0;
   const receiveCents = Math.max(0, amountCents - feeCents);
   const currencyAddresses = savedAddresses.filter((item) => item.currency === currencyCode);
-  const canReview = Boolean(currency) && amountCents >= effectiveMin && !overBalance && !addressLooksShort;
+  const providerReady = Boolean(meta && (meta.providers.demoPayouts || meta.providers.nowpayments));
+  const canReview =
+    providerReady && Boolean(currency) && amountCents >= effectiveMin && !overBalance && !addressLooksShort;
   const progress = ownerBypass
     ? balance > 0
       ? 100
@@ -159,8 +173,15 @@ export function CashoutForm() {
     setStep('review');
   }
 
+  function backToForm() {
+    setStep('form');
+    requestAnimationFrame(() =>
+      formStepRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }),
+    );
+  }
+
   async function confirm() {
-    if (!currency) return;
+    if (!currency || !providerReady) return;
     setStep('sending');
     setError(null);
     try {
@@ -179,21 +200,37 @@ export function CashoutForm() {
       const data = await response.json().catch(() => ({}));
       if (!response.ok) {
         setError(data?.error ?? 'Cashout failed. Please try again.');
-        setStep('form');
+        backToForm();
         return;
       }
       await refresh();
       if (data.warning) {
         toast(data.warning, 'error', 'Payout refunded', undefined, data.withdrawal?.id ? `withdrawal-refunded:${data.withdrawal.id}` : undefined);
         setError(data.warning);
-        setStep('form');
+        backToForm();
         return;
       }
-      toast(`${formatCents(amountCents)} is on the way`, 'success', 'Withdrawal created', undefined, `withdrawal-submitted:${data.withdrawal.id}`);
+      if (data.pendingVerification) {
+        toast(
+          `${formatCents(amountCents)} is queued while the provider verifies the batch. Your balance is not refunded.`,
+          'info',
+          'Withdrawal created · verification pending',
+          undefined,
+          `withdrawal-submitted:${data.withdrawal.id}`,
+        );
+      } else {
+        toast(
+          `${formatCents(amountCents)} is on the way`,
+          'success',
+          'Withdrawal created',
+          undefined,
+          `withdrawal-submitted:${data.withdrawal.id}`,
+        );
+      }
       router.push(`/dashboard/withdrawals/${data.withdrawal.id}`);
     } catch {
       setError('Network error while requesting the payout.');
-      setStep('form');
+      backToForm();
     }
   }
 
@@ -220,7 +257,7 @@ export function CashoutForm() {
 
   return (
     <div className="grid gap-5 grid-cols-1 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
-      <div className="card overflow-hidden">
+      <div data-tour="cashout-form" className="card overflow-hidden">
         <div className="flex items-center justify-between gap-3 border-b border-white/[0.06] px-5 py-4">
           <div className="flex min-w-0 items-center gap-2.5">
             <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-mint-400/10 text-mint-300">
@@ -233,21 +270,27 @@ export function CashoutForm() {
               <p className="truncate text-[11px] text-slate-500">
                 {meta.providers.demoPayouts
                   ? 'Demo payout engine · full lifecycle simulated'
-                  : 'Live NOWPayments payout batch'}
+                  : meta.providers.nowpayments
+                    ? 'Live NOWPayments payout batch'
+                    : 'Payout provider auth is not configured'}
               </p>
             </div>
           </div>
-          <Badge tone={meta.providers.demoPayouts ? 'gold' : 'mint'}>
+          <Badge
+            tone={
+              meta.providers.demoPayouts ? 'gold' : meta.providers.nowpayments ? 'mint' : 'coral'
+            }
+          >
             <Radio className="h-3 w-3" />
-            {meta.providers.demoPayouts ? 'demo' : 'live'}
+            {meta.providers.demoPayouts ? 'demo' : meta.providers.nowpayments ? 'live' : 'offline'}
           </Badge>
         </div>
 
-        {step === 'review' ? (
+        {step === 'review' || step === 'sending' ? (
           <div className="animate-fade-up p-5">
             <button
               type="button"
-              onClick={() => setStep('form')}
+              onClick={backToForm}
               className="inline-flex items-center gap-1 text-[11px] text-slate-500 transition hover:text-white"
             >
               <ChevronLeft className="h-3.5 w-3.5" /> Edit details
@@ -304,12 +347,27 @@ export function CashoutForm() {
               </p>
             )}
 
-            <div className="mt-5 flex gap-2">
-              <button type="button" onClick={confirm} className="btn-primary flex-1 py-3">
-                <Lock className="h-4 w-4" />
-                Confirm & send {formatCents(amountCents)}
+            <div className="mt-5 flex flex-col gap-2 sm:flex-row">
+              <button
+                ref={confirmRef}
+                type="button"
+                onClick={confirm}
+                disabled={!providerReady || step === 'sending'}
+                className="btn-primary flex-1 py-3 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {step === 'sending' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Lock className="h-4 w-4" />}
+                {step === 'sending'
+                  ? 'Submitting safely…'
+                  : providerReady
+                    ? `Confirm & send ${formatCents(amountCents)}`
+                    : 'Payouts unavailable'}
               </button>
-              <button type="button" onClick={() => setStep('form')} className="btn-ghost">
+              <button
+                type="button"
+                onClick={backToForm}
+                disabled={step === 'sending'}
+                className="btn-ghost justify-center sm:w-auto"
+              >
                 Cancel
               </button>
             </div>
@@ -318,7 +376,7 @@ export function CashoutForm() {
             </p>
           </div>
         ) : (
-          <div className="space-y-5 p-4 sm:p-5">
+          <div ref={formStepRef} className="space-y-5 p-4 sm:p-5">
             {ownerBypass && (
               <div className="flex items-start gap-2.5 rounded-2xl border border-gold/30 bg-gold/[0.07] px-3.5 py-3">
                 <Crown className="mt-0.5 h-4 w-4 shrink-0 text-gold" />
@@ -541,7 +599,7 @@ export function CashoutForm() {
               </div>
             </div>
 
-            <button type="button" onClick={beginReview} disabled={!canReview} className="btn-primary w-full py-3">
+            <button type="button" onClick={beginReview} disabled={!canReview} className="btn-primary w-full py-3 disabled:cursor-not-allowed disabled:opacity-50">
               Review withdrawal
               <ArrowRight className="h-4 w-4" />
             </button>
@@ -580,7 +638,14 @@ export function CashoutForm() {
           <p className="label">Payout engine</p>
           <div className="mt-3 space-y-2.5">
             {[
-              ['Provider', meta.providers.nowpayments ? 'NOWPayments (live)' : 'Demo engine'],
+              [
+                'Provider',
+                meta.providers.demoPayouts
+                  ? 'Demo engine'
+                  : meta.providers.nowpayments
+                    ? 'NOWPayments (live)'
+                    : 'NOWPayments (auth missing)',
+              ],
               ['Method', 'Crypto only'],
               ['Minimum', ownerBypass ? 'None (owner)' : meta.rule.firstCashout ? '$10.00 first payout' : '$5.00 / 5% rule'],
               ['Tracking', 'Tx hash + explorer'],
@@ -595,6 +660,12 @@ export function CashoutForm() {
             <p className="mt-3 rounded-xl border border-gold/25 bg-gold/[0.07] px-3 py-2.5 text-[10px] leading-relaxed text-gold">
               Demo mode is active because NOWPayments keys are missing or CASHOUT_DEMO_MODE=true. Payouts progress
               through queued → processing → broadcast → confirmed on a timer so you can explore tracking end to end.
+            </p>
+          )}
+          {!meta.providers.demoPayouts && !meta.providers.nowpayments && (
+            <p className="mt-3 rounded-xl border border-coral/25 bg-coral/[0.07] px-3 py-2.5 text-[10px] leading-relaxed text-coral">
+              Live payouts are paused because the provider credentials are incomplete. Requests are refunded safely; an
+              admin needs to finish the NOWPayments JWT setup.
             </p>
           )}
         </div>

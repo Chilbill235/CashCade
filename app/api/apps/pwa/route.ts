@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { handler, ok, readJson, assertSameOrigin, clientIp, userAgent, HttpError } from '@/lib/api';
 import { requireAccount, assertNotFrozen } from '@/lib/auth';
 import { assertIpAllowed } from '@/lib/moderation';
+import { assertNetworkAllowed, assertSessionDeviceAllowed } from '@/lib/device';
 import { recordPwaEvent } from '@/lib/apps';
 import { rateLimit } from '@/lib/rate-limit';
 
@@ -21,6 +22,8 @@ export async function POST(req: Request) {
     assertNotFrozen(account);
     const ip = clientIp(req);
     await assertIpAllowed(ip);
+    await assertSessionDeviceAllowed(account.id);
+    await assertNetworkAllowed(ip);
     await rateLimit(`pwa:${account.id}`, 30, 300);
 
     const body = schema.parse(await readJson(req));

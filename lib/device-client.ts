@@ -1,0 +1,63 @@
+'use client';
+
+export type ClientDevice = {
+  id: string;
+  fingerprint: string;
+  platform: string;
+  timezone: string;
+  language: string;
+  screen: string;
+  touch: boolean;
+  memory?: number;
+};
+
+const KEY = 'cashcade_device_id';
+
+function uuid() {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') return crypto.randomUUID();
+  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`;
+}
+
+export function getClientDevice(): ClientDevice {
+  let id = '';
+  try {
+    id = localStorage.getItem(KEY) ?? '';
+    if (!id) {
+      id = uuid();
+      localStorage.setItem(KEY, id);
+    }
+  } catch {
+    id = uuid();
+  }
+
+  const nav = typeof navigator !== 'undefined' ? navigator : undefined;
+  const screenValue = typeof window !== 'undefined' ? `${window.screen.width}x${window.screen.height}x${window.screen.colorDepth}` : '';
+  const timezone = (() => {
+    try {
+      return Intl.DateTimeFormat().resolvedOptions().timeZone || '';
+    } catch {
+      return '';
+    }
+  })();
+  const fingerprint = [
+    id,
+    nav?.userAgent ?? '',
+    nav?.platform ?? '',
+    nav?.language ?? '',
+    screenValue,
+    timezone,
+    String(nav?.hardwareConcurrency ?? ''),
+    String((nav as Navigator & { deviceMemory?: number })?.deviceMemory ?? ''),
+  ].join('|');
+
+  return {
+    id,
+    fingerprint,
+    platform: nav?.platform ?? '',
+    timezone,
+    language: nav?.language ?? '',
+    screen: screenValue,
+    touch: Boolean(nav?.maxTouchPoints),
+    memory: (nav as Navigator & { deviceMemory?: number })?.deviceMemory,
+  };
+}

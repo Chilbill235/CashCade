@@ -26,6 +26,7 @@ import { NotificationBell } from '@/components/dashboard/notification-bell';
 import { CommandPalette } from '@/components/command-palette';
 import { InstallPrompt } from '@/components/install-prompt';
 import { PwaTracker } from '@/components/pwa-tracker';
+import { FirstOfferTour } from '@/components/tour/first-offer-tour';
 import { NAV_GROUPS, OWNER_NAV, canAccessAdmin, isNavActive, navGroupsFor } from '@/components/dashboard/nav-items';
 import { formatCents } from '@/lib/format';
 
@@ -41,6 +42,7 @@ export function DashboardShell({
   children,
 }: {
   account: {
+    id: string;
     username: string;
     email: string;
     referralCode: string;
@@ -102,7 +104,9 @@ export function DashboardShell({
   const sidebarGroups = canAccessAdmin(account.role) ? [OWNER_NAV, ...NAV_GROUPS] : NAV_GROUPS;
   const isOwner = account.role === 'owner';
   const adminAccess = canAccessAdmin(account.role);
-  const frozen = account.status === 'frozen';
+  const liveStatus = snapshot.account.status || account.status;
+  const liveReason = snapshot.account.statusReason ?? account.statusReason;
+  const frozen = liveStatus === 'frozen';
   const badgeFor = (badge?: 'unread' | 'pending' | 'daily' | 'owner-alerts') => {
     if (badge === 'owner-alerts' && snapshot.adminUnread > 0) {
       return snapshot.adminUnread > 99 ? '99+' : snapshot.adminUnread;
@@ -215,7 +219,7 @@ export function DashboardShell({
         </div>
       </aside>
 
-      <header className="sticky top-0 z-30 border-b border-white/[0.06] bg-ink-950/90 pt-[env(safe-area-inset-top)] backdrop-blur-xl">
+      <header className="sticky top-0 z-50 border-b border-white/[0.06] bg-ink-950/95 pt-[env(safe-area-inset-top)] lg:bg-ink-950/90 lg:backdrop-blur-xl">
         <div className="flex h-14 items-center gap-2 px-4 sm:h-16 sm:px-6">
           <Link href="/dashboard" className="flex items-center gap-2 lg:hidden">
             <span className="grid h-8 w-8 place-items-center rounded-lg bg-mint-400 font-display text-sm font-bold text-ink-950">
@@ -290,7 +294,7 @@ export function DashboardShell({
                       <Download className="h-3.5 w-3.5" /> Install app
                     </Link>
                     <Link href="/dashboard/security" className="flex items-center gap-2 px-4 py-2.5 text-xs text-slate-300 transition hover:bg-white/[0.04]">
-                      <Bell className="h-3.5 w-3.5" /> Security centre
+                      <Bell className="h-3.5 w-3.5" /> Security center
                     </Link>
                     {adminAccess && (
                       <Link
@@ -326,8 +330,14 @@ export function DashboardShell({
               <Snowflake className="h-4 w-4 shrink-0" /> Account frozen
             </span>
             <p className="text-xs leading-relaxed text-slate-400 sm:ml-auto sm:text-right">
-              {account.statusReason || 'Earning and cashouts are paused while we review your account.'}
+              {liveReason || 'Earning and cashouts are paused while we review your account.'}
             </p>
+            <Link
+              href="/suspended"
+              className="shrink-0 text-[11px] font-semibold text-sky-200 underline-offset-2 hover:underline"
+            >
+              View status
+            </Link>
           </div>
         )}
         {children}
@@ -412,6 +422,7 @@ export function DashboardShell({
       )}
 
       <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />
+      <FirstOfferTour accountId={account.id} />
     </div>
   );
 }

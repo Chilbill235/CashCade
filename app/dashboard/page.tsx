@@ -20,6 +20,8 @@ import { Badge, Empty, Progress, StatCard } from '@/components/ui';
 import { formatCents, relativeTime } from '@/lib/format';
 import type { OfferSummary } from '@/lib/offer-ui';
 import { PushToggle } from '@/components/push-toggle';
+import { OnboardingChecklist } from '@/components/dashboard/onboarding';
+import { WeeklyGoal } from '@/components/dashboard/weekly-goal';
 
 export default function DashboardOverview() {
   const { snapshot, connected } = useLive();
@@ -59,7 +61,9 @@ export default function DashboardOverview() {
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <div className="flex items-center gap-2">
-            <h1 className="h-display text-2xl font-semibold sm:text-3xl">Welcome back, {snapshot.account.username}</h1>
+            <h1 className="h-display text-2xl font-semibold sm:text-3xl">
+              {snapshot.lifetimeEarnedCents > 0 ? 'Welcome back' : 'Welcome to Cashcade'}, {snapshot.account.username}
+            </h1>
             <span className="pill border-white/10 bg-white/[0.04] text-slate-400">
               <span className={`h-1.5 w-1.5 rounded-full ${connected ? 'animate-pulse bg-mint-400' : 'bg-slate-600'}`} />
               {connected ? 'live' : 'reconnecting'}
@@ -82,8 +86,10 @@ export default function DashboardOverview() {
         </div>
       </div>
 
+      <OnboardingChecklist />
+
       <div className="grid gap-4 grid-cols-1 lg:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]">
-        <div className="card relative overflow-hidden p-6">
+        <div data-tour="balance" className="card relative overflow-hidden p-6">
           <div className="pointer-events-none absolute -right-16 -top-24 h-64 w-64 rounded-full bg-mint-400/10 blur-3xl" />
           <div className="relative">
             <div className="flex items-start justify-between">
@@ -160,7 +166,7 @@ export default function DashboardOverview() {
             </div>
             <div className="rounded-xl border border-white/[0.06] bg-white/[0.02] px-3 py-2.5">
               <p className="flex items-center gap-1.5 text-[10px] uppercase tracking-[0.12em] text-slate-500">
-                <Radio className="h-3 w-3 text-mint-300" /> Live
+                <Radio className="h-3 w-3 text-mint-300" /> Offers live
               </p>
               <p className="num mt-1 text-lg font-semibold text-white">{snapshot.stats.offersAvailable}</p>
             </div>
@@ -172,7 +178,7 @@ export default function DashboardOverview() {
         </div>
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid gap-3 grid-cols-2 sm:gap-4 xl:grid-cols-4">
         <StatCard
           label="Today"
           value={formatCents(snapshot.stats.todayCents)}
@@ -200,6 +206,8 @@ export default function DashboardOverview() {
           tone="gold"
         />
       </div>
+
+      <WeeklyGoal />
 
       <div className="grid gap-4 grid-cols-1 lg:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]">
         <div className="card p-6">
@@ -240,7 +248,9 @@ export default function DashboardOverview() {
                   <div className="min-w-0">
                     <p className="truncate text-xs font-medium text-white">{notification.title}</p>
                     <p className="mt-0.5 line-clamp-2 text-[11px] leading-relaxed text-slate-500">{notification.body}</p>
-                    <p className="mt-1 text-[10px] text-slate-600">{relativeTime(notification.createdAt)}</p>
+                    <p suppressHydrationWarning className="mt-1 text-[10px] text-slate-600">
+                      {relativeTime(notification.createdAt)}
+                    </p>
                   </div>
                 </div>
               ))
@@ -259,7 +269,7 @@ export default function DashboardOverview() {
         </div>
       </div>
 
-      <div>
+      <div data-tour="quick-offers">
         <div className="flex items-end justify-between">
           <div>
             <h2 className="h-display text-lg font-semibold">Highest paying right now</h2>

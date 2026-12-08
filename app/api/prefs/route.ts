@@ -19,6 +19,7 @@ const column: Record<string, string> = {
   quietHoursStart: 'quiet_hours_start',
   quietHoursEnd: 'quiet_hours_end',
   timezone: 'timezone',
+  weeklyGoalCents: 'weekly_goal_cents',
 };
 
 export async function GET() {
@@ -37,6 +38,7 @@ export async function GET() {
         quietHoursStart: prefs.quiet_hours_start,
         quietHoursEnd: prefs.quiet_hours_end,
         timezone: prefs.timezone,
+        weeklyGoalCents: Number(prefs.weekly_goal_cents ?? 0),
       },
       pushConfigured: pushConfigured(),
       account: { username: account.username, email: account.email, country: account.country },

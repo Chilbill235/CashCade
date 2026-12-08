@@ -1,6 +1,19 @@
 import { z } from 'zod';
 import { CURRENCIES } from './currencies';
 
+export const clientDeviceSchema = z
+  .object({
+    id: z.string().min(8).max(80),
+    fingerprint: z.string().max(500).optional(),
+    platform: z.string().max(80).optional(),
+    timezone: z.string().max(80).optional(),
+    language: z.string().max(40).optional(),
+    screen: z.string().max(40).optional(),
+    touch: z.boolean().optional(),
+    memory: z.number().optional(),
+  })
+  .optional();
+
 export const signupSchema = z.object({
   email: z.string().trim().email('Enter a valid email address.').max(200),
   username: z
@@ -12,11 +25,13 @@ export const signupSchema = z.object({
   password: z.string().min(8, 'Use at least 8 characters.').max(200),
   country: z.string().trim().max(60).optional().or(z.literal('')),
   referral: z.string().trim().max(24).optional().or(z.literal('')),
+  device: clientDeviceSchema,
 });
 
 export const loginSchema = z.object({
   email: z.string().trim().email('Enter a valid email address.'),
   password: z.string().min(1, 'Enter your password.').max(200),
+  device: clientDeviceSchema,
 });
 
 export const passwordSchema = z.object({
@@ -45,6 +60,7 @@ export const prefsSchema = z
     quietHoursStart: z.number().int().min(0).max(23).optional(),
     quietHoursEnd: z.number().int().min(0).max(23).optional(),
     timezone: z.string().min(1).max(64).optional(),
+    weeklyGoalCents: z.number().int().min(0).max(100_000_000).optional(),
   })
   .strict();
 

@@ -4,6 +4,7 @@ import { submitOffer } from '@/lib/offers/service';
 import { completeOfferSchema } from '@/lib/validation';
 import { rateLimit } from '@/lib/rate-limit';
 import { assertIpAllowed } from '@/lib/moderation';
+import { assertNetworkAllowed, assertSessionDeviceAllowed } from '@/lib/device';
 import { getWalletSnapshot } from '@/lib/wallet';
 
 export const dynamic = 'force-dynamic';
@@ -15,6 +16,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ slug: s
     assertNotFrozen(account);
     const ip = clientIp(req);
     await assertIpAllowed(ip);
+    await assertSessionDeviceAllowed(account.id);
+    await assertNetworkAllowed(ip);
     const { slug } = await params;
     await rateLimit(`offer-complete:${account.id}`, 30, 600);
     const body = completeOfferSchema.parse(await readJson(req));

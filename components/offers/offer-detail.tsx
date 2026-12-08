@@ -256,7 +256,7 @@ export function OfferDetail({ slug }: { slug: string }) {
           </div>
         </div>
 
-        <div className="card sticky top-20 h-fit overflow-hidden">
+        <div data-tour="offer-start" className="card sticky top-20 h-fit overflow-hidden">
           <div className="flex items-center justify-between border-b border-white/[0.06] px-5 py-3.5">
             <div className="flex items-center gap-2">
               <Sparkles className="h-4 w-4 text-mint-300" />

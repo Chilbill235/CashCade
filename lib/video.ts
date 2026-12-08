@@ -72,6 +72,8 @@ export type VideoProgress = {
   completed: boolean;
   videoId: string;
   videoTitle: string;
+  /** The server detected a seek or replay and reset the watch clock. */
+  reset?: boolean;
 };
 
 function progress(row: any): VideoProgress {
@@ -107,14 +109,34 @@ export async function recordVideoHeartbeat(
   if (row.completed_at) return progress(row);
 
   const wallElapsed = Math.max(0, Math.floor(Number(row.wall_seconds ?? 0)));
-  const wallDelta = Math.min(15, Math.max(0, Number(row.beat_delta ?? 0)));
+  const wallDelta = Math.min(20, Math.max(0, Number(row.beat_delta ?? 0)));
   const previousPosition = Number(row.last_position_seconds ?? 0);
   const currentPosition = Math.max(0, Number(position) || 0);
+  const forward = currentPosition - previousPosition;
+
+  // A jump that is materially faster than the real time since the last
+  // heartbeat is a seek/skip. Restart both the video clock and the wall clock,
+  // not just the counter, so the full watch time has to be earned again.
+  const expectedMax = Math.max(5, wallDelta + 3);
+  const jumped = forward > expectedMax || forward < -1.5;
+  if (jumped) {
+    const resetRows = await query<any>(
+      `update video_sessions
+          set watched_seconds = 0,
+              last_position_seconds = 0,
+              started_at = now(),
+              last_heartbeat_at = now(),
+              status = 'watching'
+        where id = $1 and completed_at is null
+        returning *, extract(epoch from (now() - started_at))::float8 as wall_seconds`,
+      [row.id],
+    );
+    return { ...progress(resetRows[0] ?? row), reset: true };
+  }
 
   let watched = Number(row.watched_seconds ?? 0);
-  const forward = currentPosition - previousPosition;
-  if (playing && forward > 0 && forward <= 60) {
-    // Count at most 10s per heartbeat and never more than real time elapsed.
+  if (playing && forward > 0 && forward <= expectedMax) {
+    // Count at most real elapsed time per heartbeat; never credit a jump.
     watched += Math.floor(Math.min(forward, wallDelta + 1, 10));
   }
   watched = Math.min(watched, wallElapsed);
@@ -125,7 +147,7 @@ export async function recordVideoHeartbeat(
   const updated = await query<any>(
     `update video_sessions
         set watched_seconds = $2,
-            last_position_seconds = greatest(coalesce(last_position_seconds, 0), $3),
+            last_position_seconds = $3,
             last_heartbeat_at = now(),
             status = case when $4 then 'ready' else status end
       where id = $1 and completed_at is null

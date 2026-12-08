@@ -1,10 +1,12 @@
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { AlertTriangle, ArrowLeft, CheckCircle2, Clock, ShieldCheck } from 'lucide-react';
-import { getSessionAccount } from '@/lib/auth';
+import { requireEarningPage } from '@/lib/earning-guard';
 import { getVideoSessionByToken } from '@/lib/video';
 import { findOffer } from '@/lib/offers/catalog';
 import { VideoWatch } from '@/components/video-watch';
+import { LiveProvider } from '@/components/live-provider';
+import { getWalletSnapshot } from '@/lib/wallet';
 import { formatCents } from '@/lib/format';
 
 export const dynamic = 'force-dynamic';
@@ -12,8 +14,7 @@ export const metadata = { title: 'Tracked watch', robots: { index: false, follow
 
 export default async function WatchPage({ params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
-  const account = await getSessionAccount();
-  if (!account) redirect(`/login?next=${encodeURIComponent(`/watch/${token}`)}`);
+  const account = await requireEarningPage(`/watch/${token}`);
 
   const session = await getVideoSessionByToken(token);
   if (!session || session.account_id !== account.id) {
@@ -37,6 +38,7 @@ export default async function WatchPage({ params }: { params: Promise<{ token: s
   const offer = findOffer(String(session.offer_id));
   const required = Number(session.required_seconds ?? 30);
   const watched = Number(session.watched_seconds ?? 0);
+  const snapshot = await getWalletSnapshot(account.id);
 
   if (session.completed_at || session.status === 'completed') {
     return (
@@ -62,8 +64,9 @@ export default async function WatchPage({ params }: { params: Promise<{ token: s
   }
 
   return (
-    <Shell>
-      <div className="mx-auto max-w-2xl">
+    <LiveProvider initial={snapshot}>
+      <Shell>
+        <div className="mx-auto max-w-2xl">
         <div className="mb-3 flex items-center justify-between">
           <Link
             href={`/dashboard/offers/${session.offer_id}`}
@@ -75,17 +78,18 @@ export default async function WatchPage({ params }: { params: Promise<{ token: s
             <ShieldCheck className="h-3 w-3" /> tracked by Cashcade
           </span>
         </div>
-        <VideoWatch
-          token={token}
-          videoId={String(session.video_id)}
-          title={String(session.video_title)}
-          channel="YouTube"
-          requiredSeconds={required}
-          initialWatched={watched}
-          payoutCents={offer?.payoutCents ?? 0}
-        />
-      </div>
-    </Shell>
+          <VideoWatch
+            token={token}
+            videoId={String(session.video_id)}
+            title={String(session.video_title)}
+            channel="YouTube"
+            requiredSeconds={required}
+            initialWatched={watched}
+            payoutCents={offer?.payoutCents ?? 0}
+          />
+        </div>
+      </Shell>
+    </LiveProvider>
   );
 }
 

@@ -95,6 +95,8 @@ export function publicAccount(account: Account) {
     referralCode: account.referral_code,
     streakDays: account.streak_days,
     memberSince: account.created_at,
+    status: account.status,
+    statusReason: account.status_reason,
   };
 }
 
@@ -119,6 +121,8 @@ export async function getWalletSnapshot(accountId: string): Promise<WalletSnapsh
               where w.account_id = a.id and w.status in ('queued', 'processing', 'sent')) as pending_withdrawals,
             (select count(*)::float8 from notifications n
               where n.account_id = a.id and n.read_at is null) as unread,
+            (select coalesce(np.weekly_goal_cents, 0)::float8 from notification_prefs np
+              where np.account_id = a.id) as weekly_goal_cents,
             exists(select 1 from daily_checkins d
                     where d.account_id = a.id and d.checkin_date = current_date) as checked_in_today,
             (select coalesce(json_agg(json_build_object('offer_id', p.offer_id, 'status', p.status)), '[]'::json)
@@ -166,6 +170,7 @@ export async function getWalletSnapshot(accountId: string): Promise<WalletSnapsh
     lifetimeEarnedCents: account.lifetime_earned_cents,
     totalCashedOutCents: account.total_cashed_out_cents,
     cashoutCount: account.cashout_count,
+    weeklyGoalCents: Number(accountRow.weekly_goal_cents ?? 0),
     level: levelFromXp(account.xp),
     cashoutRule: rule,
     adminUnread,

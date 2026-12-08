@@ -18,12 +18,16 @@ const schema = z.object({
     'set_role',
     'ban_ip',
     'unban_ip',
+    'ban_device',
+    'unban_device',
   ]),
   accountId: z.string().uuid().optional(),
   reason: z.string().trim().max(300).optional(),
   amountCents: z.number().int().min(-10_000_000).max(10_000_000).optional(),
-  role: z.enum(['user', 'mod', 'owner']).optional(),
+  role: z.enum(['user', 'mod']).optional(),
   ip: z.string().trim().max(45).optional(),
+  deviceId: z.string().trim().max(80).optional(),
+  fingerprint: z.string().trim().regex(/^[a-f0-9]{64}$/).optional(),
   hours: z.number().int().min(0).max(8760).optional(),
 });
 
@@ -46,6 +50,9 @@ export async function POST(req: Request) {
     }
     if (body.action === 'ban_ip' || body.action === 'unban_ip') {
       if (!body.ip) throw new HttpError(400, 'Enter an IP address.', 'ip_required');
+    }
+    if (body.action === 'ban_device' || body.action === 'unban_device') {
+      if (!body.deviceId) throw new HttpError(400, 'Enter a device id.', 'device_required');
     }
 
     const result = await runAdminAction(admin, body as AdminActionInput);

@@ -1,5 +1,7 @@
 import { one, query } from './db';
 import { sendPushToAccount } from './push';
+import { isAccountOnPage } from './presence';
+import { publish } from './realtime';
 
 export type OwnerAlertSeverity = 'info' | 'success' | 'warning' | 'critical';
 
@@ -68,10 +70,26 @@ export async function raiseOwnerAlert(input: {
     // is still the source of truth, so a failed push never loses an alert.
     if (id) {
       try {
-        const owners = await query<{ id: string }>(`select id from accounts where role = 'owner'`);
+        // Do not push the owner alert back to the account that triggered it:
+        // that account already receives its own user notification, so sending
+        // both would be a duplicate. The in-app owner feed still records it.
+        const owners = await query<{ id: string }>(
+          `select id from accounts where role = 'owner' and ($1::uuid is null or id <> $1::uuid)`,
+          [input.accountId ?? null],
+        );
         await Promise.allSettled(
-          owners.map((owner) =>
-            sendPushToAccount(
+          owners.map(async (owner) => {
+            await publish(owner.id, 'owner_alert', {
+              id,
+              title: input.title,
+              severity: input.severity ?? 'info',
+            });
+            // Critical payout/security alerts always push; routine owner alerts
+            // stay in-page when the console is focused.
+            if (input.severity !== 'critical' && (await isAccountOnPage(owner.id).catch(() => false))) {
+              return;
+            }
+            await sendPushToAccount(
               owner.id,
               {
                 title: input.title,
@@ -84,8 +102,8 @@ export async function raiseOwnerAlert(input: {
                 actions: [{ action: 'open', title: 'Open console' }],
               },
               { priority: input.severity === 'critical' || input.severity === 'warning' ? 'high' : 'normal' },
-            ),
-          ),
+            );
+          }),
         );
       } catch (error) {
         console.warn('[alerts] owner push failed', error);
@@ -117,6 +135,15 @@ export async function getOwnerAlertCount(): Promise<{ unread: number; total: num
        from owner_alerts`,
   );
   return { unread: Number(row?.unread ?? 0), total: Number(row?.total ?? 0) };
+}
+
+export async function clearOwnerAlerts(): Promise<number> {
+  const rows = await query<{ id: number }>(`delete from owner_alerts returning id`);
+  if (rows.length) {
+    const owners = await query<{ id: string }>(`select id from accounts where role = 'owner'`).catch(() => []);
+    await Promise.allSettled(owners.map((owner) => publish(owner.id, 'owner_alerts_cleared', { cleared: rows.length })));
+  }
+  return rows.length;
 }
 
 export async function markOwnerAlertsRead(ids?: number[]): Promise<number> {

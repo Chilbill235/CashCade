@@ -1,11 +1,10 @@
 import type { Metadata } from 'next';
-import { getSessionAccount } from '@/lib/auth';
 import { CashoutForm } from '@/components/cashout/cashout-form';
+import { requireEarningPage } from '@/lib/earning-guard';
 
 export const metadata: Metadata = { title: 'Cash out' };
-
 export default async function CashoutPage() {
-  const account = await getSessionAccount();
+  const account = await requireEarningPage('/dashboard/cashout');
   const owner = account?.role === 'owner';
 
   return (

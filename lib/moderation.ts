@@ -3,28 +3,20 @@ import { HttpError } from './api';
 
 /**
  * IP bans are checked on sign-in and on every earning mutation. The list is
- * tiny, so a short in-process cache keeps a banned network from costing a
- * round trip on every request without delaying a fresh ban by more than 30s.
+ * There is deliberately no in-process cache: a ban or unban must apply on the
+ * very next request, including on another server instance.
  */
-type CacheEntry = { banned: boolean; expiresAt: number };
-const cache = new Map<string, CacheEntry>();
-const CACHE_MS = 30_000;
-
-export function clearIpBanCache(ip?: string) {
-  if (ip) cache.delete(ip.trim());
-  else cache.clear();
+export function clearIpBanCache(_ip?: string) {
+  /* kept for existing callers; ban checks are always live */
 }
 
 export async function isIpBanned(ip: string): Promise<boolean> {
   const key = (ip ?? '').trim();
   if (!key) return false;
-  const hit = cache.get(key);
-  if (hit && hit.expiresAt > Date.now()) return hit.banned;
   const row = await one(
     `select 1 from ip_bans where ip = $1 and (expires_at is null or expires_at > now()) limit 1`,
     [key],
   );
-  cache.set(key, { banned: Boolean(row), expiresAt: Date.now() + CACHE_MS });
   return Boolean(row);
 }
 

@@ -1,5 +1,5 @@
 /* Cashcade service worker: closed-browser push, deep links, badge, offline shell. */
-const VERSION = 'cashcade-v3';
+const VERSION = 'cashcade-v4';
 const SHELL = ['/offline', '/icon.svg', '/manifest.webmanifest'];
 
 self.addEventListener('install', (event) => {
@@ -102,11 +102,15 @@ self.addEventListener('push', (event) => {
 
   event.waitUntil(
     (async () => {
-      await self.registration.showNotification(title, options);
       const clientList = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
       for (const client of clientList) {
         client.postMessage({ type: 'PUSH_RECEIVED', title, body: options.body, url: options.data.url });
       }
+      // If a tab is actually focused, the in-app toast is the notification.
+      // Do not also raise an OS notification (the server normally suppresses
+      // this push already; this is a second guard for stale presence).
+      if (clientList.some((client) => client.focused)) return;
+      await self.registration.showNotification(title, options);
     })(),
   );
 });

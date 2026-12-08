@@ -17,6 +17,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
     <LiveProvider initial={snapshot}>
       <DashboardShell
         account={{
+          id: account.id,
           username: account.username,
           email: account.email,
           referralCode: account.referral_code,

@@ -5,6 +5,7 @@ import { one, query, tx } from './db';
 import { HttpError } from './api';
 import { randomToken, referralCode, sha256 } from './crypto';
 import { notify } from './notify';
+import { assertDeviceAllowed, assertNetworkAllowed, recordDevice, type DeviceInput } from './device';
 
 export const SESSION_COOKIE = 'cashcade_session';
 export const SESSION_TTL_DAYS = 30;
@@ -236,6 +237,7 @@ export async function loginAccount(input: {
   password: string;
   ip: string;
   userAgent: string;
+  device?: DeviceInput | null;
 }): Promise<{ token: string; expiresAt: Date; accountId: string }> {
   const row = await one<any>(`select id, password_hash, status from accounts where lower(email) = lower($1)`, [
     input.email.trim(),
@@ -254,6 +256,9 @@ export async function loginAccount(input: {
     );
   }
 
+  await assertDeviceAllowed(input.device);
+  await assertNetworkAllowed(input.ip);
+
   const known = await one(
     `select 1 from sessions
       where account_id = $1
@@ -265,6 +270,7 @@ export async function loginAccount(input: {
   );
 
   const session = await createSession(row.id, { ip: input.ip, userAgent: input.userAgent });
+  await recordDevice(row.id, input.device, { ip: input.ip, userAgent: input.userAgent, strict: true });
   await query(`update accounts set last_login_at = now(), updated_at = now() where id = $1`, [row.id]);
   await logAudit(row.id, 'login', { ip: input.ip, userAgent: input.userAgent, newDevice: !known });
 

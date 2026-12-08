@@ -18,6 +18,9 @@ export async function GET() {
         email: account.email,
         balanceCents: account.balance_cents,
         memberSince: account.created_at,
+        status: account.status,
+        statusReason: account.status_reason,
+        role: account.role,
       },
     });
   });

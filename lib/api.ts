@@ -58,10 +58,39 @@ export function assertSameOrigin(req: Request) {
   }
 }
 
+export function normalizeIp(raw: string | null | undefined): string | null {
+  if (!raw) return null;
+  let value = raw.split(',')[0]?.trim().replace(/^\[|\]$/g, '') ?? '';
+  if (!value || value.includes(' ') || value.length > 64) return null;
+  // IPv4-mapped IPv6 (common on Node/Windows proxies) should compare as IPv4.
+  if (/^::ffff:\d+\.\d+\.\d+\.\d+$/i.test(value)) value = value.slice(7);
+  const match = value.match(/^(\d{1,3}(?:\.\d{1,3}){3})(?::\d+)?$/);
+  if (match) {
+    const parts = match[1].split('.').map(Number);
+    return parts.every((part) => part >= 0 && part <= 255) ? parts.join('.') : null;
+  }
+  // Lightweight IPv6 validation: hex groups and optional compression only.
+  if (/^[0-9a-f:]+$/i.test(value) && value.includes(':')) return value.toLowerCase();
+  return null;
+}
+
+/**
+ * Resolve the real client address from trusted proxy headers. Prefer the
+ * single-value headers set by the hosting edge; fall back to the first
+ * x-forwarded-for hop and validate it so a spoofed/invalid header cannot
+ * become an IP-ban identity.
+ */
 export function clientIp(req: Request): string {
-  const forwarded = req.headers.get('x-forwarded-for');
-  if (forwarded) return forwarded.split(',')[0].trim();
-  return req.headers.get('x-real-ip') ?? '127.0.0.1';
+  const candidates = [
+    req.headers.get('x-real-ip'),
+    req.headers.get('x-forwarded-for'),
+    req.headers.get('cf-connecting-ip'),
+  ];
+  for (const candidate of candidates) {
+    const normalized = normalizeIp(candidate);
+    if (normalized) return normalized;
+  }
+  return '127.0.0.1';
 }
 
 export function userAgent(req: Request): string {

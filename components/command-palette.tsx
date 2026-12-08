@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { ArrowRight, Command, CornerDownLeft, Loader2, Search, Sparkles } from 'lucide-react';
+import { ArrowRight, Command, Compass, CornerDownLeft, Loader2, Search, Sparkles } from 'lucide-react';
 import { useLive } from '@/components/live-provider';
 import { ALL_NAV } from '@/components/dashboard/nav-items';
 import { enablePush } from '@/lib/push-client';
@@ -52,6 +52,16 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
     }));
 
     const actions: PaletteItem[] = [
+      {
+        id: 'action:tour',
+        label: 'Take the guided walkthrough',
+        hint: 'From first offer to first cashout',
+        group: 'Actions',
+        glyph: <Compass className="h-4 w-4" />,
+        run: () => {
+          window.dispatchEvent(new CustomEvent('cashcade:tour:start'));
+        },
+      },
       {
         id: 'action:cashout',
         label: 'Request a crypto cashout',

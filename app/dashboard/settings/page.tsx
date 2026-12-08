@@ -356,7 +356,7 @@ export default function SettingsPage() {
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-sm font-semibold text-white">Notification preferences</p>
-                <p className="mt-1 text-[11px] text-slate-500">Controls both the in-app centre and web push.</p>
+                <p className="mt-1 text-[11px] text-slate-500">Controls both the in-app center and web push.</p>
               </div>
             </div>
 

@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { handler, ok, readJson, assertSameOrigin, clientIp, userAgent, HttpError } from '@/lib/api';
 import { requireAccount, assertNotFrozen } from '@/lib/auth';
 import { assertIpAllowed } from '@/lib/moderation';
+import { assertNetworkAllowed, assertSessionDeviceAllowed } from '@/lib/device';
 import { findOffer } from '@/lib/offers/catalog';
 import { getAppSessionForAccount, markAppSessionVerified, publicAppSession } from '@/lib/apps';
 import { submitOffer } from '@/lib/offers/service';
@@ -22,6 +23,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ slug: s
     assertNotFrozen(account);
     const ip = clientIp(req);
     await assertIpAllowed(ip);
+    await assertSessionDeviceAllowed(account.id);
+    await assertNetworkAllowed(ip);
     await rateLimit(`app-verify:${account.id}`, 20, 600);
 
     const { slug } = await params;

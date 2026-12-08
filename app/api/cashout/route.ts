@@ -1,6 +1,7 @@
 import { handler, ok, readJson, assertSameOrigin, clientIp } from '@/lib/api';
 import { requireAccount, assertNotFrozen } from '@/lib/auth';
 import { assertIpAllowed } from '@/lib/moderation';
+import { assertNetworkAllowed, assertSessionDeviceAllowed } from '@/lib/device';
 import { cashoutSchema } from '@/lib/validation';
 import { requestWithdrawal } from '@/lib/withdrawals';
 import { rateLimit } from '@/lib/rate-limit';
@@ -44,6 +45,8 @@ export async function POST(req: Request) {
     const account = await requireAccount();
     assertNotFrozen(account);
     await assertIpAllowed(clientIp(req));
+    await assertSessionDeviceAllowed(account.id);
+    await assertNetworkAllowed(clientIp(req));
     // Owners are exempt from the per-account payout throttle: they can cash
     // out whenever they want. Balance and IP checks still apply.
     if (account.role !== 'owner') {
@@ -74,6 +77,14 @@ export async function POST(req: Request) {
 
     await syncAchievements(account.id);
     const snapshot = await getWalletSnapshot(account.id);
-    return ok({ withdrawal: result.withdrawal, warning: result.warning, snapshot }, { status: result.warning ? 202 : 201 });
+    return ok(
+      {
+        withdrawal: result.withdrawal,
+        warning: result.warning,
+        pendingVerification: result.pendingVerification,
+        snapshot,
+      },
+      { status: result.warning ? 202 : 201 },
+    );
   });
 }

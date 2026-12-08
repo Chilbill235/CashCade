@@ -1,6 +1,6 @@
 import { handler, ok, readJson, assertSameOrigin } from '@/lib/api';
 import { requireOwner } from '@/lib/auth';
-import { getOwnerAlertCount, getOwnerAlerts, markOwnerAlertsRead } from '@/lib/alerts';
+import { clearOwnerAlerts, getOwnerAlertCount, getOwnerAlerts, markOwnerAlertsRead } from '@/lib/alerts';
 
 export const dynamic = 'force-dynamic';
 
@@ -13,6 +13,15 @@ export async function GET() {
 }
 
 /** Body: `{ ids?: number[] }` — omit ids to mark the whole feed read. */
+export async function DELETE(req: Request) {
+  return handler(async () => {
+    assertSameOrigin(req);
+    await requireOwner();
+    const cleared = await clearOwnerAlerts();
+    return ok({ cleared, alerts: [], alertCount: { unread: 0, total: 0 } });
+  });
+}
+
 export async function POST(req: Request) {
   return handler(async () => {
     assertSameOrigin(req);

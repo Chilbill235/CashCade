@@ -19,6 +19,8 @@ export type WalletAccount = {
   referralCode: string;
   streakDays: number;
   memberSince: string;
+  status: string;
+  statusReason: string | null;
 };
 
 export type LevelInfo = {
@@ -49,6 +51,8 @@ export type WalletSnapshot = {
   lifetimeEarnedCents: number;
   totalCashedOutCents: number;
   cashoutCount: number;
+  /** Personal 7-day earnings target in cents; 0 when unset. */
+  weeklyGoalCents: number;
   level: LevelInfo;
   cashoutRule: CashoutRuleView;
   /** Unread owner-console alerts (owners only, 0 for everyone else). */

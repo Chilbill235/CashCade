@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowRight, Bookmark, BookmarkCheck, Check, Filter, Loader2, Lock, Search, SlidersHorizontal } from 'lucide-react';
 import { useLive } from '@/components/live-provider';
 import { Badge, Empty } from '@/components/ui';
@@ -18,6 +18,34 @@ export function OffersBrowser() {
   const [sort, setSort] = useState<Sort>('payout');
   const [hideDone, setHideDone] = useState(false);
   const [savedOnly, setSavedOnly] = useState(false);
+  const filtersReady = useRef(false);
+
+  // Filters live in the URL so a shared link, a refresh or the back button all
+  // land on the same view instead of resetting the wall.
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const cat = params.get('cat');
+    if (cat) setCategory(cat);
+    const q = params.get('q');
+    if (q) setQuery(q);
+    const nextSort = params.get('sort');
+    if (nextSort === 'fastest' || nextSort === 'easiest' || nextSort === 'payout') setSort(nextSort);
+    if (params.get('done') === '1') setHideDone(true);
+    if (params.get('saved') === '1') setSavedOnly(true);
+    filtersReady.current = true;
+  }, []);
+
+  useEffect(() => {
+    if (!filtersReady.current) return;
+    const params = new URLSearchParams();
+    if (category !== 'all') params.set('cat', category);
+    if (query.trim()) params.set('q', query.trim());
+    if (sort !== 'payout') params.set('sort', sort);
+    if (hideDone) params.set('done', '1');
+    if (savedOnly) params.set('saved', '1');
+    const search = params.toString();
+    window.history.replaceState(null, '', `${window.location.pathname}${search ? `?${search}` : ''}`);
+  }, [category, query, sort, hideDone, savedOnly]);
 
   useEffect(() => {
     let active = true;
@@ -74,7 +102,7 @@ export function OffersBrowser() {
 
   return (
     <div className="space-y-5">
-      <div className="card p-4">
+      <div data-tour="offers-toolbar" className="card p-4">
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
           <div className="relative flex-1">
             <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
@@ -85,8 +113,8 @@ export function OffersBrowser() {
               className="input pl-10"
             />
           </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="relative">
+          <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
+            <div className="relative col-span-2 sm:col-span-1">
               <SlidersHorizontal className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
               <select
                 value={sort}
@@ -163,7 +191,9 @@ export function OffersBrowser() {
               onClick={() => {
                 setCategory('all');
                 setQuery('');
+                setSort('payout');
                 setHideDone(false);
+                setSavedOnly(false);
               }}
             >
               Reset filters
@@ -172,11 +202,15 @@ export function OffersBrowser() {
         />
       ) : (
         <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-          {filtered.map((offer) => {
+          {filtered.map((offer, cardIndex) => {
             const locked = offer.locked;
             const completed = offer.completed;
             return (
-              <div key={offer.slug} className="card card-hover group relative flex flex-col overflow-hidden p-5">
+              <div
+                key={offer.slug}
+                data-tour={cardIndex === 0 ? 'offer-card' : undefined}
+                className="card card-hover group relative flex flex-col overflow-hidden p-5"
+              >
                 <div className="flex items-start justify-between">
                   <span
                     className="grid h-11 w-11 place-items-center rounded-xl text-lg"

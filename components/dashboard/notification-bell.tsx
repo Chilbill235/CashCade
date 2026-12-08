@@ -75,7 +75,15 @@ export function NotificationBell() {
       </button>
 
       {open && (
-        <div className="absolute right-0 top-11 z-50 w-[min(92vw,22rem)] animate-pop-in overflow-hidden rounded-2xl border border-white/10 bg-ink-900 shadow-[0_28px_70px_-24px_rgba(0,0,0,0.95)] ring-1 ring-black/40">
+        <button
+          type="button"
+          className="fixed inset-0 z-[54] bg-ink-950/65 backdrop-blur-sm sm:hidden"
+          onClick={() => setOpen(false)}
+          aria-label="Close notifications"
+        />
+      )}
+      {open && (
+        <div className="fixed inset-x-0 top-[max(4.5rem,calc(env(safe-area-inset-top)+4rem))] z-[56] mx-auto w-[min(92vw,24rem)] animate-pop-in overflow-hidden rounded-2xl border border-white/10 bg-ink-900 shadow-[0_28px_70px_-24px_rgba(0,0,0,0.95)] ring-1 ring-black/40 sm:absolute sm:inset-x-auto sm:right-0 sm:top-11 sm:mx-0 sm:w-[min(92vw,22rem)]">
           <div className="flex items-center justify-between border-b border-white/[0.08] px-4 py-3">
             <div className="flex items-center gap-2">
               <p className="text-sm font-semibold text-white">Notifications</p>
@@ -109,7 +117,7 @@ export function NotificationBell() {
             </div>
           </div>
 
-          <div className="max-h-80 overflow-y-auto overscroll-contain">
+          <div className="max-h-[min(64dvh,20rem)] overflow-y-auto overscroll-contain">
             {snapshot.notifications.length === 0 ? (
               <div className="px-4 py-10 text-center">
                 <Sparkles className="mx-auto h-5 w-5 text-slate-600" />
@@ -133,7 +141,9 @@ export function NotificationBell() {
                     <div className="min-w-0">
                       <p className="truncate text-xs font-medium text-white">{notification.title}</p>
                       <p className="mt-0.5 line-clamp-2 text-[11px] leading-relaxed text-slate-400">{notification.body}</p>
-                      <p className="mt-1 text-[10px] text-slate-500">{relativeTime(notification.createdAt)}</p>
+                      <p suppressHydrationWarning className="mt-1 text-[10px] text-slate-500">
+                        {relativeTime(notification.createdAt)}
+                      </p>
                     </div>
                     {!notification.readAt && <span className="ml-auto mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-mint-400" />}
                   </div>
@@ -154,7 +164,7 @@ export function NotificationBell() {
             onClick={() => setOpen(false)}
             className="block border-t border-white/[0.08] px-4 py-2.5 text-center text-[11px] font-medium text-mint-300 transition hover:bg-white/[0.04]"
           >
-            Open notification centre
+            Open notification center
           </Link>
         </div>
       )}

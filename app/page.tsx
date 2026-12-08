@@ -17,6 +17,7 @@ import { OFFERS } from '@/lib/offers/catalog';
 import { formatCents } from '@/lib/format';
 import { CURRENCIES } from '@/lib/currencies';
 import { CryptoIcon } from '@/components/crypto-icon';
+import { PageSplash } from '@/components/page-splash';
 
 const stats = [
   { label: 'Offers live', value: `${OFFERS.length}`, hint: 'surveys · apps · games' },
@@ -51,7 +52,7 @@ const features = [
   },
   {
     title: 'Notifications with deep links',
-    body: 'Offer approvals, payout stages and new-device logins. In-app centre plus real web push, all with tracking URLs.',
+    body: 'Offer approvals, payout stages and new-device logins. In-app center plus real web push, all with tracking URLs.',
     icon: BellRing,
   },
   {
@@ -72,6 +73,7 @@ export default function LandingPage() {
 
   return (
     <div className="relative overflow-hidden">
+      <PageSplash />
       <div className="pointer-events-none absolute inset-x-0 top-0 h-[620px] grid-lines opacity-40" />
 
       <header className="relative z-10 border-b border-white/[0.06]">

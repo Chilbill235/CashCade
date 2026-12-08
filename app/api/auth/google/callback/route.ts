@@ -9,7 +9,7 @@ import {
   setSessionCookie,
   type Account,
 } from '@/lib/auth';
-import { clientIp, userAgent } from '@/lib/api';
+import { clientIp, userAgent, HttpError } from '@/lib/api';
 import { notify } from '@/lib/notify';
 import {
   GOOGLE_NEXT_COOKIE,
@@ -19,6 +19,7 @@ import {
   googleConfigured,
 } from '@/lib/google';
 import { assertIpAllowed } from '@/lib/moderation';
+import { assertNetworkAllowed } from '@/lib/device';
 
 export const dynamic = 'force-dynamic';
 
@@ -51,6 +52,7 @@ export async function GET(req: NextRequest) {
 
   try {
     await assertIpAllowed(ip);
+    await assertNetworkAllowed(ip);
     const tokens = await exchangeGoogleCode(code);
     if (!tokens.access_token) return failRedirect(req, 'google_failed');
     const profile = await fetchGoogleProfile(tokens.access_token);
@@ -105,6 +107,11 @@ export async function GET(req: NextRequest) {
 
     return NextResponse.redirect(new URL(nextPath, req.url));
   } catch (error) {
+    if (error instanceof HttpError && (error.code === 'vpn_blocked' || error.code === 'ip_banned')) {
+      return NextResponse.redirect(
+        new URL(`/suspended?state=blocked&reason=${encodeURIComponent(error.code)}`, req.url),
+      );
+    }
     console.error('[google] callback failed', error);
     return failRedirect(req, 'google_failed');
   }

@@ -10,12 +10,14 @@ import {
   Crown,
   Flag,
   KeyRound,
+  Laptop,
   Loader2,
   RefreshCw,
   ScrollText,
   Search,
   ShieldHalf,
   Snowflake,
+  Trash2,
   UserCheck,
   UserX,
   Users,
@@ -23,7 +25,7 @@ import {
   X,
 } from 'lucide-react';
 import { formatCents, relativeTime } from '@/lib/format';
-import type { AdminIpBan, AdminSummary, AdminUser, FraudGroup } from '@/lib/admin';
+import type { AdminDeviceBan, AdminIpBan, AdminSummary, AdminUser, FraudGroup } from '@/lib/admin';
 import type { OwnerAlert } from '@/lib/alerts';
 
 export type AdminSection = 'overview' | 'alerts' | 'users' | 'reports' | 'ip-bans' | 'audit';
@@ -102,21 +104,24 @@ export function AdminConsole({
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [reason, setReason] = useState('');
   const [amount, setAmount] = useState('');
-  const [role, setRole] = useState<'user' | 'mod' | 'owner'>('mod');
+  const [role, setRole] = useState<'user' | 'mod'>('mod');
   const [newIp, setNewIp] = useState('');
   const [ipReason, setIpReason] = useState('');
   const [ipHours, setIpHours] = useState('');
   const [ipField, setIpField] = useState('');
+  const [newDevice, setNewDevice] = useState('');
+  const [deviceReason, setDeviceReason] = useState('');
+  const [deviceHours, setDeviceHours] = useState('');
 
   const stats = data.stats;
   const tabs = canManageRoles ? TABS : TABS.filter((tab) => !tab.ownerOnly);
 
-  // The alert feed is the one console surface that changes without an owner
-  // action, so it polls while open instead of waiting for a manual refresh.
+  // The owner alert feed updates instantly over the live event stream, with a
+  // slow poll as a fallback for a dropped connection.
   useEffect(() => {
-    if (section !== 'alerts' || !canManageRoles) return;
+    if (!canManageRoles) return;
     let active = true;
-    const timer = setInterval(() => {
+    const load = () => {
       fetch('/api/admin/alerts', { cache: 'no-store' })
         .then((response) => (response.ok ? response.json() : null))
         .then((json) => {
@@ -129,12 +134,16 @@ export function AdminConsole({
           }
         })
         .catch(() => undefined);
-    }, 30_000);
+    };
+    const onOwnerAlert = () => load();
+    window.addEventListener('cashcade:owner-alert', onOwnerAlert);
+    const timer = setInterval(load, 45_000);
     return () => {
       active = false;
+      window.removeEventListener('cashcade:owner-alert', onOwnerAlert);
       clearInterval(timer);
     };
-  }, [section, canManageRoles]);
+  }, [canManageRoles]);
 
   async function markAlertsRead(ids?: number[]) {
     setBusy('alerts');
@@ -163,8 +172,27 @@ export function AdminConsole({
     }
   }
 
+  async function clearAlerts() {
+    setBusy('alerts');
+    setError(null);
+    try {
+      const response = await fetch('/api/admin/alerts', { method: 'DELETE' });
+      const json = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        setError(json?.error ?? 'Could not clear alerts.');
+        return;
+      }
+      setData((prev) => ({ ...prev, alerts: [], alertCount: { unread: 0, total: 0 } }));
+      setNotice('Owner alerts cleared.');
+    } catch {
+      setError('Network error — alerts were not cleared.');
+    } finally {
+      setBusy(null);
+    }
+  }
+
   async function run(body: Record<string, unknown>, successText: string) {
-    setBusy(String(body.action) + String(body.accountId ?? body.ip ?? ''));
+    setBusy(String(body.action) + String(body.accountId ?? body.ip ?? body.deviceId ?? ''));
     setError(null);
     setNotice(null);
     try {
@@ -217,7 +245,7 @@ export function AdminConsole({
     } else {
       setReason(next.user.statusReason ?? '');
       setAmount('');
-      setRole(next.user.role === 'owner' ? 'mod' : 'mod');
+      setRole(next.user.role === 'mod' ? 'mod' : 'user');
     }
   }
 
@@ -302,7 +330,7 @@ export function AdminConsole({
         ))}
       </div>
 
-      {error && (
+      {error && !dialog && (
         <div role="alert" className="flex items-start gap-2 rounded-xl border border-coral/30 bg-coral/10 px-4 py-3 text-sm text-coral">
           <X className="mt-0.5 h-4 w-4 shrink-0" />
           <span className="min-w-0 break-words">{error}</span>
@@ -336,6 +364,14 @@ export function AdminConsole({
                       Mark all read
                     </button>
                   )}
+                  <button
+                    type="button"
+                    onClick={() => void clearAlerts()}
+                    disabled={busy === 'alerts' || data.alerts.length === 0}
+                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-500 transition hover:text-coral disabled:opacity-40"
+                  >
+                    <Trash2 className="h-3 w-3" /> Clear
+                  </button>
                   <Link href="/dashboard/admin/alerts" className="text-[11px] font-semibold text-mint-300 hover:text-mint-200">
                     All alerts
                   </Link>
@@ -359,7 +395,7 @@ export function AdminConsole({
             <Stat label="Accounts" value={String(stats.accounts)} hint={`${stats.active} active`} />
             <Stat label="Paid today" value={formatCents(stats.paidTodayCents)} hint={`${stats.offersToday} offers`} />
             <Stat label="Banned" value={String(stats.banned)} hint={`${stats.frozen} frozen`} tone="text-coral" />
-            <Stat label="IP bans" value={String(stats.ipBans)} hint={`${stats.offerEvents24h} offer events / 24h`} tone="text-gold" />
+            <Stat label="IP bans" value={String(stats.ipBans)} hint={`${stats.deviceBans} devices blocked · ${stats.offerEvents24h} events / 24h`} tone="text-gold" />
             <Stat label="Signups today" value={String(stats.signupsToday)} />
             <Stat label="Float" value={formatCents(stats.balanceTotalCents)} hint="unpaid balances" tone="text-mint-300" />
             <Stat label="Payouts queued" value={String(stats.pendingWithdrawals)} />
@@ -438,6 +474,14 @@ export function AdminConsole({
                 {busy === 'alerts' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <CheckCheck className="h-3.5 w-3.5" />}
                 Mark all read
               </button>
+              <button
+                type="button"
+                onClick={() => void clearAlerts()}
+                disabled={busy === 'alerts' || data.alerts.length === 0}
+                className="btn-ghost btn-sm text-coral/80 hover:text-coral"
+              >
+                <Trash2 className="h-3.5 w-3.5" /> Clear all
+              </button>
             </div>
           </div>
 
@@ -483,7 +527,7 @@ export function AdminConsole({
               <p className="text-sm font-semibold text-white">
                 {data.users.length} account{data.users.length === 1 ? '' : 's'}
               </p>
-              <p className="text-[10px] text-slate-600">newest first</p>
+              <p className="text-[10px] text-slate-600">owner first · newest</p>
             </div>
             {data.users.length === 0 ? (
               <p className="px-4 py-8 text-sm text-slate-500">No accounts match that search.</p>
@@ -515,6 +559,14 @@ export function AdminConsole({
                           <span>joined {fmtDate(user.createdAt)}</span>
                           <span>last login {fmtDate(user.lastLoginAt)}</span>
                           {user.lastIp && <span className="break-all font-mono">IP {user.lastIp}</span>}
+                          {user.devices > 0 && (
+                            <span className="break-all font-mono" title={user.fingerprint ?? undefined}>
+                              device {user.deviceId?.slice(0, 8)} · fp {user.fingerprint?.slice(0, 10)} · {user.devices}
+                            </span>
+                          )}
+                          {user.vpnSuspected && (
+                            <span className="pill border-coral/30 bg-coral/10 text-coral">VPN / proxy</span>
+                          )}
                         </div>
                         {user.statusReason && (
                           <p className="mt-1 break-words text-[11px] text-coral/80">Reason: {user.statusReason}</p>
@@ -522,61 +574,96 @@ export function AdminConsole({
                       </div>
 
                       <div className="flex w-full flex-wrap gap-1.5 sm:w-auto sm:justify-end">
-                        {user.status === 'banned' ? (
-                          <button
-                            type="button"
-                            className="btn-ghost btn-sm text-mint-300"
-                            disabled={busyFor(`unban${user.id}`)}
-                            onClick={() => run({ action: 'unban', accountId: user.id }, `${user.username} restored.`)}
-                          >
-                            {busyFor(`unban${user.id}`) ? <Loader2 className="h-3 w-3 animate-spin" /> : <UserCheck className="h-3 w-3" />}
-                            Unban
-                          </button>
+                        {user.role === 'owner' ? (
+                          <span className="pill border-gold/25 bg-gold/10 text-gold">
+                            <Crown className="h-3 w-3" /> Owner protected
+                          </span>
                         ) : (
                           <>
-                            <button type="button" className="btn-ghost btn-sm" onClick={() => openDialog({ kind: 'ban', user })}>
-                              <Ban className="h-3 w-3" /> Ban
-                            </button>
-                            {user.status === 'frozen' ? (
+                            {user.status === 'banned' ? (
                               <button
                                 type="button"
                                 className="btn-ghost btn-sm text-mint-300"
-                                disabled={busyFor(`unfreeze${user.id}`)}
-                                onClick={() => run({ action: 'unfreeze', accountId: user.id }, `${user.username} unfrozen.`)}
+                                disabled={busyFor(`unban${user.id}`)}
+                                onClick={() => run({ action: 'unban', accountId: user.id }, `${user.username} restored.`)}
                               >
-                                {busyFor(`unfreeze${user.id}`) ? <Loader2 className="h-3 w-3 animate-spin" /> : <UserCheck className="h-3 w-3" />}
-                                Unfreeze
+                                {busyFor(`unban${user.id}`) ? <Loader2 className="h-3 w-3 animate-spin" /> : <UserCheck className="h-3 w-3" />}
+                                Unban
                               </button>
                             ) : (
-                              <button type="button" className="btn-ghost btn-sm" onClick={() => openDialog({ kind: 'freeze', user })}>
-                                <Snowflake className="h-3 w-3" /> Freeze
+                              <>
+                                <button type="button" className="btn-ghost btn-sm" onClick={() => openDialog({ kind: 'ban', user })}>
+                                  <Ban className="h-3 w-3" /> Ban
+                                </button>
+                                {user.status === 'frozen' ? (
+                                  <button
+                                    type="button"
+                                    className="btn-ghost btn-sm text-mint-300"
+                                    disabled={busyFor(`unfreeze${user.id}`)}
+                                    onClick={() => run({ action: 'unfreeze', accountId: user.id }, `${user.username} unfrozen.`)}
+                                  >
+                                    {busyFor(`unfreeze${user.id}`) ? <Loader2 className="h-3 w-3 animate-spin" /> : <UserCheck className="h-3 w-3" />}
+                                    Unfreeze
+                                  </button>
+                                ) : (
+                                  <button type="button" className="btn-ghost btn-sm" onClick={() => openDialog({ kind: 'freeze', user })}>
+                                    <Snowflake className="h-3 w-3" /> Freeze
+                                  </button>
+                                )}
+                              </>
+                            )}
+                            <button type="button" className="btn-ghost btn-sm" onClick={() => openDialog({ kind: 'credit', user })}>
+                              <Wallet className="h-3 w-3" /> Adjust
+                            </button>
+                            {canManageRoles && (
+                              <button type="button" className="btn-ghost btn-sm" onClick={() => openDialog({ kind: 'role', user })}>
+                                <Crown className="h-3 w-3" /> Role
                               </button>
                             )}
+                            {canManageRoles && user.deviceId && (
+                              <button
+                                type="button"
+                                className="btn-ghost btn-sm text-coral"
+                                title={`Block device ${user.deviceId}`}
+                                aria-label={`Block the device used by ${user.username}`}
+                                disabled={busyFor(`ban_device${user.deviceId}`)}
+                                onClick={() =>
+                                  run(
+                                    {
+                                      action: 'ban_device',
+                                      deviceId: user.deviceId,
+                                      fingerprint: user.fingerprint ?? undefined,
+                                      reason: `Device used by ${user.username}`,
+                                    },
+                                    `Device for ${user.username} blocked.`,
+                                  )
+                                }
+                              >
+                                {busyFor(`ban_device${user.deviceId}`) ? (
+                                  <Loader2 className="h-3 w-3 animate-spin" />
+                                ) : (
+                                  <Laptop className="h-3 w-3" />
+                                )}
+                                Device
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              className="btn-ghost btn-sm"
+                              title="Revoke all sessions"
+                              aria-label={`Revoke sessions for ${user.username}`}
+                              disabled={busyFor(`revoke_sessions${user.id}`)}
+                              onClick={() => run({ action: 'revoke_sessions', accountId: user.id }, `Signed ${user.username} out everywhere.`)}
+                            >
+                              {busyFor(`revoke_sessions${user.id}`) ? (
+                                <Loader2 className="h-3 w-3 animate-spin" />
+                              ) : (
+                                <KeyRound className="h-3 w-3" />
+                              )}
+                              Sessions
+                            </button>
                           </>
                         )}
-                        <button type="button" className="btn-ghost btn-sm" onClick={() => openDialog({ kind: 'credit', user })}>
-                          <Wallet className="h-3 w-3" /> Adjust
-                        </button>
-                        {canManageRoles && (
-                          <button type="button" className="btn-ghost btn-sm" onClick={() => openDialog({ kind: 'role', user })}>
-                            <Crown className="h-3 w-3" /> Role
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          className="btn-ghost btn-sm"
-                          title="Revoke all sessions"
-                          aria-label={`Revoke sessions for ${user.username}`}
-                          disabled={busyFor(`revoke_sessions${user.id}`)}
-                          onClick={() => run({ action: 'revoke_sessions', accountId: user.id }, `Signed ${user.username} out everywhere.`)}
-                        >
-                          {busyFor(`revoke_sessions${user.id}`) ? (
-                            <Loader2 className="h-3 w-3 animate-spin" />
-                          ) : (
-                            <KeyRound className="h-3 w-3" />
-                          )}
-                          Sessions
-                        </button>
                       </div>
                     </div>
                   </div>
@@ -674,6 +761,88 @@ export function AdminConsole({
               </div>
             )}
           </div>
+
+          {canManageRoles && (
+            <>
+              <form
+                className="card space-y-2.5 p-4"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  void run(
+                    {
+                      action: 'ban_device',
+                      deviceId: newDevice,
+                      reason: deviceReason,
+                      hours: deviceHours ? Number.parseInt(deviceHours, 10) : 0,
+                    },
+                    `${newDevice.slice(0, 12)}… blocked.`,
+                  ).then((ok) => {
+                    if (ok) {
+                      setNewDevice('');
+                      setDeviceReason('');
+                      setDeviceHours('');
+                    }
+                  });
+                }}
+              >
+                <p className="flex items-center gap-1.5 text-sm font-semibold text-white">
+                  <Laptop className="h-4 w-4 text-coral" /> Block a device
+                </p>
+                <div className="grid gap-2 sm:grid-cols-2">
+                  <input
+                    value={newDevice}
+                    onChange={(event) => setNewDevice(event.target.value.trim())}
+                    className="input font-mono text-xs"
+                    placeholder="Device id, e.g. d_1a2b3c4d5e6f"
+                    aria-label="Device id to block"
+                    required
+                  />
+                  <input
+                    value={deviceReason}
+                    onChange={(event) => setDeviceReason(event.target.value)}
+                    className="input text-xs"
+                    placeholder="Reason (shown in logs)"
+                    aria-label="Device ban reason"
+                    maxLength={200}
+                  />
+                  <input
+                    value={deviceHours}
+                    onChange={(event) => setDeviceHours(event.target.value.replace(/[^0-9]/g, ''))}
+                    className="input text-xs sm:max-w-[12rem]"
+                    placeholder="Hours (blank = permanent)"
+                    aria-label="Device ban duration in hours"
+                    inputMode="numeric"
+                  />
+                  <button type="submit" className="btn-ghost justify-center text-xs text-coral" disabled={!newDevice}>
+                    <Laptop className="h-3.5 w-3.5" /> Block device
+                  </button>
+                </div>
+                <p className="text-[10px] leading-relaxed text-slate-600">
+                  Device bans are owner-only, survive sign-out and follow the browser fingerprint when one is stored. Use the Device button on an account to block its known hardware.
+                </p>
+              </form>
+
+              <div className="card overflow-hidden">
+                <p className="border-b border-white/[0.06] px-4 py-3 text-sm font-semibold text-white">
+                  Blocked devices ({data.deviceBans.length})
+                </p>
+                {data.deviceBans.length === 0 ? (
+                  <p className="px-4 py-6 text-sm text-slate-500">No device bans.</p>
+                ) : (
+                  <div className="divide-y divide-white/[0.05]">
+                    {data.deviceBans.map((ban) => (
+                      <DeviceBanRow
+                        key={ban.deviceId}
+                        ban={ban}
+                        busy={busyFor(`unban_device${ban.deviceId}`)}
+                        onRemove={() => run({ action: 'unban_device', deviceId: ban.deviceId }, 'Device unblocked.')}
+                      />
+                    ))}
+                  </div>
+                )}
+              </div>
+            </>
+          )}
         </div>
       )}
 
@@ -720,9 +889,9 @@ export function AdminConsole({
       )}
 
       {dialog && (
-        <div className="fixed inset-0 z-[70] flex items-end justify-center p-4 sm:items-center" role="dialog" aria-modal="true" aria-label="Moderation action">
+        <div className="fixed inset-0 z-[70] flex items-end justify-center sm:items-center sm:p-4" role="dialog" aria-modal="true" aria-label="Moderation action">
           <button type="button" className="absolute inset-0 bg-ink-950/80 backdrop-blur-sm" onClick={() => setDialog(null)} aria-label="Cancel" />
-          <div className="relative w-full max-w-md rounded-2xl border border-white/10 bg-ink-900 p-5 shadow-[0_30px_80px_-20px_rgba(0,0,0,0.95)]">
+          <div className="relative max-h-[min(92dvh,46rem)] w-full max-w-md overflow-y-auto rounded-t-3xl border border-white/10 bg-ink-900 p-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] shadow-[0_30px_80px_-20px_rgba(0,0,0,0.95)] sm:rounded-2xl sm:pb-5">
             <div className="flex items-start gap-3">
               <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-xl ${dialog.kind === 'ban' || dialog.kind === 'ban_ip' ? 'bg-coral/15 text-coral' : dialog.kind === 'freeze' ? 'bg-sky-400/15 text-sky-300' : 'bg-gold/15 text-gold'}`}>
                 {dialog.kind === 'ban' ? <Ban className="h-4 w-4" /> : dialog.kind === 'freeze' ? <Snowflake className="h-4 w-4" /> : dialog.kind === 'credit' ? <Wallet className="h-4 w-4" /> : dialog.kind === 'role' ? <Crown className="h-4 w-4" /> : <Ban className="h-4 w-4" />}
@@ -739,7 +908,7 @@ export function AdminConsole({
                   {dialog.kind === 'ban' && 'Blocks sign-in, offers and cashouts. The account sees a banned page with your reason.'}
                   {dialog.kind === 'freeze' && 'Keeps them signed in but disables offers and payouts until unfrozen.'}
                   {dialog.kind === 'credit' && `Current balance ${formatCents(dialog.user.balanceCents)}. Negative values deduct.`}
-                  {dialog.kind === 'role' && 'Owners can do everything. Mods can use this console but cannot change roles.'}
+                  {dialog.kind === 'role' && 'Only owners can change roles, and only between user and mod. Owner accounts are locked.'}
                   {dialog.kind === 'ban_ip' && 'Applies to sign-in, signup, offers and cashouts from this address.'}
                 </p>
               </div>
@@ -751,7 +920,7 @@ export function AdminConsole({
             <div className="mt-4 space-y-2.5">
               {dialog.kind === 'role' ? (
                 <div className="grid grid-cols-3 gap-1.5">
-                  {(['user', 'mod', 'owner'] as const).map((option) => (
+                  {(['user', 'mod'] as const).map((option) => (
                     <button
                       key={option}
                       type="button"
@@ -791,13 +960,26 @@ export function AdminConsole({
                     value={reason}
                     onChange={(event) => setReason(event.target.value)}
                     className="input min-h-[72px] text-sm"
-                    placeholder={dialog.kind === 'credit' ? 'Reason (required, shown to the user)' : 'Reason (shown on the banned page)'}
+                    placeholder={
+                      dialog.kind === 'credit'
+                        ? 'Reason (required, shown to the user)'
+                        : dialog.kind === 'freeze'
+                          ? 'Reason (shown on the frozen banner and status page)'
+                          : 'Reason (shown on the banned page)'
+                    }
                     aria-label="Reason"
                     maxLength={300}
                   />
                 </>
               )}
             </div>
+
+            {error && (
+              <div role="alert" className="mt-3 flex items-start gap-2 rounded-xl border border-coral/30 bg-coral/10 px-3 py-2.5 text-[11px] leading-relaxed text-coral">
+                <X className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                <span className="min-w-0 break-words">{error}</span>
+              </div>
+            )}
 
             <div className="mt-4 flex gap-2">
               <button type="button" onClick={() => setDialog(null)} className="btn-ghost flex-1 justify-center py-2.5">
@@ -861,6 +1043,31 @@ function IpBanRow({ ban, busy, onRemove }: { ban: AdminIpBan; busy: boolean; onR
   );
 }
 
+function DeviceBanRow({ ban, busy, onRemove }: { ban: AdminDeviceBan; busy: boolean; onRemove: () => void }) {
+  const expired = ban.expiresAt ? new Date(ban.expiresAt) < new Date() : false;
+  return (
+    <div className="flex flex-wrap items-center gap-2 px-4 py-3">
+      <Laptop className="h-3.5 w-3.5 shrink-0 text-slate-500" />
+      <code className="break-all font-mono text-xs text-slate-200">{ban.deviceId.slice(0, 16)}{ban.deviceId.length > 16 ? '…' : ''}</code>
+      {ban.account && <span className="pill border-white/10 bg-white/[0.04] text-slate-400">@{ban.account}</span>}
+      {ban.fingerprint && (
+        <code className="hidden break-all font-mono text-[10px] text-slate-600 sm:inline" title={ban.fingerprint}>
+          fp {ban.fingerprint.slice(0, 10)}
+        </code>
+      )}
+      <span className={`pill ${expired ? 'border-white/10 bg-white/[0.04] text-slate-500' : 'border-coral/25 bg-coral/10 text-coral'}`}>
+        {ban.expiresAt ? (expired ? 'expired' : `until ${fmtDate(ban.expiresAt)}`) : 'permanent'}
+      </span>
+      <span className="min-w-0 truncate text-[11px] text-slate-500">{ban.reason}</span>
+      <span className="ml-auto text-[10px] text-slate-600">{ban.createdBy ?? 'owner'} · {fmtDate(ban.createdAt)}</span>
+      <button type="button" onClick={onRemove} disabled={busy} className="btn-ghost btn-sm">
+        {busy ? <Loader2 className="h-3 w-3 animate-spin" /> : <UserCheck className="h-3 w-3" />}
+        Unblock
+      </button>
+    </div>
+  );
+}
+
 function ReportCard({
   report,
   onBanIp,
@@ -895,7 +1102,7 @@ function ReportCard({
                 status: account.status,
                 statusReason: null,
                 email: '',
-                role: 'user',
+                role: account.role ?? 'user',
                 balanceCents: 0,
                 lifetimeEarnedCents: 0,
                 xp: 0,
@@ -904,11 +1111,16 @@ function ReportCard({
                 offersCompleted: 0,
                 sessions: 0,
                 lastIp: report.ip,
+                devices: 0,
+                deviceId: null,
+                fingerprint: null,
+                deviceCountry: null,
+                vpnSuspected: false,
               })
             }
             className="pill border-white/10 bg-white/[0.04] text-slate-300 hover:border-coral/30 hover:text-coral"
-            title={`Ban ${account.username}`}
-            disabled={account.status === 'banned'}
+            title={account.role === 'owner' ? `${account.username} is an owner account` : `Ban ${account.username}`}
+            disabled={account.status === 'banned' || account.role === 'owner'}
           >
             <UserX className="h-2.5 w-2.5" />
             {account.username}

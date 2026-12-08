@@ -33,7 +33,7 @@ Built as a single Next.js 15 (App Router) app on **Neon Postgres** — deploys t
 **Realtime & notifications**
 - Durable event bus in Postgres tailed by a Server-Sent Events endpoint (`/api/events`)
 - Balance, ledger, notifications and payout status update live in every open tab; 30s polling fallback
-- In-app notification centre with unread counts, types, priorities and deep links
+- In-app notification center with unread counts, types, priorities and deep links
 - Web Push with VAPID: `public/sw.js` handles push, notification click routing and subscription refresh
 - Notification preferences per category, master push switch, per-device subscriptions
 
@@ -47,7 +47,7 @@ Built as a single Next.js 15 (App Router) app on **Neon Postgres** — deploys t
 - Signed public payout receipts (`/receipt/<token>`) safe to share as proof
 - CSV exports for ledger and withdrawals, plus full-account JSON export
 - Live activity stream page and a security audit log page
-- Support centre: FAQ + tickets stored in Postgres
+- Support center: FAQ + tickets stored in Postgres
 - Command palette (`⌘K` / `Ctrl+K`) for navigation, offers and actions
 - Grouped sidebar, mobile "More" sheet, PWA shortcuts, offline shell
 
@@ -113,11 +113,20 @@ Put it in `SESSION_SECRET`. The same secret derives tracking/unsubscribe signatu
 ### 3. NOWPayments (live crypto payouts)
 
 1. Create a NOWPayments account → **Settings → Payments → API keys** → `NOWPAYMENTS_API_KEY`
-2. **Settings → Payouts** → enable payouts and copy the email/2FA verification token → `NOWPAYMENTS_PAYOUT_TOKEN`
-3. **Settings → IPN** → set the secret → `NOWPAYMENTS_IPN_SECRET`
-4. In the NOWPayments dashboard, set the IPN callback URL to `https://your-domain.com/api/nowpayments/ipn`
+2. **Settings → Payouts** → enable payouts, then set `NOWPAYMENTS_EMAIL` + `NOWPAYMENTS_PASSWORD`. The app mints and
+   refreshes the required payout JWT with `POST /v1/auth` instead of sending an empty Bearer header.
+3. **Account settings → Two-step authentication** → copy the TOTP secret (not a one-time code) →
+   `NOWPAYMENTS_2FA_SECRET`. Payouts are verified automatically after the batch is created.
+4. **Settings → IPN** → set the secret → `NOWPAYMENTS_IPN_SECRET`
+5. In the NOWPayments dashboard, set the IPN callback URL to `https://your-domain.com/api/nowpayments/ipn`
 
-Set `CASHOUT_DEMO_MODE="false"` when the keys are live. If keys are missing, the app automatically uses the demo engine and labels it in the UI.
+`NOWPAYMENTS_PAYOUT_TOKEN` is optional: paste a short-lived dashboard payout JWT to skip `/v1/auth` until it expires.
+A legacy email-verification token is not accepted by the JWT-authenticated payout endpoint. Never paste an empty quoted
+value — blank values are treated as missing.
+
+Set `CASHOUT_DEMO_MODE="false"` when the keys are live. If the API key is missing, the app automatically uses the demo
+engine and labels it in the UI. If the API key exists but JWT credentials are incomplete, live payouts are marked
+offline and requests are refunded safely instead of failing with an empty Authorization header.
 
 ### 4. Web Push (VAPID)
 
@@ -141,7 +150,10 @@ Copy the three printed values into `.env` (and into Vercel). Push is optional: t
 | `APP_POSTBACK_SECRET` | for auto app installs | HMAC secret for partner-confirmed App Store installs |
 | `CRON_SECRET` | for scheduled jobs | Bearer token for `/api/cron/push` and `/api/cron/payouts` (Vercel Cron) |
 | `NOWPAYMENTS_API_KEY` | for live payouts | NOWPayments API key |
-| `NOWPAYMENTS_PAYOUT_TOKEN` | for live payouts | Payout verification token |
+| `NOWPAYMENTS_EMAIL` | for live payouts | NOWPayments account email for `POST /v1/auth` |
+| `NOWPAYMENTS_PASSWORD` | for live payouts | NOWPayments account password for `POST /v1/auth` |
+| `NOWPAYMENTS_2FA_SECRET` | recommended | Base32 TOTP secret for automatic payout verification |
+| `NOWPAYMENTS_PAYOUT_TOKEN` | optional | Existing payout JWT (not a legacy email-verification token) |
 | `NOWPAYMENTS_IPN_SECRET` | for live payouts | Verifies IPN callbacks |
 | `NOWPAYMENTS_API_BASE` | no | Defaults to `https://api.nowpayments.io/v1` |
 | `NEXT_PUBLIC_VAPID_PUBLIC_KEY` | for push | VAPID public key |
@@ -329,8 +341,13 @@ automatically.
 
 Payout auth changed: `POST /v1/payout` now expects `Authorization: Bearer <jwt>` alongside `x-api-key`. The app mints
 that JWT with `POST /v1/auth` from account credentials (`NOWPAYMENTS_EMAIL` + `NOWPAYMENTS_PASSWORD`), caches it until
-~30s before expiry, and falls back to `NOWPAYMENTS_PAYOUT_TOKEN` when you paste a dashboard JWT (sent as Bearer) or a
-legacy email-verification token (sent as `x-email-verification-token`).
+~30s before expiry, and falls back to `NOWPAYMENTS_PAYOUT_TOKEN` when you paste a valid dashboard payout JWT (sent as
+Bearer).
+
+`POST /v1/payout` returns a batch in `creating`. The app then calls `POST /v1/payout/{batchId}/verify` with the TOTP
+from `NOWPAYMENTS_2FA_SECRET` (or the `verification_code` supplied by the dashboard). If the batch exists but
+verification cannot complete, the withdrawal stays **queued**, the owner gets a critical alert, and no refund is issued;
+refunds only happen when no payout batch was created.
 
 Check the wiring without moving funds:
 

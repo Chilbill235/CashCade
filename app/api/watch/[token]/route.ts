@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { handler, ok, readJson, assertSameOrigin, clientIp, userAgent, HttpError } from '@/lib/api';
 import { requireAccount, assertNotFrozen } from '@/lib/auth';
 import { assertIpAllowed } from '@/lib/moderation';
+import { assertNetworkAllowed, assertSessionDeviceAllowed } from '@/lib/device';
 import {
   claimVideoCompletion,
   finishVideoSession,
@@ -28,7 +29,9 @@ export async function POST(req: Request, { params }: { params: Promise<{ token: 
     assertNotFrozen(account);
     const ip = clientIp(req);
     await assertIpAllowed(ip);
-    await rateLimit(`watch:${account.id}`, 150, 300);
+    await assertSessionDeviceAllowed(account.id);
+    await assertNetworkAllowed(ip);
+    await rateLimit(`watch:${account.id}`, 300, 300);
 
     const { token } = await params;
     const session = await getVideoSessionByToken(token);
