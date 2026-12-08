@@ -99,6 +99,13 @@ export function CashoutForm() {
       if (!response.ok) throw new Error(`cashout meta ${response.status}`);
       const data = (await response.json()) as Meta;
       setMeta(data);
+      if (data?.providers && data.providers.payoutAuth === false) {
+        // Surface the server's provider verdict in the browser console too, so
+        // a paused cashout page states the real HTTP answer and code.
+        console.warn(
+          `[cashout] payout auth unavailable (${data.providers.payoutAuthCode ?? 'unknown'}): ${data.providers.payoutAuthError ?? 'no detail'}`,
+        );
+      }
       if (data?.rule) {
         if (data.rule.ownerBypass) {
           setAmount(data.balanceCents > 0 ? centsToUsdString(data.balanceCents) : '');
@@ -148,6 +155,15 @@ export function CashoutForm() {
   const payoutAuthOk = meta ? meta.providers.demoPayouts || meta.providers.payoutAuth !== false : true;
   const payoutAuthError = meta?.providers.payoutAuthError ?? null;
   const payoutRateLimited = meta?.providers.payoutAuthCode === 'payout_auth_rate_limited';
+
+  // A throttle is a timer, not a permanent state: re-read the provider verdict
+  // when the window expires instead of leaving a stale "paused" banner until
+  // the next manual reload.
+  useEffect(() => {
+    if (!payoutRateLimited) return;
+    const timer = setTimeout(() => void loadMeta(), 65_000);
+    return () => clearTimeout(timer);
+  }, [payoutRateLimited, loadMeta]);
   const providerReady = Boolean(
     meta && (meta.providers.demoPayouts || (meta.providers.nowpayments && payoutAuthOk)),
   );

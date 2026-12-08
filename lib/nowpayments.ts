@@ -94,6 +94,8 @@ function authThrottleWindowMs(response: Response, data: any): number {
 }
 
 type AuthSnapshot = {
+  token?: string | null;
+  tokenExpiresAt?: number;
   throttleUntil?: number;
   probeUntil?: number;
   ok?: boolean;
@@ -191,6 +193,18 @@ async function mintPayoutJwt(force = false): Promise<string> {
   if (blockedUntil > Date.now()) throw authThrottleError(blockedUntil - Date.now());
   if (!force && authCache && authCache.expiresAt > Date.now() + 30_000) return authCache.token;
 
+  // Reuse a JWT another instance just minted. Without this every cold Lambda
+  // performs its own /auth login, which is what walks into the 5-failures-per
+  // -minute limit on a busy deployment.
+  if (!force) {
+    const shared = await readAuthSnapshot();
+    const sharedExpiry = Number(shared?.tokenExpiresAt ?? 0);
+    if (shared?.token && sharedExpiry > Date.now() + 30_000) {
+      authCache = { token: shared.token, expiresAt: sharedExpiry };
+      return authCache.token;
+    }
+  }
+
   const { response, data } = await npFetch('/auth', {
     method: 'POST',
     body: JSON.stringify({ email, password }),
@@ -200,6 +214,11 @@ async function mintPayoutJwt(force = false): Promise<string> {
     if (authThrottled(response, data)) {
       const window = authThrottleWindowMs(response, data);
       authThrottleUntil = Date.now() + window;
+      console.error('[nowpayments] /auth rate limited', {
+        status: response.status,
+        detail,
+        waitSeconds: Math.ceil(window / 1000),
+      });
       await mergeAuthSnapshot({
         throttleUntil: authThrottleUntil,
         lastStatus: response.status,
@@ -213,6 +232,10 @@ async function mintPayoutJwt(force = false): Promise<string> {
       lastMessage: detail,
       checkedAt: new Date().toISOString(),
     });
+    console.error('[nowpayments] /auth rejected the login', {
+      status: response.status,
+      detail,
+    });
     throw new HttpError(
       502,
       `NOWPayments rejected the payout credentials (${detail}). Use the account's login email and password — the API key alone cannot mint a payout JWT.`,
@@ -221,15 +244,17 @@ async function mintPayoutJwt(force = false): Promise<string> {
   }
 
   authThrottleUntil = 0;
+  const token = String(data.token);
+  const expiresAt = jwtExpiresAt(token) ?? Date.now() + 4 * 60_000;
+  authCache = { token, expiresAt };
   await mergeAuthSnapshot({
+    token,
+    tokenExpiresAt: expiresAt,
     throttleUntil: 0,
     lastStatus: response.status,
     lastMessage: null,
     checkedAt: new Date().toISOString(),
   });
-  const token = String(data.token);
-  const expiresAt = jwtExpiresAt(token) ?? Date.now() + 4 * 60_000;
-  authCache = { token, expiresAt };
   return token;
 }
 
@@ -315,7 +340,7 @@ export async function payoutAuthProbe(options: { force?: boolean } = {}): Promis
       if (shared.code === 'payout_auth_rate_limited' && blocked > Date.now()) {
         return {
           ok: false,
-          error: authThrottleError(blocked - Date.now()).message,
+          error: throttleDetailMessage(blocked - Date.now(), shared),
           code: 'payout_auth_rate_limited',
         };
       }
@@ -332,13 +357,19 @@ export async function payoutAuthProbe(options: { force?: boolean } = {}): Promis
     authProbe = { until: Date.now() + 60_000, ok: true, error: null, code: null };
   } catch (error) {
     const code = error instanceof HttpError ? error.code : null;
+    const snapshot = code === 'payout_auth_rate_limited' ? await readAuthSnapshot() : null;
     authProbe = {
       until:
         code === 'payout_auth_rate_limited'
           ? Math.max(authThrottleUntil, Date.now() + 1_000)
           : Date.now() + 60_000,
       ok: false,
-      error: error instanceof Error ? error.message : 'NOWPayments payout authentication failed.',
+      error:
+        code === 'payout_auth_rate_limited'
+          ? throttleDetailMessage(Math.max(0, authThrottleUntil - Date.now()), snapshot)
+          : error instanceof Error
+            ? error.message
+            : 'NOWPayments payout authentication failed.',
       code,
     };
   }
@@ -350,6 +381,15 @@ export async function payoutAuthProbe(options: { force?: boolean } = {}): Promis
     checkedAt: new Date().toISOString(),
   });
   return { ok: authProbe.ok, error: authProbe.error, code: authProbe.code };
+}
+
+/** Throttle text that also names the last real answer from the provider. */
+function throttleDetailMessage(remainingMs: number, snapshot: AuthSnapshot | null): string {
+  const wait = Math.max(1, Math.ceil(remainingMs / 1000));
+  const last = snapshot?.lastStatus
+    ? ` The last /auth attempt returned HTTP ${snapshot.lastStatus}${snapshot.lastMessage ? `: ${snapshot.lastMessage}` : ''}.`
+    : ' No rejected /auth response was recorded — the block is coming from this server\'s IP, not from a bad password.';
+  return `NOWPayments is rate-limiting the payout login for this deployment (HTTP 429, shared across instances). Retry in ${wait}s.${last}`;
 }
 
 function fingerprint(value: string | undefined): string | null {
@@ -374,6 +414,42 @@ export function payoutAuthDiagnostics() {
   };
 }
 
+let egressCache: { ip: string | null; at: number } | null = null;
+
+/** Public egress IP of this server — the address a provider allowlist must contain. */
+async function egressIp(): Promise<string | null> {
+  if (egressCache && Date.now() - egressCache.at < 5 * 60_000) return egressCache.ip;
+  let ip: string | null = null;
+  try {
+    const response = await fetch('https://api.ipify.org', { cache: 'no-store' });
+    ip = response.ok ? (await response.text()).trim() || null : null;
+  } catch {
+    ip = null;
+  }
+  egressCache = { ip, at: Date.now() };
+  return ip;
+}
+
+/**
+ * What the last real auth attempt saw, for the owner console. Unlike the probe
+ * snapshot this survives a 429, so the UI can say "the provider answered 401"
+ * instead of only "rate limited".
+ */
+export async function payoutAuthState() {
+  const snapshot = await readAuthSnapshot();
+  return {
+    lastStatus: snapshot?.lastStatus ?? null,
+    lastMessage: snapshot?.lastMessage ?? null,
+    checkedAt: snapshot?.checkedAt ?? null,
+    throttleSeconds: Math.max(
+      0,
+      Math.ceil((Number(snapshot?.throttleUntil ?? 0) - Date.now()) / 1000),
+    ),
+    region: process.env.VERCEL_REGION ?? null,
+    egressIp: await egressIp(),
+  };
+}
+
 async function payoutFetch(path: string, init: RequestInit = {}) {
   let result = await npFetch(path, { ...init, headers: { ...(init.headers ?? {}), ...(await payoutAuthHeaders()) } });
   // A JWT can be revoked or expire between cache checks. Refresh once and retry
@@ -382,6 +458,7 @@ async function payoutFetch(path: string, init: RequestInit = {}) {
     const { email, password } = payoutCredentials();
     if (email && password) {
       authCache = null;
+      await mergeAuthSnapshot({ token: null, tokenExpiresAt: 0 });
       // Ignore the preset JWT here: a revoked or stale one would just fail again.
       result = await npFetch(path, {
         ...init,

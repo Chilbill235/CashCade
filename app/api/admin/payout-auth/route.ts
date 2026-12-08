@@ -5,6 +5,7 @@ import {
   paymentsConfigured,
   payoutAuthDiagnostics,
   payoutAuthProbe,
+  payoutAuthState,
 } from '@/lib/nowpayments';
 
 export const dynamic = 'force-dynamic';
@@ -19,6 +20,7 @@ async function status(force: boolean) {
     code: auth.code,
     checkedAt: new Date().toISOString(),
     env: payoutAuthDiagnostics(),
+    state: await payoutAuthState(),
   };
 }
 

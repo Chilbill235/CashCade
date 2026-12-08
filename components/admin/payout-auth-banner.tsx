@@ -19,6 +19,14 @@ type PayoutAuthStatus = {
     apiKeyFingerprint: string | null;
     presetJwt: boolean;
   };
+  state?: {
+    lastStatus: number | null;
+    lastMessage: string | null;
+    checkedAt: string | null;
+    throttleSeconds: number;
+    region: string | null;
+    egressIp: string | null;
+  };
 };
 
 /**
@@ -118,6 +126,17 @@ export function PayoutAuthBanner() {
         </button>
       </div>
       {status.error && <p className="mt-2 break-words text-xs leading-relaxed text-coral/90">{status.error}</p>}
+      {status.state && (
+        <p className="mt-1 break-words text-[10px] leading-relaxed text-coral/70">
+          provider answer:{' '}
+          {status.state.lastStatus
+            ? `HTTP ${status.state.lastStatus}${status.state.lastMessage ? ` — ${status.state.lastMessage}` : ''}`
+            : 'none recorded'}
+          {status.state.throttleSeconds > 0 ? ` · ${status.state.throttleSeconds}s of throttle left` : ''}
+          {status.state.egressIp ? ` · server egress ${status.state.egressIp}` : ''}
+          {status.state.region ? ` · region ${status.state.region}` : ''}
+        </p>
+      )}
       {status.env && (
         <p className="mt-2 break-all text-[10px] leading-relaxed text-coral/60">
           env here: email @{status.env.emailDomain ?? 'missing'} #{status.env.emailFingerprint ?? 'missing'} · password{' '}
