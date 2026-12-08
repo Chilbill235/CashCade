@@ -125,7 +125,18 @@ export function Empty({
   );
 }
 
-export function CopyField({ label, value, hint }: { label?: string; value: string; hint?: string }) {
+export function CopyField({
+  label,
+  value,
+  hint,
+  wrap = false,
+}: {
+  label?: string;
+  value: string;
+  hint?: string;
+  /** Show the whole value across lines instead of truncating it. */
+  wrap?: boolean;
+}) {
   const [copied, setCopied] = useState(false);
 
   async function copy() {
@@ -142,15 +153,25 @@ export function CopyField({ label, value, hint }: { label?: string; value: strin
     <div>
       {label && <p className="label mb-1.5">{label}</p>}
       <div className="flex items-center gap-2 rounded-xl border border-white/10 bg-ink-950/60 py-2 pl-3.5 pr-2">
-        <code className="min-w-0 flex-1 truncate font-mono text-[11px] text-slate-300">{value}</code>
+        <code
+          title={value}
+          className={`min-w-0 flex-1 font-mono text-[11px] text-slate-300 ${
+            wrap ? 'break-all whitespace-pre-wrap' : 'truncate'
+          }`}
+        >
+          {value}
+        </code>
         <button
           type="button"
           onClick={copy}
           className="grid h-7 w-7 shrink-0 place-items-center rounded-lg border border-white/10 text-slate-400 transition hover:border-mint-400/40 hover:text-mint-300"
-          aria-label="Copy"
+          aria-label={label ? `Copy ${label}` : 'Copy to clipboard'}
         >
           {copied ? <Check className="h-3.5 w-3.5 text-mint-300" /> : <Copy className="h-3.5 w-3.5" />}
         </button>
+        <span role="status" className="sr-only">
+          {copied ? 'Copied to clipboard' : ''}
+        </span>
       </div>
       {hint && <p className="mt-1.5 text-[11px] text-slate-600">{hint}</p>}
     </div>

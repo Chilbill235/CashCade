@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   ArrowRight,
@@ -52,6 +52,7 @@ export function CashoutForm() {
   const router = useRouter();
   const { snapshot, refresh, toast } = useLive();
   const [meta, setMeta] = useState<Meta | null>(null);
+  const [loadError, setLoadError] = useState(false);
   const [currencyCode, setCurrencyCode] = useState('usdttrc20');
   const [amount, setAmount] = useState('');
   const [address, setAddress] = useState('');
@@ -62,23 +63,25 @@ export function CashoutForm() {
   const [saveAddress, setSaveAddress] = useState(true);
   const [addressLabel, setAddressLabel] = useState('');
 
-  useEffect(() => {
-    let active = true;
-    fetch('/api/cashout', { cache: 'no-store' })
-      .then((response) => (response.ok ? response.json() : null))
-      .then((data) => {
-        if (!active) return;
-        setMeta(data);
-        if (data?.rule) {
-          const min = Math.max(1000, data.rule.minCents);
-          setAmount((min / 100).toFixed(2));
-        }
-      })
-      .catch(() => undefined);
-    return () => {
-      active = false;
-    };
+  const loadMeta = useCallback(async () => {
+    setLoadError(false);
+    try {
+      const response = await fetch('/api/cashout', { cache: 'no-store' });
+      if (!response.ok) throw new Error(`cashout meta ${response.status}`);
+      const data = (await response.json()) as Meta;
+      setMeta(data);
+      if (data?.rule) {
+        const min = Math.max(1000, data.rule.minCents);
+        setAmount((min / 100).toFixed(2));
+      }
+    } catch {
+      setLoadError(true);
+    }
   }, []);
+
+  useEffect(() => {
+    void loadMeta();
+  }, [loadMeta]);
 
   const currency = useMemo(
     () => meta?.currencies.find((item) => item.code === currencyCode),
@@ -156,8 +159,21 @@ export function CashoutForm() {
   }
 
   if (!meta) {
+    if (loadError) {
+      return (
+        <div className="card flex flex-col items-start gap-3 p-6">
+          <p className="text-sm font-medium text-white">Could not load payout rails</p>
+          <p className="text-xs leading-relaxed text-slate-500">
+            The cashout rules did not arrive. Check your connection and try again — no funds have moved.
+          </p>
+          <button type="button" onClick={() => void loadMeta()} className="btn-primary btn-sm">
+            Retry
+          </button>
+        </div>
+      );
+    }
     return (
-      <div className="flex items-center gap-2 py-16 text-sm text-slate-500">
+      <div role="status" className="flex items-center gap-2 py-16 text-sm text-slate-500">
         <Loader2 className="h-4 w-4 animate-spin" /> Loading payout rails…
       </div>
     );

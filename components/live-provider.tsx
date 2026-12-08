@@ -181,7 +181,11 @@ export function LiveProvider({ initial, children }: { initial: WalletSnapshot; c
   return (
     <LiveContext.Provider value={value}>
       {children}
-      <div className="pointer-events-none fixed bottom-20 right-4 z-[60] flex w-[min(92vw,22rem)] flex-col gap-2 lg:bottom-6">
+      <div
+        role="status"
+        aria-live="polite"
+        className="pointer-events-none fixed bottom-20 right-4 z-[60] flex w-[min(92vw,22rem)] flex-col gap-2 lg:bottom-6"
+      >
         {toasts.map((toast) => {
           const Icon = toast.tone === 'success' ? CheckCircle2 : toast.tone === 'error' ? AlertTriangle : Info;
           const tone =

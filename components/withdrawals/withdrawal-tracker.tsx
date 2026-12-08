@@ -111,7 +111,9 @@ export function WithdrawalTracker({ id }: { id: string }) {
                     {withdrawal.demo ? ' · demo engine' : ' · NOWPayments'}
                   </p>
                 </div>
-                <StatusPill status={withdrawal.status} />
+                <span aria-live="polite" aria-atomic="true">
+                  <StatusPill status={withdrawal.status} />
+                </span>
               </div>
 
               <div className="mt-6">
@@ -304,7 +306,7 @@ export function WithdrawalTracker({ id }: { id: string }) {
             </p>
             {withdrawal.receiptUrl && (
               <div className="mt-3 space-y-2">
-                <CopyField value={withdrawal.receiptUrl} />
+                <CopyField value={withdrawal.receiptUrl} wrap />
                 <a href={withdrawal.receiptUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-[11px] text-mint-300 hover:underline">
                   Open receipt
                   <ExternalLink className="h-3 w-3" />

@@ -380,7 +380,7 @@ export default function LandingPage() {
 
             <div className="mt-6 flex items-center gap-2 rounded-xl border border-white/[0.06] bg-ink-950/60 px-3 py-2.5">
               <Fingerprint className="h-4 w-4 text-plum-300" />
-              <code className="truncate font-mono text-[11px] text-slate-400">0x8f4c…a92e</code>
+              <code className="min-w-0 truncate font-mono text-[11px] text-slate-400">0x8f4c…a92e</code>
               <span className="ml-auto text-[10px] text-slate-600">tronscan</span>
             </div>
           </div>

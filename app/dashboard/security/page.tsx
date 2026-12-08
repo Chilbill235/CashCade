@@ -209,7 +209,7 @@ export default function SecurityPage() {
                       <p className="truncate text-[11px] font-medium text-white">{session.label}</p>
                       {session.current && <Badge tone="mint">this</Badge>}
                     </div>
-                    <p className="mt-1 text-[10px] text-slate-600">
+                    <p className="mt-1 break-all text-[10px] text-slate-600">
                       {session.ip} · {relativeTime(session.lastSeenAt)}
                     </p>
                     {!session.current && (

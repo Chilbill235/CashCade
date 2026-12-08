@@ -52,10 +52,24 @@ export function DashboardShell({
         event.preventDefault();
         setPaletteOpen((value) => !value);
       }
+      if (event.key === 'Escape') {
+        setMenuOpen(false);
+        setMoreOpen(false);
+      }
     }
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, []);
+
+  // Keep the page behind the mobile sheet from scrolling while it is open.
+  useEffect(() => {
+    if (!moreOpen) return;
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = previous;
+    };
+  }, [moreOpen]);
 
   useEffect(() => {
     setMoreOpen(false);
@@ -80,6 +94,12 @@ export function DashboardShell({
 
   return (
     <div className="min-h-dvh lg:pl-[17rem]">
+      <a
+        href="#dashboard-main"
+        className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-[80] focus:rounded-lg focus:bg-mint-400 focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-ink-950"
+      >
+        Skip to content
+      </a>
       <aside className="fixed inset-y-0 left-0 z-40 hidden w-[17rem] flex-col border-r border-white/[0.06] bg-ink-900/60 px-4 py-5 backdrop-blur-xl lg:flex">
         <Link href="/dashboard" className="flex items-center gap-2.5 px-2">
           <span className="grid h-9 w-9 place-items-center rounded-xl bg-mint-400 font-display text-lg font-bold text-ink-950 shadow-glow">
@@ -111,7 +131,12 @@ export function DashboardShell({
                   const active = isNavActive(pathname, item.href, item.exact);
                   const badge = badgeFor(item.badge);
                   return (
-                    <Link key={item.href} href={item.href} className={`nav-link ${active ? 'nav-link-active' : ''}`}>
+                    <Link
+                      key={item.href}
+                      href={item.href}
+                      aria-current={active ? 'page' : undefined}
+                      className={`nav-link ${active ? 'nav-link-active' : ''}`}
+                    >
                       <item.icon className={`h-4 w-4 shrink-0 ${active ? 'text-mint-300' : 'text-slate-500'}`} />
                       <span className="truncate">{item.label}</span>
                       {badge != null && (
@@ -200,6 +225,8 @@ export function DashboardShell({
                 onClick={() => setMenuOpen((value) => !value)}
                 className="grid h-9 w-9 place-items-center rounded-xl bg-plum-500/20 font-display text-sm font-semibold text-plum-200 ring-1 ring-white/10 transition hover:ring-white/25"
                 aria-label="Account menu"
+                aria-haspopup="true"
+                aria-expanded={menuOpen}
               >
                 {account.username.slice(0, 1).toUpperCase()}
               </button>
@@ -236,7 +263,7 @@ export function DashboardShell({
         </div>
       </header>
 
-      <main className="mx-auto w-full max-w-6xl px-4 pb-28 pt-5 sm:px-6 sm:pt-6 lg:pb-12">
+      <main id="dashboard-main" className="mx-auto w-full max-w-6xl px-4 pb-28 pt-5 sm:px-6 sm:pt-6 lg:pb-12">
         <InstallPrompt />
         {children}
       </main>
@@ -249,6 +276,7 @@ export function DashboardShell({
               <Link
                 key={item.href}
                 href={item.href}
+                aria-current={active ? 'page' : undefined}
                 className={`flex min-h-[3.25rem] flex-col items-center justify-center gap-1 text-[10px] font-medium transition ${
                   active ? 'text-mint-300' : 'text-slate-500'
                 }`}
@@ -293,6 +321,7 @@ export function DashboardShell({
                     key={item.href}
                     href={item.href}
                     onClick={() => setMoreOpen(false)}
+                    aria-current={active ? 'page' : undefined}
                     className={`flex items-center gap-2.5 rounded-xl border px-3 py-3 text-xs transition ${
                       active ? 'border-mint-400/40 bg-mint-400/10 text-mint-300' : 'border-white/[0.07] bg-white/[0.02] text-slate-300'
                     }`}

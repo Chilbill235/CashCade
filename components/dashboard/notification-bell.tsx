@@ -25,8 +25,15 @@ export function NotificationBell() {
     function onClick(event: MouseEvent) {
       if (!container.current?.contains(event.target as Node)) setOpen(false);
     }
+    function onKey(event: KeyboardEvent) {
+      if (event.key === 'Escape') setOpen(false);
+    }
     document.addEventListener('mousedown', onClick);
-    return () => document.removeEventListener('mousedown', onClick);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onClick);
+      document.removeEventListener('keydown', onKey);
+    };
   }, []);
 
   async function markAll() {
@@ -44,7 +51,9 @@ export function NotificationBell() {
         type="button"
         onClick={() => setOpen((value) => !value)}
         className="relative grid h-9 w-9 place-items-center rounded-xl border border-white/10 bg-white/[0.03] text-slate-300 transition hover:border-white/20 hover:text-white"
-        aria-label="Notifications"
+        aria-label={`Notifications${unread > 0 ? ` (${unread} unread)` : ''}`}
+        aria-haspopup="true"
+        aria-expanded={open}
       >
         <Bell className="h-4 w-4" />
         {unread > 0 && (
