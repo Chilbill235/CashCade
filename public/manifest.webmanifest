@@ -1,0 +1,38 @@
+{
+  "id": "/dashboard",
+  "name": "Cashcade — paid offers & crypto cashouts",
+  "short_name": "Cashcade",
+  "description": "Complete surveys, app trials and micro-tasks, then cash out in crypto from $10 with live payout tracking.",
+  "start_url": "/dashboard",
+  "scope": "/",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
+  "orientation": "portrait",
+  "background_color": "#05060a",
+  "theme_color": "#05060a",
+  "categories": ["finance", "productivity", "lifestyle"],
+  "icons": [
+    { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },
+    { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    {
+      "name": "Offer wall",
+      "short_name": "Offers",
+      "url": "/dashboard/offers",
+      "description": "Browse paid offers"
+    },
+    {
+      "name": "Cash out",
+      "short_name": "Cashout",
+      "url": "/dashboard/cashout",
+      "description": "Withdraw in crypto"
+    },
+    {
+      "name": "Daily quests",
+      "short_name": "Quests",
+      "url": "/dashboard/quests",
+      "description": "Check in and claim bonuses"
+    }
+  ]
+}

@@ -1,0 +1,630 @@
+'use client';
+
+import { useEffect, useState } from 'react';
+import { useRouter } from 'next/navigation';
+import {
+  BellRing,
+  Check,
+  Copy,
+  KeyRound,
+  Loader2,
+  LogOut,
+  Monitor,
+  Save,
+  ShieldCheck,
+  Smartphone,
+  User,
+} from 'lucide-react';
+import { useLive } from '@/components/live-provider';
+import { Badge, CopyField } from '@/components/ui';
+import { PushToggle } from '@/components/push-toggle';
+import { formatCents, formatDateTime, relativeTime } from '@/lib/format';
+import { TIERS } from '@/lib/levels';
+
+type Tab = 'profile' | 'notifications' | 'security' | 'sessions';
+
+type Prefs = {
+  loginAlerts: boolean;
+  cashoutUpdates: boolean;
+  offerUpdates: boolean;
+  bonusAlerts: boolean;
+  marketing: boolean;
+  pushEnabled: boolean;
+  quietHoursEnabled: boolean;
+  quietHoursStart: number;
+  quietHoursEnd: number;
+  timezone: string;
+};
+
+type Session = {
+  id: string;
+  current: boolean;
+  label: string;
+  ip: string;
+  createdAt: string;
+  lastSeenAt: string;
+  expiresAt: string;
+};
+
+const TABS: Array<{ id: Tab; label: string; icon: typeof User }> = [
+  { id: 'profile', label: 'Profile', icon: User },
+  { id: 'notifications', label: 'Notifications', icon: BellRing },
+  { id: 'security', label: 'Security', icon: ShieldCheck },
+  { id: 'sessions', label: 'Sessions', icon: Monitor },
+];
+
+function Toggle({
+  checked,
+  onChange,
+  label,
+  description,
+}: {
+  checked: boolean;
+  onChange: (value: boolean) => void;
+  label: string;
+  description: string;
+}) {
+  return (
+    <div className="flex items-start justify-between gap-4 border-b border-white/[0.05] py-3.5 last:border-0">
+      <div>
+        <p className="text-xs font-medium text-white">{label}</p>
+        <p className="mt-0.5 text-[11px] leading-relaxed text-slate-500">{description}</p>
+      </div>
+      <button
+        type="button"
+        role="switch"
+        aria-checked={checked}
+        onClick={() => onChange(!checked)}
+        className={`relative h-5 w-9 shrink-0 rounded-full transition ${
+          checked ? 'bg-mint-400' : 'bg-white/[0.12]'
+        }`}
+      >
+        <span
+          className={`absolute top-0.5 h-4 w-4 rounded-full bg-ink-950 transition-all ${
+            checked ? 'left-[1.15rem]' : 'left-0.5'
+          }`}
+        />
+      </button>
+    </div>
+  );
+}
+
+export default function SettingsPage() {
+  const router = useRouter();
+  const { snapshot, refresh, toast } = useLive();
+  const [tab, setTab] = useState<Tab>('profile');
+  const [prefs, setPrefs] = useState<Prefs | null>(null);
+  const [account, setAccount] = useState({ username: snapshot.account.username, country: snapshot.account.country ?? '' });
+  const [timezone, setTimezone] = useState('UTC');
+  const [sessions, setSessions] = useState<Session[] | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [passwords, setPasswords] = useState({ current: '', next: '', confirm: '' });
+  const [passwordBusy, setPasswordBusy] = useState(false);
+  const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const requested = params.get('tab') as Tab | null;
+    if (requested && TABS.some((item) => item.id === requested)) setTab(requested);
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    fetch('/api/prefs', { cache: 'no-store' })
+      .then((response) => (response.ok ? response.json() : null))
+      .then((data) => {
+        if (!active || !data) return;
+        setPrefs(data.prefs);
+        setTimezone(data.prefs.timezone ?? 'UTC');
+        setAccount({ username: data.account.username, country: data.account.country ?? '' });
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (tab !== 'sessions') return;
+    let active = true;
+    setSessions(null);
+    fetch('/api/auth/sessions', { cache: 'no-store' })
+      .then((response) => (response.ok ? response.json() : { sessions: [] }))
+      .then((data) => {
+        if (active) setSessions(data.sessions ?? []);
+      })
+      .catch(() => {
+        if (active) setSessions([]);
+      });
+    return () => {
+      active = false;
+    };
+  }, [tab]);
+
+  async function updatePref(key: keyof Prefs, value: boolean | number | string) {
+    if (!prefs) return;
+    setPrefs({ ...prefs, [key]: value });
+    const response = await fetch('/api/prefs', {
+      method: 'PATCH',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ [key]: value }),
+    }).catch(() => null);
+    if (!response?.ok) {
+      setPrefs(prefs);
+      toast('Could not save that preference.', 'error');
+      return;
+    }
+    await refresh();
+  }
+
+  async function saveProfile() {
+    setSaving(true);
+    try {
+      const response = await fetch('/api/prefs', {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(account),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        toast(data?.error ?? 'Could not save your profile.', 'error');
+        return;
+      }
+      toast('Profile updated.', 'success');
+      await refresh();
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function changePassword(event: React.FormEvent) {
+    event.preventDefault();
+    if (passwords.next.length < 8) {
+      toast('New password must be at least 8 characters.', 'error');
+      return;
+    }
+    if (passwords.next !== passwords.confirm) {
+      toast('New passwords do not match.', 'error');
+      return;
+    }
+    setPasswordBusy(true);
+    try {
+      const response = await fetch('/api/auth/password', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ currentPassword: passwords.current, nextPassword: passwords.next }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        toast(data?.error ?? 'Could not change your password.', 'error');
+        return;
+      }
+      toast('Password changed. Sign in again with the new one.', 'success');
+      setTimeout(() => {
+        router.push('/login');
+        router.refresh();
+      }, 900);
+    } finally {
+      setPasswordBusy(false);
+    }
+  }
+
+  async function revoke(sessionId: string) {
+    const response = await fetch('/api/auth/sessions', {
+      method: 'DELETE',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ sessionId }),
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      toast(data?.error ?? 'Could not revoke that session.', 'error');
+      return;
+    }
+    setSessions((prev) => prev?.filter((session) => session.id !== sessionId) ?? null);
+    toast('Session revoked.', 'success');
+  }
+
+  async function revokeOthers() {
+    await fetch('/api/auth/sessions', {
+      method: 'DELETE',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ all: true }),
+    });
+    setSessions((prev) => prev?.filter((session) => session.current) ?? null);
+    toast('All other sessions signed out.', 'success');
+  }
+
+  const referralUrl = typeof window !== 'undefined' ? `${window.location.origin}/signup?ref=${snapshot.account.referralCode}` : '';
+
+  return (
+    <div className="space-y-5">
+      <div>
+        <h1 className="h-display text-2xl font-semibold sm:text-3xl">Settings</h1>
+        <p className="mt-1 text-sm text-slate-500">
+          Member since {new Date(snapshot.account.memberSince).toLocaleDateString('en-US', { month: 'long', year: 'numeric' })} ·{' '}
+          {formatCents(snapshot.lifetimeEarnedCents)} earned
+        </p>
+      </div>
+
+      <div className="flex flex-wrap gap-1.5">
+        {TABS.map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            onClick={() => setTab(item.id)}
+            className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-[11px] font-medium transition ${
+              tab === item.id
+                ? 'bg-mint-400 text-ink-950'
+                : 'border border-white/10 bg-white/[0.03] text-slate-400 hover:text-white'
+            }`}
+          >
+            <item.icon className="h-3.5 w-3.5" />
+            {item.label}
+          </button>
+        ))}
+      </div>
+
+      {tab === 'profile' && (
+        <div className="grid gap-4 lg:grid-cols-[1.3fr_1fr]">
+          <div className="card p-5">
+            <p className="text-sm font-semibold text-white">Public profile</p>
+            <p className="mt-1 text-[11px] text-slate-500">Your username appears on your dashboard and referral links.</p>
+
+            <div className="mt-4 space-y-4">
+              <div>
+                <label className="label" htmlFor="username">
+                  Username
+                </label>
+                <input
+                  id="username"
+                  className="input mt-1.5"
+                  value={account.username}
+                  onChange={(event) => setAccount((prev) => ({ ...prev, username: event.target.value }))}
+                  maxLength={24}
+                />
+              </div>
+              <div>
+                <label className="label">Email</label>
+                <input className="input mt-1.5 opacity-60" value={snapshot.account.email} readOnly />
+              </div>
+              <div>
+                <label className="label" htmlFor="country">
+                  Country
+                </label>
+                <input
+                  id="country"
+                  className="input mt-1.5"
+                  value={account.country}
+                  onChange={(event) => setAccount((prev) => ({ ...prev, country: event.target.value }))}
+                  maxLength={60}
+                  placeholder="US"
+                />
+              </div>
+              <button type="button" onClick={saveProfile} disabled={saving} className="btn-primary btn-sm">
+                {saving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />}
+                Save changes
+              </button>
+            </div>
+          </div>
+
+          <div className="space-y-4">
+            <div className="card p-5">
+              <p className="label">Referral link</p>
+              <div className="mt-2">
+                <CopyField value={referralUrl} hint={`Code ${snapshot.account.referralCode} · $0.50 per active invite`} />
+              </div>
+              <button
+                type="button"
+                onClick={async () => {
+                  await navigator.clipboard.writeText(referralUrl).catch(() => undefined);
+                  setCopied(true);
+                  setTimeout(() => setCopied(false), 1500);
+                  toast('Referral link copied.', 'info');
+                }}
+                className="btn-ghost btn-sm mt-3"
+              >
+                {copied ? <Check className="h-3.5 w-3.5 text-mint-300" /> : <Copy className="h-3.5 w-3.5" />}
+                Copy invite
+              </button>
+            </div>
+
+            <div className="card p-5">
+              <p className="label">Tier</p>
+              <p className="num mt-2 text-xl font-semibold text-white">
+                Lv {snapshot.level.level} · {snapshot.level.title}
+              </p>
+              <p className="mt-1 text-[11px] text-slate-500">{snapshot.level.perk}</p>
+              <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-white/[0.07]">
+                <div className="h-full rounded-full bg-gradient-to-r from-plum-500 to-mint-400" style={{ width: `${snapshot.level.progress}%` }} />
+              </div>
+              <p className="mt-2 text-[10px] text-slate-600">
+                {TIERS.map((tier) => tier.title).join(' → ')}
+              </p>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {tab === 'notifications' && (
+        <div className="grid gap-4 lg:grid-cols-[1.3fr_1fr]">
+          <div className="card p-5">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-sm font-semibold text-white">Notification preferences</p>
+                <p className="mt-1 text-[11px] text-slate-500">Controls both the in-app centre and web push.</p>
+              </div>
+            </div>
+
+            {!prefs ? (
+              <div className="mt-6 flex items-center gap-2 text-xs text-slate-500">
+                <Loader2 className="h-3.5 w-3.5 animate-spin" /> Loading preferences…
+              </div>
+            ) : (
+              <div className="mt-3">
+                <Toggle
+                  checked={prefs.loginAlerts}
+                  onChange={(value) => void updatePref('loginAlerts', value)}
+                  label="Login alerts"
+                  description="New device and new IP sign-ins, including session revoke links."
+                />
+                <Toggle
+                  checked={prefs.cashoutUpdates}
+                  onChange={(value) => void updatePref('cashoutUpdates', value)}
+                  label="Cashout updates"
+                  description="Queued, processing, broadcast, confirmed and refund events."
+                />
+                <Toggle
+                  checked={prefs.offerUpdates}
+                  onChange={(value) => void updatePref('offerUpdates', value)}
+                  label="Offer approvals"
+                  description="Credits, rejections and app level tracking events."
+                />
+                <Toggle
+                  checked={prefs.bonusAlerts}
+                  onChange={(value) => void updatePref('bonusAlerts', value)}
+                  label="Bonuses & referrals"
+                  description="Streak milestones and referral rewards."
+                />
+                <Toggle
+                  checked={prefs.marketing}
+                  onChange={(value) => void updatePref('marketing', value)}
+                  label="Promotions"
+                  description="New offer launches and seasonal multipliers."
+                />
+                <Toggle
+                  checked={prefs.pushEnabled}
+                  onChange={(value) => void updatePref('pushEnabled', value)}
+                  label="Browser push"
+                  description="Master switch for delivering notifications to subscribed devices — including when the site is closed."
+                />
+
+                <div className="mt-4 rounded-xl border border-white/[0.07] bg-white/[0.02] p-3.5">
+                  <div className="flex items-start justify-between gap-4">
+                    <div>
+                      <p className="text-xs font-medium text-white">Quiet hours</p>
+                      <p className="mt-0.5 text-[11px] leading-relaxed text-slate-500">
+                        Pause non-urgent push in your local time. Payout failures and new-device logins still break
+                        through.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={prefs.quietHoursEnabled}
+                      onClick={() => void updatePref('quietHoursEnabled', !prefs.quietHoursEnabled)}
+                      className={`relative h-5 w-9 shrink-0 rounded-full transition ${prefs.quietHoursEnabled ? 'bg-mint-400' : 'bg-white/[0.12]'}`}
+                    >
+                      <span className={`absolute top-0.5 h-4 w-4 rounded-full bg-ink-950 transition-all ${prefs.quietHoursEnabled ? 'left-[1.15rem]' : 'left-0.5'}`} />
+                    </button>
+                  </div>
+
+                  {prefs.quietHoursEnabled && (
+                    <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
+                      <label className="text-[10px] text-slate-500">
+                        From
+                        <select
+                          value={prefs.quietHoursStart}
+                          onChange={(event) => void updatePref('quietHoursStart', Number(event.target.value))}
+                          className="input mt-1 py-1.5 text-xs"
+                        >
+                          {Array.from({ length: 24 }).map((_, hour) => (
+                            <option key={hour} value={hour}>{String(hour).padStart(2, '0')}:00</option>
+                          ))}
+                        </select>
+                      </label>
+                      <label className="text-[10px] text-slate-500">
+                        Until
+                        <select
+                          value={prefs.quietHoursEnd}
+                          onChange={(event) => void updatePref('quietHoursEnd', Number(event.target.value))}
+                          className="input mt-1 py-1.5 text-xs"
+                        >
+                          {Array.from({ length: 24 }).map((_, hour) => (
+                            <option key={hour} value={hour}>{String(hour).padStart(2, '0')}:00</option>
+                          ))}
+                        </select>
+                      </label>
+                      <label className="col-span-2 text-[10px] text-slate-500 sm:col-span-1">
+                        Timezone
+                        <input
+                          value={timezone}
+                          onChange={(event) => setTimezone(event.target.value)}
+                          onBlur={() => void updatePref('timezone', timezone.trim() || 'UTC')}
+                          className="input mt-1 py-1.5 text-xs"
+                          placeholder="Europe/London"
+                        />
+                      </label>
+                    </div>
+                  )}
+                  {prefs.quietHoursEnabled && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const detected = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+                        setTimezone(detected);
+                        void updatePref('timezone', detected);
+                        toast(`Timezone set to ${detected}.`, 'success');
+                      }}
+                      className="mt-2 text-[10px] text-mint-300 hover:underline"
+                    >
+                      Detect from this device
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
+
+          <div className="space-y-4">
+            <PushToggle configured={snapshot.providers.push} />
+            <div className="card p-5">
+              <p className="text-sm font-semibold text-white">Device subscriptions</p>
+              <p className="mt-1 text-[11px] leading-relaxed text-slate-500">
+                Push subscriptions are stored per device. Disabling on this browser leaves other devices intact.
+              </p>
+              <Badge tone="slate" className="mt-3">
+                <Smartphone className="h-3 w-3" />
+                {prefs?.pushEnabled ? 'push master on' : 'push master off'}
+              </Badge>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {tab === 'security' && (
+        <div className="grid gap-4 lg:grid-cols-[1.1fr_1fr]">
+          <div className="card p-5">
+            <div className="flex items-center gap-2">
+              <KeyRound className="h-4 w-4 text-mint-300" />
+              <p className="text-sm font-semibold text-white">Change password</p>
+            </div>
+            <p className="mt-1 text-[11px] text-slate-500">
+              Changing your password revokes every active session, including this one.
+            </p>
+
+            <form onSubmit={changePassword} className="mt-4 space-y-3">
+              <div>
+                <label className="label" htmlFor="current">
+                  Current password
+                </label>
+                <input
+                  id="current"
+                  type="password"
+                  className="input mt-1.5"
+                  value={passwords.current}
+                  onChange={(event) => setPasswords((prev) => ({ ...prev, current: event.target.value }))}
+                  autoComplete="current-password"
+                  required
+                />
+              </div>
+              <div>
+                <label className="label" htmlFor="next">
+                  New password
+                </label>
+                <input
+                  id="next"
+                  type="password"
+                  className="input mt-1.5"
+                  value={passwords.next}
+                  onChange={(event) => setPasswords((prev) => ({ ...prev, next: event.target.value }))}
+                  autoComplete="new-password"
+                  minLength={8}
+                  required
+                />
+              </div>
+              <div>
+                <label className="label" htmlFor="confirm">
+                  Confirm new password
+                </label>
+                <input
+                  id="confirm"
+                  type="password"
+                  className="input mt-1.5"
+                  value={passwords.confirm}
+                  onChange={(event) => setPasswords((prev) => ({ ...prev, confirm: event.target.value }))}
+                  autoComplete="new-password"
+                  required
+                />
+              </div>
+              <button type="submit" disabled={passwordBusy} className="btn-primary btn-sm">
+                {passwordBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <ShieldCheck className="h-3.5 w-3.5" />}
+                Update password
+              </button>
+            </form>
+          </div>
+
+          <div className="space-y-4">
+            <div className="card p-5">
+              <p className="text-sm font-semibold text-white">Session security</p>
+              <ul className="mt-3 space-y-2 text-[11px] text-slate-500">
+                {[
+                  'Opaque 256-bit session tokens, hashed at rest',
+                  'httpOnly + sameSite cookies, secure in production',
+                  '30-day expiry with sliding last-seen tracking',
+                  'Every login is logged with device, IP and audit trail',
+                  'Password change revokes all sessions instantly',
+                ].map((item) => (
+                  <li key={item} className="flex items-start gap-2">
+                    <Check className="mt-0.5 h-3 w-3 shrink-0 text-mint-400/70" />
+                    {item}
+                  </li>
+                ))}
+              </ul>
+            </div>
+
+            <button type="button" onClick={revokeOthers} className="btn-ghost w-full justify-start py-3 text-xs">
+              <LogOut className="h-4 w-4" />
+              Sign out of all other devices
+            </button>
+          </div>
+        </div>
+      )}
+
+      {tab === 'sessions' && (
+        <div className="card overflow-hidden">
+          <div className="flex items-center justify-between border-b border-white/[0.06] px-5 py-4">
+            <div>
+              <p className="text-sm font-semibold text-white">Active sessions</p>
+              <p className="text-[11px] text-slate-500">Revoke anything you do not recognise.</p>
+            </div>
+            <button type="button" onClick={revokeOthers} className="btn-ghost btn-sm">
+              Sign out others
+            </button>
+          </div>
+
+          {sessions === null ? (
+            <div className="flex items-center gap-2 px-5 py-10 text-sm text-slate-500">
+              <Loader2 className="h-4 w-4 animate-spin" /> Loading sessions…
+            </div>
+          ) : sessions.length === 0 ? (
+            <p className="px-5 py-10 text-center text-sm text-slate-500">No active sessions found.</p>
+          ) : (
+            <div className="divide-y divide-white/[0.05]">
+              {sessions.map((session) => (
+                <div key={session.id} className="flex flex-wrap items-center gap-3 px-5 py-4">
+                  <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-white/[0.04] text-slate-300">
+                    <Monitor className="h-4 w-4" />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="text-xs font-medium text-white">{session.label}</p>
+                      {session.current && <Badge tone="mint">this device</Badge>}
+                    </div>
+                    <p className="mt-0.5 text-[10px] text-slate-600">
+                      {session.ip} · last active {relativeTime(session.lastSeenAt)} · created {formatDateTime(session.createdAt)}
+                    </p>
+                  </div>
+                  {!session.current && (
+                    <button type="button" onClick={() => void revoke(session.id)} className="btn-ghost btn-sm text-coral">
+                      Revoke
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

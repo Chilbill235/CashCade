@@ -1,0 +1,323 @@
+'use client';
+
+import Link from 'next/link';
+import { usePathname, useRouter } from 'next/navigation';
+import { useEffect, useState } from 'react';
+import {
+  ArrowUpRight,
+  Banknote,
+  Bell,
+  ChevronRight,
+  Download,
+  Gift,
+  History,
+  LayoutDashboard,
+  LogOut,
+  Search,
+  Settings,
+  X,
+  Zap,
+} from 'lucide-react';
+import { useLive } from '@/components/live-provider';
+import { NotificationBell } from '@/components/dashboard/notification-bell';
+import { CommandPalette } from '@/components/command-palette';
+import { InstallPrompt } from '@/components/install-prompt';
+import { NAV_GROUPS, isNavActive } from '@/components/dashboard/nav-items';
+import { formatCents } from '@/lib/format';
+
+const MOBILE = [
+  { href: '/dashboard', label: 'Home', icon: LayoutDashboard, exact: true },
+  { href: '/dashboard/offers', label: 'Offers', icon: Gift },
+  { href: '/dashboard/cashout', label: 'Cashout', icon: Banknote },
+  { href: '/dashboard/withdrawals', label: 'Payouts', icon: History },
+];
+
+export function DashboardShell({
+  account,
+  children,
+}: {
+  account: { username: string; email: string; referralCode: string };
+  children: React.ReactNode;
+}) {
+  const pathname = usePathname();
+  const router = useRouter();
+  const { snapshot, connected } = useLive();
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+
+  useEffect(() => {
+    function onKey(event: KeyboardEvent) {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault();
+        setPaletteOpen((value) => !value);
+      }
+    }
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  useEffect(() => {
+    setMoreOpen(false);
+    setMenuOpen(false);
+  }, [pathname]);
+
+  async function logout() {
+    await fetch('/api/auth/logout', { method: 'POST', headers: { 'content-type': 'application/json' } }).catch(
+      () => undefined,
+    );
+    router.push('/');
+    router.refresh();
+  }
+
+  const level = snapshot.level;
+  const badgeFor = (badge?: 'unread' | 'pending' | 'daily') => {
+    if (badge === 'unread' && snapshot.stats.unread > 0) return snapshot.stats.unread;
+    if (badge === 'pending' && snapshot.stats.pendingWithdrawals > 0) return '•';
+    if (badge === 'daily' && snapshot.stats.dailyAvailable) return '•';
+    return null;
+  };
+
+  return (
+    <div className="min-h-dvh lg:pl-[17rem]">
+      <aside className="fixed inset-y-0 left-0 z-40 hidden w-[17rem] flex-col border-r border-white/[0.06] bg-ink-900/60 px-4 py-5 backdrop-blur-xl lg:flex">
+        <Link href="/dashboard" className="flex items-center gap-2.5 px-2">
+          <span className="grid h-9 w-9 place-items-center rounded-xl bg-mint-400 font-display text-lg font-bold text-ink-950 shadow-glow">
+            C
+          </span>
+          <span className="h-display text-lg font-semibold">Cashcade</span>
+          <span className="ml-auto flex items-center gap-1 text-[10px] text-slate-500">
+            <span className={`h-1.5 w-1.5 rounded-full ${connected ? 'bg-mint-400' : 'bg-slate-600'}`} />
+            {connected ? 'live' : 'sync'}
+          </span>
+        </Link>
+
+        <button
+          type="button"
+          onClick={() => setPaletteOpen(true)}
+          className="mt-4 flex items-center gap-2 rounded-xl border border-white/[0.08] bg-white/[0.02] px-3 py-2 text-left text-[11px] text-slate-500 transition hover:border-white/20 hover:text-slate-300"
+        >
+          <Search className="h-3.5 w-3.5" />
+          Search or jump to…
+          <kbd className="kbd ml-auto">⌘K</kbd>
+        </button>
+
+        <nav className="mt-4 flex-1 space-y-4 overflow-y-auto pb-2">
+          {NAV_GROUPS.map((group) => (
+            <div key={group.label}>
+              <p className="px-3 pb-1 text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-600">{group.label}</p>
+              <div className="space-y-0.5">
+                {group.items.map((item) => {
+                  const active = isNavActive(pathname, item.href, item.exact);
+                  const badge = badgeFor(item.badge);
+                  return (
+                    <Link key={item.href} href={item.href} className={`nav-link ${active ? 'nav-link-active' : ''}`}>
+                      <item.icon className={`h-4 w-4 shrink-0 ${active ? 'text-mint-300' : 'text-slate-500'}`} />
+                      <span className="truncate">{item.label}</span>
+                      {badge != null && (
+                        <span
+                          className={`ml-auto grid min-w-4 place-items-center rounded-full px-1 text-[10px] font-bold ${
+                            badge === '•' ? 'h-1.5 min-w-1.5 bg-mint-400' : 'h-4 bg-mint-400 text-ink-950'
+                          }`}
+                        >
+                          {badge === '•' ? '' : badge}
+                        </span>
+                      )}
+                    </Link>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
+        </nav>
+
+        <div className="mt-2 rounded-2xl border border-white/[0.07] bg-gradient-to-br from-mint-400/[0.08] to-plum-500/[0.08] p-3.5">
+          <div className="flex items-center justify-between">
+            <span className="pill border-mint-400/25 bg-mint-400/10 text-mint-300">
+              <Zap className="h-3 w-3" />
+              Lv {level.level} · {level.title}
+            </span>
+            <span className="num text-[10px] text-slate-500">{Math.round(level.progress)}%</span>
+          </div>
+          <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-white/[0.08]">
+            <div className="h-full rounded-full bg-gradient-to-r from-mint-500 to-mint-300" style={{ width: `${level.progress}%` }} />
+          </div>
+          <p className="mt-1.5 text-[10px] leading-relaxed text-slate-500">
+            {level.nextXp ? `${level.xpToNext} XP to ${level.nextTitle}` : 'Max tier · priority payouts'}
+          </p>
+        </div>
+
+        <div className="mt-3 flex items-center gap-2.5 rounded-xl border border-white/[0.06] bg-white/[0.02] px-3 py-2.5">
+          <span className="grid h-8 w-8 place-items-center rounded-lg bg-plum-500/20 font-display text-sm font-semibold text-plum-200">
+            {account.username.slice(0, 1).toUpperCase()}
+          </span>
+          <div className="min-w-0">
+            <p className="truncate text-xs font-medium text-white">{account.username}</p>
+            <p className="truncate text-[10px] text-slate-500">{account.email}</p>
+          </div>
+          <button type="button" onClick={logout} className="ml-auto text-slate-500 transition hover:text-coral" aria-label="Sign out">
+            <LogOut className="h-4 w-4" />
+          </button>
+        </div>
+      </aside>
+
+      <header className="sticky top-0 z-30 border-b border-white/[0.06] bg-ink-950/80 backdrop-blur-xl">
+        <div className="flex h-14 items-center gap-2 px-4 sm:h-16 sm:px-6">
+          <Link href="/dashboard" className="flex items-center gap-2 lg:hidden">
+            <span className="grid h-8 w-8 place-items-center rounded-lg bg-mint-400 font-display text-sm font-bold text-ink-950">
+              C
+            </span>
+          </Link>
+
+          <button
+            type="button"
+            onClick={() => setPaletteOpen(true)}
+            className="grid h-9 w-9 place-items-center rounded-xl border border-white/10 bg-white/[0.03] text-slate-400 transition hover:text-white sm:hidden"
+            aria-label="Search"
+          >
+            <Search className="h-4 w-4" />
+          </button>
+
+          <div className="hidden items-center gap-2 lg:flex">
+            <span className="label">Available</span>
+            <span className="num text-lg font-semibold text-white">{formatCents(snapshot.balanceCents)}</span>
+            <span className={`h-1.5 w-1.5 rounded-full ${connected ? 'animate-pulse bg-mint-400' : 'bg-slate-600'}`} />
+          </div>
+
+          <div className="ml-auto flex items-center gap-2">
+            <Link
+              href="/dashboard/cashout"
+              className="hidden items-center gap-1.5 rounded-xl bg-mint-400/15 px-3 py-2 text-xs font-semibold text-mint-300 transition hover:bg-mint-400/25 sm:flex"
+            >
+              Cash out
+              <ArrowUpRight className="h-3.5 w-3.5" />
+            </Link>
+            <NotificationBell />
+
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setMenuOpen((value) => !value)}
+                className="grid h-9 w-9 place-items-center rounded-xl bg-plum-500/20 font-display text-sm font-semibold text-plum-200 ring-1 ring-white/10 transition hover:ring-white/25"
+                aria-label="Account menu"
+              >
+                {account.username.slice(0, 1).toUpperCase()}
+              </button>
+              {menuOpen && (
+                <>
+                  <button type="button" className="fixed inset-0 z-40 cursor-default" onClick={() => setMenuOpen(false)} aria-hidden />
+                  <div className="absolute right-0 top-11 z-50 w-60 animate-pop-in overflow-hidden rounded-2xl border border-white/10 bg-ink-900 shadow-[0_28px_70px_-24px_rgba(0,0,0,0.95)] ring-1 ring-black/40">
+                    <div className="border-b border-white/[0.06] px-4 py-3">
+                      <p className="text-sm font-medium text-white">{account.username}</p>
+                      <p className="truncate text-[11px] text-slate-500">{account.email}</p>
+                      <p className="mt-1.5 font-mono text-[10px] text-slate-600">ref · {account.referralCode}</p>
+                    </div>
+                    <Link href="/dashboard/settings" className="flex items-center gap-2 px-4 py-2.5 text-xs text-slate-300 transition hover:bg-white/[0.04]">
+                      <Settings className="h-3.5 w-3.5" /> Account settings
+                    </Link>
+                    <Link href="/install" className="flex items-center gap-2 px-4 py-2.5 text-xs text-slate-300 transition hover:bg-white/[0.04]">
+                      <Download className="h-3.5 w-3.5" /> Install app
+                    </Link>
+                    <Link href="/dashboard/security" className="flex items-center gap-2 px-4 py-2.5 text-xs text-slate-300 transition hover:bg-white/[0.04]">
+                      <Bell className="h-3.5 w-3.5" /> Security centre
+                    </Link>
+                    <button
+                      type="button"
+                      onClick={logout}
+                      className="flex w-full items-center gap-2 border-t border-white/[0.06] px-4 py-2.5 text-xs text-coral transition hover:bg-coral/10"
+                    >
+                      <LogOut className="h-3.5 w-3.5" /> Sign out
+                    </button>
+                  </div>
+                </>
+              )}
+            </div>
+          </div>
+        </div>
+      </header>
+
+      <main className="mx-auto w-full max-w-6xl px-4 pb-28 pt-5 sm:px-6 sm:pt-6 lg:pb-12">
+        <InstallPrompt />
+        {children}
+      </main>
+
+      <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-white/[0.06] bg-ink-950/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl lg:hidden">
+        <div className="grid grid-cols-5">
+          {MOBILE.map((item) => {
+            const active = isNavActive(pathname, item.href, item.exact);
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                className={`flex min-h-[3.25rem] flex-col items-center justify-center gap-1 text-[10px] font-medium transition ${
+                  active ? 'text-mint-300' : 'text-slate-500'
+                }`}
+              >
+                <item.icon className="h-[18px] w-[18px]" />
+                {item.label}
+              </Link>
+            );
+          })}
+          <button
+            type="button"
+            onClick={() => setMoreOpen(true)}
+            className="flex min-h-[3.25rem] flex-col items-center justify-center gap-1 text-[10px] font-medium text-slate-500"
+          >
+            <span className="flex items-center gap-[3px]">
+              <span className="h-1 w-1 rounded-full bg-current" />
+              <span className="h-1 w-1 rounded-full bg-current" />
+              <span className="h-1 w-1 rounded-full bg-current" />
+            </span>
+            More
+          </button>
+        </div>
+      </nav>
+
+      {moreOpen && (
+        <div className="fixed inset-0 z-50 lg:hidden" role="dialog" aria-modal="true" aria-label="All sections">
+          <button type="button" className="absolute inset-0 bg-ink-950/70 backdrop-blur-sm" onClick={() => setMoreOpen(false)} aria-label="Close" />
+          <div className="absolute inset-x-0 bottom-0 max-h-[85dvh] animate-sheet-up overflow-y-auto rounded-t-3xl border-t border-white/10 bg-ink-900 px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3">
+            <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-white/15" />
+            <div className="flex items-center justify-between">
+              <p className="h-display text-sm font-semibold">All sections</p>
+              <button type="button" onClick={() => setMoreOpen(false)} className="grid h-8 w-8 place-items-center rounded-lg border border-white/10 text-slate-400" aria-label="Close menu">
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="mt-3 grid grid-cols-2 gap-2">
+              {NAV_GROUPS.flatMap((group) => group.items).map((item) => {
+                const active = isNavActive(pathname, item.href, item.exact);
+                return (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    onClick={() => setMoreOpen(false)}
+                    className={`flex items-center gap-2.5 rounded-xl border px-3 py-3 text-xs transition ${
+                      active ? 'border-mint-400/40 bg-mint-400/10 text-mint-300' : 'border-white/[0.07] bg-white/[0.02] text-slate-300'
+                    }`}
+                  >
+                    <item.icon className="h-4 w-4" />
+                    <span className="truncate">{item.label}</span>
+                    <ChevronRight className="ml-auto h-3.5 w-3.5 text-slate-600" />
+                  </Link>
+                );
+              })}
+            </div>
+
+            <div className="mt-3 grid grid-cols-2 gap-2">
+              <Link href="/dashboard/cashout" onClick={() => setMoreOpen(false)} className="btn-primary justify-center py-3 text-xs">
+                Cash out {formatCents(snapshot.balanceCents)}
+              </Link>
+              <button type="button" onClick={logout} className="btn-ghost justify-center py-3 text-xs text-coral">
+                <LogOut className="h-3.5 w-3.5" /> Sign out
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />
+    </div>
+  );
+}

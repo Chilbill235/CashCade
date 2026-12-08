@@ -1,0 +1,324 @@
+'use client';
+
+import Link from 'next/link';
+import { useCallback, useEffect, useState } from 'react';
+import {
+  ArrowLeft,
+  Check,
+  Copy,
+  ExternalLink,
+  Loader2,
+  RefreshCw,
+  ShieldCheck,
+  Wallet,
+} from 'lucide-react';
+import { useLive } from '@/components/live-provider';
+import { Badge, CopyField, StatusPill } from '@/components/ui';
+import { WITHDRAWAL_STEPS, statusMeta } from '@/lib/currencies';
+import { formatCents, formatDateTime, relativeTime } from '@/lib/format';
+import type { WithdrawalDetailView } from '@/lib/view-types';
+
+export function WithdrawalTracker({ id }: { id: string }) {
+  const { tick, toast } = useLive();
+  const [withdrawal, setWithdrawal] = useState<WithdrawalDetailView | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [syncing, setSyncing] = useState(false);
+  const [copied, setCopied] = useState<string | null>(null);
+
+  const load = useCallback(
+    async (manual = false) => {
+      if (manual) setSyncing(true);
+      try {
+        const response = await fetch(`/api/withdrawals/${id}`, { cache: 'no-store' });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) {
+          setError(data?.error ?? 'Withdrawal not found.');
+          return;
+        }
+        setWithdrawal(data.withdrawal);
+        setError(null);
+      } catch {
+        setError('Could not load this withdrawal.');
+      } finally {
+        if (manual) setSyncing(false);
+      }
+    },
+    [id],
+  );
+
+  useEffect(() => {
+    void load();
+  }, [load, tick]);
+
+  useEffect(() => {
+    if (!withdrawal) return;
+    if (!['queued', 'processing', 'sent'].includes(withdrawal.status)) return;
+    const timer = setInterval(() => void load(), 5000);
+    return () => clearInterval(timer);
+  }, [withdrawal, load]);
+
+  async function copy(value: string, key: string) {
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopied(key);
+      toast('Copied to clipboard.', 'info');
+      setTimeout(() => setCopied(null), 1600);
+    } catch {
+      toast('Clipboard is blocked in this browser.', 'error');
+    }
+  }
+
+  if (error && !withdrawal) {
+    return (
+      <div className="card p-8 text-center">
+        <p className="text-sm text-white">{error}</p>
+        <Link href="/dashboard/withdrawals" className="btn-ghost btn-sm mt-4">
+          Back to withdrawals
+        </Link>
+      </div>
+    );
+  }
+
+  if (!withdrawal) {
+    return (
+      <div className="flex items-center gap-2 py-20 text-sm text-slate-500">
+        <Loader2 className="h-4 w-4 animate-spin" /> Loading payout…
+      </div>
+    );
+  }
+
+  const meta = statusMeta(withdrawal.status);
+  const stepIndex = meta.step;
+  const isFinal = ['completed', 'failed', 'cancelled'].includes(withdrawal.status);
+
+  return (
+    <div className="space-y-5">
+      <Link href="/dashboard/withdrawals" className="inline-flex items-center gap-1.5 text-xs text-slate-500 transition hover:text-white">
+        <ArrowLeft className="h-3.5 w-3.5" /> All withdrawals
+      </Link>
+
+      <div className="grid gap-5 lg:grid-cols-[1.25fr_1fr]">
+        <div className="space-y-4">
+          <div className="card relative overflow-hidden p-6">
+            <div className="pointer-events-none absolute -right-16 -top-20 h-56 w-56 rounded-full bg-mint-400/[0.09] blur-3xl" />
+            <div className="relative">
+              <div className="flex items-start justify-between">
+                <div>
+                  <p className="label">Withdrawal #{withdrawal.shortId}</p>
+                  <p className="num mt-2 text-4xl font-semibold text-white">{formatCents(withdrawal.amountCents)}</p>
+                  <p className="mt-1 text-sm text-slate-400">
+                    {withdrawal.ticker} · {withdrawal.network}
+                    {withdrawal.demo ? ' · demo engine' : ' · NOWPayments'}
+                  </p>
+                </div>
+                <StatusPill status={withdrawal.status} />
+              </div>
+
+              <div className="mt-6">
+                <div className="flex items-center justify-between mb-3">
+                  {WITHDRAWAL_STEPS.map((label, index) => {
+                    const reached = stepIndex >= index;
+                    return (
+                      <div key={label} className="flex flex-1 flex-col items-center gap-1.5">
+                        <div className="flex w-full items-center">
+                          <div className={`h-px flex-1 ${index === 0 ? 'bg-transparent' : reached ? 'bg-mint-400/50' : 'bg-white/10'}`} />
+                          <span
+                            className={`grid h-6 w-6 shrink-0 place-items-center rounded-full border text-[10px] ${
+                              reached
+                                ? 'border-mint-400/50 bg-mint-400/15 text-mint-300'
+                                : 'border-white/10 bg-ink-900 text-slate-600'
+                            }`}
+                          >
+                            {reached ? <Check className="h-3 w-3" /> : index + 1}
+                          </span>
+                          <div
+                            className={`h-px flex-1 ${
+                              index === WITHDRAWAL_STEPS.length - 1 ? 'bg-transparent' : stepIndex > index ? 'bg-mint-400/50' : 'bg-white/10'
+                            }`}
+                          />
+                        </div>
+                        <span className={`text-[10px] ${reached ? 'text-slate-300' : 'text-slate-600'}`}>{label}</span>
+                      </div>
+                    );
+                  })}
+                </div>
+                <p className="text-center text-[11px] text-slate-500">
+                  {meta.note}
+                  {!isFinal && ' · auto-refreshing every 5s'}
+                </p>
+              </div>
+
+              {withdrawal.status === 'failed' && withdrawal.failureReason && (
+                <div className="mt-4 rounded-xl border border-coral/30 bg-coral/10 px-3 py-2.5 text-[11px] text-coral">
+                  {withdrawal.failureReason}
+                </div>
+              )}
+
+              <div className="mt-5 flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => void load(true)}
+                  disabled={syncing}
+                  className="btn-ghost btn-sm"
+                >
+                  {syncing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
+                  Sync status
+                </button>
+                {withdrawal.explorerUrl && (
+                  <a href={withdrawal.explorerUrl} target="_blank" rel="noreferrer" className="btn-primary btn-sm">
+                    View on explorer
+                    <ExternalLink className="h-3.5 w-3.5" />
+                  </a>
+                )}
+              </div>
+            </div>
+          </div>
+
+          <div className="card p-5">
+            <div className="flex items-center justify-between">
+              <p className="label">Blockchain transaction</p>
+              {withdrawal.txHash ? (
+                <Badge tone="mint">
+                  <ShieldCheck className="h-3 w-3" />
+                  broadcast
+                </Badge>
+              ) : (
+                <Badge tone="slate">pending</Badge>
+              )}
+            </div>
+
+            {withdrawal.txHash ? (
+              <div className="mt-3">
+                <div className="flex items-center gap-2 rounded-xl border border-white/[0.07] bg-ink-950/50 py-2.5 pl-3.5 pr-2">
+                  <code className="min-w-0 flex-1 break-all font-mono text-[11px] text-slate-300">{withdrawal.txHash}</code>
+                  <button
+                    type="button"
+                    onClick={() => void copy(withdrawal.txHash!, 'hash')}
+                    className="grid h-7 w-7 shrink-0 place-items-center rounded-lg border border-white/10 text-slate-400 hover:text-mint-300"
+                    aria-label="Copy transaction hash"
+                  >
+                    {copied === 'hash' ? <Check className="h-3.5 w-3.5 text-mint-300" /> : <Copy className="h-3.5 w-3.5" />}
+                  </button>
+                </div>
+                <a
+                  href={withdrawal.explorerUrl ?? '#'}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="mt-2 inline-flex items-center gap-1 text-[11px] text-mint-300 hover:underline"
+                >
+                  Open {withdrawal.network} explorer
+                  <ExternalLink className="h-3 w-3" />
+                </a>
+              </div>
+            ) : (
+              <p className="mt-2 text-[11px] leading-relaxed text-slate-500">
+                A transaction hash appears the moment the payout is broadcast. This page picks it up automatically —
+                no refresh needed once the stream is connected.
+              </p>
+            )}
+          </div>
+
+          <div className="card p-5">
+            <p className="label">Status timeline</p>
+            <div className="mt-3 space-y-3">
+              {withdrawal.events.map((event, index) => (
+                <div key={`${event.id}-${index}`} className="flex gap-3">
+                  <div className="flex flex-col items-center">
+                    <span className="mt-1 h-1.5 w-1.5 rounded-full bg-mint-400" />
+                    {index < withdrawal.events.length - 1 && <span className="mt-1 h-full w-px bg-white/10" />}
+                  </div>
+                  <div className="pb-1">
+                    <p className="text-[11px] font-medium text-slate-300">{event.message}</p>
+                    <p className="mt-0.5 text-[10px] text-slate-600">
+                      {formatDateTime(event.createdAt)} · {event.source}
+                    </p>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        <div className="space-y-4">
+          <div className="card p-5">
+            <p className="label">Payout details</p>
+            <dl className="mt-3 space-y-3 text-[11px]">
+              {[
+                ['Amount', formatCents(withdrawal.amountCents)],
+                ['Crypto amount', withdrawal.cryptoAmount != null ? `${withdrawal.cryptoAmount} ${withdrawal.ticker}` : 'quoted at send'],
+                ['Network', withdrawal.network],
+                ['Requested', formatDateTime(withdrawal.createdAt)],
+                ['Updated', relativeTime(withdrawal.updatedAt)],
+                ['Payout ID', withdrawal.nowpaymentsPayoutId ?? '—'],
+                ['Requested IP', withdrawal.requestedIp ?? '—'],
+              ].map(([label, value]) => (
+                <div key={label} className="flex items-start justify-between gap-3">
+                  <dt className="shrink-0 text-slate-500">{label}</dt>
+                  <dd className="break-all text-right font-medium text-slate-300">{value}</dd>
+                </div>
+              ))}
+            </dl>
+          </div>
+
+          <div className="card p-5">
+            <p className="label">Destination address</p>
+            <div className="mt-2 flex items-start gap-2 rounded-xl border border-white/[0.07] bg-ink-950/50 p-3">
+              <Wallet className="mt-0.5 h-4 w-4 shrink-0 text-plum-300" />
+              <code className="min-w-0 flex-1 break-all font-mono text-[11px] text-slate-300">{withdrawal.address}</code>
+              <button
+                type="button"
+                onClick={() => void copy(withdrawal.address, 'address')}
+                className="text-slate-500 hover:text-mint-300"
+                aria-label="Copy address"
+              >
+                {copied === 'address' ? <Check className="h-3.5 w-3.5 text-mint-300" /> : <Copy className="h-3.5 w-3.5" />}
+              </button>
+            </div>
+            <p className="mt-2 text-[10px] leading-relaxed text-slate-600">
+              Crypto payouts are irreversible. Compare the first and last four characters with your wallet before
+              requesting the next one.
+            </p>
+          </div>
+
+          <div className="card p-5">
+            <p className="label">Share this tracker</p>
+            <p className="mt-2 text-[11px] leading-relaxed text-slate-500">
+              This URL is scoped to your account. Bookmark it to watch confirmations arrive without keeping the
+              dashboard open.
+            </p>
+            <button
+              type="button"
+              onClick={() => void copy(window.location.href, 'url')}
+              className="btn-ghost btn-sm mt-3 w-full"
+            >
+              {copied === 'url' ? <Check className="h-3.5 w-3.5 text-mint-300" /> : <Copy className="h-3.5 w-3.5" />}
+              Copy tracker link
+            </button>
+          </div>
+
+          <div className="card p-5">
+            <p className="label">Public receipt</p>
+            <p className="mt-2 text-[11px] leading-relaxed text-slate-500">
+              A signed, read-only receipt you can share as proof of payout. It exposes the amount, status, masked
+              address and transaction hash — never your balance or email.
+            </p>
+            {withdrawal.receiptUrl && (
+              <div className="mt-3 space-y-2">
+                <CopyField value={withdrawal.receiptUrl} />
+                <a href={withdrawal.receiptUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-[11px] text-mint-300 hover:underline">
+                  Open receipt
+                  <ExternalLink className="h-3 w-3" />
+                </a>
+              </div>
+            )}
+          </div>
+
+          <Link href="/dashboard/cashout" className="btn-primary w-full py-3">
+            <Wallet className="h-4 w-4" />
+            New withdrawal
+          </Link>
+        </div>
+      </div>
+    </div>
+  );
+}

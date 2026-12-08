@@ -1,0 +1,264 @@
+import webpush from 'web-push';
+import { createHash } from 'node:crypto';
+import { query } from './db';
+
+export type PushAction = { action: string; title: string };
+
+export type PushPayload = {
+  title: string;
+  body: string;
+  url?: string;
+  tag?: string;
+  icon?: string;
+  badge?: string;
+  requireInteraction?: boolean;
+  actions?: PushAction[];
+  notificationId?: string;
+  kind?: string;
+  renotify?: boolean;
+};
+
+export type PushResult = { delivered: number; failed: number };
+
+type SubRow = { endpoint: string; p256dh: string; auth: string };
+
+let vapidConfigured = false;
+
+export function pushConfigured(): boolean {
+  return Boolean(process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY && process.env.VAPID_PRIVATE_KEY);
+}
+
+function ensureVapid(): boolean {
+  if (!pushConfigured()) return false;
+  if (!vapidConfigured) {
+    webpush.setVapidDetails(
+      process.env.VAPID_SUBJECT || 'mailto:hello@cashcade.gg',
+      process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY!,
+      process.env.VAPID_PRIVATE_KEY!,
+    );
+    vapidConfigured = true;
+  }
+  return true;
+}
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+export function hourInTimezone(timeZone: string): number {
+  try {
+    const formatted = new Intl.DateTimeFormat('en-US', {
+      hour: 'numeric',
+      hour12: false,
+      timeZone: timeZone || 'UTC',
+    }).format(new Date());
+    const hour = Number(formatted.replace(/[^0-9]/g, ''));
+    return Number.isFinite(hour) ? hour % 24 : new Date().getUTCHours();
+  } catch {
+    return new Date().getUTCHours();
+  }
+}
+
+export function withinQuietHours(prefs: {
+  quiet_hours_enabled: boolean;
+  quiet_hours_start: number;
+  quiet_hours_end: number;
+  timezone: string;
+}): boolean {
+  if (!prefs.quiet_hours_enabled) return false;
+  const start = Number(prefs.quiet_hours_start);
+  const end = Number(prefs.quiet_hours_end);
+  if (!Number.isFinite(start) || !Number.isFinite(end) || start === end) return false;
+  const hour = hourInTimezone(prefs.timezone);
+  return start < end ? hour >= start && hour < end : hour >= start || hour < end;
+}
+
+function endpointHash(endpoint: string): string {
+  return createHash('sha256').update(endpoint).digest('hex').slice(0, 16);
+}
+
+async function logDelivery(
+  accountId: string,
+  endpoint: string,
+  payload: PushPayload,
+  status: 'delivered' | 'failed' | 'expired',
+  statusCode?: number,
+  error?: string,
+) {
+  try {
+    await query(
+      `insert into push_deliveries (account_id, endpoint_hash, title, body, url, status, status_code, error)
+       values ($1, $2, $3, $4, $5, $6, $7, $8)`,
+      [
+        accountId,
+        endpointHash(endpoint),
+        payload.title.slice(0, 120),
+        payload.body.slice(0, 300),
+        payload.url ?? null,
+        status,
+        statusCode ?? null,
+        error ? error.slice(0, 300) : null,
+      ],
+    );
+  } catch {
+    /* analytics must never break delivery */
+  }
+}
+
+async function deliver(sub: SubRow, body: string, payload: PushPayload, priority: 'normal' | 'high') {
+  const options = {
+    TTL: 60 * 60 * 48,
+    urgency: priority,
+    headers: {
+      Urgency: priority,
+      ...(payload.tag && /^[A-Za-z0-9_-]{1,32}$/.test(payload.tag) ? { Topic: payload.tag } : {}),
+    },
+  };
+
+  try {
+    await webpush.sendNotification(
+      { endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } },
+      body,
+      options,
+    );
+    return { ok: true as const };
+  } catch (error: any) {
+    const status = Number(error?.statusCode ?? 0);
+    if (status === 404 || status === 410) {
+      return { ok: false as const, status, expired: true, message: 'subscription expired' };
+    }
+    // Retry transient failures once; push services rate-limit and blip.
+    if (!status || status >= 500 || status === 429) {
+      await sleep(400);
+      try {
+        await webpush.sendNotification(
+          { endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } },
+          body,
+          options,
+        );
+        return { ok: true as const };
+      } catch (retryError: any) {
+        const retryStatus = Number(retryError?.statusCode ?? 0);
+        return {
+          ok: false as const,
+          status: retryStatus,
+          expired: retryStatus === 404 || retryStatus === 410,
+          message: String(retryError?.body ?? retryError?.message ?? 'delivery failed'),
+        };
+      }
+    }
+    return {
+      ok: false as const,
+      status,
+      expired: false,
+      message: String(error?.body ?? error?.message ?? 'delivery failed'),
+    };
+  }
+}
+
+export async function sendPushToAccount(
+  accountId: string,
+  payload: PushPayload,
+  options: { priority?: 'normal' | 'high'; skipLog?: boolean } = {},
+): Promise<PushResult> {
+  if (!ensureVapid()) return { delivered: 0, failed: 0 };
+
+  let subs: SubRow[] = [];
+  try {
+    subs = await query<SubRow>(`select endpoint, p256dh, auth from push_subscriptions where account_id = $1`, [
+      accountId,
+    ]);
+  } catch (error) {
+    console.warn('[push] subscription lookup failed', error);
+    return { delivered: 0, failed: 0 };
+  }
+  if (!subs.length) return { delivered: 0, failed: 0 };
+
+  const body = JSON.stringify({
+    title: payload.title,
+    body: payload.body,
+    url: payload.url ?? '/dashboard',
+    tag: payload.tag,
+    icon: payload.icon ?? '/icon.svg',
+    badge: payload.badge ?? '/icon.svg',
+    requireInteraction: payload.requireInteraction ?? options.priority === 'high',
+    renotify: payload.renotify ?? false,
+    actions: payload.actions ?? [],
+    notificationId: payload.notificationId,
+    kind: payload.kind,
+    timestamp: Date.now(),
+  });
+
+  let delivered = 0;
+  let failed = 0;
+
+  await Promise.allSettled(
+    subs.map(async (sub) => {
+      const result = await deliver(sub, body, payload, options.priority ?? 'normal');
+      if (result.ok) {
+        delivered += 1;
+        await query(`update push_subscriptions set last_used_at = now() where endpoint = $1`, [sub.endpoint]);
+        if (!options.skipLog) await logDelivery(accountId, sub.endpoint, payload, 'delivered');
+      } else {
+        failed += 1;
+        if (result.expired) {
+          await query(`delete from push_subscriptions where endpoint = $1`, [sub.endpoint]).catch(() => undefined);
+          if (!options.skipLog) await logDelivery(accountId, sub.endpoint, payload, 'expired', result.status);
+        } else {
+          if (!options.skipLog) {
+            await logDelivery(accountId, sub.endpoint, payload, 'failed', result.status, result.message);
+          }
+          console.warn('[push] delivery failed', result.status || result.message);
+        }
+      }
+    }),
+  );
+
+  return { delivered, failed };
+}
+
+export async function sendPushToAll(payload: PushPayload): Promise<PushResult> {
+  if (!ensureVapid()) return { delivered: 0, failed: 0 };
+  const rows = await query<{ account_id: string }>(`select distinct account_id from push_subscriptions`);
+  let delivered = 0;
+  let failed = 0;
+  for (const row of rows) {
+    const result = await sendPushToAccount(row.account_id, payload, { skipLog: true });
+    delivered += result.delivered;
+    failed += result.failed;
+  }
+  return { delivered, failed };
+}
+
+export async function recentDeliveries(accountId: string, limit = 40) {
+  const rows = await query<any>(
+    `select id::float8 as id, endpoint_hash, title, body, url, status, status_code, error, created_at
+       from push_deliveries where account_id = $1 order by created_at desc limit $2`,
+    [accountId, limit],
+  );
+  return rows.map((row) => ({
+    id: Number(row.id),
+    endpointHash: row.endpoint_hash as string,
+    title: row.title as string,
+    body: row.body as string,
+    url: row.url as string | null,
+    status: row.status as string,
+    statusCode: row.status_code as number | null,
+    error: row.error as string | null,
+    createdAt: new Date(row.created_at).toISOString(),
+  }));
+}
+
+export async function deliveryStats(accountId: string) {
+  const row = await query<{ delivered: number; failed: number; devices: number }>(
+    `select
+       count(*) filter (where status = 'delivered')::float8 as delivered,
+       count(*) filter (where status <> 'delivered')::float8 as failed,
+       (select count(*) from push_subscriptions where account_id = $1)::float8 as devices
+     from push_deliveries where account_id = $1 and created_at > now() - interval '30 days'`,
+    [accountId],
+  );
+  return {
+    delivered: Number(row[0]?.delivered ?? 0),
+    failed: Number(row[0]?.failed ?? 0),
+    devices: Number(row[0]?.devices ?? 0),
+  };
+}

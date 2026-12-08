@@ -1,0 +1,86 @@
+export const CATEGORY_FILTERS = [
+  { id: 'all', label: 'All offers' },
+  { id: 'survey', label: 'Surveys' },
+  { id: 'shopping', label: 'Shopping' },
+  { id: 'gaming', label: 'Games' },
+  { id: 'finance', label: 'Finance' },
+  { id: 'apps', label: 'Apps' },
+  { id: 'daily', label: 'Daily' },
+] as const;
+
+export const CATEGORY_LABEL: Record<string, string> = {
+  survey: 'Survey',
+  shopping: 'Shopping',
+  gaming: 'Game',
+  finance: 'Finance',
+  apps: 'App',
+  daily: 'Daily',
+};
+
+export const DIFFICULTY_TONE: Record<string, string> = {
+  Easy: 'mint',
+  Medium: 'gold',
+  Hard: 'plum',
+};
+
+export const OFFER_OPTIONS = [
+  { slug: 'streaming-pulse', title: 'Streaming habits pulse' },
+  { slug: 'cart-checkout', title: 'Retail checkout study' },
+  { slug: 'brand-recall', title: 'Brand recall sprint' },
+  { slug: 'galaxy-run', title: 'Galaxy Run — reach level 5' },
+  { slug: 'finch-bank', title: 'Finch Bank account demo' },
+  { slug: 'wallet-101', title: 'Self-custody wallet 101' },
+  { slug: 'quickbite-trial', title: 'QuickBite trial order' },
+  { slug: 'fitloop-challenge', title: 'FitLoop 7-day challenge' },
+  { slug: 'sponsored-reel', title: 'Watch a sponsored reel' },
+  { slug: 'daily-pulse', title: 'Daily pulse poll' },
+  { slug: 'wander-travel', title: 'Wander travel survey' },
+  { slug: 'vaultcard-prequal', title: 'VaultCard pre-qualification' },
+] as const;
+
+export type OfferSummary = {
+  slug: string;
+  title: string;
+  brand: string;
+  glyph: string;
+  accent: string;
+  category: string;
+  payoutCents: number;
+  minutes: number;
+  difficulty: string;
+  tagline: string;
+  platform: string;
+  premium: boolean;
+  hot: boolean;
+  repeatable: string | null;
+  status: string;
+  completedAt: string | null;
+  locked: boolean;
+  completed: boolean;
+  saved: boolean;
+};
+
+export type PublicStep =
+  | { id: string; type: 'survey'; prompt: string; options: string[] }
+  | { id: string; type: 'quiz'; prompt: string; options: string[] }
+  | { id: string; type: 'wait'; prompt: string; seconds: number };
+
+export type PublicOffer = {
+  slug: string;
+  title: string;
+  brand: string;
+  glyph: string;
+  accent: string;
+  category: string;
+  payoutCents: number;
+  minutes: number;
+  difficulty: string;
+  tagline: string;
+  description: string;
+  requirements: string[];
+  platform: string;
+  repeatable?: string;
+  premium?: boolean;
+  hot?: boolean;
+  steps: PublicStep[];
+};

@@ -1,0 +1,529 @@
+import { one, query, tx } from './db';
+import { HttpError } from './api';
+import { accountSelect, mapAccount, type Account } from './auth';
+import { computeCashoutRule, creditAccount } from './wallet';
+import { currencyByCode, explorerFor, statusMeta } from './currencies';
+import {
+  createPayout,
+  demoPayoutsEnabled,
+  demoProgress,
+  demoTxHash,
+  getPayoutStatus,
+  mapPayoutStatus,
+  stageForStatus,
+} from './nowpayments';
+import { notify } from './notify';
+import { publish } from './realtime';
+import { formatCents, shortId } from './format';
+import type { WithdrawalDetailView, WithdrawalEventView, WithdrawalView } from './view-types';
+import { receiptToken } from './receipt';
+
+export function mapWithdrawal(row: any): WithdrawalView {
+  const currency = currencyByCode(row.currency);
+  return {
+    id: row.id,
+    shortId: shortId(row.id),
+    amountCents: Number(row.amount_cents),
+    currency: row.currency,
+    ticker: currency?.ticker ?? row.currency.toUpperCase(),
+    network: row.network,
+    address: row.address,
+    status: row.status,
+    txHash: row.tx_hash ?? null,
+    explorerUrl: row.tx_hash ? explorerFor(row.currency, row.tx_hash) : null,
+    cryptoAmount: row.crypto_amount != null ? Number(row.crypto_amount) : null,
+    feeCents: Number(row.fee_cents ?? 0),
+    demo: Boolean(row.demo),
+    failureReason: row.failure_reason ?? null,
+    createdAt: new Date(row.created_at).toISOString(),
+    updatedAt: new Date(row.updated_at).toISOString(),
+    completedAt: row.completed_at ? new Date(row.completed_at).toISOString() : null,
+  };
+}
+
+function mapEvent(row: any): WithdrawalEventView {
+  return {
+    id: Number(row.id),
+    status: row.status,
+    message: row.message,
+    source: row.source,
+    createdAt: new Date(row.created_at).toISOString(),
+  };
+}
+
+export async function listWithdrawals(accountId: string, limit = 25): Promise<WithdrawalView[]> {
+  const rows = await query<any>(
+    `select * from withdrawals where account_id = $1 order by created_at desc limit $2`,
+    [accountId, limit],
+  );
+  return rows.map(mapWithdrawal);
+}
+
+async function loadWithdrawal(accountId: string, id: string) {
+  return one<any>(`select * from withdrawals where id = $1 and account_id = $2`, [id, accountId]);
+}
+
+export async function getWithdrawalDetail(accountId: string, id: string): Promise<WithdrawalDetailView | null> {
+  const row = await one<any>(
+    `select w.*, (select coalesce(json_agg(json_build_object(
+        'id', e.id, 'status', e.status, 'message', e.message, 'source', e.source, 'created_at', e.created_at
+      ) order by e.id), '[]'::json) from withdrawal_events e where e.withdrawal_id = w.id) as events
+       from withdrawals w
+      where w.id = $1 and w.account_id = $2`,
+    [id, accountId],
+  );
+  if (!row) return null;
+  const events: WithdrawalEventView[] = (row.events ?? []).map(mapEvent);
+  return {
+    ...mapWithdrawal(row),
+    events,
+    nowpaymentsPayoutId: row.nowpayments_payout_id ?? null,
+    requestedIp: row.requested_ip ?? null,
+    receiptUrl: `${(process.env.APP_URL || 'http://localhost:3000').replace(/\/$/, '')}/receipt/${receiptToken(row.id)}`,
+  };
+}
+
+async function addEvent(withdrawalId: string, status: string, message: string, source = 'system') {
+  const rows = await query<{ id: number }>(
+    `insert into withdrawal_events (withdrawal_id, status, message, source)
+     values ($1, $2, $3, $4) returning id::float8 as id`,
+    [withdrawalId, status, message, source],
+  );
+  return Number(rows[0]?.id ?? 0);
+}
+
+export async function requestWithdrawal(input: {
+  account: Account;
+  amountCents: number;
+  currencyCode: string;
+  address: string;
+  ip: string;
+  idempotencyKey?: string | null;
+}) {
+  const currency = currencyByCode(input.currencyCode);
+  if (!currency) throw new HttpError(400, 'Choose a supported crypto currency.', 'unsupported_currency');
+
+  const address = input.address.trim();
+  if (!currency.addressPattern.test(address)) {
+    throw new HttpError(422, `That does not look like a valid ${currency.ticker} (${currency.network}) address. ${currency.addressHint}.`, 'bad_address');
+  }
+
+  const amountCents = Math.round(Number(input.amountCents));
+  if (!Number.isFinite(amountCents) || amountCents <= 0) {
+    throw new HttpError(400, 'Enter a valid withdrawal amount.', 'bad_amount');
+  }
+
+  if (input.idempotencyKey) {
+    const existing = await one<{ id: string }>(
+      `select id from withdrawals where account_id = $1 and idempotency_key = $2`,
+      [input.account.id, input.idempotencyKey],
+    );
+    if (existing) {
+      const detail = await getWithdrawalDetail(input.account.id, existing.id);
+      return { withdrawal: detail!, warning: null as string | null, replayed: true };
+    }
+  }
+
+  const prepared = await tx(async (client) => {
+    const locked = await client.query(
+      `select ${accountSelect('accounts')} from accounts where id = $1 for update`,
+      [input.account.id],
+    );
+    const fresh = mapAccount(locked.rows[0]);
+    const rule = computeCashoutRule(fresh);
+    // The account rule ($10 first, then 5% of lifetime with a $5 floor) is the
+    // product contract; a network's own floor must not raise it above that.
+    const minimum = rule.minCents;
+    if (amountCents < minimum) {
+      throw new HttpError(
+        400,
+        `The minimum for this withdrawal is ${formatCents(minimum)}. ${rule.firstCashout ? 'Your first cashout needs $10.00; after that the 5% rule applies.' : ''}`.trim(),
+        'below_minimum',
+      );
+    }
+    if (amountCents > fresh.balance_cents) {
+      throw new HttpError(
+        400,
+        `You only have ${formatCents(fresh.balance_cents)} available. Earn a little more or lower the amount.`,
+        'insufficient_funds',
+      );
+    }
+
+    const inserted = await client.query(
+      `insert into withdrawals (account_id, amount_cents, currency, network, address, status, stage,
+                                idempotency_key, requested_ip, demo)
+       values ($1, $2, $3, $4, $5, 'queued', 'requested', $6, $7, $8)
+       returning *`,
+      [
+        input.account.id,
+        amountCents,
+        currency.code,
+        currency.network,
+        address,
+        input.idempotencyKey ?? null,
+        input.ip,
+        demoPayoutsEnabled(),
+      ],
+    );
+    const withdrawal = inserted.rows[0];
+
+    const balanceRows = await client.query(
+      `update accounts
+          set balance_cents = balance_cents - $2::bigint,
+              total_cashed_out_cents = total_cashed_out_cents + $2::bigint,
+              cashout_count = cashout_count + 1,
+              updated_at = now()
+        where id = $1
+        returning balance_cents::float8 as balance_cents`,
+      [input.account.id, amountCents],
+    );
+    const balance = Number(balanceRows.rows[0].balance_cents);
+
+    await client.query(
+      `insert into ledger (account_id, kind, amount_cents, balance_after_cents, description, ref_id, meta)
+       values ($1, 'cashout', $2, $3, $4, $5, $6::jsonb)`,
+      [
+        input.account.id,
+        -amountCents,
+        balance,
+        `Crypto cashout · ${currency.ticker} ${currency.network}`,
+        withdrawal.id,
+        JSON.stringify({ currency: currency.code, address }),
+      ],
+    );
+    await client.query(
+      `insert into withdrawal_events (withdrawal_id, status, message, source)
+       values ($1, 'queued', $2, 'system')`,
+      [withdrawal.id, `Withdrawal requested for ${formatCents(amountCents)} in ${currency.ticker} (${currency.network}).`],
+    );
+
+    return { withdrawal, balance, rule, minimum };
+  });
+
+  const withdrawalId = prepared.withdrawal.id as string;
+  let warning: string | null = null;
+
+  try {
+    const payout = await createPayout({
+      amountCents,
+      currency: currency.code,
+      address,
+      externalId: withdrawalId,
+      ipnUrl: `${(process.env.APP_URL || 'http://localhost:3000').replace(/\/$/, '')}/api/nowpayments/ipn`,
+      label: `Cashcade payout ${shortId(withdrawalId)}`,
+    });
+
+    const status = payout.status;
+    await query(
+      `update withdrawals
+          set nowpayments_payout_id = $2,
+              nowpayments_withdrawal_id = $3,
+              status = $4,
+              stage = $5,
+              tx_hash = $6,
+              crypto_amount = $7,
+              demo = $8,
+              updated_at = now()
+        where id = $1`,
+      [
+        withdrawalId,
+        payout.payoutId,
+        payout.withdrawalId,
+        status,
+        stageForStatus(status),
+        payout.txHash,
+        payout.cryptoAmount,
+        payout.demo,
+      ],
+    );
+    await addEvent(
+      withdrawalId,
+      status,
+      payout.demo
+        ? `Demo payout engine accepted the request (${payout.cryptoAmount} ${currency.ticker}).`
+        : `NOWPayments accepted the payout batch (${payout.cryptoAmount} ${currency.ticker}).`,
+      'nowpayments',
+    );
+
+    await notify({
+      accountId: input.account.id,
+      type: 'cashout',
+      title: 'Withdrawal submitted',
+      body: `${formatCents(amountCents)} in ${currency.ticker} is on its way to your ${currency.network} wallet.`,
+      url: `/dashboard/withdrawals/${withdrawalId}`,
+    });
+    await publish(input.account.id, 'withdrawal_created', {
+      id: withdrawalId,
+      amountCents,
+      status,
+      currency: currency.code,
+    });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Payout engine rejected the request.';
+    await failAndRefund(withdrawalId, input.account.id, amountCents, message);
+    warning = `${message} Your balance was refunded.`;
+  }
+
+  const detail = await getWithdrawalDetail(input.account.id, withdrawalId);
+  return { withdrawal: detail!, warning, replayed: false };
+}
+
+async function failAndRefund(withdrawalId: string, accountId: string, amountCents: number, reason: string) {
+  await tx(async (client) => {
+    const updated = await client.query(
+      `update withdrawals
+          set status = 'failed', stage = 'failed', failure_reason = $2, updated_at = now()
+        where id = $1 and status not in ('failed', 'cancelled')
+        returning id`,
+      [withdrawalId, reason.slice(0, 500)],
+    );
+    if (!updated.rows.length) return;
+    await client.query(
+      `update accounts
+          set balance_cents = balance_cents + $2::bigint,
+              total_cashed_out_cents = greatest(0, total_cashed_out_cents - $2::bigint),
+              cashout_count = greatest(0, cashout_count - 1),
+              updated_at = now()
+        where id = $1`,
+      [accountId, amountCents],
+    );
+    const balanceRows = await client.query(
+      `select balance_cents::float8 as balance_cents from accounts where id = $1`,
+      [accountId],
+    );
+    await client.query(
+      `insert into ledger (account_id, kind, amount_cents, balance_after_cents, description, ref_id)
+       values ($1, 'adjustment', $2, $3, $4, $5)`,
+      [
+        accountId,
+        amountCents,
+        Number(balanceRows.rows[0]?.balance_cents ?? 0),
+        'Withdrawal refunded',
+        withdrawalId,
+      ],
+    );
+    await client.query(
+      `insert into withdrawal_events (withdrawal_id, status, message, source)
+       values ($1, 'failed', $2, 'system')`,
+      [withdrawalId, `Payout failed: ${reason.slice(0, 300)}. Funds were returned to your balance.`],
+    );
+  });
+
+  await notify({
+    accountId,
+    type: 'cashout',
+    title: 'Withdrawal refunded',
+    body: `${formatCents(amountCents)} was returned to your balance. ${reason.slice(0, 160)}`,
+    url: `/dashboard/withdrawals/${withdrawalId}`,
+    priority: 'high',
+  });
+  await publish(accountId, 'withdrawal_failed', { id: withdrawalId, reason });
+}
+
+const FINAL_STATUSES = new Set(['completed', 'failed', 'cancelled']);
+
+async function applyStatus(
+  row: any,
+  next: { status: string; txHash?: string | null; failureReason?: string | null; rawStatus?: string },
+  source: string,
+) {
+  const rowFinal = FINAL_STATUSES.has(row.status);
+
+  if (rowFinal && !FINAL_STATUSES.has(next.status)) {
+    // IPNs are delivered at least once and can arrive out of order. Never move
+    // a finished payout backwards, but do capture a hash that lands late.
+    if (next.txHash && !row.tx_hash) {
+      await query(`update withdrawals set tx_hash = $2, updated_at = now() where id = $1`, [row.id, next.txHash]);
+      await publish(row.account_id, 'withdrawal_updated', {
+        id: row.id,
+        status: row.status,
+        txHash: next.txHash,
+      });
+      return true;
+    }
+    return false;
+  }
+
+  // A paid payout is never clawed back by a late failure callback; that needs
+  // manual review, and refunding here would pay the user twice.
+  if (row.status === 'completed' && next.status === 'failed') return false;
+
+  if (next.status === 'failed') {
+    // A failed payout always returns the funds, whether the failure comes from
+    // the payout call, a status poll or a NOWPayments IPN callback.
+    if (row.status === 'failed') return false;
+    await failAndRefund(
+      row.id,
+      row.account_id,
+      Number(row.amount_cents),
+      next.failureReason ?? 'The payout provider reported a failure.',
+    );
+    return true;
+  }
+
+  if (next.status === row.status && (next.txHash ?? row.tx_hash) === row.tx_hash) {
+    return false;
+  }
+  const meta = statusMeta(next.status);
+  await query(
+    `update withdrawals
+        set status = $2,
+            stage = $3,
+            tx_hash = coalesce($4, tx_hash),
+            failure_reason = coalesce($5, failure_reason),
+            updated_at = now(),
+            completed_at = case when $2 = 'completed' then coalesce(completed_at, now()) else completed_at end
+      where id = $1`,
+    [row.id, next.status, stageForStatus(next.status), next.txHash ?? null, next.failureReason ?? null],
+  );
+  await addEvent(row.id, next.status, meta.note, source);
+
+  if (next.status === 'completed') {
+    await notify({
+      accountId: row.account_id,
+      type: 'cashout',
+      title: 'Cashout confirmed on-chain',
+      body: `${formatCents(Number(row.amount_cents))} in ${row.currency.toUpperCase()} reached your wallet.`,
+      url: `/dashboard/withdrawals/${row.id}`,
+      priority: 'high',
+    });
+  } else if (next.status === 'sent') {
+    await notify({
+      accountId: row.account_id,
+      type: 'cashout',
+      title: 'Payout broadcast',
+      body: 'Your transaction is now on the blockchain and awaiting confirmations.',
+      url: `/dashboard/withdrawals/${row.id}`,
+    });
+  }
+
+  await publish(row.account_id, 'withdrawal_updated', {
+    id: row.id,
+    status: next.status,
+    txHash: next.txHash ?? row.tx_hash ?? null,
+  });
+  return true;
+}
+
+/**
+ * Pulls the authoritative payout state for one raw `withdrawals` row. Used by
+ * the per-withdrawal tracker poll and by the reconciliation cron, so a missed
+ * IPN still reaches the timeline on its own.
+ */
+async function refreshWithdrawalRow(row: any): Promise<boolean> {
+  if (row.demo) {
+    const progress = demoProgress(row.created_at);
+    const txHash =
+      progress.status === 'sent' || progress.status === 'completed'
+        ? row.tx_hash ?? demoTxHash(row.currency)
+        : null;
+    return applyStatus(row, { status: progress.status, txHash }, 'demo');
+  }
+
+  if (!row.nowpayments_payout_id && !row.nowpayments_withdrawal_id) return false;
+
+  const live = await getPayoutStatus(row.nowpayments_payout_id, row.nowpayments_withdrawal_id);
+  return applyStatus(
+    row,
+    { status: live.status, txHash: live.txHash, failureReason: live.failureReason, rawStatus: live.rawStatus },
+    'nowpayments',
+  );
+}
+
+export async function syncWithdrawal(accountId: string, id: string): Promise<WithdrawalDetailView | null> {
+  const row = await loadWithdrawal(accountId, id);
+  if (!row) return null;
+
+  const staleMs = Date.now() - new Date(row.updated_at).getTime();
+  if (!FINAL_STATUSES.has(row.status) && staleMs >= 5_000) {
+    try {
+      await refreshWithdrawalRow(row);
+    } catch (error) {
+      console.warn('[withdrawal] sync failed', error);
+    }
+  }
+
+  return getWithdrawalDetail(accountId, id);
+}
+
+/**
+ * Safety net for lost IPNs (blocked firewall, secret mismatch, downtime):
+ * re-reads every live payout that has not settled yet.
+ */
+export async function reconcileWithdrawals(limit = 25): Promise<{ checked: number; updated: number }> {
+  const rows = await query<any>(
+    `select * from withdrawals
+      where demo = false
+        and status in ('queued', 'processing', 'sent')
+        and (nowpayments_payout_id is not null or nowpayments_withdrawal_id is not null)
+        and updated_at < now() - interval '45 seconds'
+      order by updated_at asc
+      limit $1`,
+    [limit],
+  );
+
+  let updated = 0;
+  for (const row of rows) {
+    try {
+      if (await refreshWithdrawalRow(row)) updated += 1;
+    } catch (error) {
+      console.warn('[withdrawal] reconcile failed', row.id, error);
+    }
+  }
+  return { checked: rows.length, updated };
+}
+
+export type IpnUpdateResult = {
+  found: boolean;
+  applied: boolean;
+  withdrawalId: string | null;
+  status: string | null;
+};
+
+/**
+ * Applies one payout IPN. NOWPayments describes a payout as a single withdrawal:
+ * `{ id, batch_withdrawal_id, status, hash, error, unique_external_id, ... }`,
+ * where `batch_withdrawal_id` is the id `POST /payout` returned (stored as
+ * `nowpayments_payout_id`) and `id` is the withdrawal id. Older bodies wrap the
+ * same fields in `withdrawals[]`; both are matched here.
+ */
+export async function applyIpnUpdate(input: {
+  payoutId?: string | null;
+  withdrawalId?: string | null;
+  externalId?: string | null;
+  status?: string | null;
+  txHash?: string | null;
+  failureReason?: string | null;
+}): Promise<IpnUpdateResult> {
+  const none: IpnUpdateResult = { found: false, applied: false, withdrawalId: null, status: null };
+  if (!input.payoutId && !input.withdrawalId && !input.externalId) return none;
+
+  const row = await one<any>(
+    `select * from withdrawals
+      where ($1::text is not null and nowpayments_payout_id = $1)
+         or ($2::text is not null and nowpayments_withdrawal_id = $2)
+         or ($3::text is not null and nowpayments_payout_id = $3)
+         or ($3::text is not null and nowpayments_withdrawal_id = $3)
+         or ($4::text is not null and id::text = $4)
+      order by updated_at desc
+      limit 1`,
+    [input.payoutId ?? null, input.withdrawalId ?? null, input.externalId ?? null, input.externalId ?? null],
+  );
+  if (!row) return none;
+
+  if (input.withdrawalId && input.withdrawalId !== row.nowpayments_withdrawal_id) {
+    // Backfill the withdrawal id the first time it shows up in a callback.
+    await query(
+      `update withdrawals set nowpayments_withdrawal_id = $2 where id = $1 and nowpayments_withdrawal_id is null`,
+      [row.id, input.withdrawalId],
+    );
+  }
+
+  const status = mapPayoutStatus(input.status);
+  const applied = await applyStatus(
+    row,
+    { status, txHash: input.txHash ?? null, failureReason: input.failureReason ?? null, rawStatus: input.status ?? undefined },
+    'ipn',
+  );
+  return { found: true, applied, withdrawalId: row.id, status };
+}

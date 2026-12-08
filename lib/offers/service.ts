@@ -1,0 +1,310 @@
+import { one, query, tx } from '../db';
+import { HttpError } from '../api';
+import { creditAccount, touchStreak } from '../wallet';
+import { notify } from '../notify';
+import { publish } from '../realtime';
+import { logAudit, type Account } from '../auth';
+import { syncAchievements } from '../achievements';
+import { formatCents } from '../format';
+import { findOffer, requiredSeconds, type Offer } from './catalog';
+
+export { findOffer };
+
+const STREAK_BONUSES: Record<number, number> = { 3: 50, 7: 150, 14: 300, 30: 750 };
+
+export type SubmissionResult = {
+  payoutCents: number;
+  balanceCents: number;
+  streakDays: number;
+  streakBonusCents: number;
+  offer: { slug: string; title: string; brand: string };
+};
+
+export function evaluateSubmission(
+  offer: Offer,
+  answers: Record<string, number>,
+  elapsedMs: number,
+): { ok: true } | { ok: false; reason: string } {
+  for (const step of offer.steps) {
+    if (step.type === 'wait') continue;
+    const answer = answers[step.id];
+    if (typeof answer !== 'number' || Number.isNaN(answer) || answer < 0 || answer >= step.options.length) {
+      return { ok: false, reason: 'Please answer every question before submitting.' };
+    }
+    if (step.type === 'quiz' && answer !== step.answer) {
+      return { ok: false, reason: 'One or more quiz answers were incorrect. Give it another try.' };
+    }
+  }
+  const minimum = requiredSeconds(offer) * 1000 * 0.6;
+  if (elapsedMs < minimum) {
+    return { ok: false, reason: 'That was a little too fast to be a real read-through. Slow down and retry.' };
+  }
+  return { ok: true };
+}
+
+export async function startOffer(account: Account, offerSlug: string, source = 'web') {
+  const offer = findOffer(offerSlug);
+  if (!offer) throw new HttpError(404, 'Offer not found.', 'offer_not_found');
+
+  const existing = await one<any>(
+    `select id, status, completed_at from offer_progress
+      where account_id = $1 and offer_id = $2 and external_txn_id is null`,
+    [account.id, offer.slug],
+  );
+
+  if (existing) {
+    if (existing.status === 'completed') {
+      const completedToday = existing.completed_at
+        ? new Date(existing.completed_at).toDateString() === new Date().toDateString()
+        : false;
+      if (!offer.repeatable) {
+        throw new HttpError(409, 'You have already completed this offer.', 'already_completed');
+      }
+      if (offer.repeatable === 'daily' && completedToday) {
+        throw new HttpError(429, 'This daily offer resets in a few hours. Come back tomorrow.', 'daily_locked');
+      }
+    }
+    await query(
+      `update offer_progress set status = 'started', started_at = now(), source = $2, payout_cents = $3 where id = $1`,
+      [existing.id, source, offer.payoutCents],
+    );
+  } else {
+    await query(
+      `insert into offer_progress (account_id, offer_id, status, source, payout_cents)
+       values ($1, $2, 'started', $3, $4)`,
+      [account.id, offer.slug, source, offer.payoutCents],
+    );
+  }
+
+  await publish(account.id, 'offer_started', { slug: offer.slug, title: offer.title });
+  return { startedAt: new Date().toISOString(), payoutCents: offer.payoutCents };
+}
+
+export async function submitOffer(input: {
+  account: Account;
+  offerSlug: string;
+  answers: Record<string, number>;
+  elapsedMs: number;
+  ip: string;
+  userAgent: string;
+}): Promise<SubmissionResult> {
+  const offer = findOffer(input.offerSlug);
+  if (!offer) throw new HttpError(404, 'Offer not found.', 'offer_not_found');
+
+  const verdict = evaluateSubmission(offer, input.answers ?? {}, Number(input.elapsedMs ?? 0));
+  if (!verdict.ok) {
+    await logAudit(input.account.id, 'offer_rejected', {
+      ip: input.ip,
+      userAgent: input.userAgent,
+      offer: offer.slug,
+      reason: verdict.reason,
+    });
+    await publish(input.account.id, 'offer_rejected', { slug: offer.slug, reason: verdict.reason });
+    throw new HttpError(422, verdict.reason, 'verification_failed');
+  }
+
+  const progress = await one<any>(
+    `select id, status, completed_at from offer_progress
+      where account_id = $1 and offer_id = $2 and external_txn_id is null`,
+    [input.account.id, offer.slug],
+  );
+  if (!progress) {
+    throw new HttpError(409, 'Start the offer before submitting it.', 'not_started');
+  }
+  if (progress.status === 'completed' && !offer.repeatable) {
+    throw new HttpError(409, 'You have already been credited for this offer.', 'already_completed');
+  }
+  if (
+    offer.repeatable === 'daily' &&
+    progress.completed_at &&
+    new Date(progress.completed_at).toDateString() === new Date().toDateString()
+  ) {
+    throw new HttpError(429, 'This daily offer is already credited today.', 'daily_locked');
+  }
+
+  const outcome = await tx(async (client) => {
+    const locked = await client.query(
+      `select referred_by, referral_rewarded, streak_days from accounts where id = $1 for update`,
+      [input.account.id],
+    );
+    const accountRow = locked.rows[0];
+    if (!accountRow) throw new HttpError(404, 'Account not found.', 'not_found');
+
+    const marked = await client.query(
+      `update offer_progress
+          set status = 'completed',
+              completed_at = now(),
+              payout_cents = $2,
+              meta = $3::jsonb
+        where id = $1
+          and (status <> 'completed' or completed_at is null or completed_at::date < current_date)
+        returning id`,
+      [progress.id, offer.payoutCents, JSON.stringify({ answers: input.answers, elapsedMs: input.elapsedMs })],
+    );
+    if (!marked.rows.length) {
+      throw new HttpError(429, 'This offer was already credited today.', 'daily_locked');
+    }
+
+    const balance = await creditAccount(
+      client,
+      input.account.id,
+      offer.payoutCents,
+      'earning',
+      `${offer.title} · ${offer.brand}`,
+      offer.slug,
+      { brand: offer.brand, category: offer.category },
+    );
+
+    const previousStreak = Number(accountRow.streak_days ?? 0);
+    const streak = await touchStreak(client, input.account.id);
+    let streakBonus = 0;
+    if (STREAK_BONUSES[streak] && streak !== previousStreak) {
+      streakBonus = STREAK_BONUSES[streak];
+      await creditAccount(
+        client,
+        input.account.id,
+        streakBonus,
+        'bonus',
+        `${streak}-day streak bonus`,
+        `streak-${streak}`,
+      );
+    }
+
+    if (accountRow.referred_by && !accountRow.referral_rewarded) {
+      await client.query(`update accounts set referral_rewarded = true where id = $1`, [input.account.id]);
+      await creditAccount(
+        client,
+        accountRow.referred_by,
+        50,
+        'referral',
+        'Referral completed their first offer',
+        input.account.id,
+      );
+      await notify({
+        accountId: accountRow.referred_by,
+        type: 'bonus',
+        title: 'Referral bonus unlocked',
+        body: 'Someone you invited completed their first offer. +$0.50 credited.',
+        url: '/dashboard/rewards',
+      });
+    }
+
+    return { balance, streak, streakBonus };
+  });
+
+  await notify({
+    accountId: input.account.id,
+    type: 'offer',
+    title: `+${formatCents(offer.payoutCents + outcome.streakBonus)} credited`,
+    body:
+      outcome.streakBonus > 0
+        ? `${offer.title} approved, plus a ${outcome.streak}-day streak bonus of ${formatCents(outcome.streakBonus)}.`
+        : `${offer.title} was approved by ${offer.brand}.`,
+    url: '/dashboard/rewards',
+    icon: offer.glyph,
+  });
+
+  await publish(input.account.id, 'offer_completed', {
+    slug: offer.slug,
+    title: offer.title,
+    payoutCents: offer.payoutCents,
+    balanceCents: outcome.balance,
+    streakDays: outcome.streak,
+  });
+  await syncAchievements(input.account.id);
+
+  return {
+    payoutCents: offer.payoutCents,
+    balanceCents: outcome.balance,
+    streakDays: outcome.streak,
+    streakBonusCents: outcome.streakBonus,
+    offer: { slug: offer.slug, title: offer.title, brand: offer.brand },
+  };
+}
+
+/** Server-to-server postback from an offer partner. Idempotent on txn id. */
+export async function awardPostback(input: {
+  offerSlug: string;
+  accountRef: string;
+  txnId: string;
+  payoutCents?: number;
+  status?: string;
+}) {
+  const offer = findOffer(input.offerSlug);
+  if (!offer) throw new HttpError(404, 'Unknown offer.', 'offer_not_found');
+  if (input.status && !['completed', 'approved', '1'].includes(input.status.toLowerCase())) {
+    return { credited: false, reason: 'ignored_status' as const };
+  }
+
+  const account = await one<{ id: string }>(
+    `select id from accounts
+      where id::text = $1 or referral_code = upper($1) or lower(username) = lower($1)
+      limit 1`,
+    [input.accountRef],
+  );
+  if (!account) throw new HttpError(404, 'Unknown account reference.', 'account_not_found');
+
+  const existing = await one(
+    `select 1 from offer_progress where offer_id = $1 and external_txn_id = $2`,
+    [offer.slug, input.txnId],
+  );
+  if (existing) return { credited: false, reason: 'duplicate' as const };
+
+  const payout = Math.max(1, Math.min(input.payoutCents ?? offer.payoutCents, 100_000));
+
+  const balance = await tx(async (client) => {
+    const inserted = await client.query(
+      `insert into offer_progress (account_id, offer_id, status, source, external_txn_id, completed_at, payout_cents)
+       values ($1, $2, 'completed', 'postback', $3, now(), $4)
+       on conflict do nothing
+       returning id`,
+      [account.id, offer.slug, input.txnId, payout],
+    );
+    if (!inserted.rows.length) {
+      throw new HttpError(409, 'That transaction was already credited.', 'duplicate_txn');
+    }
+    const credited = await creditAccount(
+      client,
+      account.id,
+      payout,
+      'earning',
+      `${offer.title} · ${offer.brand} (postback)`,
+      offer.slug,
+      { txnId: input.txnId },
+    );
+    await touchStreak(client, account.id);
+    return credited;
+  });
+
+  await notify({
+    accountId: account.id,
+    type: 'offer',
+    title: `+${formatCents(payout)} credited`,
+    body: `${offer.brand} confirmed "${offer.title}".`,
+    url: '/dashboard/rewards',
+  });
+  await publish(account.id, 'offer_completed', {
+    slug: offer.slug,
+    title: offer.title,
+    payoutCents: payout,
+    balanceCents: balance,
+  });
+  await syncAchievements(account.id);
+
+  return { credited: true, balanceCents: balance, accountId: account.id };
+}
+
+export async function getOfferProgress(accountId: string) {
+  const rows = await query<any>(
+    `select offer_id, status, started_at, completed_at, payout_cents::float8 as payout_cents
+       from offer_progress where account_id = $1`,
+    [accountId],
+  );
+  return rows.map((row) => ({
+    offerId: row.offer_id as string,
+    status: row.status as string,
+    startedAt: new Date(row.started_at).toISOString(),
+    completedAt: row.completed_at ? new Date(row.completed_at).toISOString() : null,
+    payoutCents: Number(row.payout_cents ?? 0),
+  }));
+}

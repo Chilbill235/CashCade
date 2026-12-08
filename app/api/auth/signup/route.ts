@@ -1,0 +1,41 @@
+import { handler, ok, readJson, assertSameOrigin, clientIp, userAgent } from '@/lib/api';
+import { signupSchema } from '@/lib/validation';
+import { createAccount, createSession, setSessionCookie, logAudit } from '@/lib/auth';
+import { notify } from '@/lib/notify';
+import { rateLimit } from '@/lib/rate-limit';
+import { getWalletSnapshot } from '@/lib/wallet';
+
+export const dynamic = 'force-dynamic';
+
+export async function POST(req: Request) {
+  return handler(async () => {
+    assertSameOrigin(req);
+    const ip = clientIp(req);
+    const ua = userAgent(req);
+    await rateLimit(`signup:${ip}`, 6, 600);
+
+    const body = signupSchema.parse(await readJson(req));
+    const accountId = await createAccount({
+      email: body.email,
+      username: body.username,
+      password: body.password,
+      country: body.country || null,
+      referral: body.referral || null,
+    });
+
+    const session = await createSession(accountId, { ip, userAgent: ua });
+    await setSessionCookie(session.token, session.expiresAt);
+    await logAudit(accountId, 'signup', { ip, userAgent: ua });
+
+    await notify({
+      accountId,
+      type: 'system',
+      title: 'Welcome to Cashcade',
+      body: 'Your offer wall is live. Complete your first offer to unlock your $10 cashout.',
+      url: '/dashboard/offers',
+    });
+
+    const snapshot = await getWalletSnapshot(accountId);
+    return ok({ snapshot }, { status: 201 });
+  });
+}

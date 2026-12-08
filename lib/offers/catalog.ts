@@ -1,0 +1,324 @@
+export type OfferCategory = 'survey' | 'shopping' | 'gaming' | 'finance' | 'apps' | 'daily';
+
+export type SurveyStep = { id: string; type: 'survey'; prompt: string; options: string[] };
+export type QuizStep = { id: string; type: 'quiz'; prompt: string; options: string[]; answer: number };
+export type WaitStep = { id: string; type: 'wait'; prompt: string; seconds: number };
+export type TaskStep = SurveyStep | QuizStep | WaitStep;
+
+export type Offer = {
+  slug: string;
+  title: string;
+  brand: string;
+  glyph: string;
+  accent: string;
+  category: OfferCategory;
+  payoutCents: number;
+  minutes: number;
+  difficulty: 'Easy' | 'Medium' | 'Hard';
+  tagline: string;
+  description: string;
+  requirements: string[];
+  platform: 'Web' | 'iOS' | 'Android' | 'Any';
+  repeatable?: 'daily';
+  premium?: boolean;
+  hot?: boolean;
+  steps: TaskStep[];
+};
+
+export const CATEGORIES: Array<{ id: OfferCategory | 'all'; label: string }> = [
+  { id: 'all', label: 'All offers' },
+  { id: 'survey', label: 'Surveys' },
+  { id: 'shopping', label: 'Shopping' },
+  { id: 'gaming', label: 'Games' },
+  { id: 'finance', label: 'Finance' },
+  { id: 'apps', label: 'Apps' },
+  { id: 'daily', label: 'Daily' },
+];
+
+export const OFFERS: Offer[] = [
+  {
+    slug: 'streaming-pulse',
+    title: 'Streaming habits pulse',
+    brand: 'PulsePanel',
+    glyph: '▶',
+    accent: '#22d3a0',
+    category: 'survey',
+    payoutCents: 125,
+    minutes: 4,
+    difficulty: 'Easy',
+    tagline: 'Five quick questions about what you stream.',
+    description:
+      'Panel researchers want a snapshot of how people discover and pay for streaming services. Answers are aggregated, never sold individually.',
+    requirements: ['Answer all 3 questions', 'No VPN or ad-blockers during the study'],
+    platform: 'Web',
+    steps: [
+      { id: 'q1', type: 'survey', prompt: 'How many streaming services do you pay for?', options: ['None', '1', '2–3', '4+'] },
+      { id: 'q2', type: 'survey', prompt: 'How do you usually find something new to watch?', options: ['Home page feed', 'Friends & family', 'Social clips', 'Search'] },
+      { id: 'q3', type: 'quiz', prompt: 'Which of these is a real streaming metric?', options: ['Watch time', 'Scroll depth', 'Bounce rate'], answer: 0 },
+    ],
+  },
+  {
+    slug: 'cart-checkout',
+    title: 'Retail checkout study',
+    brand: 'CartLab',
+    glyph: '◆',
+    accent: '#a78bfa',
+    category: 'shopping',
+    payoutCents: 210,
+    minutes: 6,
+    difficulty: 'Easy',
+    tagline: 'Share how you shop online and get paid instantly.',
+    description:
+      'CartLab is rebuilding their checkout flow. Your answers decide which payment methods and delivery options ship next quarter.',
+    requirements: ['Complete all 3 steps', 'Real shopping preferences only'],
+    platform: 'Any',
+    steps: [
+      { id: 'q1', type: 'survey', prompt: 'How often do you buy physical goods online?', options: ['Weekly', 'Monthly', 'A few times a year', 'Rarely'] },
+      { id: 'q2', type: 'survey', prompt: 'What makes you abandon a checkout?', options: ['Surprise fees', 'Forced account', 'Slow delivery', 'Too many steps'] },
+      { id: 'q3', type: 'survey', prompt: 'Do you want a follow-up study invite?', options: ['Yes, invite me', 'No, just this one'] },
+    ],
+  },
+  {
+    slug: 'brand-recall',
+    title: 'Brand recall sprint',
+    brand: 'RecallIQ',
+    glyph: '◎',
+    accent: '#4ef2c0',
+    category: 'survey',
+    payoutCents: 85,
+    minutes: 3,
+    difficulty: 'Easy',
+    tagline: 'A 60-second memory test with a real payout.',
+    description:
+      'Advertising researchers test how well short campaigns stick. This is a low-effort warm-up offer that pays every single time.',
+    requirements: ['Answer 3 quiz questions', 'Finish in one sitting'],
+    platform: 'Web',
+    steps: [
+      { id: 'q1', type: 'quiz', prompt: 'A "CTA" in marketing stands for…', options: ['Call to action', 'Click through average', 'Cost to acquire'], answer: 0 },
+      { id: 'q2', type: 'quiz', prompt: 'Which colour is most associated with urgency in retail?', options: ['Blue', 'Red', 'Green'], answer: 1 },
+      { id: 'q3', type: 'quiz', prompt: 'What does A/B testing compare?', options: ['Two ad budgets', 'Two versions of a creative', 'Two audiences'], answer: 1 },
+    ],
+  },
+  {
+    slug: 'galaxy-run',
+    title: 'Galaxy Run — reach level 5',
+    brand: 'Nebula Games',
+    glyph: '🚀',
+    accent: '#8b5cf6',
+    category: 'gaming',
+    payoutCents: 340,
+    minutes: 12,
+    difficulty: 'Medium',
+    tagline: 'Install, play to level 5, get paid.',
+    description:
+      'Nebula Games pays for qualified installs that reach level 5. Run the demo flow here to see exactly how install and level tracking works end to end.',
+    requirements: ['Install the app from the tracked link', 'Reach level 5 within 7 days', 'Keep the app installed for 24h'],
+    platform: 'Android',
+    hot: true,
+    steps: [
+      { id: 'install', type: 'wait', prompt: 'Open the tracked install link and let the game download.', seconds: 10 },
+      { id: 'q1', type: 'quiz', prompt: 'Which upgrade path clears level 5 fastest?', options: ['Shields first', 'Engines first', 'Cargo first'], answer: 1 },
+      { id: 'q2', type: 'survey', prompt: 'Which device did you install on?', options: ['Android phone', 'Android tablet', 'Emulator'] },
+    ],
+  },
+  {
+    slug: 'finch-bank',
+    title: 'Finch Bank account demo',
+    brand: 'Finch',
+    glyph: '⌁',
+    accent: '#4ef2c0',
+    category: 'finance',
+    payoutCents: 475,
+    minutes: 10,
+    difficulty: 'Medium',
+    tagline: 'Try the demo banking flow, answer 3 questions.',
+    description:
+      'Finch pays for completed onboarding walkthroughs. This demo version walks the identical funnel without touching your real credit file.',
+    requirements: ['Complete the 3-step walkthrough', 'US/EU residents only in live mode'],
+    platform: 'Any',
+    steps: [
+      { id: 'q1', type: 'survey', prompt: 'What matters most in a bank app?', options: ['No fees', 'Instant transfers', 'Cashback', 'Savings tools'] },
+      { id: 'wait', type: 'wait', prompt: 'Finch is verifying the demo profile…', seconds: 8 },
+      { id: 'q2', type: 'quiz', prompt: 'Which is an APY, not an APR?', options: ['Interest you earn on savings', 'Interest you pay on a loan', 'A monthly fee'], answer: 0 },
+    ],
+  },
+  {
+    slug: 'wallet-101',
+    title: 'Self-custody wallet 101',
+    brand: 'Cashcade Academy',
+    glyph: '⛁',
+    accent: '#f7c948',
+    category: 'finance',
+    payoutCents: 160,
+    minutes: 5,
+    difficulty: 'Easy',
+    tagline: 'Prove you know your keys from your seeds.',
+    description:
+      'Crypto safety basics matter before you cash out. Pass this quiz and we credit your balance immediately — it also unlocks a higher cashout trust tier.',
+    requirements: ['Score 3/3 on the safety quiz'],
+    platform: 'Web',
+    steps: [
+      { id: 'q1', type: 'quiz', prompt: 'Who can recover your funds if you lose a seed phrase?', options: ['The exchange', 'Nobody', 'Cashcade support'], answer: 1 },
+      { id: 'q2', type: 'quiz', prompt: 'A legit support agent will ever ask for…', options: ['Your seed phrase', 'Your public address', 'Your ticket number'], answer: 1 },
+      { id: 'q3', type: 'quiz', prompt: 'The safest place for a seed phrase is…', options: ['A screenshot', 'Cloud notes', 'Offline paper or steel'], answer: 2 },
+    ],
+  },
+  {
+    slug: 'quickbite-trial',
+    title: 'QuickBite trial order',
+    brand: 'QuickBite',
+    glyph: '🍜',
+    accent: '#ff6b6b',
+    category: 'shopping',
+    payoutCents: 520,
+    minutes: 15,
+    difficulty: 'Medium',
+    tagline: 'Complete a first order and get a $5.20 reward.',
+    description:
+      'Food delivery platforms pay well for first orders. This demo simulates the funnel so you can see the postback and credit in real time.',
+    requirements: ['First order over $12', 'New QuickBite customers only', 'Delivery address in a supported city'],
+    platform: 'iOS',
+    hot: true,
+    steps: [
+      { id: 'q1', type: 'survey', prompt: 'Pick a cuisine for your demo order.', options: ['Ramen', 'Tacos', 'Pizza', 'Sushi'] },
+      { id: 'wait', type: 'wait', prompt: 'QuickBite is confirming the order postback…', seconds: 9 },
+      { id: 'q2', type: 'quiz', prompt: 'When does the reward land?', options: ['After the order is delivered', 'At checkout', 'After 30 days'], answer: 0 },
+    ],
+  },
+  {
+    slug: 'fitloop-challenge',
+    title: 'FitLoop 7-day challenge',
+    brand: 'FitLoop',
+    glyph: '◍',
+    accent: '#22d3a0',
+    category: 'apps',
+    payoutCents: 650,
+    minutes: 20,
+    difficulty: 'Hard',
+    tagline: 'The highest-paying app offer on the wall.',
+    description:
+      'FitLoop rewards users who finish their 7-day onboarding challenge. Premium members get this offer a day early and a priority review.',
+    requirements: ['Install from the tracked link', 'Log 3 workouts', 'Finish day 7 of onboarding'],
+    platform: 'iOS',
+    premium: true,
+    steps: [
+      { id: 'install', type: 'wait', prompt: 'FitLoop is installing and syncing your demo profile…', seconds: 12 },
+      { id: 'q1', type: 'survey', prompt: 'How many days a week do you train?', options: ['0–1', '2–3', '4–5', '6+'] },
+      { id: 'q2', type: 'quiz', prompt: 'A 7-day streak requires…', options: ['One daily check-in per day', 'Seven check-ins on day 7', 'Any 7 workouts ever'], answer: 0 },
+    ],
+  },
+  {
+    slug: 'sponsored-reel',
+    title: 'Watch a sponsored reel',
+    brand: 'ReelAds',
+    glyph: '▶',
+    accent: '#a78bfa',
+    category: 'daily',
+    payoutCents: 35,
+    minutes: 1,
+    difficulty: 'Easy',
+    tagline: '30 seconds of video, credited instantly.',
+    description:
+      'A daily micro-offer that resets every 24 hours. Perfect for keeping a streak alive and stacking small balances.',
+    requirements: ['Watch the full 20-second reel'],
+    platform: 'Any',
+    repeatable: 'daily',
+    steps: [
+      { id: 'watch', type: 'wait', prompt: 'Watching the sponsored reel…', seconds: 12 },
+      { id: 'q1', type: 'survey', prompt: 'Did the reel load with sound?', options: ['Yes', 'No'] },
+    ],
+  },
+  {
+    slug: 'daily-pulse',
+    title: 'Daily pulse poll',
+    brand: 'PulsePanel',
+    glyph: '✓',
+    accent: '#4ef2c0',
+    category: 'daily',
+    payoutCents: 20,
+    minutes: 1,
+    difficulty: 'Easy',
+    tagline: 'One question a day, every day.',
+    description:
+      'A single-question poll that pays $0.20 and resets daily. Streaks compound: hit 3, 7, 14 and 30 days for bonus credits.',
+    requirements: ['Answer today’s question'],
+    platform: 'Any',
+    repeatable: 'daily',
+    steps: [{ id: 'q1', type: 'survey', prompt: 'How is your day going?', options: ['Great', 'Good', 'Okay', 'Rough'] }],
+  },
+  {
+    slug: 'wander-travel',
+    title: 'Wander travel survey',
+    brand: 'Wanderly',
+    glyph: '✈',
+    accent: '#4ef2c0',
+    category: 'survey',
+    payoutCents: 275,
+    minutes: 8,
+    difficulty: 'Medium',
+    tagline: 'Plan a dream trip, get $2.75.',
+    description:
+      'Travel brands use this panel to price packages. Longer surveys pay more, and every answer is verified for quality.',
+    requirements: ['Complete all 3 questions thoughtfully', 'One submission per account'],
+    platform: 'Any',
+    steps: [
+      { id: 'q1', type: 'survey', prompt: 'Pick your next trip style.', options: ['City break', 'Beach', 'Mountains', 'Road trip'] },
+      { id: 'q2', type: 'survey', prompt: 'What is your nightly budget?', options: ['Under $80', '$80–150', '$150–300', '$300+'] },
+      { id: 'q3', type: 'quiz', prompt: 'Which month is typically peak season in Europe?', options: ['January', 'April', 'August'], answer: 2 },
+    ],
+  },
+  {
+    slug: 'vaultcard-prequal',
+    title: 'VaultCard pre-qualification',
+    brand: 'VaultCard',
+    glyph: '▣',
+    accent: '#f7c948',
+    category: 'finance',
+    payoutCents: 800,
+    minutes: 18,
+    difficulty: 'Hard',
+    tagline: 'Biggest payout on the wall: $8.00.',
+    description:
+      'A soft-pull pre-qualification flow. Live mode checks eligibility without affecting your score; this demo runs the same funnel with sample data.',
+    requirements: ['Complete the 3-step demo funnel', '18+ only', 'One payout per household'],
+    platform: 'Web',
+    premium: true,
+    hot: true,
+    steps: [
+      { id: 'q1', type: 'survey', prompt: 'What do you want most from a card?', options: ['0% intro APR', 'Cashback', 'Travel points', 'No annual fee'] },
+      { id: 'wait', type: 'wait', prompt: 'Running a soft pre-qualification check…', seconds: 10 },
+      { id: 'q2', type: 'quiz', prompt: 'A soft credit pull…', options: ['Lowers your score', 'Does not affect your score', 'Requires a hard inquiry'], answer: 1 },
+    ],
+  },
+];
+
+export function findOffer(slug: string): Offer | undefined {
+  return OFFERS.find((offer) => offer.slug === slug);
+}
+
+/** Strips quiz answer keys before an offer is sent to the browser. */
+export function publicOffer(offer: Offer): Omit<Offer, 'steps'> & { steps: TaskStep[] } {
+  return {
+    ...offer,
+    steps: offer.steps.map((step) => {
+      if (step.type === 'quiz') {
+        // The browser only needs options; 'survey' keeps the payload free of answer keys.
+        return { id: step.id, type: 'survey' as const, prompt: step.prompt, options: step.options };
+      }
+      return step;
+    }),
+  };
+}
+
+export function requiredSeconds(offer: Offer): number {
+  return offer.steps.reduce((total, step) => total + (step.type === 'wait' ? step.seconds : 4), 5);
+}
+
+export const CATEGORY_LABEL: Record<OfferCategory, string> = {
+  survey: 'Survey',
+  shopping: 'Shopping',
+  gaming: 'Game',
+  finance: 'Finance',
+  apps: 'App',
+  daily: 'Daily',
+};

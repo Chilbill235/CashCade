@@ -1,0 +1,24 @@
+import { redirect } from 'next/navigation';
+import { getSessionAccount } from '@/lib/auth';
+import { getWalletSnapshot } from '@/lib/wallet';
+import { LiveProvider } from '@/components/live-provider';
+import { DashboardShell } from '@/components/dashboard/shell';
+
+export const dynamic = 'force-dynamic';
+
+export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
+  const account = await getSessionAccount();
+  if (!account) redirect('/login?next=/dashboard');
+
+  const snapshot = await getWalletSnapshot(account.id);
+
+  return (
+    <LiveProvider initial={snapshot}>
+      <DashboardShell
+        account={{ username: account.username, email: account.email, referralCode: account.referral_code }}
+      >
+        {children}
+      </DashboardShell>
+    </LiveProvider>
+  );
+}

@@ -1,0 +1,45 @@
+import bcrypt from 'bcryptjs';
+import { z } from 'zod';
+import { handler, ok, readJson, assertSameOrigin, HttpError, clientIp, userAgent } from '@/lib/api';
+import { requireAccount, logAudit, revokeCurrentSession } from '@/lib/auth';
+import { one, query } from '@/lib/db';
+import { rateLimit } from '@/lib/rate-limit';
+
+export const dynamic = 'force-dynamic';
+
+const schema = z.object({
+  password: z.string().min(1).max(200),
+  confirm: z.literal('DELETE'),
+});
+
+export async function POST(req: Request) {
+  return handler(async () => {
+    assertSameOrigin(req);
+    const account = await requireAccount();
+    await rateLimit(`delete:${account.id}`, 3, 900);
+    const body = schema.parse(await readJson(req));
+
+    const row = await one<{ password_hash: string }>(`select password_hash from accounts where id = $1`, [account.id]);
+    if (!row || !(await bcrypt.compare(body.password, row.password_hash))) {
+      throw new HttpError(400, 'Password is incorrect.', 'bad_password');
+    }
+    if (account.balance_cents >= 1000) {
+      throw new HttpError(
+        400,
+        `Cash out your ${(account.balance_cents / 100).toFixed(2)} balance before closing the account. Balances under $10 are forfeited.`,
+        'balance_remaining',
+      );
+    }
+
+    await query(`update accounts set status = 'closed', updated_at = now() where id = $1`, [account.id]);
+    await query(`update sessions set revoked_at = now() where account_id = $1`, [account.id]);
+    await logAudit(account.id, 'account_closed', {
+      ip: clientIp(req),
+      userAgent: userAgent(req),
+      balanceCents: account.balance_cents,
+    });
+    await revokeCurrentSession();
+
+    return ok({ closed: true });
+  });
+}

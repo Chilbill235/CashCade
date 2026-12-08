@@ -1,0 +1,320 @@
+import { cache } from 'react';
+import { cookies } from 'next/headers';
+import bcrypt from 'bcryptjs';
+import { one, query, tx } from './db';
+import { HttpError } from './api';
+import { randomToken, referralCode, sha256 } from './crypto';
+import { notify } from './notify';
+
+export const SESSION_COOKIE = 'cashcade_session';
+export const SESSION_TTL_DAYS = 30;
+
+export type Account = {
+  id: string;
+  email: string;
+  username: string;
+  avatar_seed: string;
+  country: string | null;
+  status: string;
+  referral_code: string;
+  referred_by: string | null;
+  referral_rewarded: boolean;
+  balance_cents: number;
+  lifetime_earned_cents: number;
+  total_cashed_out_cents: number;
+  cashout_count: number;
+  xp: number;
+  streak_days: number;
+  last_reward_at: string | null;
+  last_login_at: string | null;
+  created_at: string;
+};
+
+export function accountSelect(alias = 'a'): string {
+  return `${alias}.id, ${alias}.email, ${alias}.username, ${alias}.avatar_seed, ${alias}.country,
+    ${alias}.status, ${alias}.referral_code, ${alias}.referred_by, ${alias}.referral_rewarded,
+    ${alias}.balance_cents::float8 as balance_cents,
+    ${alias}.lifetime_earned_cents::float8 as lifetime_earned_cents,
+    ${alias}.total_cashed_out_cents::float8 as total_cashed_out_cents,
+    ${alias}.cashout_count, ${alias}.xp, ${alias}.streak_days,
+    ${alias}.last_reward_at, ${alias}.last_login_at, ${alias}.created_at`;
+}
+
+const iso = (value: unknown): string | null => (value ? new Date(value as string).toISOString() : null);
+
+export function mapAccount(row: any): Account {
+  return {
+    id: row.id,
+    email: row.email,
+    username: row.username,
+    avatar_seed: row.avatar_seed,
+    country: row.country ?? null,
+    status: row.status,
+    referral_code: row.referral_code,
+    referred_by: row.referred_by ?? null,
+    referral_rewarded: Boolean(row.referral_rewarded),
+    balance_cents: Number(row.balance_cents ?? 0),
+    lifetime_earned_cents: Number(row.lifetime_earned_cents ?? 0),
+    total_cashed_out_cents: Number(row.total_cashed_out_cents ?? 0),
+    cashout_count: Number(row.cashout_count ?? 0),
+    xp: Number(row.xp ?? 0),
+    streak_days: Number(row.streak_days ?? 0),
+    last_reward_at: iso(row.last_reward_at),
+    last_login_at: iso(row.last_login_at),
+    created_at: iso(row.created_at) ?? new Date().toISOString(),
+  };
+}
+
+export function deviceLabel(userAgent: string): string {
+  const ua = userAgent || '';
+  const browser = /Edg\//.test(ua)
+    ? 'Edge'
+    : /OPR\//.test(ua)
+      ? 'Opera'
+      : /Chrome\//.test(ua)
+        ? 'Chrome'
+        : /Firefox\//.test(ua)
+          ? 'Firefox'
+          : /Safari\//.test(ua)
+            ? 'Safari'
+            : 'Browser';
+  const os = /Windows/.test(ua)
+    ? 'Windows'
+    : /Android/.test(ua)
+      ? 'Android'
+      : /iPhone|iPad|iPod/.test(ua)
+        ? 'iOS'
+        : /Mac OS X/.test(ua)
+          ? 'macOS'
+          : /Linux/.test(ua)
+            ? 'Linux'
+            : 'Unknown OS';
+  return `${browser} on ${os}`;
+}
+
+export async function logAudit(
+  accountId: string | null,
+  action: string,
+  meta: { ip?: string; userAgent?: string; [key: string]: unknown } = {},
+) {
+  try {
+    await query(
+      `insert into audit_log (account_id, action, ip, user_agent, meta) values ($1, $2, $3, $4, $5::jsonb)`,
+      [accountId, action, meta.ip ?? null, meta.userAgent ?? null, JSON.stringify(meta)],
+    );
+  } catch (error) {
+    console.warn('[audit] failed', error);
+  }
+}
+
+export async function createAccount(input: {
+  email: string;
+  username: string;
+  password: string;
+  country?: string | null;
+  referral?: string | null;
+}) {
+  const email = input.email.trim().toLowerCase();
+  const username = input.username.trim();
+  const passwordHash = await bcrypt.hash(input.password, 11);
+  const code = referralCode();
+
+  return tx(async (client) => {
+    let referrerId: string | null = null;
+    if (input.referral) {
+      const referrer = await client.query(
+        `select id from accounts where referral_code = upper($1) limit 1`,
+        [input.referral.trim()],
+      );
+      referrerId = referrer.rows[0]?.id ?? null;
+    }
+
+    const inserted = await client.query(
+      `insert into accounts (email, username, password_hash, country, referral_code, referred_by, avatar_seed)
+       values ($1, $2, $3, $4, $5, $6, $7)
+       returning id`,
+      [
+        email,
+        username,
+        passwordHash,
+        input.country?.trim() || null,
+        code,
+        referrerId,
+        ['mint', 'plum', 'gold', 'coral'][Math.floor(Math.random() * 4)],
+      ],
+    );
+    const id = inserted.rows[0].id as string;
+    await client.query(`insert into notification_prefs (account_id) values ($1) on conflict do nothing`, [id]);
+    await client.query(
+      `insert into ledger (account_id, kind, amount_cents, balance_after_cents, description)
+       values ($1, 'bonus', 0, 0, 'Account created')`,
+      [id],
+    );
+    return id;
+  }).catch((error: any) => {
+    if (error?.code === '23505') {
+      if (String(error.constraint ?? '').includes('email')) {
+        throw new HttpError(409, 'An account with that email already exists.', 'email_taken');
+      }
+      throw new HttpError(409, 'That username is already taken.', 'username_taken');
+    }
+    throw error;
+  });
+}
+
+export async function createSession(
+  accountId: string,
+  meta: { ip: string; userAgent: string },
+): Promise<{ token: string; sessionId: string; expiresAt: Date }> {
+  const token = randomToken(32);
+  const expiresAt = new Date(Date.now() + SESSION_TTL_DAYS * 86_400_000);
+  const rows = await query<{ id: string }>(
+    `insert into sessions (account_id, token_hash, user_agent, ip, device_label, expires_at)
+     values ($1, $2, $3, $4, $5, $6)
+     returning id`,
+    [accountId, sha256(token), meta.userAgent.slice(0, 400), meta.ip, deviceLabel(meta.userAgent), expiresAt],
+  );
+  return { token, sessionId: rows[0].id, expiresAt };
+}
+
+export async function setSessionCookie(token: string, expiresAt: Date) {
+  const store = await cookies();
+  store.set({
+    name: SESSION_COOKIE,
+    value: token,
+    httpOnly: true,
+    sameSite: 'lax',
+    secure: process.env.NODE_ENV === 'production',
+    path: '/',
+    expires: expiresAt,
+  });
+}
+
+export async function clearSessionCookie() {
+  const store = await cookies();
+  store.set({
+    name: SESSION_COOKIE,
+    value: '',
+    httpOnly: true,
+    sameSite: 'lax',
+    secure: process.env.NODE_ENV === 'production',
+    path: '/',
+    maxAge: 0,
+  });
+}
+
+export async function loginAccount(input: {
+  email: string;
+  password: string;
+  ip: string;
+  userAgent: string;
+}): Promise<{ token: string; expiresAt: Date; accountId: string }> {
+  const row = await one<any>(`select id, password_hash, status from accounts where lower(email) = lower($1)`, [
+    input.email.trim(),
+  ]);
+  const valid = row ? await bcrypt.compare(input.password, row.password_hash) : false;
+  if (!row || !valid) {
+    await logAudit(null, 'login_failed', { ip: input.ip, userAgent: input.userAgent, email: input.email });
+    throw new HttpError(401, 'Email or password is incorrect.', 'invalid_credentials');
+  }
+  if (row.status !== 'active') {
+    throw new HttpError(403, 'This account is suspended. Contact support to restore access.', 'account_suspended');
+  }
+
+  const known = await one(
+    `select 1 from sessions
+      where account_id = $1
+        and coalesce(user_agent, '') = $2
+        and coalesce(ip, '') = $3
+        and revoked_at is null
+      limit 1`,
+    [row.id, input.userAgent.slice(0, 400), input.ip],
+  );
+
+  const session = await createSession(row.id, { ip: input.ip, userAgent: input.userAgent });
+  await query(`update accounts set last_login_at = now(), updated_at = now() where id = $1`, [row.id]);
+  await logAudit(row.id, 'login', { ip: input.ip, userAgent: input.userAgent, newDevice: !known });
+
+  if (!known) {
+    await notify({
+      accountId: row.id,
+      type: 'login',
+      title: 'New device signed in',
+      body: `${deviceLabel(input.userAgent)} · ${input.ip}. If this wasn't you, revoke the session in Settings → Security.`,
+      url: '/dashboard/settings?tab=security',
+      priority: 'high',
+      dedupeKey: `login:${sha256(`${input.userAgent}${input.ip}`).slice(0, 24)}:${new Date().toISOString().slice(0, 13)}`,
+    });
+  } else {
+    await notify({
+      accountId: row.id,
+      type: 'login',
+      title: 'Welcome back',
+      body: `Signed in from ${deviceLabel(input.userAgent)}.`,
+      url: '/dashboard',
+      dedupeKey: `login-ok:${new Date().toISOString().slice(0, 13)}:${session.sessionId}`,
+    });
+  }
+
+  return { token: session.token, expiresAt: session.expiresAt, accountId: row.id };
+}
+
+export const getSessionAccount = cache(async (): Promise<Account | null> => {
+  const store = await cookies();
+  const token = store.get(SESSION_COOKIE)?.value;
+  if (!token) return null;
+  const tokenHash = sha256(token);
+  const row = await one<any>(
+    `select s.id as session_id, ${accountSelect('a')}
+       from sessions s
+       join accounts a on a.id = s.account_id
+      where s.token_hash = $1
+        and s.revoked_at is null
+        and s.expires_at > now()
+        and a.status = 'active'
+      limit 1`,
+    [tokenHash],
+  );
+  if (!row) return null;
+  query(
+    `update sessions set last_seen_at = now()
+      where id = $1 and last_seen_at < now() - interval '3 minutes'`,
+    [row.session_id],
+  ).catch(() => undefined);
+  return mapAccount(row);
+});
+
+export async function requireAccount(): Promise<Account> {
+  const account = await getSessionAccount();
+  if (!account) {
+    throw new HttpError(401, 'Please sign in to continue.', 'unauthenticated');
+  }
+  return account;
+}
+
+export async function revokeCurrentSession() {
+  const store = await cookies();
+  const token = store.get(SESSION_COOKIE)?.value;
+  if (token) {
+    await query(`update sessions set revoked_at = now() where token_hash = $1`, [sha256(token)]);
+  }
+  await clearSessionCookie();
+}
+
+export async function changePassword(accountId: string, currentPassword: string, nextPassword: string) {
+  const row = await one<{ password_hash: string }>(`select password_hash from accounts where id = $1`, [accountId]);
+  if (!row) throw new HttpError(404, 'Account not found.', 'not_found');
+  const valid = await bcrypt.compare(currentPassword, row.password_hash);
+  if (!valid) throw new HttpError(400, 'Your current password is incorrect.', 'bad_password');
+  const hash = await bcrypt.hash(nextPassword, 11);
+  await query(`update accounts set password_hash = $2, updated_at = now() where id = $1`, [accountId, hash]);
+  await query(`update sessions set revoked_at = now() where account_id = $1`, [accountId]);
+  await notify({
+    accountId,
+    type: 'login',
+    title: 'Password changed',
+    body: 'Your password was updated and all other sessions were signed out.',
+    url: '/dashboard/settings?tab=security',
+    priority: 'high',
+  });
+}

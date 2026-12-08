@@ -1,0 +1,70 @@
+export type NotificationView = {
+  id: string;
+  type: string;
+  title: string;
+  body: string;
+  url: string | null;
+  icon: string | null;
+  priority: string;
+  readAt: string | null;
+  createdAt: string;
+};
+
+export type WalletAccount = {
+  id: string;
+  username: string;
+  email: string;
+  avatarSeed: string;
+  country: string | null;
+  referralCode: string;
+  streakDays: number;
+  memberSince: string;
+};
+
+export type LevelInfo = {
+  level: number;
+  title: string;
+  perk: string;
+  xp: number;
+  nextXp: number | null;
+  nextTitle: string | null;
+  progress: number;
+  xpToNext: number;
+};
+
+export type CashoutRuleView = {
+  minCents: number;
+  firstCashout: boolean;
+  percent: number;
+  percentMinCents: number;
+  label: string;
+  detail: string;
+};
+
+export type WalletSnapshot = {
+  account: WalletAccount;
+  balanceCents: number;
+  lifetimeEarnedCents: number;
+  totalCashedOutCents: number;
+  cashoutCount: number;
+  level: LevelInfo;
+  cashoutRule: CashoutRuleView;
+  stats: {
+    todayCents: number;
+    weekCents: number;
+    offersCompleted: number;
+    pendingWithdrawals: number;
+    unread: number;
+    offersAvailable: number;
+    dailyAvailable: boolean;
+  };
+  series: Array<{ date: string; cents: number }>;
+  notifications: NotificationView[];
+  serverTime: string;
+  providers: {
+    nowpayments: boolean;
+    push: boolean;
+    demoPayouts: boolean;
+    database: boolean;
+  };
+};

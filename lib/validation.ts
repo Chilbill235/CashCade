@@ -1,0 +1,79 @@
+import { z } from 'zod';
+import { CURRENCIES } from './currencies';
+
+export const signupSchema = z.object({
+  email: z.string().trim().email('Enter a valid email address.').max(200),
+  username: z
+    .string()
+    .trim()
+    .min(3, 'Use at least 3 characters.')
+    .max(24, 'Keep it under 24 characters.')
+    .regex(/^[a-zA-Z0-9_]+$/, 'Letters, numbers and underscores only.'),
+  password: z.string().min(8, 'Use at least 8 characters.').max(200),
+  country: z.string().trim().max(60).optional().or(z.literal('')),
+  referral: z.string().trim().max(24).optional().or(z.literal('')),
+});
+
+export const loginSchema = z.object({
+  email: z.string().trim().email('Enter a valid email address.'),
+  password: z.string().min(1, 'Enter your password.').max(200),
+});
+
+export const passwordSchema = z.object({
+  currentPassword: z.string().min(1).max(200),
+  nextPassword: z.string().min(8, 'Use at least 8 characters.').max(200),
+});
+
+export const cashoutSchema = z.object({
+  amountCents: z.number().int().positive('Enter an amount.').max(50_000_000),
+  currency: z.enum(CURRENCIES.map((currency) => currency.code) as [string, ...string[]]),
+  address: z.string().trim().min(10, 'Enter your wallet address.').max(200),
+  idempotencyKey: z.string().uuid().optional(),
+  saveAddress: z.boolean().optional(),
+  addressLabel: z.string().trim().max(40).optional(),
+});
+
+export const prefsSchema = z
+  .object({
+    loginAlerts: z.boolean().optional(),
+    cashoutUpdates: z.boolean().optional(),
+    offerUpdates: z.boolean().optional(),
+    bonusAlerts: z.boolean().optional(),
+    marketing: z.boolean().optional(),
+    pushEnabled: z.boolean().optional(),
+    quietHoursEnabled: z.boolean().optional(),
+    quietHoursStart: z.number().int().min(0).max(23).optional(),
+    quietHoursEnd: z.number().int().min(0).max(23).optional(),
+    timezone: z.string().min(1).max(64).optional(),
+  })
+  .strict();
+
+export const profileSchema = z.object({
+  username: z
+    .string()
+    .trim()
+    .min(3)
+    .max(24)
+    .regex(/^[a-zA-Z0-9_]+$/, 'Letters, numbers and underscores only.')
+    .optional(),
+  country: z.string().trim().max(60).optional(),
+});
+
+export const deviceSchema = z.object({
+  endpoint: z.string().url(),
+  keys: z.object({ p256dh: z.string().min(1), auth: z.string().min(1) }),
+});
+
+export const appEventSchema = z.object({
+  campaign: z.string().trim().min(2).max(60),
+  event: z.enum(['install', 'open', 'level_complete', 'uninstall', 'purchase']),
+  level: z.number().int().min(0).max(999).optional(),
+  version: z.string().max(40).optional(),
+  trackingId: z.string().max(80).optional(),
+  token: z.string().max(400).optional(),
+});
+
+export const completeOfferSchema = z.object({
+  answers: z.record(z.string(), z.number().int().min(0).max(20)).default({}),
+  elapsedMs: z.number().int().min(0).max(86_400_000),
+});

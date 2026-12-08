@@ -1,0 +1,112 @@
+import type { Config } from 'tailwindcss';
+
+const config: Config = {
+  content: ['./app/**/*.{ts,tsx}', './components/**/*.{ts,tsx}', './lib/**/*.{ts,tsx}'],
+  theme: {
+    extend: {
+      colors: {
+        ink: {
+          950: '#04050a',
+          900: '#070910',
+          850: '#0a0d16',
+          800: '#0d111b',
+          700: '#141a27',
+          600: '#1c2434',
+        },
+        mint: {
+          300: '#7df8d3',
+          400: '#4ef2c0',
+          500: '#22d3a0',
+          600: '#10b981',
+        },
+        plum: {
+          300: '#c4b5fd',
+          400: '#a78bfa',
+          500: '#8b5cf6',
+          600: '#7c3aed',
+        },
+        gold: '#f7c948',
+        coral: '#ff6b6b',
+      },
+      fontFamily: {
+        sans: [
+          'ui-sans-serif',
+          'system-ui',
+          '-apple-system',
+          'Segoe UI',
+          'Roboto',
+          'Helvetica Neue',
+          'Arial',
+          'sans-serif',
+        ],
+        display: [
+          'var(--font-display)',
+          'Space Grotesk',
+          'ui-sans-serif',
+          'system-ui',
+          '-apple-system',
+          'Segoe UI',
+          'sans-serif',
+        ],
+        mono: ['ui-monospace', 'SFMono-Regular', 'Menlo', 'Consolas', 'monospace'],
+      },
+      boxShadow: {
+        glow: '0 0 60px -18px rgba(34,211,160,0.55)',
+        'glow-plum': '0 0 60px -18px rgba(139,92,246,0.55)',
+        card: '0 24px 60px -30px rgba(0,0,0,0.9)',
+      },
+      backgroundImage: {
+        'grid-fade':
+          'linear-gradient(to bottom, rgba(255,255,255,0.05) 1px, transparent 1px), linear-gradient(to right, rgba(255,255,255,0.05) 1px, transparent 1px)',
+      },
+      keyframes: {
+        'fade-up': {
+          '0%': { opacity: '0', transform: 'translateY(10px)' },
+          '100%': { opacity: '1', transform: 'translateY(0)' },
+        },
+        shimmer: {
+          '0%': { backgroundPosition: '-200% 0' },
+          '100%': { backgroundPosition: '200% 0' },
+        },
+        'pulse-ring': {
+          '0%': { boxShadow: '0 0 0 0 rgba(34,211,160,0.5)' },
+          '70%': { boxShadow: '0 0 0 10px rgba(34,211,160,0)' },
+          '100%': { boxShadow: '0 0 0 0 rgba(34,211,160,0)' },
+        },
+        'slide-in': {
+          '0%': { opacity: '0', transform: 'translateX(24px)' },
+          '100%': { opacity: '1', transform: 'translateX(0)' },
+        },
+        marquee: {
+          '0%': { transform: 'translateX(0)' },
+          '100%': { transform: 'translateX(-50%)' },
+        },
+        confetti: {
+          '0%': { transform: 'translateY(-10px) rotate(0deg)', opacity: '1' },
+          '100%': { transform: 'translateY(320px) rotate(540deg)', opacity: '0' },
+        },
+        'sheet-up': {
+          '0%': { transform: 'translateY(100%)' },
+          '100%': { transform: 'translateY(0)' },
+        },
+        'pop-in': {
+          '0%': { opacity: '0', transform: 'scale(0.97)' },
+          '100%': { opacity: '1', transform: 'scale(1)' },
+        },
+      },
+      animation: {
+        'fade-up': 'fade-up 0.5s cubic-bezier(0.22,1,0.36,1) both',
+        shimmer: 'shimmer 2.4s linear infinite',
+        'pulse-ring': 'pulse-ring 2s infinite',
+        'slide-in': 'slide-in 0.35s cubic-bezier(0.22,1,0.36,1) both',
+        marquee: 'marquee 40s linear infinite',
+        confetti: 'confetti 1.6s ease-out forwards',
+        'sheet-up': 'sheet-up 0.28s cubic-bezier(0.22,1,0.36,1) both',
+        'pop-in': 'pop-in 0.2s cubic-bezier(0.22,1,0.36,1) both',
+      },
+    },
+  },
+  plugins: [],
+};
+
+export default config;

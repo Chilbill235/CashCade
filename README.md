@@ -1,0 +1,336 @@
+# Cashcade
+
+A production-shaped paid-offer wall: surveys, app trials, game levels and daily micro-tasks that credit a real ledger, with crypto-only cashouts through **NOWPayments**, live on-chain tracking, and web push notifications.
+
+Built as a single Next.js 15 (App Router) app on **Neon Postgres** — deploys to Vercel with no extra infrastructure.
+
+---
+
+## What is in the box
+
+**Accounts & security**
+- Email + password accounts with bcrypt (cost 11) and opaque 256-bit session tokens hashed at rest
+- DB-backed sessions: device label, IP, last-seen, revocation, "sign out everywhere"
+- Login alerts on new device/IP (in-app + web push), audit log for sensitive actions
+- httpOnly / sameSite / secure cookies, same-origin CSRF checks, edge middleware route guard
+- DB-backed rate limiting on signup, login, password change, cashouts and completions
+
+**Offers & rewards**
+- 12 fully interactive demo offers (surveys, quizzes, timed installs, daily tasks) across 6 categories
+- Server-side verification: quiz answer keys never leave the server, elapsed-time checks, per-offer/per-day credit limits
+- Append-only ledger with running balance, XP, 7 tiers, streaks with 3/7/14/30-day bonuses, referrals
+- S2S partner postbacks with HMAC-SHA256 signatures and idempotent transaction ids
+
+**Cashouts (crypto only)**
+- NOWPayments Payout API integration (`/v1/payout`, `POST /api/nowpayments/ipn` callbacks)
+- First cashout minimum **$10.00**; after the first payout the minimum becomes **5% of lifetime earnings**, floored at **$5.00**
+- Per-currency address validation, network labels, idempotency keys, refunds on payout failure
+- Payout IPN callbacks (`batch_withdrawal_id` → status + tx hash) move the open tracker live, with a 5s poll and a reconciliation cron as fallbacks
+- Per-withdrawal URL with status timeline, tx hash, explorer link and event log
+- Demo payout engine simulates queued → processing → broadcast → confirmed when keys are absent, so the whole lifecycle is testable immediately
+
+**Realtime & notifications**
+- Durable event bus in Postgres tailed by a Server-Sent Events endpoint (`/api/events`)
+- Balance, ledger, notifications and payout status update live in every open tab; 30s polling fallback
+- In-app notification centre with unread counts, types, priorities and deep links
+- Web Push with VAPID: `public/sw.js` handles push, notification click routing and subscription refresh
+- Notification preferences per category, master push switch, per-device subscriptions
+
+**Engagement & quality of life**
+- Daily check-in ladder (7 days, $0.05 → $0.25) with streak awareness
+- Weekly missions with claimable bonuses, resetting Monday 00:00 UTC
+- 10 permanent achievement badges with one-time unlock notifications
+- Weekly + all-time leaderboard with masked usernames and your rank
+- Saved offers (bookmarks) with a dedicated filter
+- Saved payout addresses with labels, default autofill and network fee/arrival estimates
+- Signed public payout receipts (`/receipt/<token>`) safe to share as proof
+- CSV exports for ledger and withdrawals, plus full-account JSON export
+- Live activity stream page and a security audit log page
+- Support centre: FAQ + tickets stored in Postgres
+- Command palette (`⌘K` / `Ctrl+K`) for navigation, offers and actions
+- Grouped sidebar, mobile "More" sheet, PWA shortcuts, offline shell
+
+**App tracking**
+- Tracked short links (`/r/:code`) logging clicks, device, referrer and the referring account
+- 1×1 open pixel (`/api/track/open`) and SDK-style events (`POST /api/track/app`: install / open / level_complete / uninstall / purchase)
+- Event timeline with dedupe, plus live notifications on installs and level completions
+
+---
+
+## Quick start
+
+```bash
+cd cashcade
+npm install
+cp .env.example .env      # fill in DATABASE_URL + SESSION_SECRET
+npm run db:push           # create tables in Neon
+npm run db:seed           # optional demo account + tracked links
+npm run dev
+```
+
+Open http://localhost:3000.
+
+If you ran the seed you can sign in immediately:
+
+| Email | Password |
+| --- | --- |
+| `demo@cashcade.gg` | `cashcade123` |
+
+The demo account starts with a `$27.80` balance, `$33.65` lifetime earnings, a completed `$5.85` withdrawal and a 4-day streak.
+
+### 1. Neon
+
+Create a project at [neon.tech](https://neon.tech), copy the **pooled** connection string into `DATABASE_URL`, then:
+
+```bash
+npm run db:push
+```
+
+`db/schema.sql` is idempotent — re-running is safe. The app uses `@neondatabase/serverless` over WebSockets so it supports real transactions (`FOR UPDATE`, atomic credit + ledger + notification).
+
+### 2. Session secret
+
+```bash
+node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))"
+```
+
+Put it in `SESSION_SECRET`. The same secret derives tracking/unsubscribe signatures, so changing it invalidates them.
+
+### 3. NOWPayments (live crypto payouts)
+
+1. Create a NOWPayments account → **Settings → Payments → API keys** → `NOWPAYMENTS_API_KEY`
+2. **Settings → Payouts** → enable payouts and copy the email/2FA verification token → `NOWPAYMENTS_PAYOUT_TOKEN`
+3. **Settings → IPN** → set the secret → `NOWPAYMENTS_IPN_SECRET`
+4. In the NOWPayments dashboard, set the IPN callback URL to `https://your-domain.com/api/nowpayments/ipn`
+
+Set `CASHOUT_DEMO_MODE="false"` when the keys are live. If keys are missing, the app automatically uses the demo engine and labels it in the UI.
+
+### 4. Web Push (VAPID)
+
+```bash
+npm run vapid
+```
+
+Copy the three printed values into `.env` (and into Vercel). Push is optional: the UI degrades gracefully and tells you it is not configured.
+
+---
+
+## Environment variables
+
+| Variable | Required | Purpose |
+| --- | --- | --- |
+| `DATABASE_URL` | yes | Neon pooled Postgres connection string |
+| `APP_URL` | yes | Public origin, used for absolute tracking/payout URLs |
+| `SESSION_SECRET` | yes | Session hashing + HMAC signing (16+ chars) |
+| `POSTBACK_SECRET` | yes | HMAC secret shared with offer partners |
+| `CRON_SECRET` | for scheduled jobs | Bearer token for `/api/cron/push` and `/api/cron/payouts` (Vercel Cron) |
+| `NOWPAYMENTS_API_KEY` | for live payouts | NOWPayments API key |
+| `NOWPAYMENTS_PAYOUT_TOKEN` | for live payouts | Payout verification token |
+| `NOWPAYMENTS_IPN_SECRET` | for live payouts | Verifies IPN callbacks |
+| `NOWPAYMENTS_API_BASE` | no | Defaults to `https://api.nowpayments.io/v1` |
+| `NEXT_PUBLIC_VAPID_PUBLIC_KEY` | for push | VAPID public key |
+| `VAPID_PRIVATE_KEY` | for push | VAPID private key |
+| `VAPID_SUBJECT` | for push | `mailto:` contact |
+| `CASHOUT_DEMO_MODE` | no | `true` forces the simulated payout engine |
+
+---
+
+## Deploy to Vercel
+
+1. Push the folder to a Git repo and import it in Vercel (framework auto-detected as Next.js).
+2. Add every variable above in **Project → Settings → Environment Variables**.
+3. Deploy. The SSE route declares `maxDuration = 55`, which fits Hobby limits; clients reconnect automatically.
+4. Set `APP_URL` to the production URL (no trailing slash) and add the IPN URL in NOWPayments.
+5. Run `npm run db:push` (locally, pointed at the production Neon branch) if you have not already.
+
+`vercel.json` schedules two crons: `/api/cron/push` daily at 18:00 UTC and `/api/cron/payouts`
+every 10 minutes. Vercel sends `CRON_SECRET` automatically; on Hobby (daily-only crons) point any
+external scheduler at `/api/cron/payouts?key=$CRON_SECRET` instead. No queues or extra services required.
+
+---
+
+## Cashout rules
+
+```
+first payout   ->  minimum $10.00
+later payouts  ->  max($5.00, 5% of lifetime earnings)
+```
+
+Implemented in `lib/wallet.ts#computeCashoutRule` and enforced server-side inside a `FOR UPDATE` transaction in `lib/withdrawals.ts`, so a crafted client cannot bypass it. Payout failures automatically refund the balance, ledger entry and cashout counter.
+
+## API map
+
+| Endpoint | Description |
+| --- | --- |
+| `POST /api/auth/signup` `login` `logout` | Account + session lifecycle |
+| `GET/DELETE /api/auth/sessions` | List / revoke devices |
+| `POST /api/auth/password` | Rotate password (revokes sessions) |
+| `GET /api/wallet?ledger=1` | Snapshot + ledger |
+| `GET /api/offers`, `GET /api/offers/:slug` | Catalog, answers stripped |
+| `POST /api/offers/:slug/start` `complete` | Verified task flow |
+| `GET/POST /api/cashout` | Rules + create withdrawal |
+| `GET /api/withdrawals`, `GET /api/withdrawals/:id` | Payout list + live tracker |
+| `GET/PATCH /api/notifications` | Centre + mark read |
+| `GET/PATCH /api/prefs`, `PUT /api/prefs` | Preferences + profile |
+| `GET/POST/DELETE /api/push/subscribe` | Device subscriptions |
+| `POST /api/push/test` | Test delivery |
+| `GET /api/events` | SSE stream |
+| `GET /api/track/open` | 1×1 pixel |
+| `GET/POST /api/track/app` | Campaign links + app events |
+| `GET/POST/PUT /api/postback` | Signed partner credits + URL signer |
+| `POST /api/nowpayments/ipn` | Payout callbacks (signed, idempotent) |
+| `GET /api/cron/payouts` | Reconcile unsettled payouts (cron, `CRON_SECRET`) |
+| `GET /r/:code` | Tracked click redirect |
+| `GET /api/health` | DB + provider status |
+
+## Partner postback contract
+
+```
+sig = HMAC_SHA256(POSTBACK_SECRET, `${offer}:${user}:${txid}:${payout}`)
+GET /api/postback?offer=daily-pulse&user=<ref_code|username|uuid>&txid=t_123&payout=&sig=<sig>
+```
+
+`payout` is optional and in cents (capped at $1,000). Credits are unique per `(offer, txid)`; replays are rejected. The in-app **Partners** page signs test URLs for you.
+
+## Project layout
+
+```
+app/
+  (auth)/            login + signup
+  dashboard/         overview, offers, rewards, cashout, withdrawals, apps, partners, notifications, settings
+  api/               auth, wallet, offers, cashout, withdrawals, notifications, push, events, tracking, postback, IPN
+  r/[code]/          tracked short links
+  download/          tracked install landing page
+components/          live provider, shell, forms, task runner, charts, UI primitives
+lib/                 db, auth, wallet, withdrawals, nowpayments, offers, push, notify, realtime, validation
+db/schema.sql        full Neon schema
+scripts/             db:push, db:seed, vapid
+public/sw.js         push service worker
+```
+
+## Neon services: what to enable
+
+Only **Postgres** is required. In the project's *Services* list leave Object storage, Functions, AI gateway,
+Realtime and Better Auth switched off — the app neither reads nor configures them.
+
+### Why not Neon Managed Better Auth
+
+Neon's *Better Auth* (a.k.a. Neon Auth) is a managed Better Auth instance in the `neon_auth` schema. It is a good
+fit for greenfield apps, but Cashcade's auth is deliberately coupled to the money model: `accounts` rows own balances,
+lifetime earnings, sessions, withdrawals, ledger entries, streaks and achievements, and `middleware.ts` guards the
+dashboard with a hashed session cookie. Swapping in an external identity service would mean mirroring every user into
+`accounts`, rewriting `requireAccount()`, and migrating live sessions — with no user-facing benefit for an
+e-mail + password product.
+
+So: keep the toggle **off**. If you later want social sign-in (Google/GitHub/Apple), the cheapest path is to add it as
+an *additional* OAuth handshake that links to an existing `accounts` row by verified e-mail, not to replace the auth
+layer.
+
+If you do enable it anyway, these are the settings and env vars it needs:
+
+| Neon Console (Better Auth page) | Value |
+| --- | --- |
+| Enable Auth | On, on the `main` branch |
+| Auth URL | Copy from **Settings → Better Auth → Project Info** |
+| Trusted domains | Your production domain + `http://localhost:3000` |
+| Application name | `Cashcade` |
+| Email provider | Custom SMTP for production (shared `auth@mail.myneon.app` is dev-only and rate-limited) |
+| OAuth providers | Your own Google/GitHub client IDs — shared Google creds are development-only |
+| User verification | Code or link; links require a custom email provider |
+
+```bash
+npm install @neon/auth@latest
+# .env
+NEON_AUTH_BASE_URL="ep-xxxx.neonauth.<region>.aws.neon.tech/neondb/auth"
+NEON_AUTH_COOKIE_SECRET="$(openssl rand -base64 32)"   # 32+ chars
+```
+
+The Next.js server SDK is wired as `createNeonAuth({ baseUrl, cookies: { secret } })` and mounted with
+`export const { GET, POST, PUT, PATCH, DELETE } = auth.handler()` in a route handler. Note the service is still in
+**Beta** and its session cookie is separate from `cashcade_session`, so nothing else in this codebase would pick it up
+automatically.
+
+## Live NOWPayments payouts
+
+Payout auth changed: `POST /v1/payout` now expects `Authorization: Bearer <jwt>` alongside `x-api-key`. The app mints
+that JWT with `POST /v1/auth` from account credentials (`NOWPAYMENTS_EMAIL` + `NOWPAYMENTS_PASSWORD`), caches it until
+~30s before expiry, and falls back to `NOWPAYMENTS_PAYOUT_TOKEN` when you paste a dashboard JWT (sent as Bearer) or a
+legacy email-verification token (sent as `x-email-verification-token`).
+
+Check the wiring without moving funds:
+
+```bash
+npm run payout:check -- <address> <currency>   # e.g. ... -- bc1q... btc
+```
+
+That validates the API key, lists funded currencies (names only), validates the destination address, and — when
+credentials are present — confirms a JWT can be minted. It creates no payout.
+
+To go live, the NOWPayments account must also allow the request:
+
+- **Payout IP allowlist** must contain this machine (locally) and the Vercel egress IPs (production).
+- **Wallet allowlist** must contain the destination address (on by default).
+- **2FA** is required per payout by default; approve it in the dashboard, or automate with a TOTP secret.
+- **Custody balance** must cover the amount *plus* the network fee for that chain.
+
+Once those are set and `paymentsConfigured()` is true, demo payouts switch off automatically and a cashout creates a
+real NOWPayments payout; failures refund the balance and are surfaced on the withdrawal page.
+
+### Payout IPN → tracker
+
+NOWPayments posts a payout status change to `APP_URL/api/nowpayments/ipn` as a **single withdrawal object**:
+
+```json
+{
+  "id": "<withdrawal id>",
+  "batch_withdrawal_id": "<payout batch id>",
+  "status": "FINISHED",
+  "hash": "<tx hash>",
+  "error": null,
+  "currency": "sol",
+  "amount": "0.05",
+  "unique_external_id": "<withdrawal uuid>"
+}
+```
+
+- `batch_withdrawal_id` is what `POST /v1/payout` returned and is stored as `nowpayments_payout_id`; `id` is stored as
+  `nowpayments_withdrawal_id`. Callbacks are matched on either field as well as on our own withdrawal uuid, so an IPN
+  that beats our post-create update is still applied (unmatched callbacks answer `404` so NOWPayments retries).
+- `x-nowpayments-sig` is verified as HMAC-SHA512 over the recursively key-sorted body (the official SDK method), and the
+  comparison is timing-safe.
+- Each callback updates the withdrawal row, appends a `withdrawal_events` entry with source `ipn`, sends the completion /
+  broadcast notification, and publishes a `withdrawal_updated` event. The open tracker consumes that event over SSE, so
+  the status, tx hash and explorer link change without a refresh.
+- Callbacks are idempotent and never move a finished payout backwards: a replayed `WAITING` is ignored, while a late tx
+  hash is still captured. A `COMPLETED` payout is never refunded by a late failure callback.
+- Fallbacks: the tracker polls `/api/withdrawals/:id` every 5 seconds, which re-reads `GET /v1/payout/:id` (array,
+  `withdrawals[]` and single-object responses are all supported), and `/api/cron/payouts` re-checks every unsettled
+  payout every 10 minutes in case the callback never arrives.
+
+Verify the whole path without moving funds:
+
+```bash
+npm run dev -- -p 3100     # any running instance
+npm run ipn:check -- http://localhost:3100
+```
+
+The check signs a real-shaped payout IPN, posts it, and asserts the tracker shows `completed` with the tx hash and
+explorer link, that a stale callback cannot roll it back, and that bad signatures are rejected. It creates and deletes
+its own throwaway account.
+
+## Background push (closed browser / closed app)
+
+Web Push is delivered by the browser's push service (FCM, Mozilla autopush, APNs), not by an open tab. That means notifications arrive when the site is closed — and on iOS, when the installed Home Screen app is closed — as long as the device is online.
+
+- **Android / desktop**: works in Chrome, Edge, Firefox and Brave after enabling push.
+- **iOS/iPadOS**: requires Safari 16.4+ and the PWA installed via **Share → Add to Home Screen**. Apple does not deliver web push to a normal tab; `/install` and the in-app install gate walk through it.
+- **Scheduled pushes**: `vercel.json` runs `/api/cron/push` daily at 18:00 UTC to send streak reminders and unread digests. Set `CRON_SECRET`; Vercel sends it as a Bearer token automatically.
+- **Reliability**: delivery attempts (including one retry on 429/5xx) are logged to `push_deliveries`, expired subscriptions are pruned, and the diagnostics panel shows delivered/failed counts per account.
+
+## Notes & limitations
+
+- All money is handled in integer cents (`bigint` in Postgres, cast to `float8` on read) — no float math on balances.
+- The offer catalog is config, not a live network integration; the postback endpoint is the seam where real CPA networks plug in.
+- Demo payout mode is auto-enabled when NOWPayments keys are missing, and every such withdrawal is labelled `demo` in the UI.
+- Email delivery (verification, password reset) is intentionally out of scope; login and payout alerts are in-app + push.
+- Payout status is driven by NOWPayments IPN callbacks, with a 5s tracker poll and a 10-minute reconciliation cron as fallbacks. If the IPN URL is not publicly reachable, only the fallbacks run — set `APP_URL` to the public origin before going live.
