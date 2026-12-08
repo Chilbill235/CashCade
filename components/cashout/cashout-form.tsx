@@ -424,7 +424,34 @@ export function CashoutForm() {
             </p>
           </div>
         ) : (
-          <div ref={formStepRef} className="space-y-5 p-4 sm:p-5">
+          <div ref={formStepRef} className="scroll-mt-24 space-y-5 p-4 sm:p-5">
+            {/* Mobile summary: keeps balance, minimum and progress visible at
+                the top of the form instead of below the fold in the sidebar. */}
+            <div className="rounded-2xl border border-white/[0.07] bg-white/[0.02] p-3.5 lg:hidden">
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <p className="text-[10px] uppercase tracking-[0.14em] text-slate-500">Available</p>
+                  <p className="num mt-0.5 text-xl font-semibold text-white">{formatCents(balance)}</p>
+                </div>
+                <div className="text-right">
+                  <p className="text-[10px] uppercase tracking-[0.14em] text-slate-500">
+                    {ownerBypass ? 'Minimum' : meta.rule.firstCashout ? 'First payout' : '5% minimum'}
+                  </p>
+                  <p className="num mt-0.5 text-xs font-semibold text-slate-300">
+                    {ownerBypass ? 'none' : formatCents(effectiveMin)}
+                  </p>
+                </div>
+              </div>
+              <Progress value={progress} className="mt-2.5" />
+              <p className="mt-2 text-[10px] leading-relaxed text-slate-600">
+                {ownerBypass
+                  ? 'Owner account · withdraw any amount, any time.'
+                  : balance >= effectiveMin
+                    ? 'You are over the minimum — the full balance is withdrawable.'
+                    : `${formatCents(Math.max(0, effectiveMin - balance))} more to unlock this payout.`}
+              </p>
+            </div>
+
             {ownerBypass && (
               <div className="flex items-start gap-2.5 rounded-2xl border border-gold/30 bg-gold/[0.07] px-3.5 py-3">
                 <Crown className="mt-0.5 h-4 w-4 shrink-0 text-gold" />
@@ -474,7 +501,7 @@ export function CashoutForm() {
                       key={`${preset.label}-${preset.value}`}
                       type="button"
                       onClick={() => setAmount(centsToUsdString(preset.value))}
-                      className="rounded-lg border border-white/10 bg-white/[0.02] px-2.5 py-1 text-[10px] text-slate-400 transition hover:border-mint-400/40 hover:text-mint-300"
+                      className="rounded-lg border border-white/10 bg-white/[0.02] px-3 py-1.5 text-[11px] text-slate-400 transition hover:border-mint-400/40 hover:text-mint-300 active:scale-[0.98]"
                     >
                       {preset.label}
                     </button>
@@ -500,7 +527,7 @@ export function CashoutForm() {
                 <p className="label">Destination currency</p>
                 <span className="text-[10px] text-slate-600">{meta.currencies.length} networks</span>
               </div>
-              <div className="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
+              <div className="mt-2 grid grid-cols-2 gap-1.5 sm:gap-2">
                 {meta.currencies.map((item) => {
                   const active = item.code === currencyCode;
                   return (
@@ -519,7 +546,7 @@ export function CashoutForm() {
                           ? { borderColor: `${item.brand}66`, backgroundColor: `${item.brand}12` }
                           : undefined
                       }
-                      className={`group flex min-w-0 items-center gap-2.5 rounded-2xl border px-2.5 py-2.5 text-left transition ${
+                      className={`group flex min-w-0 items-center gap-2 rounded-2xl border px-2 py-2 text-left transition active:scale-[0.99] sm:gap-2.5 sm:px-2.5 sm:py-2.5 ${
                         active
                           ? 'ring-1 ring-inset ring-white/[0.04]'
                           : 'border-white/[0.08] bg-white/[0.02] hover:border-white/20 hover:bg-white/[0.035]'
@@ -527,10 +554,10 @@ export function CashoutForm() {
                       aria-pressed={active}
                     >
                       <span
-                        className="grid h-9 w-9 shrink-0 place-items-center rounded-full"
+                        className="grid h-8 w-8 shrink-0 place-items-center rounded-full sm:h-9 sm:w-9"
                         style={{ background: `${item.brand}1f` }}
                       >
-                        <CryptoIcon src={item.iconPath} alt={`${item.name} logo`} size={30} />
+                        <CryptoIcon src={item.iconPath} alt={`${item.name} logo`} size={26} />
                       </span>
                       <span className="min-w-0 flex-1">
                         <span className="flex items-baseline gap-1.5">
@@ -810,6 +837,36 @@ export function CashoutForm() {
           <Sparkles className="h-3 w-3" /> Payouts are irreversible · always double-check the network
         </p>
       </div>
+
+      {/* Mobile-only sticky action: the primary CTA follows the thumb instead of
+          sitting at the bottom of a long form. Hidden on large screens. */}
+      {step !== 'sending' && (
+        <div className="mobile-action-bar fixed inset-x-3 z-30 lg:hidden">
+          <div className="flex items-center gap-3 rounded-2xl border border-white/10 bg-ink-900/95 px-3.5 py-2.5 shadow-[0_20px_50px_-22px_rgba(0,0,0,0.95)] backdrop-blur-xl">
+            <div className="min-w-0">
+              <p className="text-[9px] uppercase tracking-[0.14em] text-slate-500">
+                {step === 'review' ? 'Sending' : 'Withdrawing'}
+              </p>
+              <p className="num truncate text-sm font-semibold text-white">
+                {formatCents(amountCents)}
+                {currency ? <span className="ml-1 text-[10px] font-medium text-slate-500">{currency.ticker}</span> : null}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={step === 'review' ? confirm : beginReview}
+              disabled={step === 'review' ? !providerReady : !canReview}
+              className="btn-primary ml-auto shrink-0 py-2.5 text-xs disabled:opacity-50"
+            >
+              {step === 'review' ? <Lock className="h-3.5 w-3.5" /> : <ArrowRight className="h-3.5 w-3.5" />}
+              {step === 'review' ? 'Confirm' : 'Review'}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Clears the sticky bar plus the mobile tab bar. */}
+      <div className="h-16 lg:hidden" aria-hidden="true" />
     </div>
   );
 }

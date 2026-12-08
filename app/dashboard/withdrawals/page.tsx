@@ -6,7 +6,7 @@ import { ArrowUpRight, Banknote, Clock, ExternalLink, Loader2, Radio, Wallet } f
 import { useLive } from '@/components/live-provider';
 import { CryptoIcon } from '@/components/crypto-icon';
 import { currencyIconPath } from '@/lib/currencies';
-import { Badge, Empty, Progress, StatCard, StatusPill } from '@/components/ui';
+import { Badge, Empty, PageHeader, Progress, StatCard, StatusPill } from '@/components/ui';
 import { formatCents, relativeTime } from '@/lib/format';
 import type { WithdrawalView } from '@/lib/view-types';
 
@@ -38,24 +38,23 @@ export default function WithdrawalsPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <div className="flex items-center gap-2">
-            <h1 className="h-display text-2xl font-semibold sm:text-3xl">Withdrawals</h1>
-            <span className="pill border-white/10 bg-white/[0.04] text-slate-400">
-              <span className={`h-1.5 w-1.5 rounded-full ${connected ? 'animate-pulse bg-mint-400' : 'bg-slate-600'}`} />
-              live tracking
-            </span>
-          </div>
-          <p className="mt-1 text-sm text-slate-500">
-            Each payout gets its own URL with status, tx hash and explorer link.
-          </p>
-        </div>
-        <Link href="/dashboard/cashout" className="btn-primary btn-sm">
-          <Banknote className="h-3.5 w-3.5" />
-          New withdrawal
-        </Link>
-      </div>
+      <PageHeader
+        eyebrow="Payouts"
+        title="Withdrawals"
+        badge={
+          <span className="pill border-white/10 bg-white/[0.04] text-slate-400">
+            <span className={`h-1.5 w-1.5 rounded-full ${connected ? 'animate-pulse bg-mint-400' : 'bg-slate-600'}`} />
+            live tracking
+          </span>
+        }
+        subtitle="Each payout gets its own URL with status, tx hash and explorer link."
+        actions={
+          <Link href="/dashboard/cashout" className="btn-primary btn-sm justify-center">
+            <Banknote className="h-3.5 w-3.5" />
+            New withdrawal
+          </Link>
+        }
+      />
 
       <div className="grid gap-3 grid-cols-2 sm:gap-4 xl:grid-cols-4">
         <StatCard
@@ -118,7 +117,7 @@ export default function WithdrawalsPage() {
               <Link
                 key={withdrawal.id}
                 href={`/dashboard/withdrawals/${withdrawal.id}`}
-                className="flex items-center gap-3 px-5 py-4 transition hover:bg-white/[0.025]"
+                className="flex min-h-[4.25rem] items-center gap-3 px-4 py-4 transition hover:bg-white/[0.025] sm:px-5"
               >
                 <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-white/[0.04] text-sm text-slate-300">
                   {currencyIconPath(withdrawal.currency) ? (
@@ -147,9 +146,9 @@ export default function WithdrawalsPage() {
                 </div>
                 <StatusPill status={withdrawal.status} />
                 {withdrawal.explorerUrl ? (
-                  <ExternalLink className="hidden h-3.5 w-3.5 text-slate-600 sm:block" />
+                  <ExternalLink className="h-3.5 w-3.5 shrink-0 text-slate-600" />
                 ) : (
-                  <ArrowUpRight className="hidden h-3.5 w-3.5 text-slate-600 sm:block" />
+                  <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-slate-600" />
                 )}
               </Link>
             ))}

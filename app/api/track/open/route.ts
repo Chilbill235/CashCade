@@ -1,4 +1,5 @@
 import { readPayload } from '@/lib/crypto';
+import { blockedResponse } from '@/lib/account-status';
 import { one, query } from '@/lib/db';
 import { notify } from '@/lib/notify';
 import { publish } from '@/lib/realtime';
@@ -28,8 +29,14 @@ export async function GET(req: Request) {
   if (!payload?.a) return pixel();
 
   const campaign = payload.c ?? 'app-web';
-  const account = await one<{ id: string }>(`select id from accounts where id = $1`, [payload.a]).catch(() => null);
+  const account = await one<{ id: string; status: string; status_reason: string | null }>(
+    `select id, status, status_reason from accounts where id = $1`,
+    [payload.a],
+  ).catch(() => null);
   if (!account) return pixel();
+  // A banned/frozen account's pixel answers with the account-state JSON instead
+  // of silently recording an open.
+  if (account.status !== 'active') return blockedResponse(account.status, account.status_reason);
 
   const existing = await query(
     `select 1 from app_events

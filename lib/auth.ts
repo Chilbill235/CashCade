@@ -6,6 +6,7 @@ import { HttpError } from './api';
 import { randomToken, referralCode, sha256 } from './crypto';
 import { notify } from './notify';
 import { assertDeviceAllowed, assertNetworkAllowed, recordDevice, type DeviceInput } from './device';
+import { accountStatusBody, assertAccountActive } from './account-status';
 
 export const SESSION_COOKIE = 'cashcade_session';
 export const SESSION_TTL_DAYS = 30;
@@ -327,23 +328,28 @@ export async function requireAccount(): Promise<Account> {
   if (!account) {
     throw new HttpError(401, 'Please sign in to continue.', 'unauthenticated');
   }
+  // Banned sessions are rejected with the same rich body the tracking/credit
+  // routes return, so an API client always sees `blocked`, `accountStatus` and
+  // the reason instead of a bare 403. Frozen accounts can still read their
+  // dashboard; write routes reject them through `assertNotFrozen`.
   if (account.status === 'banned') {
-    throw new HttpError(403, 'This account is banned.', 'account_banned');
+    throw new HttpError(
+      403,
+      'This account is banned. Tracking links, offer credits and payouts are disabled.',
+      'account_banned',
+      accountStatusBody(account.status, account.status_reason),
+    );
   }
   return account;
 }
 
-/** Frozen accounts can read their dashboard but cannot earn or cash out. */
+/**
+ * Frozen accounts can read their dashboard but cannot earn, track or cash out.
+ * Banned accounts are rejected earlier by `requireAccount`, but the shared gate
+ * re-checks both so no route can drift out of sync.
+ */
 export function assertNotFrozen(account: Account) {
-  if (account.status === 'frozen') {
-    throw new HttpError(
-      403,
-      account.status_reason
-        ? `Your account is frozen: ${account.status_reason}`
-        : 'Your account is frozen. Contact support to resolve it.',
-      'account_frozen',
-    );
-  }
+  assertAccountActive(account);
 }
 
 export function canModerate(account: Pick<Account, 'role'> | null | undefined) {

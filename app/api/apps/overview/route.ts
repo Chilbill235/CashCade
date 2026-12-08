@@ -2,6 +2,7 @@ import { handler, ok } from '@/lib/api';
 import { requireAccount } from '@/lib/auth';
 import { query } from '@/lib/db';
 import { signPayload } from '@/lib/crypto';
+import { assertAccountActive } from '@/lib/account-status';
 import { appBaseUrl, listPwaDevices } from '@/lib/apps';
 import { getOfferProgress } from '@/lib/offers/service';
 import { OFFERS } from '@/lib/offers/catalog';
@@ -17,6 +18,9 @@ const CAMPAIGNS = [
 export async function GET() {
   return handler(async () => {
     const account = await requireAccount();
+    // This route mints the campaigns' signed tracking links, so it is a creator
+    // endpoint: blocked accounts get the account-state JSON, not new links.
+    assertAccountActive(account);
 
     const [pwa, progress, eventRows, campaignEvents] = await Promise.all([
       listPwaDevices(account.id),

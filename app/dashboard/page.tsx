@@ -74,12 +74,12 @@ export default function DashboardOverview() {
             {snapshot.stats.pendingWithdrawals === 1 ? '' : 's'} in flight
           </p>
         </div>
-        <div className="flex gap-2">
-          <Link href="/dashboard/offers" className="btn-ghost btn-sm">
+        <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto">
+          <Link href="/dashboard/offers" className="btn-ghost btn-sm justify-center">
             <Gift className="h-3.5 w-3.5" />
             Browse offers
           </Link>
-          <Link href="/dashboard/cashout" className="btn-primary btn-sm">
+          <Link href="/dashboard/cashout" className="btn-primary btn-sm justify-center">
             Cash out
             <ArrowRight className="h-3.5 w-3.5" />
           </Link>
@@ -90,7 +90,7 @@ export default function DashboardOverview() {
 
       <div className="grid gap-4 grid-cols-1 lg:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]">
         <div data-tour="balance" className="card relative overflow-hidden p-6">
-          <div className="pointer-events-none absolute -right-16 -top-24 h-64 w-64 rounded-full bg-mint-400/10 blur-3xl" />
+          <div className="pointer-events-none absolute -right-16 -top-24 h-64 w-64 animate-aurora rounded-full bg-mint-400/10 blur-3xl" />
           <div className="relative">
             <div className="flex items-start justify-between">
               <div>
@@ -126,18 +126,21 @@ export default function DashboardOverview() {
               <p className="mt-2 text-[11px] leading-relaxed text-slate-600">{rule.detail}</p>
             </div>
 
-            <div className="mt-6 flex flex-wrap gap-2">
-              <Link href="/dashboard/cashout" className="btn-primary btn-sm">
+            {/* Mobile: one full-width primary action, then two balanced
+                secondary actions side by side. Desktop keeps the inline row. */}
+            <div className="mt-6 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
+              <Link href="/dashboard/cashout" className="btn-primary btn-sm col-span-2 justify-center sm:col-span-1">
                 <Banknote className="h-3.5 w-3.5" />
                 {ready ? 'Withdraw in crypto' : 'Preview cashout'}
+                <ArrowRight className="h-3.5 w-3.5" />
               </Link>
-              <Link href="/dashboard/rewards" className="btn-ghost btn-sm">
+              <Link href="/dashboard/rewards" className="btn-ghost btn-sm justify-center">
                 <Coins className="h-3.5 w-3.5" />
                 Ledger
               </Link>
-              <Link href="/dashboard/withdrawals" className="btn-ghost btn-sm">
-                Track payouts
+              <Link href="/dashboard/withdrawals" className="btn-ghost btn-sm justify-center">
                 <ArrowUpRight className="h-3.5 w-3.5" />
+                Track payouts
               </Link>
             </div>
           </div>

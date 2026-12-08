@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { Activity, Loader2, Radio, Sparkles } from 'lucide-react';
 import { useLive } from '@/components/live-provider';
-import { Badge, Empty } from '@/components/ui';
+import { Badge, Empty, PageHeader } from '@/components/ui';
 import { formatCents, relativeTime } from '@/lib/format';
 
 type Event = { id: number; type: string; payload: Record<string, any>; createdAt: string };
@@ -82,18 +82,17 @@ export default function ActivityPage() {
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="h-display text-2xl font-semibold sm:text-3xl">Activity</h1>
-          <p className="mt-1 text-sm text-slate-500">
-            Every event the system emitted for your account, newest first. Updates stream in live.
-          </p>
-        </div>
-        <Badge tone={connected ? 'mint' : 'slate'}>
-          <Radio className="h-3 w-3" />
-          {connected ? 'streaming' : 'polling'}
-        </Badge>
-      </div>
+      <PageHeader
+        eyebrow="Event stream"
+        title="Activity"
+        subtitle="Every event the system emitted for your account, newest first. Updates stream in live."
+        badge={
+          <Badge tone={connected ? 'mint' : 'slate'}>
+            <Radio className="h-3 w-3" />
+            {connected ? 'streaming' : 'polling'}
+          </Badge>
+        }
+      />
 
       <div className="tab-row">
         {FILTERS.map((item) => (

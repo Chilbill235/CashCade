@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
 import { Bell, BellRing, CheckCheck, CheckCircle2, ExternalLink, Loader2, Send, Settings2, Smartphone, Sparkles, Trash2, XCircle } from 'lucide-react';
 import { useLive } from '@/components/live-provider';
-import { Badge, Empty } from '@/components/ui';
+import { Badge, Empty, PageHeader } from '@/components/ui';
 import { PushToggle } from '@/components/push-toggle';
 import { formatDate, formatDateTime, relativeTime } from '@/lib/format';
 import type { NotificationView } from '@/lib/types';
@@ -141,34 +141,34 @@ export default function NotificationsPage() {
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="h-display text-2xl font-semibold sm:text-3xl">Notifications</h1>
-          <p className="mt-1 text-sm text-slate-500">
-            {snapshot.stats.unread} unread · delivered in-app and by browser push when enabled.
-          </p>
-        </div>
-        <div className="flex w-full flex-wrap gap-2 sm:w-auto sm:justify-end">
-          <Link href="/dashboard/settings?tab=notifications" className="btn-ghost btn-sm">
-            <Settings2 className="h-3.5 w-3.5" />
-            Preferences
-          </Link>
-          <button
-            type="button"
-            onClick={clearAll}
-            disabled={clearing || (notifications?.length ?? 0) === 0}
-            className="btn-ghost btn-sm"
-            title="Delete all notifications"
-          >
-            <Trash2 className="h-3.5 w-3.5" />
-            {clearing ? 'Clearing…' : 'Clear all'}
-          </button>
-          <button type="button" onClick={markAll} className="btn-primary btn-sm flex-1 justify-center sm:flex-none">
-            <CheckCheck className="h-3.5 w-3.5" />
-            Mark all read
-          </button>
-        </div>
-      </div>
+      <PageHeader
+        eyebrow="Inbox"
+        title="Notifications"
+        badge={<Badge tone={snapshot.stats.unread > 0 ? 'mint' : 'slate'}>{snapshot.stats.unread} unread</Badge>}
+        subtitle="Offer credits, payout stages and security alerts — in-app, plus browser push when enabled."
+        actions={
+          <>
+            <Link href="/dashboard/settings?tab=notifications" className="btn-ghost btn-sm justify-center">
+              <Settings2 className="h-3.5 w-3.5" />
+              Preferences
+            </Link>
+            <button
+              type="button"
+              onClick={clearAll}
+              disabled={clearing || (notifications?.length ?? 0) === 0}
+              className="btn-ghost btn-sm justify-center"
+              title="Delete all notifications"
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+              {clearing ? 'Clearing…' : 'Clear all'}
+            </button>
+            <button type="button" onClick={markAll} className="btn-primary btn-sm justify-center">
+              <CheckCheck className="h-3.5 w-3.5" />
+              Mark all read
+            </button>
+          </>
+        }
+      />
 
       <div className="grid gap-4 grid-cols-1 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
         <div className="card overflow-hidden">
@@ -252,7 +252,8 @@ export default function NotificationsPage() {
                               <button
                                 type="button"
                                 onClick={() => void markOne(notification.id)}
-                                className="opacity-0 transition group-hover:opacity-100"
+                                /* Always visible on touch screens — there is no hover to reveal it. */
+                                className="text-slate-500 transition hover:text-mint-300 sm:opacity-0 sm:group-hover:opacity-100"
                               >
                                 Mark read
                               </button>

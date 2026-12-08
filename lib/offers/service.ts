@@ -11,6 +11,7 @@ import { raiseOwnerAlert } from '../alerts';
 import { findOffer, requiredSeconds, type Offer } from './catalog';
 import { createAppInstallSession } from '../apps';
 import { createVideoSession } from '../video';
+import { assertAccountActive, assertAccountIdActive } from '../account-status';
 
 export { findOffer };
 
@@ -154,6 +155,9 @@ export async function submitOffer(input: {
   /** A signed partner postback can confirm before the UI timer would allow. */
   authoritative?: boolean;
 }): Promise<SubmissionResult> {
+  // Every credit path (web, video, partner postback, SDK) funnels through here,
+  // so this is the last line of defence against paying a banned/frozen account.
+  assertAccountActive(input.account);
   const offer = findOffer(input.offerSlug);
   if (!offer) throw new HttpError(404, 'Offer not found.', 'offer_not_found');
 
@@ -364,6 +368,7 @@ export async function awardPostback(input: {
     [input.accountRef],
   );
   if (!account) throw new HttpError(404, 'Unknown account reference.', 'account_not_found');
+  await assertAccountIdActive(account.id);
 
   const existing = await one(
     `select 1 from offer_progress where offer_id = $1 and external_txn_id = $2`,

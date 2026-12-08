@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { one, query } from '@/lib/db';
 import { getSessionAccount } from '@/lib/auth';
 import { clientIp, userAgent } from '@/lib/api';
+import { accountStatusFor, blockedResponse, wantsJson } from '@/lib/account-status';
 
 export const dynamic = 'force-dynamic';
 
@@ -36,6 +37,18 @@ export async function GET(req: Request, { params }: { params: Promise<{ code: st
     }
   } catch {
     accountId = null;
+  }
+
+  // A tracked click from a banned/frozen account is not a valid earning action.
+  if (accountId) {
+    const status = await accountStatusFor(accountId).catch(() => null);
+    if (status && status.status !== 'active') {
+      if (wantsJson(req)) return blockedResponse(status.status, status.status_reason);
+      return NextResponse.redirect(
+        new URL(`/suspended?state=${status.status === 'banned' ? 'banned' : 'frozen'}`, origin),
+        { status: 302 },
+      );
+    }
   }
 
   let clickId: string | null = null;

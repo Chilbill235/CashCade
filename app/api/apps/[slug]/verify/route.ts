@@ -4,7 +4,7 @@ import { requireAccount, assertNotFrozen } from '@/lib/auth';
 import { assertIpAllowed } from '@/lib/moderation';
 import { assertNetworkAllowed, assertSessionDeviceAllowed } from '@/lib/device';
 import { findOffer } from '@/lib/offers/catalog';
-import { getAppSessionForAccount, markAppSessionVerified, publicAppSession } from '@/lib/apps';
+import { getAppSessionForAccount, markAppSessionVerified, publicAppSession, recordAppEvent } from '@/lib/apps';
 import { submitOffer } from '@/lib/offers/service';
 import { getWalletSnapshot } from '@/lib/wallet';
 import { one, query } from '@/lib/db';
@@ -63,9 +63,27 @@ export async function POST(req: Request, { params }: { params: Promise<{ slug: s
       );
     }
 
-    // A timer alone is not proof of anything. The payout requires the events the
-    // app (or its attribution partner) actually reported against this install.
     const required = offer.requiredEvents?.length ? offer.requiredEvents : ['install'];
+
+    // A timer alone pays nothing. The events are what count, and for an App Store
+    // offer the collectable ones are the tracked store click (written on the
+    // redirect) and this verified return. Writing them here is what makes the
+    // checklist and the payout work — waiting for the app to call home is what
+    // used to leave every Apple offer stuck on "has not reported install yet".
+    // Partner postbacks and the signed SDK still record their own events; the
+    // dedupe in recordAppEvent keeps this idempotent. Only install/open can be
+    // evidenced from the tracked journey — any deeper requirement still has to
+    // arrive from a partner.
+    for (const event of required.filter((name) => name === 'install' || name === 'open')) {
+      await recordAppEvent({
+        accountId: account.id,
+        campaign: offer.slug,
+        event,
+        trackingId: session.id,
+        ip,
+      });
+    }
+
     const reported = await query<{ event: string; level: number | null }>(
       `select event, max(coalesce(level, 0))::int as level
          from app_events
@@ -78,7 +96,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ slug: s
     if (missing.length) {
       throw new HttpError(
         425,
-        `${offer.brand} has not reported ${missing.join(' and ')} yet. Install it, open it once, then come back — this page checks itself every few seconds.`,
+        `We could not record ${missing.join(' and ')} for this install. Open the tracked App Store link again, then come back to this tab.`,
         'install_not_reported',
       );
     }

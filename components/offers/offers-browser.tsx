@@ -102,7 +102,10 @@ export function OffersBrowser() {
 
   return (
     <div className="space-y-5">
-      <div data-tour="offers-toolbar" className="card p-4">
+      <div
+        data-tour="offers-toolbar"
+        className="sticky top-[3.75rem] z-20 rounded-2xl border border-white/[0.07] bg-ink-900/95 p-3.5 shadow-card backdrop-blur-md sm:p-4 lg:static lg:bg-white/[0.025] lg:shadow-none lg:backdrop-blur-none"
+      >
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
           <div className="relative flex-1">
             <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
@@ -145,13 +148,13 @@ export function OffersBrowser() {
           </div>
         </div>
 
-        <div className="mt-3 flex flex-wrap gap-1.5">
+        <div className="no-scrollbar -mx-1 mt-3 flex snap-x gap-1.5 overflow-x-auto px-1 pb-1 sm:flex-wrap sm:overflow-visible sm:pb-0">
           {CATEGORY_FILTERS.map((item) => (
             <button
               key={item.id}
               type="button"
               onClick={() => setCategory(item.id)}
-              className={`rounded-full px-3 py-1.5 text-[11px] font-medium transition ${
+              className={`shrink-0 snap-start rounded-full px-3 py-1.5 text-[11px] font-medium transition active:scale-95 ${
                 category === item.id
                   ? 'bg-mint-400 text-ink-950'
                   : 'border border-white/10 bg-white/[0.03] text-slate-400 hover:text-white'
@@ -249,8 +252,8 @@ export function OffersBrowser() {
                 <h3 className="h-display mt-3 text-base font-semibold leading-snug">{offer.title}</h3>
                 <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-slate-500">{offer.tagline}</p>
 
-                <div className="mt-auto flex items-center justify-between pt-4">
-                  <span className="text-[11px] text-slate-600">
+                <div className="mt-auto flex flex-col gap-2 pt-4 sm:flex-row sm:items-center sm:justify-between">
+                  <span className="truncate text-[11px] text-slate-600">
                     {offer.brand} · {offer.minutes} min · {offer.platform}
                   </span>
                   {completed ? (
@@ -262,8 +265,11 @@ export function OffersBrowser() {
                       <Lock className="h-3.5 w-3.5" /> Tomorrow
                     </span>
                   ) : (
-                    <Link href={`/dashboard/offers/${offer.slug}`} className="flex items-center gap-1 text-[11px] font-semibold text-mint-300">
-                      Start
+                    <Link
+                      href={`/dashboard/offers/${offer.slug}`}
+                      className="btn-primary btn-sm w-full justify-center sm:w-auto"
+                    >
+                      Start offer
                       <ArrowRight className="h-3.5 w-3.5 transition group-hover:translate-x-0.5" />
                     </Link>
                   )}

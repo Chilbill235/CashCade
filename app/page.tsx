@@ -128,12 +128,12 @@ export default function LandingPage() {
               completion is verified server-side, credited instantly, and every payout is trackable on-chain.
             </p>
 
-            <div className="mt-8 flex flex-wrap items-center gap-3">
-              <Link href="/signup" className="btn-primary px-6 py-3 text-[15px]">
+            <div className="mt-8 grid grid-cols-1 gap-3 sm:flex sm:flex-wrap sm:items-center">
+              <Link href="/signup" className="btn-primary w-full justify-center px-6 py-3 text-[15px] sm:w-auto">
                 Create free account
                 <ArrowRight className="h-4 w-4" />
               </Link>
-              <Link href="/login" className="btn-ghost px-6 py-3 text-[15px]">
+              <Link href="/login" className="btn-ghost w-full justify-center px-6 py-3 text-[15px] sm:w-auto">
                 I already have one
               </Link>
             </div>
@@ -212,7 +212,7 @@ export default function LandingPage() {
                 <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-white/[0.07]">
                   <div className="h-full w-full rounded-full bg-gradient-to-r from-mint-500 to-mint-300" />
                 </div>
-                <div className="mt-3 flex items-center justify-between">
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
                   <span className="text-[11px] text-slate-500">USDT (TRC20) · TRON</span>
                   <span className="pill border-plum-500/30 bg-plum-500/10 text-plum-300">
                     <BadgeCheck className="h-3 w-3" />
@@ -222,7 +222,7 @@ export default function LandingPage() {
               </div>
             </div>
 
-            <div className="absolute -bottom-6 -left-4 hidden items-center gap-2 rounded-xl border border-mint-400/25 bg-ink-900/90 px-3 py-2 shadow-card backdrop-blur sm:flex">
+            <div className="absolute -bottom-6 -left-4 hidden animate-float items-center gap-2 rounded-xl border border-mint-400/25 bg-ink-900/90 px-3 py-2 shadow-card backdrop-blur [animation-duration:7s] sm:flex">
               <span className="grid h-7 w-7 place-items-center rounded-lg bg-mint-400/15 text-mint-300">
                 <Coins className="h-3.5 w-3.5" />
               </span>
@@ -421,12 +421,12 @@ export default function LandingPage() {
                 Create an account, complete a couple of offers, and watch your balance update in real time. No
                 minimum activity, no monthly fees.
               </p>
-              <div className="mt-7 flex flex-wrap justify-center gap-3">
-                <Link href="/signup" className="btn-primary px-6 py-3">
+              <div className="mt-7 grid grid-cols-1 gap-3 sm:flex sm:flex-wrap sm:justify-center">
+                <Link href="/signup" className="btn-primary w-full justify-center px-6 py-3 sm:w-auto">
                   Start earning free
                   <ArrowRight className="h-4 w-4" />
                 </Link>
-                <Link href="/login" className="btn-ghost px-6 py-3">
+                <Link href="/login" className="btn-ghost w-full justify-center px-6 py-3 sm:w-auto">
                   Sign in
                 </Link>
               </div>

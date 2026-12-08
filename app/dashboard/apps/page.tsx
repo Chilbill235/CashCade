@@ -15,7 +15,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { useLive } from '@/components/live-provider';
-import { Badge, CopyField, Empty } from '@/components/ui';
+import { Badge, CopyField, Empty, PageHeader } from '@/components/ui';
 import { formatCents, relativeTime } from '@/lib/format';
 
 type PwaDevice = {
@@ -124,19 +124,17 @@ export default function AppsPage() {
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="h-display text-2xl font-semibold sm:text-3xl">App tracking</h1>
-          <p className="mt-1 max-w-2xl text-sm text-slate-500">
-            Real App Store installs through tracked Cashcade redirects, plus install and open tracking for the Cashcade
-            PWA itself.
-          </p>
-        </div>
-        <Badge tone={standalone ? 'mint' : 'slate'}>
-          <Radio className="h-3 w-3" />
-          {standalone ? 'installed app' : 'browser'}
-        </Badge>
-      </div>
+      <PageHeader
+        eyebrow="Tracking"
+        title="App tracking"
+        badge={
+          <Badge tone={standalone ? 'mint' : 'slate'}>
+            <Radio className="h-3 w-3" />
+            {standalone ? 'installed app' : 'browser'}
+          </Badge>
+        }
+        subtitle="Real App Store installs through tracked Cashcade redirects, plus install and open tracking for the Cashcade PWA itself."
+      />
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
         <div className="card relative overflow-hidden p-5">

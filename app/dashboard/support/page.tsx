@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { ChevronDown, Clock, Headphones, LifeBuoy, Loader2, Send, ShieldCheck } from 'lucide-react';
 import { useLive } from '@/components/live-provider';
-import { Badge, Empty } from '@/components/ui';
+import { Badge, Empty, PageHeader } from '@/components/ui';
 import { formatDateTime, relativeTime } from '@/lib/format';
 
 type Ticket = {
@@ -90,19 +90,17 @@ export default function SupportPage() {
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="h-display text-2xl font-semibold sm:text-3xl">Support</h1>
-          <p className="mt-1 text-sm text-slate-500">
-            Payout questions, rejected offers or account issues — open a ticket and it lands in the queue with your
-            account context.
-          </p>
-        </div>
-        <Badge tone="mint">
-          <ShieldCheck className="h-3 w-3" />
-          {snapshot.account.username}
-        </Badge>
-      </div>
+      <PageHeader
+        eyebrow="Help center"
+        title="Support"
+        subtitle="Payout questions, rejected offers or account issues — open a ticket and it lands in the queue with your account context."
+        badge={
+          <Badge tone="mint">
+            <ShieldCheck className="h-3 w-3" />
+            {snapshot.account.username}
+          </Badge>
+        }
+      />
 
       <div className="grid gap-4 grid-cols-1 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
         <div className="space-y-4">

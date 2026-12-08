@@ -4,6 +4,7 @@ import { creditAccount } from './wallet';
 import { notify } from './notify';
 import { publish } from './realtime';
 import { raiseOwnerAlert } from './alerts';
+import { assertAccountActive, assertAccountIdActive } from './account-status';
 import { formatCents } from './format';
 import type { Offer } from './offers/catalog';
 
@@ -79,6 +80,10 @@ export type AppEventInput = {
  * three write the same rows the offer checklist and verify gate read.
  */
 export async function recordAppEvent(input: AppEventInput): Promise<{ duplicate: boolean }> {
+  // Ingest is a credit path: no event may land for a banned/frozen account, even
+  // when the caller only holds a previously issued install token.
+  await assertAccountIdActive(input.accountId);
+
   const existing = await query(
     `select 1 from app_events
       where account_id = $1 and campaign = $2 and event = $3
@@ -166,8 +171,12 @@ export async function recordPwaEvent(input: {
   const install = input.event === 'install';
 
   const outcome = await tx(async (client) => {
-    const locked = await client.query(`select id from accounts where id = $1 for update`, [input.accountId]);
+    const locked = await client.query(`select id, status, status_reason from accounts where id = $1 for update`, [
+      input.accountId,
+    ]);
     if (!locked.rows.length) return { awardedCents: 0, device: null };
+    // The install bonus is real money: freeze/ban blocks the award transaction.
+    assertAccountActive({ status: locked.rows[0].status, status_reason: locked.rows[0].status_reason });
 
     const existing = await client.query(
       `select * from pwa_devices where account_id = $1 and install_id = $2`,

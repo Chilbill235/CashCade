@@ -28,6 +28,15 @@ export async function handler(fn: () => Promise<Response>): Promise<Response> {
     return await fn();
   } catch (error) {
     if (error instanceof HttpError) {
+      // Object details are spread at the top level as well, so account-state
+      // responses (banned/frozen) carry `blocked`, `accountStatus`, `reason`,
+      // `statusUrl` and `appealUrl` as first-class JSON fields.
+      if (error.details && typeof error.details === 'object' && !Array.isArray(error.details)) {
+        return NextResponse.json(
+          { error: error.message, code: error.code, ...(error.details as Record<string, unknown>) },
+          { status: error.status },
+        );
+      }
       return fail(error.message, error.status, error.code, error.details);
     }
     if (error instanceof ZodError) {

@@ -88,7 +88,38 @@
   }
 
   .card-hover {
-    @apply transition duration-200 hover:border-white/[0.16] hover:bg-white/[0.045];
+    @apply transition duration-200 hover:-translate-y-0.5 hover:border-white/[0.16] hover:bg-white/[0.045];
+  }
+
+  /* Mobile-only perf + ergonomics: big CSS blurs and fixed backgrounds are the
+     two things that make a long dark page feel sticky on phones. */
+  @media (max-width: 767px) {
+    body {
+      background-attachment: scroll;
+    }
+
+    [class*='blur-3xl'] {
+      filter: blur(26px);
+    }
+
+    a,
+    button,
+    [role='button'] {
+      touch-action: manipulation;
+    }
+  }
+
+  .pb-safe {
+    padding-bottom: max(1rem, env(safe-area-inset-bottom));
+  }
+
+  .pt-safe {
+    padding-top: env(safe-area-inset-top);
+  }
+
+  /* Bottom bar that always clears the mobile tab bar. */
+  .mobile-action-bar {
+    bottom: calc(4.25rem + env(safe-area-inset-bottom));
   }
 
   .btn {

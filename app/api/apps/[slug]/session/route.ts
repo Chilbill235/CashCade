@@ -1,5 +1,6 @@
 import { handler, ok, HttpError } from '@/lib/api';
 import { requireAccount } from '@/lib/auth';
+import { assertAccountActive } from '@/lib/account-status';
 import { findOffer } from '@/lib/offers/catalog';
 import { getAppSessionForAccount, publicAppSession } from '@/lib/apps';
 import { one, query } from '@/lib/db';
@@ -10,6 +11,7 @@ export const dynamic = 'force-dynamic';
 export async function GET(req: Request, { params }: { params: Promise<{ slug: string }> }) {
   return handler(async () => {
     const account = await requireAccount();
+    assertAccountActive(account);
     const { slug } = await params;
     const offer = findOffer(slug);
     if (!offer || offer.kind !== 'app_store') {

@@ -16,7 +16,7 @@ import {
   User,
 } from 'lucide-react';
 import { useLive } from '@/components/live-provider';
-import { Badge, CopyField } from '@/components/ui';
+import { Badge, CopyField, PageHeader } from '@/components/ui';
 import { PushToggle } from '@/components/push-toggle';
 import { formatCents, formatDateTime, relativeTime } from '@/lib/format';
 import { TIERS } from '@/lib/levels';
@@ -243,13 +243,11 @@ export default function SettingsPage() {
 
   return (
     <div className="space-y-5">
-      <div>
-        <h1 className="h-display text-2xl font-semibold sm:text-3xl">Settings</h1>
-        <p className="mt-1 text-sm text-slate-500">
-          Member since {new Date(snapshot.account.memberSince).toLocaleDateString('en-US', { month: 'long', year: 'numeric' })} ·{' '}
-          {formatCents(snapshot.lifetimeEarnedCents)} earned
-        </p>
-      </div>
+      <PageHeader
+        eyebrow="Account"
+        title="Settings"
+        subtitle={`Member since ${new Date(snapshot.account.memberSince).toLocaleDateString('en-US', { month: 'long', year: 'numeric' })} · ${formatCents(snapshot.lifetimeEarnedCents)} earned`}
+      />
 
       <div className="flex flex-wrap gap-1.5">
         {TABS.map((item) => (

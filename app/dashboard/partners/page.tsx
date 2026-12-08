@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { Braces, Check, Copy, ExternalLink, KeyRound, Loader2, Radio, ShieldCheck, Webhook } from 'lucide-react';
 import { useLive } from '@/components/live-provider';
-import { Badge, CopyField } from '@/components/ui';
+import { Badge, CopyField, PageHeader } from '@/components/ui';
 import { OFFER_OPTIONS } from '@/lib/offer-ui';
 
 export default function PartnersPage() {
@@ -43,13 +43,11 @@ export default function PartnersPage() {
 
   return (
     <div className="space-y-5">
-      <div>
-        <h1 className="h-display text-2xl font-semibold sm:text-3xl">Partners & tracking</h1>
-        <p className="mt-1 max-w-2xl text-sm text-slate-500">
-          Every credit in Cashcade can also arrive from a server-to-server postback. Signatures are HMAC-SHA256 and
-          credits are idempotent per transaction id.
-        </p>
-      </div>
+      <PageHeader
+        eyebrow="Integrations"
+        title="Partners & tracking"
+        subtitle="Every credit in Cashcade can also arrive from a server-to-server postback. Signatures are HMAC-SHA256 and credits are idempotent per transaction id."
+      />
 
       <div className="grid gap-4 grid-cols-1 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
         <div className="space-y-4">

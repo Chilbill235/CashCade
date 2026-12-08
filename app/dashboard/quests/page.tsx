@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { CalendarCheck, Check, Clock, Flame, Loader2, Lock, Sparkles, Star, Target, Trophy } from 'lucide-react';
 import { useLive } from '@/components/live-provider';
-import { Badge, Empty, Progress, SectionTitle } from '@/components/ui';
+import { Badge, Empty, PageHeader, Progress, SectionTitle } from '@/components/ui';
 import { Confetti } from '@/components/confetti';
 import { formatCents } from '@/lib/format';
 
@@ -135,18 +135,17 @@ export default function QuestsPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="h-display text-2xl font-semibold sm:text-3xl">Quests</h1>
-          <p className="mt-1 text-sm text-slate-500">
-            Daily check-ins, weekly missions and permanent badges. Every claim lands in your ledger instantly.
-          </p>
-        </div>
-        <Badge tone="gold">
-          <Flame className="h-3 w-3" />
-          {snapshot.account.streakDays}-day streak
-        </Badge>
-      </div>
+      <PageHeader
+        eyebrow="Streaks · missions · badges"
+        title="Quests"
+        badge={
+          <Badge tone="gold">
+            <Flame className="h-3 w-3" />
+            {snapshot.account.streakDays}-day streak
+          </Badge>
+        }
+        subtitle="Daily check-ins, weekly missions and permanent badges. Every claim lands in your ledger instantly."
+      />
 
       <div className="grid gap-4 grid-cols-1 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
         <div className="card relative overflow-hidden p-5">
@@ -174,7 +173,7 @@ export default function QuestsPage() {
               </div>
             ) : (
               <>
-                <div className="mt-5 grid grid-cols-4 gap-2 sm:grid-cols-7">
+                <div className="no-scrollbar -mx-1 mt-5 flex snap-x gap-2 overflow-x-auto px-1 pb-1 sm:mx-0 sm:grid sm:grid-cols-7 sm:overflow-visible sm:px-0 sm:pb-0">
                   {daily.cycle.map((cents, index) => {
                     const day = index + 1;
                     const claimed = daily.claimedToday ? day <= daily.cycleDay : day < daily.cycleDay;
@@ -182,7 +181,7 @@ export default function QuestsPage() {
                     return (
                       <div
                         key={day}
-                        className={`relative rounded-xl border px-2 py-3 text-center transition ${
+                        className={`relative w-[4.6rem] shrink-0 snap-start rounded-xl border px-2 py-3 text-center transition sm:w-auto ${
                           current
                             ? 'border-mint-400/50 bg-mint-400/[0.08]'
                             : claimed

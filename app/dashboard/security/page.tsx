@@ -15,7 +15,7 @@ import {
   X,
 } from 'lucide-react';
 import { useLive } from '@/components/live-provider';
-import { Badge, Empty } from '@/components/ui';
+import { Badge, Empty, PageHeader } from '@/components/ui';
 import { formatCents, formatDateTime, relativeTime } from '@/lib/format';
 
 type SecurityEvent = {
@@ -123,12 +123,11 @@ export default function SecurityPage() {
 
   return (
     <div className="space-y-5">
-      <div>
-        <h1 className="h-display text-2xl font-semibold sm:text-3xl">Security center</h1>
-        <p className="mt-1 text-sm text-slate-500">
-          Device history, login attempts, data export and account closure — all in one place.
-        </p>
-      </div>
+      <PageHeader
+        eyebrow="Protection"
+        title="Security center"
+        subtitle="Device history, login attempts, data export and account closure — all in one place."
+      />
 
       <div className="grid gap-4 sm:grid-cols-3">
         {[

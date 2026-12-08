@@ -4,6 +4,7 @@ import { hmac, safeEqual } from '@/lib/crypto';
 import { accountSelect, mapAccount } from '@/lib/auth';
 import { one } from '@/lib/db';
 import { getAppSessionByToken, markAppSessionVerified, recordAppEvent } from '@/lib/apps';
+import { assertAccountIdActive } from '@/lib/account-status';
 import { findOffer } from '@/lib/offers/catalog';
 import { submitOffer } from '@/lib/offers/service';
 import { raiseOwnerAlert } from '@/lib/alerts';
@@ -43,6 +44,9 @@ async function handle(input: {
 
   const session = await getAppSessionByToken(token);
   if (!session) throw new HttpError(404, 'Unknown install token.', 'session_not_found');
+  // Status comes before any write: a banned/frozen account must not have events
+  // mirrored or money credited, and the partner gets the account-state JSON.
+  await assertAccountIdActive(session.account_id);
   if (session.verified_at) {
     return { ok: true, credited: false, reason: 'duplicate' as const };
   }
@@ -76,9 +80,6 @@ async function handle(input: {
   ]);
   if (!row) throw new HttpError(404, 'Account not found.', 'account_not_found');
   const account = mapAccount(row);
-  if (account.status !== 'active') {
-    return { ok: true, credited: false, reason: 'account_inactive' as const };
-  }
 
   const result = await submitOffer({
     account,

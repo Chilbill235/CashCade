@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { Crown, Flame, Loader2, Medal, Trophy, Users } from 'lucide-react';
 import { useLive } from '@/components/live-provider';
-import { Badge, Empty, Progress } from '@/components/ui';
+import { Badge, Empty, PageHeader, Progress } from '@/components/ui';
 import { formatCents } from '@/lib/format';
 
 type Result = {
@@ -40,28 +40,27 @@ export default function LeaderboardPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="h-display text-2xl font-semibold sm:text-3xl">Leaderboard</h1>
-          <p className="mt-1 text-sm text-slate-500">
-            Top earners across the wall. Usernames are partially masked — only totals are public.
-          </p>
-        </div>
-        <div className="tab-row">
-          {(['week', 'all'] as const).map((option) => (
-            <button
-              key={option}
-              type="button"
-              onClick={() => setRange(option)}
-              className={`shrink-0 rounded-full px-3.5 py-2 text-[11px] font-medium transition ${
-                range === option ? 'bg-mint-400 text-ink-950' : 'border border-white/10 bg-white/[0.03] text-slate-400 hover:text-white'
-              }`}
-            >
-              {option === 'week' ? 'This week' : 'All time'}
-            </button>
-          ))}
-        </div>
-      </div>
+      <PageHeader
+        eyebrow="Community"
+        title="Leaderboard"
+        subtitle="Top earners across the wall. Usernames are partially masked — only totals are public."
+        actions={
+          <div className="tab-row justify-start sm:justify-end">
+            {(['week', 'all'] as const).map((option) => (
+              <button
+                key={option}
+                type="button"
+                onClick={() => setRange(option)}
+                className={`shrink-0 rounded-full px-3.5 py-2 text-[11px] font-medium transition active:scale-95 ${
+                  range === option ? 'bg-mint-400 text-ink-950' : 'border border-white/10 bg-white/[0.03] text-slate-400 hover:text-white'
+                }`}
+              >
+                {option === 'week' ? 'This week' : 'All time'}
+              </button>
+            ))}
+          </div>
+        }
+      />
 
       <div className="grid gap-4 grid-cols-1 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
         <div className="card p-5">

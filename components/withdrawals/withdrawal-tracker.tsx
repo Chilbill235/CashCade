@@ -110,7 +110,7 @@ export function WithdrawalTracker({ id }: { id: string }) {
               <div className="flex items-start justify-between">
                 <div>
                   <p className="label">Withdrawal #{withdrawal.shortId}</p>
-                  <p className="num mt-2 text-4xl font-semibold text-white">{formatCents(withdrawal.amountCents)}</p>
+                  <p className="num mt-2 text-3xl font-semibold text-white sm:text-4xl">{formatCents(withdrawal.amountCents)}</p>
                   <p className="mt-1 flex items-center gap-1.5 text-sm text-slate-400">
                     {currencyIconPath(withdrawal.currency) && (
                       <CryptoIcon
@@ -129,7 +129,7 @@ export function WithdrawalTracker({ id }: { id: string }) {
               </div>
 
               <div className="mt-6">
-                <div className="flex items-center justify-between mb-3">
+                <div className="mb-3 flex items-center justify-between">
                   {WITHDRAWAL_STEPS.map((label, index) => {
                     const reached = stepIndex >= index;
                     return (
@@ -151,13 +151,19 @@ export function WithdrawalTracker({ id }: { id: string }) {
                             }`}
                           />
                         </div>
-                        <span className={`text-[10px] ${reached ? 'text-slate-300' : 'text-slate-600'}`}>{label}</span>
+                        <span className={`hidden text-[10px] sm:block ${reached ? 'text-slate-300' : 'text-slate-600'}`}>
+                          {label}
+                        </span>
                       </div>
                     );
                   })}
                 </div>
                 <p className="text-center text-[11px] text-slate-500">
-                  {meta.note}
+                  <span className="sm:hidden">
+                    Step {Math.min(stepIndex + 1, WITHDRAWAL_STEPS.length)} of {WITHDRAWAL_STEPS.length} ·{' '}
+                    {WITHDRAWAL_STEPS[Math.min(stepIndex, WITHDRAWAL_STEPS.length - 1)]}
+                  </span>
+                  <span className="hidden sm:inline">{meta.note}</span>
                   {!isFinal && ' · auto-refreshing every 5s'}
                 </p>
               </div>
@@ -186,19 +192,24 @@ export function WithdrawalTracker({ id }: { id: string }) {
                 </div>
               )}
 
-              <div className="mt-5 flex flex-wrap gap-2">
+              <div className="mt-5 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
                 <button
                   type="button"
                   onClick={() => void load(true)}
                   disabled={syncing}
-                  className="btn-ghost btn-sm"
+                  className="btn-ghost btn-sm justify-center"
                 >
                   {syncing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
                   Sync status
                 </button>
                 {withdrawal.explorerUrl && (
-                  <a href={withdrawal.explorerUrl} target="_blank" rel="noreferrer" className="btn-primary btn-sm">
-                    View on explorer
+                  <a
+                    href={withdrawal.explorerUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="btn-primary btn-sm justify-center"
+                  >
+                    Explorer
                     <ExternalLink className="h-3.5 w-3.5" />
                   </a>
                 )}
@@ -358,6 +369,30 @@ export function WithdrawalTracker({ id }: { id: string }) {
           </Link>
         </div>
       </div>
+
+      {/* Thumb-reachable actions on phones: live status + sync without
+          scrolling back to the top of the tracker. */}
+      <div className="mobile-action-bar fixed inset-x-3 z-30 lg:hidden">
+        <div className="flex items-center gap-3 rounded-2xl border border-white/10 bg-ink-900/95 px-3.5 py-2.5 shadow-[0_20px_50px_-22px_rgba(0,0,0,0.95)] backdrop-blur-xl">
+          <div className="min-w-0">
+            <p className="text-[9px] uppercase tracking-[0.14em] text-slate-500">#{withdrawal.shortId}</p>
+            <p className="num truncate text-sm font-semibold text-white">{formatCents(withdrawal.amountCents)}</p>
+          </div>
+          <div className="ml-auto flex items-center gap-2">
+            <StatusPill status={withdrawal.status} />
+            <button
+              type="button"
+              onClick={() => void load(true)}
+              disabled={syncing}
+              className="grid h-9 w-9 place-items-center rounded-xl border border-white/10 bg-white/[0.03] text-slate-300 active:scale-95"
+              aria-label="Sync payout status"
+            >
+              {syncing ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
+            </button>
+          </div>
+        </div>
+      </div>
+      <div className="h-16 lg:hidden" aria-hidden="true" />
     </div>
   );
 }

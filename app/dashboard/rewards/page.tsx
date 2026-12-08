@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react';
 import { ArrowDownLeft, ArrowUpRight, Coins, Gift, Loader2, Sparkles, Star, TrendingUp } from 'lucide-react';
 import { useLive } from '@/components/live-provider';
 import { EarningsChart } from '@/components/charts/earnings-chart';
-import { Badge, CopyField, Empty, Progress, SectionTitle, StatCard } from '@/components/ui';
+import { Badge, CopyField, Empty, PageHeader, Progress, SectionTitle, StatCard } from '@/components/ui';
 import { TIERS } from '@/lib/levels';
 import { formatCents, relativeTime } from '@/lib/format';
 
@@ -56,18 +56,17 @@ export default function RewardsPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="h-display text-2xl font-semibold sm:text-3xl">Rewards</h1>
-          <p className="mt-1 text-sm text-slate-500">
-            Every credit, bonus and cashout is written to an append-only ledger with a running balance.
-          </p>
-        </div>
-        <Link href="/dashboard/cashout" className="btn-primary btn-sm">
-          <ArrowUpRight className="h-3.5 w-3.5" />
-          Cash out
-        </Link>
-      </div>
+      <PageHeader
+        eyebrow="Balance"
+        title="Rewards"
+        subtitle="Every credit, bonus and cashout is written to an append-only ledger with a running balance."
+        actions={
+          <Link href="/dashboard/cashout" className="btn-primary btn-sm justify-center">
+            <ArrowUpRight className="h-3.5 w-3.5" />
+            Cash out
+          </Link>
+        }
+      />
 
       <div className="grid gap-3 grid-cols-2 sm:gap-4 xl:grid-cols-4">
         <StatCard label="Balance" value={formatCents(snapshot.balanceCents)} hint="available now" icon={<Coins className="h-4 w-4" />} />
@@ -167,7 +166,7 @@ export default function RewardsPage() {
                 const style = KIND_STYLE[entry.kind] ?? KIND_STYLE.earning;
                 const positive = entry.amountCents >= 0;
                 return (
-                  <div key={entry.id} className="flex items-center gap-3 px-5 py-3">
+                  <div key={entry.id} className="flex items-center gap-2.5 px-4 py-3 sm:gap-3 sm:px-5">
                     <span
                       className={`grid h-8 w-8 shrink-0 place-items-center rounded-lg ${
                         positive ? 'bg-mint-400/10 text-mint-300' : 'bg-white/[0.05] text-slate-400'
@@ -181,8 +180,10 @@ export default function RewardsPage() {
                         {relativeTime(entry.createdAt)} · balance {formatCents(entry.balanceAfterCents)}
                       </p>
                     </div>
-                    <Badge tone={style.tone}>{style.label}</Badge>
-                    <p className={`num w-20 text-right text-sm font-semibold ${positive ? 'text-mint-300' : 'text-slate-300'}`}>
+                    <span className="hidden sm:inline-flex">
+                      <Badge tone={style.tone}>{style.label}</Badge>
+                    </span>
+                    <p className={`num shrink-0 text-right text-sm font-semibold ${positive ? 'text-mint-300' : 'text-slate-300'}`}>
                       {positive ? '+' : '-'}
                       {formatCents(Math.abs(entry.amountCents))}
                     </p>

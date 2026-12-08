@@ -84,6 +84,40 @@ export function Progress({
   );
 }
 
+export function PageHeader({
+  eyebrow,
+  title,
+  subtitle,
+  badge,
+  actions,
+}: {
+  eyebrow?: string;
+  title: string;
+  subtitle?: string;
+  badge?: React.ReactNode;
+  actions?: React.ReactNode;
+}) {
+  return (
+    <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+      <div className="min-w-0">
+        <div className="flex flex-wrap items-center gap-2">
+          {eyebrow && <p className="label">{eyebrow}</p>}
+          {badge}
+        </div>
+        <h1 className="h-display mt-1 text-2xl font-semibold tracking-tight sm:text-3xl">{title}</h1>
+        {subtitle && <p className="mt-1 max-w-2xl text-sm leading-relaxed text-slate-500">{subtitle}</p>}
+      </div>
+      {/* Actions stretch across the phone width, then collapse to inline on
+          larger screens so the primary action is never a tiny tap target. */}
+      {actions && (
+        <div className="flex w-full flex-wrap gap-2 sm:w-auto sm:justify-end [&>*]:flex-1 sm:[&>*]:flex-none">
+          {actions}
+        </div>
+      )}
+    </header>
+  );
+}
+
 export function SectionTitle({
   title,
   subtitle,
@@ -116,11 +150,13 @@ export function Empty({
   action?: React.ReactNode;
 }) {
   return (
-    <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-white/10 px-6 py-12 text-center">
-      {icon && <div className="mb-3 text-slate-500">{icon}</div>}
+    <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-white/10 px-5 py-10 text-center sm:py-12">
+      {icon && (
+        <div className="mb-3 grid h-11 w-11 place-items-center rounded-2xl bg-white/[0.04] text-slate-400">{icon}</div>
+      )}
       <p className="text-sm font-medium text-white">{title}</p>
-      {body && <p className="mt-1 max-w-sm text-xs text-slate-500">{body}</p>}
-      {action && <div className="mt-4">{action}</div>}
+      {body && <p className="mt-1 max-w-sm text-xs leading-relaxed text-slate-500">{body}</p>}
+      {action && <div className="mt-4 w-full [&>*]:w-full sm:w-auto sm:[&>*]:w-auto">{action}</div>}
     </div>
   );
 }
@@ -197,13 +233,13 @@ export function StatCard({
 }) {
   const accent = tone === 'plum' ? 'text-plum-300 bg-plum-500/10' : tone === 'gold' ? 'text-gold bg-gold/10' : 'text-mint-300 bg-mint-400/10';
   return (
-    <div className="card p-4">
-      <div className="flex items-center justify-between">
-        <p className="label">{label}</p>
-        {icon && <span className={`grid h-7 w-7 place-items-center rounded-lg ${accent}`}>{icon}</span>}
+    <div className="card p-3.5 sm:p-4">
+      <div className="flex items-start justify-between gap-2">
+        <p className="label truncate">{label}</p>
+        {icon && <span className={`grid h-7 w-7 shrink-0 place-items-center rounded-lg ${accent}`}>{icon}</span>}
       </div>
-      <p className="num mt-2 text-2xl font-semibold text-white">{value}</p>
-      {hint && <p className="mt-0.5 text-[11px] text-slate-600">{hint}</p>}
+      <p className="num mt-1.5 text-xl font-semibold leading-tight text-white sm:mt-2 sm:text-2xl">{value}</p>
+      {hint && <p className="mt-0.5 line-clamp-2 text-[10px] leading-snug text-slate-600 sm:text-[11px]">{hint}</p>}
     </div>
   );
 }

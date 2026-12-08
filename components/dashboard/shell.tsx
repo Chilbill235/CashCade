@@ -246,6 +246,16 @@ export function DashboardShell({
           </div>
 
           <div className="ml-auto flex items-center gap-2">
+            {/* Balance stays one tap from cashout on phones, where the sidebar
+                (and its balance) is hidden. */}
+            <Link
+              href="/dashboard/cashout"
+              className="flex items-center gap-1 rounded-full border border-mint-400/25 bg-mint-400/10 px-2.5 py-1.5 transition active:scale-95 lg:hidden"
+              aria-label={`Balance ${formatCents(snapshot.balanceCents)} — cash out`}
+            >
+              <span className="num text-xs font-semibold text-mint-300">{formatCents(snapshot.balanceCents)}</span>
+              <ArrowUpRight className="h-3 w-3 text-mint-300/70" />
+            </Link>
             {adminAccess && (
               <Link
                 href="/dashboard/admin"
@@ -346,7 +356,10 @@ export function DashboardShell({
         {children}
       </main>
 
-      <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-white/[0.06] bg-ink-950/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl lg:hidden">
+      {/* Solid background instead of a blur: this bar is mobile-only, and a
+          full-width backdrop-filter is one of the most expensive things a phone
+          can be asked to repaint on every scroll. */}
+      <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-white/[0.06] bg-ink-950/95 pb-[env(safe-area-inset-bottom)] lg:hidden">
         <div className="grid grid-cols-5">
           {MOBILE.map((item) => {
             const active = isNavActive(pathname, item.href, item.exact);
@@ -355,11 +368,14 @@ export function DashboardShell({
                 key={item.href}
                 href={item.href}
                 aria-current={active ? 'page' : undefined}
-                className={`flex min-h-[3.25rem] flex-col items-center justify-center gap-1 text-[10px] font-medium transition ${
+                className={`relative flex min-h-[3.5rem] flex-col items-center justify-center gap-1 text-[10px] font-medium transition active:scale-95 ${
                   active ? 'text-mint-300' : 'text-slate-500'
                 }`}
               >
-                <item.icon className="h-[18px] w-[18px]" />
+                {active && (
+                  <span className="absolute inset-x-4 top-0 h-0.5 animate-glow rounded-full bg-mint-400" aria-hidden="true" />
+                )}
+                <item.icon className={`h-[18px] w-[18px] transition-transform ${active ? 'scale-110' : ''}`} />
                 {item.label}
               </Link>
             );
@@ -367,7 +383,7 @@ export function DashboardShell({
           <button
             type="button"
             onClick={() => setMoreOpen(true)}
-            className="flex min-h-[3.25rem] flex-col items-center justify-center gap-1 text-[10px] font-medium text-slate-500"
+            className="relative flex min-h-[3.5rem] flex-col items-center justify-center gap-1 text-[10px] font-medium text-slate-500 active:scale-95"
           >
             <span className="flex items-center gap-[3px]">
               <span className="h-1 w-1 rounded-full bg-current" />

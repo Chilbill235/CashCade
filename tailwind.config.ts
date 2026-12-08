@@ -93,6 +93,35 @@ const config: Config = {
           '0%': { opacity: '0', transform: 'scale(0.97)' },
           '100%': { opacity: '1', transform: 'scale(1)' },
         },
+        aurora: {
+          '0%, 100%': { transform: 'translate3d(-4%, -2%, 0) scale(1)' },
+          '50%': { transform: 'translate3d(5%, 3%, 0) scale(1.14)' },
+        },
+        float: {
+          '0%, 100%': { transform: 'translateY(0)' },
+          '50%': { transform: 'translateY(-8px)' },
+        },
+        orbit: {
+          '0%': { transform: 'rotate(0deg)' },
+          '100%': { transform: 'rotate(360deg)' },
+        },
+        glow: {
+          '0%, 100%': { opacity: '0.35' },
+          '50%': { opacity: '1' },
+        },
+        rise: {
+          '0%': { opacity: '0', transform: 'translateY(12px)' },
+          '100%': { opacity: '1', transform: 'translateY(0)' },
+        },
+        'step-in': {
+          '0%': { opacity: '0', transform: 'translateX(16px) scale(0.99)' },
+          '100%': { opacity: '1', transform: 'translateX(0) scale(1)' },
+        },
+        'count-pop': {
+          '0%': { transform: 'scale(0.92)', opacity: '0.4' },
+          '60%': { transform: 'scale(1.03)' },
+          '100%': { transform: 'scale(1)', opacity: '1' },
+        },
       },
       animation: {
         'fade-up': 'fade-up 0.5s cubic-bezier(0.22,1,0.36,1) both',
@@ -103,6 +132,13 @@ const config: Config = {
         confetti: 'confetti 1.6s ease-out forwards',
         'sheet-up': 'sheet-up 0.28s cubic-bezier(0.22,1,0.36,1) both',
         'pop-in': 'pop-in 0.2s cubic-bezier(0.22,1,0.36,1) both',
+        aurora: 'aurora 16s ease-in-out infinite',
+        float: 'float 6s ease-in-out infinite',
+        orbit: 'orbit 22s linear infinite',
+        glow: 'glow 3s ease-in-out infinite',
+        rise: 'rise 0.5s cubic-bezier(0.22,1,0.36,1) both',
+        'step-in': 'step-in 0.38s cubic-bezier(0.22,1,0.36,1) both',
+        'count-pop': 'count-pop 0.45s cubic-bezier(0.22,1,0.36,1) both',
       },
     },
   },

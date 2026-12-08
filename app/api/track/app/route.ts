@@ -4,6 +4,7 @@ import { query } from '@/lib/db';
 import { signPayload, readPayload } from '@/lib/crypto';
 import { appEventSchema } from '@/lib/validation';
 import { notify } from '@/lib/notify';
+import { assertAccountActive, assertAccountIdActive } from '@/lib/account-status';
 import { getAppSessionByToken, recordAppEvent } from '@/lib/apps';
 import { getNotifications } from '@/lib/wallet';
 
@@ -18,6 +19,9 @@ const CAMPAIGNS = [
 export async function GET() {
   return handler(async () => {
     const account = await requireAccount();
+    // Creating a tracking link is an earning action: banned/frozen accounts get
+    // the account-state JSON instead of fresh links.
+    assertAccountActive(account);
     const base = (process.env.APP_URL || 'http://localhost:3000').replace(/\/$/, '');
     const events = await query<any>(
       `select id::float8 as id, campaign, platform, event, level, version, created_at
@@ -87,11 +91,9 @@ export async function POST(req: Request) {
     }
     if (!accountId) throw new HttpError(401, 'A tracking token is required.', 'unauthenticated');
 
-    const account = await query(`select id, status from accounts where id = $1`, [accountId]);
-    if (!account.length) throw new HttpError(404, 'Unknown account for token.', 'account_not_found');
-    if (account[0].status !== 'active') {
-      throw new HttpError(403, 'This account cannot record app events.', 'account_inactive');
-    }
+    // Same gate as the link creator: a banned or frozen owner of a still-valid
+    // token gets the account-state JSON, even if the token was issued earlier.
+    await assertAccountIdActive(accountId);
 
     const { duplicate } = await recordAppEvent({
       accountId,

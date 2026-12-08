@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
@@ -24,6 +24,15 @@ import { formatCents } from '@/lib/format';
 
 type Stage = 'idle' | 'running' | 'submitting' | 'done';
 
+/** Snapshot of an in-progress task so a reload never loses the runner state. */
+type SavedTask = {
+  stepIndex: number;
+  answers: Record<string, number>;
+  startedAt: number;
+};
+
+const taskKey = (slug: string) => `cashcade.task.${slug}`;
+
 export function OfferDetail({ slug }: { slug: string }) {
   const { toast, refresh } = useLive();
   const [offer, setOffer] = useState<PublicOffer | null>(null);
@@ -35,6 +44,8 @@ export function OfferDetail({ slug }: { slug: string }) {
   const [startedAt, setStartedAt] = useState<number | null>(null);
   const [remaining, setRemaining] = useState(0);
   const [error, setError] = useState<string | null>(null);
+  const [resumed, setResumed] = useState(false);
+  const restoredRef = useRef(false);
   const [result, setResult] = useState<{
     payoutCents: number;
     streakBonusCents: number;
@@ -64,6 +75,41 @@ export function OfferDetail({ slug }: { slug: string }) {
       active = false;
     };
   }, [slug]);
+
+  // Resume a task the server already sees as started (page reload, app switch,
+  // back-navigation). Only a snapshot the server agrees with is restored.
+  useEffect(() => {
+    if (restoredRef.current) return;
+    if (!offer || progress?.status !== 'started') return;
+    restoredRef.current = true;
+    try {
+      const raw = localStorage.getItem(taskKey(slug));
+      if (!raw) return;
+      const saved = JSON.parse(raw) as SavedTask;
+      if (typeof saved?.stepIndex !== 'number' || typeof saved?.startedAt !== 'number') return;
+      if (saved.stepIndex < 0 || saved.stepIndex >= offer.steps.length) return;
+      setStepIndex(saved.stepIndex);
+      setAnswers(saved.answers && typeof saved.answers === 'object' ? saved.answers : {});
+      setStartedAt(saved.startedAt);
+      setStage('running');
+      setResumed(true);
+    } catch {
+      /* corrupt snapshot — start fresh */
+    }
+  }, [offer, progress, slug]);
+
+  // Persist the runner while it runs so tracking survives a reload.
+  useEffect(() => {
+    if (stage !== 'running' || !startedAt) return;
+    try {
+      localStorage.setItem(
+        taskKey(slug),
+        JSON.stringify({ stepIndex, answers, startedAt } satisfies SavedTask),
+      );
+    } catch {
+      /* storage blocked */
+    }
+  }, [stage, startedAt, stepIndex, answers, slug]);
 
   const steps = offer?.steps ?? [];
   const step = steps[stepIndex];
@@ -99,10 +145,16 @@ export function OfferDetail({ slug }: { slug: string }) {
         setError(data?.error ?? 'Could not start this offer.');
         return;
       }
+      try {
+        localStorage.removeItem(taskKey(slug));
+      } catch {
+        /* storage blocked */
+      }
       setStartedAt(Date.now());
       setStepIndex(0);
       setAnswers({});
       setStage('running');
+      setResumed(false);
       toast('Task started. Take your time — fast submissions get rejected.', 'info', 'Good luck');
     } catch {
       setError('Network error. Try again.');
@@ -125,8 +177,14 @@ export function OfferDetail({ slug }: { slug: string }) {
         setStage('running');
         return;
       }
+      try {
+        localStorage.removeItem(taskKey(slug));
+      } catch {
+        /* storage blocked */
+      }
       setResult(data.result);
       setStage('done');
+      setResumed(false);
       setProgress({ status: 'completed', completedAt: new Date().toISOString() });
       await refresh();
       toast(`+${formatCents(data.result.payoutCents)} credited`, 'success', 'Offer approved', undefined, `offer-credit:${slug}`);
@@ -226,7 +284,10 @@ export function OfferDetail({ slug }: { slug: string }) {
               {(offer.kind === 'app_store'
                 ? [
                     ['Tracked redirect', 'The App Store link is issued by Cashcade and logs the click before leaving.'],
-                    ['Provider-reported events', 'The app has to post install and first-open events with your install token — a timer alone never pays.'],
+                    [
+                      'Install + open events',
+                      'The tracked store click marks the install; coming back after the settle window records the open. A partner postback records both when it is configured.',
+                    ],
                     ['Signed session', 'The install token is bound to your account and hashed at rest.'],
                     ['Idempotent credit', 'One credit per offer, enforced in Postgres.'],
                   ]
@@ -327,10 +388,34 @@ export function OfferDetail({ slug }: { slug: string }) {
             )}
 
             {stage === 'running' && step && (
-              <div>
-                <div className="flex items-center gap-2 text-[11px] text-slate-500">
+              <div key={`${step.id}-${stepIndex}`} className="animate-step-in">
+                {resumed && (
+                  <p className="mb-3 flex items-center gap-1.5 rounded-lg border border-mint-400/25 bg-mint-400/[0.07] px-2.5 py-1.5 text-[10px] font-medium text-mint-300">
+                    <Check className="h-3 w-3 shrink-0" />
+                    Resumed where you left off — step {stepIndex + 1} of {totalSteps}
+                  </p>
+                )}
+
+                {/* Step rail: every stage of the task stays visible while it runs. */}
+                <div className="flex items-center gap-1.5" aria-hidden="true">
+                  {steps.map((item, index) => (
+                    <span
+                      key={item.id}
+                      className={`h-1 flex-1 rounded-full transition-all duration-500 ${
+                        index < stepIndex
+                          ? 'bg-mint-400/60'
+                          : index === stepIndex
+                            ? 'bg-mint-400 animate-glow'
+                            : 'bg-white/10'
+                      }`}
+                    />
+                  ))}
+                </div>
+
+                <div className="mt-3 flex items-center gap-2 text-[11px] text-slate-500">
                   {step.type === 'wait' ? <Clock className="h-3.5 w-3.5" /> : <BadgeCheck className="h-3.5 w-3.5" />}
                   Step {stepIndex + 1} of {totalSteps}
+                  <span className="ml-auto text-[10px] text-slate-600">saved automatically</span>
                 </div>
                 <h2 className="mt-2 text-base font-medium leading-snug text-white">{step.prompt}</h2>
 

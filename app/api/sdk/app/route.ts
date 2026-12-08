@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { handler, ok, readJson, clientIp, HttpError } from '@/lib/api';
 import { hmac, safeEqual } from '@/lib/crypto';
 import { appSdkSecret, getAppSessionByToken, recordAppEvent } from '@/lib/apps';
+import { assertAccountIdActive } from '@/lib/account-status';
 import { notify } from '@/lib/notify';
 import { rateLimit } from '@/lib/rate-limit';
 
@@ -51,6 +52,7 @@ export async function POST(req: Request) {
 
     const session = await getAppSessionByToken(body.token);
     if (!session) throw new HttpError(404, 'Unknown install token.', 'session_not_found');
+    await assertAccountIdActive(session.account_id);
     await rateLimit(`sdk:${session.id}`, 60, 60);
 
     const { duplicate } = await recordAppEvent({
