@@ -28,12 +28,15 @@ export async function PATCH(req: Request) {
   });
 }
 
+const deleteSchema = z.object({ ids: z.array(z.string().uuid()).max(50).optional() });
+
 export async function DELETE(req: Request) {
   return handler(async () => {
     assertSameOrigin(req);
     const account = await requireAccount();
-    const count = await clearNotifications(account.id);
-    return ok({ ok: true, count, unread: 0 });
+    const body = deleteSchema.parse(await readJson(req).catch(() => ({})));
+    const count = await clearNotifications(account.id, body.ids);
+    return ok({ ok: true, count, unread: await getUnreadCount(account.id) });
   });
 }
 

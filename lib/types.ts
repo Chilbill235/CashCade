@@ -8,6 +8,8 @@ export type NotificationView = {
   priority: string;
   readAt: string | null;
   createdAt: string;
+  /** Set for sign-in approval prompts, so Approve/Deny can render in-app. */
+  approvalId?: string | null;
 };
 
 export type WalletAccount = {

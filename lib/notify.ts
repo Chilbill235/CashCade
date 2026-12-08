@@ -18,6 +18,8 @@ export type NotifyInput = {
   toastKey?: string;
   push?: boolean;
   actions?: PushAction[];
+  /** Security prompts ignore per-type preferences; they must always be seen. */
+  bypassPrefs?: boolean;
 };
 
 export type Prefs = {
@@ -70,17 +72,27 @@ export async function getPrefs(accountId: string): Promise<Prefs> {
   return row ? { ...DEFAULT_PREFS, ...row } : DEFAULT_PREFS;
 }
 
+// Every push gets two tappable buttons where the OS supports them (Chrome on
+// Android renders both, Safari renders none). "dismiss" was replaced with
+// mark_read everywhere: closing a notification and *doing* something look the
+// same on the lock screen, but only one of them updates the badge.
 const DEFAULT_ACTIONS: Record<string, PushAction[]> = {
   cashout: [
     { action: 'open', title: 'Track payout' },
-    { action: 'dismiss', title: 'Later' },
+    { action: 'mark_read', title: 'Got it' },
   ],
   login: [
     { action: 'open', title: 'Review session' },
     { action: 'mark_read', title: 'That was me' },
   ],
-  offer: [{ action: 'open', title: 'View credit' }],
-  bonus: [{ action: 'open', title: 'Open rewards' }],
+  offer: [
+    { action: 'open', title: 'View credit' },
+    { action: 'mark_read', title: 'Got it' },
+  ],
+  bonus: [
+    { action: 'open', title: 'Open rewards' },
+    { action: 'mark_read', title: 'Got it' },
+  ],
 };
 
 export async function notify(input: NotifyInput): Promise<string | null> {
@@ -91,7 +103,7 @@ export async function notify(input: NotifyInput): Promise<string | null> {
     prefs = DEFAULT_PREFS;
   }
 
-  if (!prefs[PREF_FOR_TYPE[input.type]]) return null;
+  if (!input.bypassPrefs && !prefs[PREF_FOR_TYPE[input.type]]) return null;
 
   const conflict = input.dedupeKey
     ? `on conflict (account_id, dedupe_key) where dedupe_key is not null do nothing`
@@ -150,7 +162,11 @@ export async function notify(input: NotifyInput): Promise<string | null> {
         kind: input.type,
         requireInteraction: isUrgent,
         renotify: isUrgent,
-        actions: input.actions ?? DEFAULT_ACTIONS[input.type] ?? [{ action: 'open', title: 'Open' }],
+        actions: input.actions ??
+          DEFAULT_ACTIONS[input.type] ?? [
+            { action: 'open', title: 'Open' },
+            { action: 'mark_read', title: 'Got it' },
+          ],
       },
       { priority: isUrgent ? 'high' : 'normal' },
     );
@@ -159,12 +175,19 @@ export async function notify(input: NotifyInput): Promise<string | null> {
   return row.id;
 }
 
-export async function clearNotifications(accountId: string): Promise<number> {
-  const rows = await query<{ id: string }>(
-    `delete from notifications where account_id = $1 returning id`,
-    [accountId],
-  );
-  await publish(accountId, 'notifications_cleared', { count: rows.length });
+export async function clearNotifications(accountId: string, ids?: string[]): Promise<number> {
+  // An explicit empty list must delete nothing — only an absent list means
+  // "clear everything".
+  if (Array.isArray(ids) && !ids.length) return 0;
+  const rows = Array.isArray(ids)
+    ? await query<{ id: string }>(
+        `delete from notifications where account_id = $1 and id = any($2::uuid[]) returning id`,
+        [accountId, ids],
+      )
+    : await query<{ id: string }>(`delete from notifications where account_id = $1 returning id`, [
+        accountId,
+      ]);
+  if (rows.length) await publish(accountId, 'notifications_cleared', { count: rows.length });
   return rows.length;
 }
 

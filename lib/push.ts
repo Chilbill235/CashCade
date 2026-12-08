@@ -75,6 +75,30 @@ export function withinQuietHours(prefs: {
   return start < end ? hour >= start && hour < end : hour >= start || hour < end;
 }
 
+/**
+ * The Notifications API accepts at most two actions, and rejects the whole
+ * notification if one entry is malformed. Normalise once, server-side, so a
+ * bad action can never cost the push its buttons (or the notification itself).
+ */
+function normalizeActions(actions: PushAction[] | undefined, approvalId?: string): PushAction[] {
+  const out: PushAction[] = [];
+  const add = (rawAction: unknown, rawTitle: unknown) => {
+    const action = String(rawAction ?? '').replace(/[^a-z_]/gi, '').slice(0, 24);
+    const title = String(rawTitle ?? '').trim().slice(0, 40);
+    if (!action || !title || out.some((item) => item.action === action)) return;
+    out.push({ action, title });
+  };
+
+  // A sign-in approval without Approve/Deny would be a dead end on Android.
+  if (approvalId) {
+    add('approve', 'Approve');
+    add('deny', 'Deny');
+  }
+  for (const item of actions ?? []) add(item?.action, item?.title);
+  if (!out.length) add('open', 'Open');
+  return out.slice(0, 2);
+}
+
 function endpointHash(endpoint: string): string {
   return createHash('sha256').update(endpoint).digest('hex').slice(0, 16);
 }
@@ -203,8 +227,10 @@ export async function sendPushToAccount(
     icon: absoluteUrl(payload.icon ?? '/icons/icon-192.png'),
     badge: absoluteUrl(payload.badge ?? '/icons/icon-192.png'),
     requireInteraction: payload.requireInteraction ?? options.priority === 'high',
-    renotify: payload.renotify ?? false,
-    actions: payload.actions ?? [],
+    // Chrome throws when renotify is set without a tag, which used to drop the
+    // whole notification and its buttons.
+    renotify: Boolean(payload.renotify && payload.tag),
+    actions: normalizeActions(payload.actions, payload.approvalId),
     notificationId: payload.notificationId,
     approvalId: payload.approvalId,
     kind: payload.kind,

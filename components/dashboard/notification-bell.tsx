@@ -4,16 +4,7 @@ import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { Bell, CheckCheck, Sparkles, Trash2 } from 'lucide-react';
 import { useLive } from '@/components/live-provider';
-import { LiveTime } from '@/components/ui/live-time';
-
-const TYPE_STYLES: Record<string, string> = {
-  login: 'bg-plum-500/15 text-plum-300',
-  cashout: 'bg-mint-400/15 text-mint-300',
-  offer: 'bg-sky-400/15 text-sky-300',
-  bonus: 'bg-gold/15 text-gold',
-  system: 'bg-white/[0.06] text-slate-300',
-  marketing: 'bg-white/[0.06] text-slate-300',
-};
+import { NotificationRow } from '@/components/dashboard/notification-row';
 
 export function NotificationBell() {
   const { snapshot, refresh } = useLive();
@@ -24,6 +15,11 @@ export function NotificationBell() {
 
   useEffect(() => {
     function onClick(event: MouseEvent) {
+      const target = event.target as HTMLElement | null;
+      // The action sheet is portalled to the body, so it is outside this
+      // container — without this the popover (and the sheet inside it) would
+      // unmount on the first tap.
+      if (target?.closest('[data-notification-sheet]')) return;
       if (!container.current?.contains(event.target as Node)) setOpen(false);
     }
     function onKey(event: KeyboardEvent) {
@@ -117,45 +113,21 @@ export function NotificationBell() {
             </div>
           </div>
 
-          <div className="max-h-[min(64dvh,20rem)] overflow-y-auto overscroll-contain">
+          <div className="max-h-[min(64dvh,20rem)] divide-y divide-white/[0.05] overflow-y-auto overscroll-contain">
             {snapshot.notifications.length === 0 ? (
               <div className="px-4 py-10 text-center">
                 <Sparkles className="mx-auto h-5 w-5 text-slate-600" />
                 <p className="mt-2 text-xs text-slate-400">Nothing yet — complete an offer to start the cascade.</p>
               </div>
             ) : (
-              snapshot.notifications.map((notification) => {
-                const content = (
-                  <div
-                    className={`flex gap-3 border-b border-white/[0.05] px-4 py-3 transition last:border-0 hover:bg-white/[0.04] ${
-                      notification.readAt ? 'opacity-60' : ''
-                    }`}
-                  >
-                    <span
-                      className={`mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-lg text-xs ${
-                        TYPE_STYLES[notification.type] ?? TYPE_STYLES.system
-                      }`}
-                    >
-                      {notification.icon ?? notification.type.slice(0, 1).toUpperCase()}
-                    </span>
-                    <div className="min-w-0">
-                      <p className="truncate text-xs font-medium text-white">{notification.title}</p>
-                      <p className="mt-0.5 line-clamp-2 text-[11px] leading-relaxed text-slate-400">{notification.body}</p>
-                      <p suppressHydrationWarning className="mt-1 text-[10px] text-slate-500">
-                        <LiveTime iso={notification.createdAt} />
-                      </p>
-                    </div>
-                    {!notification.readAt && <span className="ml-auto mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-mint-400" />}
-                  </div>
-                );
-                return notification.url ? (
-                  <Link key={notification.id} href={notification.url} onClick={() => setOpen(false)}>
-                    {content}
-                  </Link>
-                ) : (
-                  <div key={notification.id}>{content}</div>
-                );
-              })
+              snapshot.notifications.map((notification) => (
+                <NotificationRow
+                  key={notification.id}
+                  notification={notification}
+                  compact
+                  onOpen={() => setOpen(false)}
+                />
+              ))
             )}
           </div>
 

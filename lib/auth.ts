@@ -316,6 +316,8 @@ export async function loginAccount(input: {
         priority: 'high',
         dedupeKey: `login-approval:${approval.id}`,
         push: false,
+        // Never let "login alerts off" hide a live approval request.
+        bypassPrefs: true,
       });
       await sendPushToAccount(
         row.id,

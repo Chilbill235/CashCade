@@ -30,20 +30,25 @@ function mapApproval(row: any): ApprovalView {
 }
 
 /**
- * Approval needs a second signed-in session to confirm it *and* a push-capable
- * device to alert it. Without both, a new device signs in normally (with the
- * usual notification), so nobody can lock themselves out.
+ * Approval needs a second signed-in session to confirm it, plus a way to reach
+ * that session: a push subscription, or a dashboard tab that is still beating
+ * presence in the last couple of minutes (the live stream delivers the prompt
+ * even when web push is not configured). Without both, a new device signs in
+ * normally — with the usual new-device notification — so nobody can lock
+ * themselves out of their own account.
  */
 export async function loginApprovalAvailable(accountId: string): Promise<boolean> {
-  const row = await one<{ has_session: boolean; has_push: boolean; enabled: boolean }>(
+  const row = await one<{ has_session: boolean; has_push: boolean; has_live_tab: boolean; enabled: boolean }>(
     `select
        exists(select 1 from sessions where account_id = $1 and revoked_at is null and expires_at > now()) as has_session,
        exists(select 1 from push_subscriptions where account_id = $1) as has_push,
-       coalesce((select push_enabled from notification_prefs where account_id = $1), true)
-         and coalesce((select login_approval_enabled from notification_prefs where account_id = $1), true) as enabled`,
+       exists(select 1 from account_presence
+                where account_id = $1
+                  and last_seen_at > now() - interval '2 minutes') as has_live_tab,
+       coalesce((select login_approval_enabled from notification_prefs where account_id = $1), true) as enabled`,
     [accountId],
   );
-  return Boolean(row?.has_session && row?.has_push && row?.enabled);
+  return Boolean(row?.has_session && (row?.has_push || row?.has_live_tab) && row?.enabled);
 }
 
 export async function createLoginApproval(input: {

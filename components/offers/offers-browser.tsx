@@ -105,7 +105,7 @@ export function OffersBrowser() {
     <div className="space-y-5">
       <div
         data-tour="offers-toolbar"
-        className="sticky top-[3.75rem] z-20 rounded-2xl border border-white/[0.07] bg-ink-900/95 p-3.5 shadow-card backdrop-blur-md sm:p-4 lg:static lg:bg-white/[0.025] lg:shadow-none lg:backdrop-blur-none"
+        className="sticky top-[calc(env(safe-area-inset-top)+3.5rem)] z-20 rounded-2xl border border-white/[0.07] bg-ink-900/95 p-3.5 shadow-card sm:top-[calc(env(safe-area-inset-top)+4rem)] sm:p-4 lg:static lg:bg-white/[0.025] lg:shadow-none lg:backdrop-blur-none"
       >
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
           <div className="relative flex-1">

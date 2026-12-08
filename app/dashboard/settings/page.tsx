@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
@@ -11,11 +12,13 @@ import {
   LogOut,
   Monitor,
   Save,
+  ShieldAlert,
   ShieldCheck,
   Smartphone,
   User,
 } from 'lucide-react';
 import { useLive } from '@/components/live-provider';
+import { ApprovalActions } from '@/components/auth/approval-actions';
 import { Badge, CopyField, PageHeader } from '@/components/ui';
 import { PushToggle } from '@/components/push-toggle';
 import { formatCents, formatDateTime } from '@/lib/format';
@@ -45,6 +48,14 @@ type Session = {
   ip: string;
   createdAt: string;
   lastSeenAt: string;
+  expiresAt: string;
+};
+
+type PendingApproval = {
+  id: string;
+  label: string;
+  ip: string | null;
+  createdAt: string;
   expiresAt: string;
 };
 
@@ -99,6 +110,8 @@ export default function SettingsPage() {
   const [account, setAccount] = useState({ username: snapshot.account.username, country: snapshot.account.country ?? '' });
   const [timezone, setTimezone] = useState('UTC');
   const [sessions, setSessions] = useState<Session[] | null>(null);
+  const [approvals, setApprovals] = useState<PendingApproval[]>([]);
+  const [pushDevices, setPushDevices] = useState<number | null>(null);
   const [saving, setSaving] = useState(false);
   const [passwords, setPasswords] = useState({ current: '', next: '', confirm: '' });
   const [passwordBusy, setPasswordBusy] = useState(false);
@@ -132,7 +145,8 @@ export default function SettingsPage() {
   }, []);
 
   useEffect(() => {
-    if (tab !== 'sessions') return;
+    // The security tab shows the same device list as the sessions tab.
+    if (tab !== 'sessions' && tab !== 'security') return;
     let active = true;
     setSessions(null);
     fetch('/api/auth/sessions', { cache: 'no-store' })
@@ -240,6 +254,40 @@ export default function SettingsPage() {
     setSessions((prev) => prev?.filter((session) => session.current) ?? null);
     toast('All other sessions signed out.', 'success');
   }
+
+  // Two-step sign-in needs the pending requests and the count of push-capable
+  // devices: approval can only be granted from a device that is already signed
+  // in *and* can receive the prompt.
+  useEffect(() => {
+    if (tab !== 'security') return;
+    let active = true;
+
+    async function load() {
+      const [approvalRes, pushRes] = await Promise.all([
+        fetch('/api/auth/approvals', { cache: 'no-store' }).catch(() => null),
+        fetch('/api/push/subscribe', { cache: 'no-store' }).catch(() => null),
+      ]);
+      if (!active) return;
+      if (approvalRes?.ok) {
+        const data = await approvalRes.json().catch(() => null);
+        if (active && data) setApprovals(data.approvals ?? []);
+      }
+      if (pushRes?.ok) {
+        const data = await pushRes.json().catch(() => null);
+        if (active && data) setPushDevices(Number(data.subscriptions ?? 0));
+      }
+    }
+
+    void load();
+    const timer = setInterval(() => void load(), 20_000);
+    const onApproval = () => void load();
+    window.addEventListener('cashcade:approval', onApproval);
+    return () => {
+      active = false;
+      clearInterval(timer);
+      window.removeEventListener('cashcade:approval', onApproval);
+    };
+  }, [tab]);
 
   const referralUrl = origin ? `${origin}/signup?ref=${snapshot.account.referralCode}` : '';
 
@@ -404,12 +452,15 @@ export default function SettingsPage() {
                   label="Browser push"
                   description="Master switch for delivering notifications to subscribed devices — including when the site is closed."
                 />
-                <Toggle
-                  checked={prefs.loginApprovalEnabled}
-                  onChange={(value) => void updatePref('loginApprovalEnabled', value)}
-                  label="Confirm sign-ins on another device"
-                  description="A new device needs approval from a device that is already signed in. Needs push enabled on that other device."
-                />
+                <div className="flex items-center justify-between gap-3 rounded-xl border border-white/[0.07] bg-white/[0.02] px-3 py-2.5">
+                  <p className="text-[11px] leading-relaxed text-slate-500">
+                    Two-step sign-in lives in{' '}
+                    <button type="button" onClick={() => setTab('security')} className="font-medium text-mint-300 hover:underline">
+                      Security
+                    </button>
+                    , next to your password and devices.
+                  </p>
+                </div>
 
                 <div className="mt-4 rounded-xl border border-white/[0.07] bg-white/[0.02] p-3.5">
                   <div className="flex items-start justify-between gap-4">
@@ -505,6 +556,103 @@ export default function SettingsPage() {
       )}
 
       {tab === 'security' && (
+        <>
+        <div className="card p-5">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="flex items-start gap-3">
+              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-gold/10 text-gold">
+                <ShieldCheck className="h-5 w-5" />
+              </span>
+              <div className="min-w-0">
+                <p className="text-sm font-semibold text-white">Two-step sign-in</p>
+                <p className="mt-1 max-w-xl text-[11px] leading-relaxed text-slate-500">
+                  The first device you sign in on is trusted. After that, every new device, browser or network has to
+                  be confirmed from a device that is already signed in — so a stolen password alone cannot reach your
+                  balance.
+                </p>
+              </div>
+            </div>
+            <Badge tone={prefs?.loginApprovalEnabled ? 'mint' : 'slate'}>
+              {prefs?.loginApprovalEnabled ? 'on' : 'off'}
+            </Badge>
+          </div>
+
+          {!prefs ? (
+            <div className="mt-4 flex items-center gap-2 text-xs text-slate-500">
+              <Loader2 className="h-3.5 w-3.5 animate-spin" /> Loading…
+            </div>
+          ) : (
+            <>
+              <div className="mt-4">
+                <Toggle
+                  checked={prefs.loginApprovalEnabled}
+                  onChange={(value) => void updatePref('loginApprovalEnabled', value)}
+                  label="Ask before a new device signs in"
+                  description="Approve or deny from the push notification, the notification center, or this page. The prompt reaches a device that is already signed in — push makes it instant, an open dashboard is enough to confirm too."
+                />
+              </div>
+
+              <div className="mt-4 grid grid-cols-3 gap-2 text-center">
+                <div className="rounded-xl border border-white/[0.06] bg-white/[0.02] px-2 py-2.5">
+                  <p className="num text-lg font-semibold text-white">{sessions?.length ?? '—'}</p>
+                  <p className="text-[10px] leading-tight text-slate-600">signed-in devices</p>
+                </div>
+                <div className="rounded-xl border border-white/[0.06] bg-white/[0.02] px-2 py-2.5">
+                  <p className="num text-lg font-semibold text-white">{pushDevices ?? '—'}</p>
+                  <p className="text-[10px] leading-tight text-slate-600">push devices</p>
+                </div>
+                <div className="rounded-xl border border-white/[0.06] bg-white/[0.02] px-2 py-2.5">
+                  <p className="num text-lg font-semibold text-white">{approvals.length}</p>
+                  <p className="text-[10px] leading-tight text-slate-600">waiting now</p>
+                </div>
+              </div>
+
+              {prefs.loginApprovalEnabled && (!prefs.pushEnabled || pushDevices === 0) && (
+                <p className="mt-3 flex items-start gap-2 rounded-xl border border-gold/25 bg-gold/[0.07] px-3 py-2.5 text-[11px] leading-relaxed text-gold">
+                  <ShieldAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                  {!prefs.pushEnabled
+                    ? 'Browser push is switched off. Approvals still work while another device has Cashcade open, but nobody can approve a sign-in if every device is closed.'
+                    : 'No push device is registered yet. Approval prompts only reach a device with Cashcade open — enable browser push on the device you trust so the prompt also arrives when it is closed.'}
+                </p>
+              )}
+
+              {approvals.length > 0 && (
+                <div className="mt-3 space-y-2">
+                  <p className="label">Waiting for your approval</p>
+                  {approvals.map((approval) => (
+                    <div key={approval.id} className="rounded-xl border border-gold/25 bg-gold/[0.05] p-3">
+                      <div className="flex items-center gap-2">
+                        <Smartphone className="h-3.5 w-3.5 shrink-0 text-gold" />
+                        <p className="min-w-0 flex-1 truncate text-[11px] font-medium text-white">{approval.label}</p>
+                        <span className="shrink-0 text-[10px] text-slate-500">
+                          expires <LiveTime iso={approval.expiresAt} />
+                        </span>
+                      </div>
+                      <p className="mt-0.5 text-[10px] text-slate-600">
+                        {approval.ip ?? 'unknown ip'} · <LiveTime iso={approval.createdAt} />
+                      </p>
+                      <div className="mt-2">
+                        <ApprovalActions
+                          approvalId={approval.id}
+                          compact
+                          onResolved={() => setApprovals((prev) => prev.filter((item) => item.id !== approval.id))}
+                        />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </>
+          )}
+
+          <Link
+            href="/dashboard/security"
+            className="mt-3 inline-flex items-center gap-1 text-[11px] text-mint-300/80 hover:text-mint-300"
+          >
+            Full security history →
+          </Link>
+        </div>
+
         <div className="grid gap-4 grid-cols-1 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
           <div className="card p-5">
             <div className="flex items-center gap-2">
@@ -591,6 +739,7 @@ export default function SettingsPage() {
             </button>
           </div>
         </div>
+        </>
       )}
 
       {tab === 'sessions' && (

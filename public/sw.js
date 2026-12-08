@@ -1,5 +1,5 @@
 /* Cashcade service worker: closed-browser push, deep links, badge, offline shell. */
-const VERSION = 'cashcade-v5';
+const VERSION = 'cashcade-v6';
 const SHELL = ['/offline', '/icon.svg', '/manifest.webmanifest'];
 
 self.addEventListener('install', (event) => {
@@ -45,22 +45,31 @@ function absoluteUrl(value) {
 /**
  * Keep only actions the Notifications API accepts. Safari ignores actions
  * entirely (long-press shows only "View"), while Chrome/Android render two.
+ * A sign-in approval always gets Approve/Deny even if the payload forgot them,
+ * and a malformed entry never strips the buttons off the whole notification.
  */
-function notificationActions(raw) {
-  const fallback = [{ action: 'open', title: 'Open' }];
-  if (!Array.isArray(raw) || !raw.length) return fallback;
-  const valid = raw
-    .filter(
-      (action) =>
-        action &&
-        typeof action.action === 'string' &&
-        action.action.length > 0 &&
-        typeof action.title === 'string' &&
-        action.title.length > 0,
-    )
-    .slice(0, 2)
-    .map((action) => ({ action: action.action.slice(0, 24), title: action.title.slice(0, 40) }));
-  return valid.length ? valid : fallback;
+function notificationActions(raw, approvalId) {
+  const actions = [];
+  const add = (action, title) => {
+    const id = String(action || '')
+      .replace(/[^a-z_]/gi, '')
+      .slice(0, 24);
+    const label = String(title || '')
+      .trim()
+      .slice(0, 40);
+    if (!id || !label || actions.some((item) => item.action === id)) return;
+    actions.push({ action: id, title: label });
+  };
+
+  if (approvalId) {
+    add('approve', 'Approve');
+    add('deny', 'Deny');
+  }
+  if (Array.isArray(raw)) {
+    for (const item of raw) add(item && item.action, item && item.title);
+  }
+  if (!actions.length) add('open', 'Open');
+  return actions.slice(0, 2);
 }
 
 self.addEventListener('message', (event) => {
@@ -133,7 +142,7 @@ self.addEventListener('push', (event) => {
     },
     vibrate: [90, 40, 90],
     timestamp: payload.timestamp || Date.now(),
-    actions: notificationActions(payload.actions),
+    actions: notificationActions(payload.actions, payload.approvalId),
     // Safari 18.4+ opens this URL on tap (and on long-press → View) without
     // firing notificationclick, which fixes iOS starting the app at its root.
     navigate: target,
@@ -239,6 +248,8 @@ self.addEventListener('notificationclick', (event) => {
     );
     return;
   }
+
+  // "open" (and anything unrecognised) focuses the app on the deep link.
 
   if (action === 'approve' || action === 'deny') {
     event.waitUntil(confirmApproval(data, action));

@@ -1,12 +1,13 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useMemo, useState } from 'react';
-import { Bell, BellRing, CheckCheck, CheckCircle2, ExternalLink, Loader2, Send, Settings2, Smartphone, Sparkles, Trash2, XCircle } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Bell, BellRing, CheckCheck, CheckCircle2, Loader2, Send, Settings2, Smartphone, Sparkles, Trash2, XCircle } from 'lucide-react';
 import { useLive } from '@/components/live-provider';
 import { Badge, Empty, PageHeader } from '@/components/ui';
+import { NotificationRow } from '@/components/dashboard/notification-row';
 import { PushToggle } from '@/components/push-toggle';
-import { formatDate, formatDateTime } from '@/lib/format';
+import { formatDate } from '@/lib/format';
 import { LiveTime } from '@/components/ui/live-time';
 import type { NotificationView } from '@/lib/types';
 
@@ -104,15 +105,14 @@ export default function NotificationsPage() {
     }
   }
 
-  async function markOne(id: string) {
-    await fetch('/api/notifications', {
-      method: 'PATCH',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ ids: [id] }),
-    });
-    setNotifications((prev) => prev?.map((item) => (item.id === id ? { ...item, readAt: new Date().toISOString() } : item)) ?? prev);
-    await refresh();
-  }
+  // Row actions (read, delete, approve) mutate one notification, so refresh the
+  // list locally instead of waiting for the unread counter to change.
+  const reload = useCallback(async () => {
+    const response = await fetch('/api/notifications?limit=50', { cache: 'no-store' }).catch(() => null);
+    if (!response?.ok) return;
+    const data = await response.json().catch(() => null);
+    if (data) setNotifications(data.notifications ?? []);
+  }, []);
 
   const visible = (notifications ?? []).filter((notification) => {
     if (filter === 'unread') return !notification.readAt;
@@ -212,58 +212,11 @@ export default function NotificationsPage() {
                   </p>
                   <div className="divide-y divide-white/[0.05]">
                     {group.items.map((notification) => (
-                      <div
+                      <NotificationRow
                         key={notification.id}
-                        className={`group flex gap-3 px-5 py-4 transition hover:bg-white/[0.02] ${
-                          notification.readAt ? 'opacity-70' : ''
-                        }`}
-                      >
-                        <span
-                          className={`mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-lg text-xs font-semibold ${
-                            notification.type === 'cashout'
-                              ? 'bg-mint-400/15 text-mint-300'
-                              : notification.type === 'login'
-                                ? 'bg-plum-500/15 text-plum-300'
-                                : notification.type === 'bonus'
-                                  ? 'bg-gold/15 text-gold'
-                                  : 'bg-sky-400/15 text-sky-300'
-                          }`}
-                        >
-                          {notification.icon ?? notification.type.slice(0, 1).toUpperCase()}
-                        </span>
-                        <div className="min-w-0 flex-1">
-                          <div className="flex items-center gap-2">
-                            <p className="truncate text-sm font-medium text-white">{notification.title}</p>
-                            {!notification.readAt && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-mint-400" />}
-                            {notification.priority === 'high' && <Badge tone="coral">priority</Badge>}
-                          </div>
-                          <p className="mt-1 text-xs leading-relaxed text-slate-500">{notification.body}</p>
-                          <div className="mt-1.5 flex items-center gap-3 text-[10px] text-slate-600">
-                            <span>
-                              {formatDateTime(notification.createdAt)} · <LiveTime iso={notification.createdAt} />
-                            </span>
-                            {notification.url && (
-                              <Link
-                                href={notification.url}
-                                onClick={() => void markOne(notification.id)}
-                                className="inline-flex items-center gap-1 text-mint-300/80 hover:text-mint-300"
-                              >
-                                Open <ExternalLink className="h-2.5 w-2.5" />
-                              </Link>
-                            )}
-                            {!notification.readAt && (
-                              <button
-                                type="button"
-                                onClick={() => void markOne(notification.id)}
-                                /* Always visible on touch screens — there is no hover to reveal it. */
-                                className="text-slate-500 transition hover:text-mint-300 sm:opacity-0 sm:group-hover:opacity-100"
-                              >
-                                Mark read
-                              </button>
-                            )}
-                          </div>
-                        </div>
-                      </div>
+                        notification={notification}
+                        onChanged={() => void reload()}
+                      />
                     ))}
                   </div>
                 </div>

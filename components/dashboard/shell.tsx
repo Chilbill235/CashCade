@@ -122,7 +122,7 @@ export function DashboardShell({
   };
 
   return (
-    <div className="min-h-dvh lg:pl-[17rem]">
+    <div className="min-h-dvh lg:flex">
       <PwaTracker />
       <a
         href="#dashboard-main"
@@ -130,8 +130,11 @@ export function DashboardShell({
       >
         Skip to content
       </a>
-      <aside className="fixed inset-y-0 left-0 z-40 hidden w-[17rem] flex-col border-r border-white/[0.06] bg-ink-900/60 px-4 py-5 backdrop-blur-xl lg:flex">
-        <Link href="/dashboard" className="flex items-center gap-2.5 px-2">
+      {/* Sticky instead of fixed, and a real viewport height: the nav scrolls
+          inside the rail, so the level card and account row are never pushed
+          off the bottom of a short laptop screen. */}
+      <aside className="sticky top-0 z-40 hidden h-dvh w-[17rem] shrink-0 flex-col self-start border-r border-white/[0.06] bg-ink-900/70 px-3.5 py-4 lg:flex">
+        <Link href="/dashboard" className="flex shrink-0 items-center gap-2.5 px-2">
           <span className="grid h-9 w-9 place-items-center rounded-xl bg-mint-400 font-display text-lg font-bold text-ink-950 shadow-glow">
             C
           </span>
@@ -145,14 +148,14 @@ export function DashboardShell({
         <button
           type="button"
           onClick={() => setPaletteOpen(true)}
-          className="mt-4 flex items-center gap-2 rounded-xl border border-white/[0.08] bg-white/[0.02] px-3 py-2 text-left text-[11px] text-slate-500 transition hover:border-white/20 hover:text-slate-300"
+          className="mt-3.5 flex shrink-0 items-center gap-2 rounded-xl border border-white/[0.08] bg-white/[0.02] px-3 py-2 text-left text-[11px] text-slate-500 transition hover:border-white/20 hover:text-slate-300"
         >
           <Search className="h-3.5 w-3.5" />
           Search or jump to…
           <kbd className="kbd ml-auto">⌘K</kbd>
         </button>
 
-        <nav className="mt-4 flex-1 space-y-4 overflow-y-auto pb-2">
+        <nav className="mt-3 min-h-0 flex-1 space-y-3.5 overflow-y-auto overscroll-contain pb-1">
           {sidebarGroups.map((group) => (
             <div key={group.label}>
               <p className="px-3 pb-1 text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-600">{group.label}</p>
@@ -186,23 +189,35 @@ export function DashboardShell({
           ))}
         </nav>
 
-        <div className="mt-2 rounded-2xl border border-white/[0.07] bg-gradient-to-br from-mint-400/[0.08] to-plum-500/[0.08] p-3.5">
-          <div className="flex items-center justify-between">
-            <span className="pill border-mint-400/25 bg-mint-400/10 text-mint-300">
-              <Zap className="h-3 w-3" />
-              Lv {level.level} · {level.title}
+        {/* Fixed height card: a single title line plus one bar, so it fits the
+            17rem rail without wrapping or squeezing the nav. */}
+        <Link
+          href="/dashboard/rewards"
+          className="mt-1 block shrink-0 rounded-2xl border border-white/[0.07] bg-gradient-to-br from-mint-400/[0.09] to-plum-500/[0.09] p-3 transition hover:border-mint-400/30"
+        >
+          <div className="flex items-center gap-2.5">
+            <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-mint-400/15 text-mint-300">
+              <Zap className="h-4 w-4" />
             </span>
-            <span className="num text-[10px] text-slate-500">{Math.round(level.progress)}%</span>
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-xs font-semibold leading-tight text-white">
+                Lv {level.level} · {level.title}
+              </p>
+              <p className="mt-1 truncate text-[10px] leading-none text-slate-500">
+                {level.nextXp ? `${level.xpToNext.toLocaleString()} XP to ${level.nextTitle}` : 'Max tier · priority payouts'}
+              </p>
+            </div>
+            <span className="num shrink-0 text-[11px] font-semibold text-mint-300">{level.progress}%</span>
           </div>
           <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-white/[0.08]">
-            <div className="h-full rounded-full bg-gradient-to-r from-mint-500 to-mint-300" style={{ width: `${level.progress}%` }} />
+            <div
+              className="h-full rounded-full bg-gradient-to-r from-mint-500 to-mint-300 transition-[width] duration-700"
+              style={{ width: `${level.progress}%` }}
+            />
           </div>
-          <p className="mt-1.5 text-[10px] leading-relaxed text-slate-500">
-            {level.nextXp ? `${level.xpToNext} XP to ${level.nextTitle}` : 'Max tier · priority payouts'}
-          </p>
-        </div>
+        </Link>
 
-        <div className="mt-3 flex items-center gap-2.5 rounded-xl border border-white/[0.06] bg-white/[0.02] px-3 py-2.5">
+        <div className="mt-2 flex shrink-0 items-center gap-2.5 rounded-xl border border-white/[0.06] bg-white/[0.02] px-3 py-2.5">
           <span
             className={`grid h-8 w-8 shrink-0 place-items-center rounded-lg font-display text-sm font-semibold ${
               isOwner ? 'bg-gold/20 text-gold' : 'bg-plum-500/20 text-plum-200'
@@ -223,140 +238,144 @@ export function DashboardShell({
         </div>
       </aside>
 
-      <header className="sticky top-0 z-50 border-b border-white/[0.06] bg-ink-950/95 pt-[env(safe-area-inset-top)] lg:bg-ink-950/90 lg:backdrop-blur-xl">
-        <div className="flex h-14 items-center gap-2 px-4 sm:h-16 sm:px-6">
-          <Link href="/dashboard" className="flex items-center gap-2 lg:hidden">
-            <span className="grid h-8 w-8 place-items-center rounded-lg bg-mint-400 font-display text-sm font-bold text-ink-950">
-              C
-            </span>
-          </Link>
-
-          <button
-            type="button"
-            onClick={() => setPaletteOpen(true)}
-            className="grid h-9 w-9 place-items-center rounded-xl border border-white/10 bg-white/[0.03] text-slate-400 transition hover:text-white sm:hidden"
-            aria-label="Search"
-          >
-            <Search className="h-4 w-4" />
-          </button>
-
-          <div className="hidden items-center gap-2 lg:flex">
-            <span className="label">Available</span>
-            <span className="num text-lg font-semibold text-white">{formatCents(snapshot.balanceCents)}</span>
-            <span className={`h-1.5 w-1.5 rounded-full ${connected ? 'animate-pulse bg-mint-400' : 'bg-slate-600'}`} />
-          </div>
-
-          <div className="ml-auto flex items-center gap-2">
-            {/* Balance stays one tap from cashout on phones, where the sidebar
-                (and its balance) is hidden. */}
-            <Link
-              href="/dashboard/cashout"
-              className="flex items-center gap-1 rounded-full border border-mint-400/25 bg-mint-400/10 px-2.5 py-1.5 transition active:scale-95 lg:hidden"
-              aria-label={`Balance ${formatCents(snapshot.balanceCents)} — cash out`}
-            >
-              <span className="num text-xs font-semibold text-mint-300">{formatCents(snapshot.balanceCents)}</span>
-              <ArrowUpRight className="h-3 w-3 text-mint-300/70" />
+      <div className="flex min-w-0 flex-1 flex-col">
+        {/* No backdrop-filter here: a blur on a sticky bar is the usual cause of
+            jumpy headers while scrolling on phones. */}
+        <header className="sticky top-0 z-50 shrink-0 border-b border-white/[0.06] bg-ink-950/95 pt-[env(safe-area-inset-top)]">
+          <div className="flex h-14 items-center gap-2 px-4 sm:h-16 sm:px-6">
+            <Link href="/dashboard" className="flex items-center gap-2 lg:hidden">
+              <span className="grid h-8 w-8 place-items-center rounded-lg bg-mint-400 font-display text-sm font-bold text-ink-950">
+                C
+              </span>
             </Link>
-            {adminAccess && (
+
+            <button
+              type="button"
+              onClick={() => setPaletteOpen(true)}
+              className="grid h-9 w-9 place-items-center rounded-xl border border-white/10 bg-white/[0.03] text-slate-400 transition hover:text-white sm:hidden"
+              aria-label="Search"
+            >
+              <Search className="h-4 w-4" />
+            </button>
+
+            <div className="hidden items-center gap-2 lg:flex">
+              <span className="label">Available</span>
+              <span className="num text-lg font-semibold text-white">{formatCents(snapshot.balanceCents)}</span>
+              <span className={`h-1.5 w-1.5 rounded-full ${connected ? 'animate-pulse bg-mint-400' : 'bg-slate-600'}`} />
+            </div>
+
+            <div className="ml-auto flex items-center gap-2">
+              {/* Balance stays one tap from cashout on phones, where the sidebar
+                  (and its balance) is hidden. */}
               <Link
-                href="/dashboard/admin"
-                className="flex items-center gap-1.5 rounded-xl border border-gold/25 bg-gold/10 px-2.5 py-2 text-[11px] font-semibold text-gold transition hover:bg-gold/20"
-                aria-label="Owner console"
+                href="/dashboard/cashout"
+                className="flex items-center gap-1 rounded-full border border-mint-400/25 bg-mint-400/10 px-2.5 py-1.5 transition active:scale-95 lg:hidden"
+                aria-label={`Balance ${formatCents(snapshot.balanceCents)} — cash out`}
               >
-                <Crown className="h-3.5 w-3.5" />
-                <span className="hidden sm:inline">Owner</span>
-                {snapshot.adminUnread > 0 && (
-                  <span className="grid h-4 min-w-4 place-items-center rounded-full bg-gold px-1 text-[9px] font-bold text-ink-950">
-                    {snapshot.adminUnread > 99 ? '99+' : snapshot.adminUnread}
-                  </span>
-                )}
+                <span className="num text-xs font-semibold text-mint-300">{formatCents(snapshot.balanceCents)}</span>
+                <ArrowUpRight className="h-3 w-3 text-mint-300/70" />
               </Link>
-            )}
-            <Link
-              href="/dashboard/cashout"
-              className="hidden items-center gap-1.5 rounded-xl bg-mint-400/15 px-3 py-2 text-xs font-semibold text-mint-300 transition hover:bg-mint-400/25 sm:flex"
-            >
-              Cash out
-              <ArrowUpRight className="h-3.5 w-3.5" />
-            </Link>
-            <NotificationBell />
-
-            <div className="relative">
-              <button
-                type="button"
-                onClick={() => setMenuOpen((value) => !value)}
-                className="grid h-9 w-9 place-items-center rounded-xl bg-plum-500/20 font-display text-sm font-semibold text-plum-200 ring-1 ring-white/10 transition hover:ring-white/25"
-                aria-label="Account menu"
-                aria-haspopup="true"
-                aria-expanded={menuOpen}
-              >
-                {account.username.slice(0, 1).toUpperCase()}
-              </button>
-              {menuOpen && (
-                <>
-                  <button type="button" className="fixed inset-0 z-40 cursor-default" onClick={() => setMenuOpen(false)} aria-hidden />
-                  <div className="absolute right-0 top-11 z-50 w-60 animate-pop-in overflow-hidden rounded-2xl border border-white/10 bg-ink-900 shadow-[0_28px_70px_-24px_rgba(0,0,0,0.95)] ring-1 ring-black/40">
-                    <div className="border-b border-white/[0.06] px-4 py-3">
-                      <p className="text-sm font-medium text-white">{account.username}</p>
-                      <p className="truncate text-[11px] text-slate-500">{account.email}</p>
-                      <p className="mt-1.5 font-mono text-[10px] text-slate-600">ref · {account.referralCode}</p>
-                    </div>
-                    <Link href="/dashboard/settings" className="flex items-center gap-2 px-4 py-2.5 text-xs text-slate-300 transition hover:bg-white/[0.04]">
-                      <Settings className="h-3.5 w-3.5" /> Account settings
-                    </Link>
-                    <Link href="/install" className="flex items-center gap-2 px-4 py-2.5 text-xs text-slate-300 transition hover:bg-white/[0.04]">
-                      <Download className="h-3.5 w-3.5" /> Install app
-                    </Link>
-                    <Link href="/dashboard/security" className="flex items-center gap-2 px-4 py-2.5 text-xs text-slate-300 transition hover:bg-white/[0.04]">
-                      <Bell className="h-3.5 w-3.5" /> Security center
-                    </Link>
-                    {adminAccess && (
-                      <Link
-                        href="/dashboard/admin"
-                        className="flex items-center gap-2 border-t border-white/[0.06] px-4 py-2.5 text-xs font-semibold text-gold transition hover:bg-gold/10"
-                      >
-                        <Crown className="h-3.5 w-3.5" /> Owner console
-                        <span className="ml-auto rounded-full bg-gold/15 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide">
-                          {liveRole}
-                        </span>
-                      </Link>
-                    )}
-                    <button
-                      type="button"
-                      onClick={logout}
-                      className="flex w-full items-center gap-2 border-t border-white/[0.06] px-4 py-2.5 text-xs text-coral transition hover:bg-coral/10"
-                    >
-                      <LogOut className="h-3.5 w-3.5" /> Sign out
-                    </button>
-                  </div>
-                </>
+              {adminAccess && (
+                <Link
+                  href="/dashboard/admin"
+                  className="flex items-center gap-1.5 rounded-xl border border-gold/25 bg-gold/10 px-2.5 py-2 text-[11px] font-semibold text-gold transition hover:bg-gold/20"
+                  aria-label="Owner console"
+                >
+                  <Crown className="h-3.5 w-3.5" />
+                  <span className="hidden sm:inline">Owner</span>
+                  {snapshot.adminUnread > 0 && (
+                    <span className="grid h-4 min-w-4 place-items-center rounded-full bg-gold px-1 text-[9px] font-bold text-ink-950">
+                      {snapshot.adminUnread > 99 ? '99+' : snapshot.adminUnread}
+                    </span>
+                  )}
+                </Link>
               )}
+              <Link
+                href="/dashboard/cashout"
+                className="hidden items-center gap-1.5 rounded-xl bg-mint-400/15 px-3 py-2 text-xs font-semibold text-mint-300 transition hover:bg-mint-400/25 sm:flex"
+              >
+                Cash out
+                <ArrowUpRight className="h-3.5 w-3.5" />
+              </Link>
+              <NotificationBell />
+
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => setMenuOpen((value) => !value)}
+                  className="grid h-9 w-9 place-items-center rounded-xl bg-plum-500/20 font-display text-sm font-semibold text-plum-200 ring-1 ring-white/10 transition hover:ring-white/25"
+                  aria-label="Account menu"
+                  aria-haspopup="true"
+                  aria-expanded={menuOpen}
+                >
+                  {account.username.slice(0, 1).toUpperCase()}
+                </button>
+                {menuOpen && (
+                  <>
+                    <button type="button" className="fixed inset-0 z-40 cursor-default" onClick={() => setMenuOpen(false)} aria-hidden />
+                    <div className="absolute right-0 top-11 z-50 w-60 animate-pop-in overflow-hidden rounded-2xl border border-white/10 bg-ink-900 shadow-[0_28px_70px_-24px_rgba(0,0,0,0.95)] ring-1 ring-black/40">
+                      <div className="border-b border-white/[0.06] px-4 py-3">
+                        <p className="text-sm font-medium text-white">{account.username}</p>
+                        <p className="truncate text-[11px] text-slate-500">{account.email}</p>
+                        <p className="mt-1.5 font-mono text-[10px] text-slate-600">ref · {account.referralCode}</p>
+                      </div>
+                      <Link href="/dashboard/settings" className="flex items-center gap-2 px-4 py-2.5 text-xs text-slate-300 transition hover:bg-white/[0.04]">
+                        <Settings className="h-3.5 w-3.5" /> Account settings
+                      </Link>
+                      <Link href="/install" className="flex items-center gap-2 px-4 py-2.5 text-xs text-slate-300 transition hover:bg-white/[0.04]">
+                        <Download className="h-3.5 w-3.5" /> Install app
+                      </Link>
+                      <Link href="/dashboard/security" className="flex items-center gap-2 px-4 py-2.5 text-xs text-slate-300 transition hover:bg-white/[0.04]">
+                        <Bell className="h-3.5 w-3.5" /> Security center
+                      </Link>
+                      {adminAccess && (
+                        <Link
+                          href="/dashboard/admin"
+                          className="flex items-center gap-2 border-t border-white/[0.06] px-4 py-2.5 text-xs font-semibold text-gold transition hover:bg-gold/10"
+                        >
+                          <Crown className="h-3.5 w-3.5" /> Owner console
+                          <span className="ml-auto rounded-full bg-gold/15 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide">
+                            {liveRole}
+                          </span>
+                        </Link>
+                      )}
+                      <button
+                        type="button"
+                        onClick={logout}
+                        className="flex w-full items-center gap-2 border-t border-white/[0.06] px-4 py-2.5 text-xs text-coral transition hover:bg-coral/10"
+                      >
+                        <LogOut className="h-3.5 w-3.5" /> Sign out
+                      </button>
+                    </div>
+                  </>
+                )}
+              </div>
             </div>
           </div>
-        </div>
-      </header>
+        </header>
 
-      <main id="dashboard-main" className="mx-auto w-full max-w-6xl px-4 pb-28 pt-5 sm:px-6 sm:pt-6 lg:pb-12">
-        <InstallPrompt />
-        <ApprovalBanner />
-        {frozen && (
-          <div className="mb-5 flex flex-col gap-2 rounded-2xl border border-sky-400/25 bg-sky-400/[0.07] px-4 py-3 sm:flex-row sm:items-center">
-            <span className="flex items-center gap-2 text-sm font-semibold text-sky-200">
-              <Snowflake className="h-4 w-4 shrink-0" /> Account frozen
-            </span>
-            <p className="text-xs leading-relaxed text-slate-400 sm:ml-auto sm:text-right">
-              {liveReason || 'Earning and cashouts are paused while we review your account.'}
-            </p>
-            <Link
-              href="/suspended"
-              className="shrink-0 text-[11px] font-semibold text-sky-200 underline-offset-2 hover:underline"
-            >
-              View status
-            </Link>
-          </div>
-        )}
-        {children}
-      </main>
+        <main id="dashboard-main" className="mx-auto w-full max-w-6xl px-4 pb-28 pt-5 sm:px-6 sm:pt-6 lg:pb-12">
+          <InstallPrompt />
+          <ApprovalBanner />
+          {frozen && (
+            <div className="mb-5 flex flex-col gap-2 rounded-2xl border border-sky-400/25 bg-sky-400/[0.07] px-4 py-3 sm:flex-row sm:items-center">
+              <span className="flex items-center gap-2 text-sm font-semibold text-sky-200">
+                <Snowflake className="h-4 w-4 shrink-0" /> Account frozen
+              </span>
+              <p className="text-xs leading-relaxed text-slate-400 sm:ml-auto sm:text-right">
+                {liveReason || 'Earning and cashouts are paused while we review your account.'}
+              </p>
+              <Link
+                href="/suspended"
+                className="shrink-0 text-[11px] font-semibold text-sky-200 underline-offset-2 hover:underline"
+              >
+                View status
+              </Link>
+            </div>
+          )}
+          {children}
+        </main>
+      </div>
 
       {/* Solid background instead of a blur: this bar is mobile-only, and a
           full-width backdrop-filter is one of the most expensive things a phone
@@ -385,7 +404,11 @@ export function DashboardShell({
           <button
             type="button"
             onClick={() => setMoreOpen(true)}
-            className="relative flex min-h-[3.5rem] flex-col items-center justify-center gap-1 text-[10px] font-medium text-slate-500 active:scale-95"
+            aria-label="More sections"
+            aria-expanded={moreOpen}
+            className={`relative flex min-h-[3.5rem] flex-col items-center justify-center gap-1 text-[10px] font-medium transition active:scale-95 ${
+              moreOpen ? 'text-mint-300' : 'text-slate-500'
+            }`}
           >
             <span className="flex items-center gap-[3px]">
               <span className="h-1 w-1 rounded-full bg-current" />
@@ -408,6 +431,34 @@ export function DashboardShell({
                 <X className="h-4 w-4" />
               </button>
             </div>
+
+            {/* The rail (and its level card) is desktop-only, so phones get the
+                same progress readout here. */}
+            <Link
+              href="/dashboard/rewards"
+              onClick={() => setMoreOpen(false)}
+              className="mt-3 block rounded-xl border border-white/[0.07] bg-gradient-to-br from-mint-400/[0.09] to-plum-500/[0.09] px-3 py-2.5"
+            >
+              <div className="flex items-center gap-2">
+                <Zap className="h-3.5 w-3.5 shrink-0 text-mint-300" />
+                <p className="min-w-0 flex-1 truncate text-xs font-semibold text-white">
+                  Lv {level.level} · {level.title}
+                </p>
+                <span className="num shrink-0 text-[10px] font-semibold text-mint-300">{level.progress}%</span>
+                <ChevronRight className="h-3.5 w-3.5 shrink-0 text-slate-600" />
+              </div>
+              <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-white/[0.08]">
+                <div
+                  className="h-full rounded-full bg-gradient-to-r from-mint-500 to-mint-300"
+                  style={{ width: `${level.progress}%` }}
+                />
+              </div>
+              <p className="mt-1.5 text-[10px] leading-relaxed text-slate-500">
+                {level.nextXp
+                  ? `${level.xpToNext.toLocaleString()} XP to ${level.nextTitle} · ${level.xp.toLocaleString()} XP earned`
+                  : 'Max tier · priority payouts'}
+              </p>
+            </Link>
 
             <div className="mt-3 grid grid-cols-2 gap-2">
               {groups.flatMap((group) => group.items).map((item) => {

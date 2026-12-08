@@ -51,7 +51,12 @@ export function computeCashoutRule(account: {
   };
 }
 
+const APPROVAL_DEDUPE = 'login-approval:';
+
 export function notificationView(row: any): NotificationView {
+  // Sign-in approvals store their id in the dedupe key, which lets the inbox
+  // offer Approve/Deny without a second lookup or a schema change.
+  const dedupe = typeof row.dedupe_key === 'string' ? row.dedupe_key : '';
   return {
     id: row.id,
     type: row.type,
@@ -62,12 +67,13 @@ export function notificationView(row: any): NotificationView {
     priority: row.priority ?? 'normal',
     readAt: row.read_at ? new Date(row.read_at).toISOString() : null,
     createdAt: new Date(row.created_at).toISOString(),
+    approvalId: dedupe.startsWith(APPROVAL_DEDUPE) ? dedupe.slice(APPROVAL_DEDUPE.length) : null,
   };
 }
 
 export async function getNotifications(accountId: string, limit = 8): Promise<NotificationView[]> {
   const rows = await query<any>(
-    `select id, type, title, body, url, icon, priority, read_at, created_at
+    `select id, type, title, body, url, icon, priority, dedupe_key, read_at, created_at
        from notifications
       where account_id = $1
       order by created_at desc
@@ -130,7 +136,8 @@ export async function getWalletSnapshot(accountId: string): Promise<WalletSnapsh
                from offer_progress p where p.account_id = a.id) as progress,
             (select coalesce(json_agg(json_build_object(
                       'id', n.id, 'type', n.type, 'title', n.title, 'body', n.body, 'url', n.url,
-                      'icon', n.icon, 'priority', n.priority, 'read_at', n.read_at, 'created_at', n.created_at
+                      'icon', n.icon, 'priority', n.priority, 'dedupe_key', n.dedupe_key,
+                      'read_at', n.read_at, 'created_at', n.created_at
                     ) order by n.created_at desc), '[]'::json)
                from (select * from notifications
                       where account_id = a.id
