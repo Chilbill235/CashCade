@@ -24,7 +24,29 @@ export type PushPayload = {
 
 export type PushResult = { delivered: number; failed: number };
 
-type SubRow = { endpoint: string; p256dh: string; auth: string };
+type SubRow = {
+  endpoint: string;
+  p256dh: string;
+  auth: string;
+  device_id: string | null;
+  user_agent: string | null;
+};
+
+export type PushTargeting = {
+  /**
+   * Only these devices, when known. A sign-in approval goes to the device that
+   * is already signed in on the account, not to every device the account owns.
+   */
+  deviceIds?: string[];
+  /** Never notify the device that is performing the action right now. */
+  excludeDeviceId?: string | null;
+  /**
+   * Browser signature of the device performing the action. Only used for rows
+   * saved before subscriptions carried a device id — without it those legacy
+   * devices still received their own approval prompt.
+   */
+  excludeUserAgent?: string | null;
+};
 
 let vapidConfigured = false;
 
@@ -202,20 +224,40 @@ function absoluteUrl(path: string | undefined): string | undefined {
 export async function sendPushToAccount(
   accountId: string,
   payload: PushPayload,
-  options: { priority?: 'normal' | 'high'; skipLog?: boolean } = {},
+  options: { priority?: 'normal' | 'high'; skipLog?: boolean } & PushTargeting = {},
 ): Promise<PushResult> {
   if (!ensureVapid()) return { delivered: 0, failed: 0 };
 
   let subs: SubRow[] = [];
   try {
-    subs = await query<SubRow>(`select endpoint, p256dh, auth from push_subscriptions where account_id = $1`, [
-      accountId,
-    ]);
+    subs = await query<SubRow>(
+      `select endpoint, p256dh, auth, device_id, user_agent from push_subscriptions where account_id = $1`,
+      [accountId],
+    );
   } catch (error) {
     console.warn('[push] subscription lookup failed', error);
     return { delivered: 0, failed: 0 };
   }
   if (!subs.length) return { delivered: 0, failed: 0 };
+
+  // Targeting: the browser that is signing in must never receive its own
+  // approval prompt (that is the bug this guards against), and when we know
+  // which devices hold the approver session, only those are notified.
+  const exclude = options.excludeDeviceId ?? null;
+  const excludeUA = options.excludeUserAgent ?? null;
+  const allow = (options.deviceIds ?? []).filter(Boolean);
+  let targets = subs.filter((sub) => {
+    if (exclude && sub.device_id === exclude) return false;
+    if (!sub.device_id && excludeUA && (sub.user_agent ?? '') === excludeUA) return false;
+    return true;
+  });
+  if (allow.length) {
+    const matched = targets.filter((sub) => sub.device_id && allow.includes(sub.device_id));
+    // Fall back to the wider list only when no approver device is subscribed,
+    // so an older row without a device id never swallows the prompt.
+    if (matched.length) targets = matched;
+  }
+  if (!targets.length) return { delivered: 0, failed: 0 };
 
   const target = payload.url ?? '/dashboard';
   const body = JSON.stringify({
@@ -241,7 +283,7 @@ export async function sendPushToAccount(
   let failed = 0;
 
   await Promise.allSettled(
-    subs.map(async (sub) => {
+    targets.map(async (sub) => {
       const result = await deliver(sub, body, payload, options.priority ?? 'normal');
       if (result.ok) {
         delivered += 1;

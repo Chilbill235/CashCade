@@ -46,6 +46,13 @@ export async function raiseOwnerAlert(input: {
   accountId?: string | null;
   dedupeKey?: string | null;
   meta?: Record<string, unknown>;
+  /**
+   * Push this alert to the triggering account as well. It is the right default
+   * for money movement: when the owner is the one cashing out, their own phone
+   * still needs the prompt. Otherwise the trigger account is skipped because it
+   * already receives its own user notification.
+   */
+  includeAccount?: boolean;
 }): Promise<number | null> {
   try {
     const rows = await query<{ id: number }>(
@@ -72,10 +79,13 @@ export async function raiseOwnerAlert(input: {
       try {
         // Do not push the owner alert back to the account that triggered it:
         // that account already receives its own user notification, so sending
-        // both would be a duplicate. The in-app owner feed still records it.
+        // both would be a duplicate — unless the alert is about that account's
+        // own money moving, where the prompt is the point.
         const owners = await query<{ id: string }>(
-          `select id from accounts where role = 'owner' and ($1::uuid is null or id <> $1::uuid)`,
-          [input.accountId ?? null],
+          `select id from accounts
+            where role = 'owner'
+              and ($1::uuid is null or $2::boolean or id <> $1::uuid)`,
+          [input.accountId ?? null, input.includeAccount === true],
         );
         await Promise.allSettled(
           owners.map(async (owner) => {
@@ -99,7 +109,7 @@ export async function raiseOwnerAlert(input: {
                 icon: '/icon.svg',
                 kind: 'system',
                 requireInteraction: input.severity === 'critical',
-                actions: [{ action: 'open', title: 'Open console' }],
+                actions: [{ action: 'open', title: input.includeAccount ? 'Open payout' : 'Open console' }],
               },
               { priority: input.severity === 'critical' || input.severity === 'warning' ? 'high' : 'normal' },
             );

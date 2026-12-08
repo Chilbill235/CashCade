@@ -151,6 +151,16 @@ create table if not exists push_subscriptions (
 );
 create index if not exists push_subscriptions_account_idx on push_subscriptions (account_id);
 
+-- Which browser/device a subscription belongs to. Sign-in approvals are pushed
+-- only to the device that is already signed in, never to the browser asking.
+alter table push_subscriptions add column if not exists device_id text;
+-- Readable identity ("Chrome on Windows", "Safari on iPhone") so the account
+-- owner can see exactly which devices receive pushes, and approvals can say
+-- which device is asking.
+alter table push_subscriptions add column if not exists device_label text;
+alter table push_subscriptions add column if not exists platform text;
+create index if not exists push_subscriptions_device_idx on push_subscriptions (account_id, device_id);
+
 create table if not exists events (
   id bigserial primary key,
   account_id uuid references accounts(id) on delete cascade,

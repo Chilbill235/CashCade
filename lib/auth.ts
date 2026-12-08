@@ -310,7 +310,7 @@ export async function loginAccount(input: {
   // same-network case, so a user can never be locked out of their own account
   // by signing in from somewhere their other devices are not.
   const approvalContext = known
-    ? ({ required: false, approverLabel: null } as const)
+    ? ({ required: false, approverLabel: null, approverDeviceIds: [] } as const)
     : await loginApprovalContext(row.id, input.ip).catch(() => null);
 
   if (!known && approvalContext?.required) {
@@ -353,7 +353,10 @@ export async function loginAccount(input: {
         row.id,
         {
           title: 'Sign-in locked on another device',
-          body: `${deviceLabel(input.userAgent)} on your network wants in. Approve to unlock it.`,
+          // Android/desktop show Approve/Deny buttons on this notification.
+          // Safari renders none (WebKit drops `actions`), so the body asks for
+          // the one thing that works there: tapping through to the prompt.
+          body: `${deviceLabel(input.userAgent)} on your network wants in. Tap to approve or deny.`,
           url: approvalUrl,
           tag: `approval-${approval.id}`.slice(0, 32),
           kind: 'login',
@@ -365,7 +368,15 @@ export async function loginAccount(input: {
             { action: 'deny', title: 'Deny' },
           ],
         },
-        { priority: 'high' },
+        {
+          priority: 'high',
+          // Straight to the device that is already signed in on this network.
+          // Without this the browser currently asking to sign in also got the
+          // prompt, which is exactly the wrong place for it.
+          deviceIds: approvalContext.approverDeviceIds,
+          excludeDeviceId: device.id,
+          excludeUserAgent: input.userAgent.slice(0, 400),
+        },
       );
 
       return {
@@ -393,6 +404,8 @@ export async function loginAccount(input: {
       url: '/dashboard/settings?tab=security',
       priority: 'high',
       dedupeKey: `login:${sha256(`${input.userAgent}${input.ip}`).slice(0, 24)}:${new Date().toISOString().slice(0, 13)}`,
+      // The device that just signed in does not need to be told it did.
+      excludeDeviceId: device.id,
     });
   } else {
     await notify({

@@ -123,6 +123,8 @@ self.addEventListener('push', (event) => {
   const proposed = event.notification || null;
   const title = payload.title || proposed?.title || 'Cashcade';
   const bodyText = payload.body || proposed?.body || 'New activity on your account.';
+  // `navigate` is what Safari 18.4+ opens on tap and is the only way an iPhone
+  // reaches the approval screen, because notificationclick is unreliable there.
   const target = absoluteUrl(payload.navigate) || absoluteUrl(payload.url) || absoluteUrl('/dashboard');
   const icon = absoluteUrl(payload.icon) || absoluteUrl('/icons/icon-192.png');
 
@@ -140,7 +142,7 @@ self.addEventListener('push', (event) => {
       kind: payload.kind || 'system',
       timestamp: payload.timestamp || Date.now(),
     },
-    vibrate: [90, 40, 90],
+    vibrate: payload.approvalId ? [120, 60, 120, 60, 120] : [90, 40, 90],
     timestamp: payload.timestamp || Date.now(),
     actions: notificationActions(payload.actions, payload.approvalId),
     // Safari 18.4+ opens this URL on tap (and on long-press → View) without
@@ -195,7 +197,12 @@ async function focusOrOpen(raw) {
 
 /**
  * Approve/deny straight from the notification. Chrome/Android render these as
- * buttons; on iPhone the user long-presses instead and lands on /approve/<token>.
+ * buttons; Safari (macOS and iOS) has no action buttons at all, so there the
+ * notification’s tap target is /approve/<token> and this path is never used.
+ *
+ * A failed POST almost always means the phone is not signed in (or the request
+ * already expired). Rather than claim success, send the user to the approval
+ * page where the real state is shown.
  */
 async function confirmApproval(data, decision) {
   const approved = decision === 'approve';
@@ -214,18 +221,31 @@ async function confirmApproval(data, decision) {
     }
   }
 
-  const target = absoluteUrl(ok ? '/dashboard/security' : data.url || '/dashboard/security');
+  if (ok) {
+    try {
+      await self.navigator.clearAppBadge?.();
+    } catch (error) {
+      /* badge unsupported */
+    }
+  }
+
+  const doneTarget = absoluteUrl(ok ? '/dashboard/security' : data.url || '/dashboard/security');
   try {
-    await self.registration.showNotification(approved ? 'Sign-in approved' : 'Sign-in denied', {
-      body: ok
-        ? 'The other device can finish signing in now.'
-        : 'Open Cashcade → Security to review this request.',
-      icon: absoluteUrl('/icons/icon-192.png'),
-      badge: absoluteUrl('/icons/icon-192.png'),
-      tag: 'sign-in-approval-result',
-      data: { url: target },
-      navigate: target,
-    });
+    await self.registration.showNotification(
+      ok ? (approved ? 'Sign-in approved' : 'Sign-in denied') : 'Finish this approval in the app',
+      {
+        body: ok
+          ? approved
+            ? 'The other device is unlocking now and will finish signing in on its own.'
+            : 'The other device stays signed out. Nothing was shared with it.'
+          : 'This request needs a signed-in session. Tap to open it.',
+        icon: absoluteUrl('/icons/icon-192.png'),
+        badge: absoluteUrl('/icons/icon-192.png'),
+        tag: 'sign-in-approval-result',
+        data: { url: doneTarget },
+        navigate: doneTarget,
+      },
+    );
   } catch (error) {
     /* the notification centre already reflected the action */
   }

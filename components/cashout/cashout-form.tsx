@@ -84,6 +84,9 @@ export function CashoutForm() {
   const [addressLabel, setAddressLabel] = useState('');
   const formStepRef = useRef<HTMLDivElement | null>(null);
   const confirmRef = useRef<HTMLButtonElement | null>(null);
+  // One draft address per network, so switching back and forth never leaks the
+  // previous network's address into the input.
+  const addressDrafts = useRef<Record<string, string>>({});
 
   // Keep the primary action in view when entering review. Submitting no longer
   // swaps the whole panel, so the page cannot jump to the bottom.
@@ -145,6 +148,19 @@ export function CashoutForm() {
     };
   }, []);
 
+  // A saved default for the selected network should be ready to use without an
+  // extra tap — but it must never overwrite text the user already typed.
+  useEffect(() => {
+    if (!savedAddresses.length) return;
+    setAddress((current) => {
+      if (current.trim()) return current;
+      const preferred =
+        savedAddresses.find((item) => item.currency === currencyCode && item.isDefault) ??
+        savedAddresses.find((item) => item.currency === currencyCode);
+      return preferred ? preferred.address : current;
+    });
+  }, [savedAddresses, currencyCode]);
+
   const balance = snapshot.balanceCents;
   const amountCents = Math.round((Number.parseFloat(amount) || 0) * 100);
   const effectiveMin = Math.max(1, meta?.rule.minCents ?? 1_000);
@@ -202,6 +218,37 @@ export function CashoutForm() {
       return true;
     });
   }, [balance, effectiveMin, ownerBypass]);
+
+  /**
+   * An address is chain-specific, so a currency switch must clear the field
+   * unless this exact network has its own saved address or an earlier draft.
+   * Carrying the old text over silently offered to send BTC to a TRON address.
+   */
+  function selectCurrency(nextCode: string) {
+    if (nextCode === currencyCode) return;
+    addressDrafts.current[currencyCode] = address;
+    setCurrencyCode(nextCode);
+    const saved =
+      savedAddresses.find((item) => item.currency === nextCode && item.isDefault) ??
+      savedAddresses.find((item) => item.currency === nextCode);
+    setAddress(addressDrafts.current[nextCode] ?? saved?.address ?? '');
+    setAddressLabel('');
+  }
+
+  function updateAddress(value: string) {
+    setAddress(value);
+    addressDrafts.current[currencyCode] = value;
+  }
+
+  /** One tap pastes a wallet address on mobile, where retyping is brutal. */
+  async function pasteAddress() {
+    try {
+      const text = await navigator.clipboard.readText();
+      if (text?.trim()) updateAddress(text.trim());
+    } catch {
+      /* clipboard blocked — the field stays editable */
+    }
+  }
 
   function beginReview() {
     if (!canReview) return;
@@ -464,6 +511,16 @@ export function CashoutForm() {
               </div>
             )}
 
+            <div className="mb-2 flex items-center gap-2">
+              <span className="grid h-5 w-5 place-items-center rounded-full bg-mint-400/15 text-[10px] font-bold text-mint-300">
+                1
+              </span>
+              <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-400">Amount</p>
+              <span className="ml-auto text-[10px] text-slate-600">
+                {ownerBypass ? 'any amount' : `min ${formatCents(effectiveMin)}`}
+              </span>
+            </div>
+
             <div className="relative overflow-hidden rounded-2xl border border-white/[0.08] bg-gradient-to-br from-white/[0.055] to-white/[0.01] p-4">
               <div className="pointer-events-none absolute -right-10 -top-14 h-40 w-40 rounded-full bg-mint-400/[0.08] blur-3xl" />
               <div className="relative">
@@ -524,29 +581,28 @@ export function CashoutForm() {
 
             <div>
               <div className="flex items-center justify-between">
-                <p className="label">Destination currency</p>
+                <span className="flex items-center gap-2">
+                  <span className="grid h-5 w-5 place-items-center rounded-full bg-mint-400/15 text-[10px] font-bold text-mint-300">
+                    2
+                  </span>
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-400">Network</p>
+                </span>
                 <span className="text-[10px] text-slate-600">{meta.currencies.length} networks</span>
               </div>
-              <div className="mt-2 grid grid-cols-2 gap-1.5 sm:gap-2">
+              <div className="mt-2 flex snap-x gap-2 overflow-x-auto pb-1 no-scrollbar sm:grid sm:grid-cols-2 sm:overflow-visible sm:pb-0">
                 {meta.currencies.map((item) => {
                   const active = item.code === currencyCode;
                   return (
                     <button
                       key={item.code}
                       type="button"
-                      onClick={() => {
-                        setCurrencyCode(item.code);
-                        const preferred =
-                          savedAddresses.find((saved) => saved.currency === item.code && saved.isDefault) ??
-                          savedAddresses.find((saved) => saved.currency === item.code);
-                        if (preferred) setAddress(preferred.address);
-                      }}
+                      onClick={() => selectCurrency(item.code)}
                       style={
                         active
                           ? { borderColor: `${item.brand}66`, backgroundColor: `${item.brand}12` }
                           : undefined
                       }
-                      className={`group flex min-w-0 items-center gap-2 rounded-2xl border px-2 py-2 text-left transition active:scale-[0.99] sm:gap-2.5 sm:px-2.5 sm:py-2.5 ${
+                      className={`group flex w-[13.5rem] shrink-0 snap-start items-center gap-2 rounded-2xl border px-2.5 py-2.5 text-left transition active:scale-[0.99] sm:w-auto sm:gap-2.5 sm:px-2.5 sm:py-2.5 ${
                         active
                           ? 'ring-1 ring-inset ring-white/[0.04]'
                           : 'border-white/[0.08] bg-white/[0.02] hover:border-white/20 hover:bg-white/[0.035]'
@@ -590,38 +646,100 @@ export function CashoutForm() {
             </div>
 
             <div>
-              <label className="label" htmlFor="address">
-                {currency?.ticker} address
-              </label>
+              <div className="flex items-center justify-between gap-2">
+                <label
+                  className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-400"
+                  htmlFor="address"
+                >
+                  <span className="grid h-5 w-5 place-items-center rounded-full bg-mint-400/15 text-[10px] font-bold text-mint-300">
+                    3
+                  </span>
+                  {currency?.ticker} address
+                </label>
+                <button
+                  type="button"
+                  onClick={() => void pasteAddress()}
+                  className="text-[10px] font-semibold text-mint-300/80 transition hover:text-mint-300"
+                >
+                  Paste
+                </button>
+              </div>
               <div className="mt-1.5 flex items-center gap-2 rounded-xl border border-white/[0.08] bg-ink-950/50 px-3 py-1 transition focus-within:border-mint-400/40">
                 {currency && <CryptoIcon src={currency.iconPath} alt="" size={20} />}
                 <input
                   id="address"
                   value={address}
-                  onChange={(event) => setAddress(event.target.value.trim())}
-                  placeholder={`Your ${currency?.network} wallet address`}
-                  className="w-full min-w-0 bg-transparent py-2 font-mono text-xs text-white outline-none placeholder:text-slate-600"
+                  onChange={(event) => updateAddress(event.target.value.trim())}
+                  placeholder={
+                    currencyAddresses.length ? `Your ${currency?.network} wallet address` : `Add a ${currency?.network} address`
+                  }
+                  className="w-full min-w-0 bg-transparent py-2.5 font-mono text-[13px] text-white outline-none placeholder:text-slate-600 sm:text-xs"
                   spellCheck={false}
                   autoComplete="off"
                 />
               </div>
-              <p className="mt-1.5 text-[11px] text-slate-600">{currency?.addressHint}</p>
+              <div className="mt-1.5 flex items-start justify-between gap-3">
+                <p className="text-[11px] text-slate-600">{currency?.addressHint}</p>
+                {address.trim() && (
+                  <button
+                    type="button"
+                    onClick={() => updateAddress('')}
+                    className="shrink-0 text-[10px] text-slate-500 transition hover:text-coral"
+                  >
+                    Clear
+                  </button>
+                )}
+              </div>
 
               {currencyAddresses.length > 0 && (
-                <div className="mt-2 flex flex-wrap gap-1.5">
-                  {currencyAddresses.slice(0, 3).map((saved) => (
-                    <button
-                      key={saved.id}
-                      type="button"
-                      onClick={() => setAddress(saved.address)}
-                      className="inline-flex max-w-full items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.03] px-2 py-1 text-[10px] text-slate-400 transition hover:border-mint-400/40 hover:text-mint-300"
-                    >
-                      <span className="truncate">
-                        {saved.label ?? `${saved.address.slice(0, 6)}…${saved.address.slice(-4)}`}
-                      </span>
-                      {saved.isDefault && <span className="text-gold">default</span>}
-                    </button>
-                  ))}
+                <div className="mt-2.5 space-y-1.5">
+                  <p className="text-[10px] uppercase tracking-[0.14em] text-slate-600">
+                    Saved {currency?.ticker} addresses
+                  </p>
+                  {currencyAddresses.slice(0, 3).map((saved) => {
+                    const selected = address.trim() === saved.address;
+                    return (
+                      <button
+                        key={saved.id}
+                        type="button"
+                        onClick={() => updateAddress(saved.address)}
+                        aria-pressed={selected}
+                        className={`flex w-full items-center gap-2 rounded-xl border px-2.5 py-2 text-left transition ${
+                          selected
+                            ? 'border-mint-400/40 bg-mint-400/[0.08]'
+                            : 'border-white/[0.08] bg-white/[0.02] hover:border-white/20 hover:bg-white/[0.035]'
+                        }`}
+                      >
+                        <span
+                          className={`grid h-6 w-6 shrink-0 place-items-center rounded-full ${
+                            selected ? 'bg-mint-400/20 text-mint-300' : 'bg-white/[0.06] text-slate-400'
+                          }`}
+                        >
+                          {selected ? <Check className="h-3 w-3" /> : <Wallet className="h-3 w-3" />}
+                        </span>
+                        <span className="min-w-0 flex-1">
+                          <span className="flex items-center gap-1.5">
+                            <span className="truncate text-[11px] font-medium text-slate-200">
+                              {saved.label ?? 'Saved address'}
+                            </span>
+                            {saved.isDefault && (
+                              <span className="shrink-0 text-[9px] font-semibold uppercase tracking-wide text-gold">
+                                default
+                              </span>
+                            )}
+                          </span>
+                          <span className="block truncate font-mono text-[10px] text-slate-500">
+                            {saved.address.slice(0, 10)}…{saved.address.slice(-6)}
+                          </span>
+                        </span>
+                      </button>
+                    );
+                  })}
+                  {!currencyAddresses.some((saved) => saved.address === address.trim()) && (
+                    <p className="text-[10px] text-slate-600">
+                      New address · it is only used for {currency?.ticker} on {currency?.network}.
+                    </p>
+                  )}
                 </div>
               )}
 
@@ -651,6 +769,22 @@ export function CashoutForm() {
                 {error}
               </p>
             )}
+
+            <div className="rounded-2xl border border-mint-400/20 bg-mint-400/[0.06] p-3.5">
+              <div className="flex items-end justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="text-[10px] uppercase tracking-[0.14em] text-mint-300/70">You receive</p>
+                  <p className="num text-2xl font-semibold leading-tight text-mint-300">{formatCents(receiveCents)}</p>
+                </div>
+                <div className="shrink-0 text-right">
+                  <p className="text-[10px] uppercase tracking-[0.14em] text-slate-500">Sending</p>
+                  <p className="num text-sm font-semibold text-white">{formatCents(amountCents)}</p>
+                </div>
+              </div>
+              <p className="mt-1 text-[10px] text-slate-500">
+                {currency?.ticker} on {currency?.network} · arrives in ~{currency?.arrivalMinutes ?? 5} min
+              </p>
+            </div>
 
             <div className="space-y-2 rounded-2xl border border-white/[0.06] bg-white/[0.02] p-3.5">
               <div className="flex items-center justify-between text-[11px] text-slate-500">
@@ -845,10 +979,10 @@ export function CashoutForm() {
           <div className="flex items-center gap-3 rounded-2xl border border-white/10 bg-ink-900/95 px-3.5 py-2.5 shadow-[0_20px_50px_-22px_rgba(0,0,0,0.95)] backdrop-blur-xl">
             <div className="min-w-0">
               <p className="text-[9px] uppercase tracking-[0.14em] text-slate-500">
-                {step === 'review' ? 'Sending' : 'Withdrawing'}
+                {step === 'review' ? 'Arrives' : 'You receive'}
               </p>
               <p className="num truncate text-sm font-semibold text-white">
-                {formatCents(amountCents)}
+                {formatCents(step === 'review' ? receiveCents : Math.max(0, receiveCents))}
                 {currency ? <span className="ml-1 text-[10px] font-medium text-slate-500">{currency.ticker}</span> : null}
               </p>
             </div>

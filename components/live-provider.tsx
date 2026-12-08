@@ -426,6 +426,35 @@ export function LiveProvider({ initial, children }: { initial: WalletSnapshot; c
     }
   }, [snapshot.stats.unread]);
 
+  // Device-level push identity. Subscriptions saved before this existed carry no
+  // device id, which is what made "notify the approver, never the browser that
+  // is signing in" impossible. Re-posting the existing subscription once per
+  // session backfills it silently — no permission prompt, no welcome push.
+  useEffect(() => {
+    if (!('serviceWorker' in navigator) || !('Notification' in window)) return;
+    if (Notification.permission !== 'granted') return;
+    let cancelled = false;
+    void (async () => {
+      try {
+        if (window.sessionStorage.getItem('cashcade:push-identity')) return;
+        window.sessionStorage.setItem('cashcade:push-identity', '1');
+        const registration = await navigator.serviceWorker.getRegistration('/sw.js');
+        const subscription = await registration?.pushManager.getSubscription();
+        if (!subscription || cancelled) return;
+        await fetch('/api/push/subscribe', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ ...subscription.toJSON(), deviceId: getClientDevice().id || undefined }),
+        }).catch(() => undefined);
+      } catch {
+        /* the next session retries */
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   useEffect(() => {
     if (!('serviceWorker' in navigator)) return;
     const handler = (event: MessageEvent) => {

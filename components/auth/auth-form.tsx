@@ -4,8 +4,19 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { getClientDevice } from '@/lib/device-client';
-import { SignInLock } from '@/components/auth/signin-lock';
-import { ArrowRight, BadgeCheck, Loader2, Lock, Mail, ShieldCheck, User, Wallet } from 'lucide-react';
+import { SignInLock, type SignInLockStatus } from '@/components/auth/signin-lock';
+import {
+  AlertTriangle,
+  ArrowRight,
+  BadgeCheck,
+  Eye,
+  EyeOff,
+  Lock,
+  Mail,
+  ShieldCheck,
+  User,
+  Wallet,
+} from 'lucide-react';
 
 type Mode = 'login' | 'signup';
 
@@ -32,6 +43,21 @@ function GoogleMark({ className = 'h-4 w-4' }: { className?: string }) {
   );
 }
 
+/** Three-dot pulse that reads as "working" inside a button without a spinner gap. */
+function ButtonDots() {
+  return (
+    <span className="flex items-center gap-1" aria-hidden="true">
+      {[0, 1, 2].map((index) => (
+        <span
+          key={index}
+          className="h-1.5 w-1.5 animate-bounce rounded-full bg-ink-950/80"
+          style={{ animationDelay: `${index * 120}ms`, animationDuration: '900ms' }}
+        />
+      ))}
+    </span>
+  );
+}
+
 export function AuthForm({
   mode,
   nextPath,
@@ -46,6 +72,7 @@ export function AuthForm({
   const router = useRouter();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [showPassword, setShowPassword] = useState(false);
   const [approval, setApproval] = useState<{
     token: string;
     expiresAt: string;
@@ -54,6 +81,7 @@ export function AuthForm({
     approverLabel: string | null;
     ip: string | null;
     email: string;
+    status: SignInLockStatus;
   } | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({});
   const [form, setForm] = useState({
@@ -70,18 +98,19 @@ export function AuthForm({
   // While a new device waits for confirmation, poll the approval token. The
   // session cookie is issued by the poll response once it is approved.
   useEffect(() => {
-    if (!approval) return;
+    if (!approval || approval.status !== 'waiting') return;
     const token = approval.token;
     const deadline = Date.parse(approval.expiresAt);
     let stopped = false;
     let timer: ReturnType<typeof setTimeout>;
 
+    function settle(status: SignInLockStatus) {
+      setApproval((prev) => (prev ? { ...prev, status } : prev));
+    }
+
     async function poll() {
       if (Date.now() >= deadline) {
-        if (!stopped) {
-          setApproval(null);
-          setError('This sign-in request expired. Please try again.');
-        }
+        if (!stopped) settle('expired');
         return;
       }
 
@@ -94,15 +123,15 @@ export function AuthForm({
         if (stopped) return;
 
         if (response.ok && data.status === 'approved') {
-          // The poll response is what set the session cookie, so a full
-          // navigation is the only way to be certain the dashboard loads with
-          // it (a client-side push can still render from the cached login page).
-          window.location.replace(target());
+          // The poll response is what set the session cookie. Show the outcome
+          // first (the user just waited on this screen), then hard-navigate so
+          // the dashboard is guaranteed to load with the new cookie.
+          settle('approved');
+          window.setTimeout(() => window.location.replace(target()), 900);
           return;
         }
         if (data.status === 'denied') {
-          setApproval(null);
-          setError('This sign-in was denied on your other device.');
+          settle('denied');
           return;
         }
         if (data.status === 'cancelled') {
@@ -110,8 +139,8 @@ export function AuthForm({
           return;
         }
         if (response.status === 404 || data.status === 'expired' || data.status === 'claimed') {
-          setApproval(null);
-          setError(data?.error ?? data?.message ?? 'This sign-in request expired. Please try again.');
+          settle('expired');
+          setError(data?.error ?? data?.message ?? null);
           return;
         }
         // Rate limiting and server blips are not answers. Keep waiting, just
@@ -133,12 +162,12 @@ export function AuthForm({
       stopped = true;
       clearTimeout(timer);
     };
-  }, [approval, nextPath, router]);
+  }, [approval, nextPath]);
 
   async function cancelApproval() {
     const pending = approval;
     setApproval(null);
-    if (!pending) return;
+    if (!pending || pending.status !== 'waiting') return;
     await fetch(`/api/auth/approval/${encodeURIComponent(pending.token)}`, {
       method: 'DELETE',
       keepalive: true,
@@ -179,8 +208,8 @@ export function AuthForm({
         return;
       }
       if (data.approvalRequired && data.approvalToken) {
-        // Leave the form mounted-data alone and lock the whole page instead:
-        // no dashboard request is made until the other device approves.
+        // Leave the form data alone and lock the whole page instead: no
+        // dashboard request is made until the other device approves.
         setApproval({
           token: data.approvalToken,
           expiresAt: data.expiresAt,
@@ -189,6 +218,7 @@ export function AuthForm({
           approverLabel: data.approverLabel ?? null,
           ip: data.ip ?? null,
           email: form.email,
+          status: 'waiting',
         });
         setLoading(false);
         return;
@@ -202,63 +232,73 @@ export function AuthForm({
   }
 
   if (approval) {
-    return <SignInLock details={approval} onCancel={() => void cancelApproval()} />;
+    return (
+      <SignInLock
+        details={approval}
+        onCancel={() => void cancelApproval()}
+        onRetry={() => {
+          setApproval(null);
+          setError(null);
+        }}
+      />
+    );
   }
 
+  const isSignup = mode === 'signup';
+
   return (
-    <form onSubmit={onSubmit} className="space-y-4 rounded-3xl border border-white/[0.08] bg-ink-900/45 p-4 shadow-[0_30px_90px_-50px_rgba(0,0,0,0.9)] backdrop-blur-sm sm:p-5">
-      <div className="flex rounded-xl border border-white/[0.08] bg-ink-950/50 p-1" role="tablist" aria-label="Account access">
-        <Link
-          href="/login"
-          role="tab"
-          aria-selected={mode === 'login'}
-          className={`flex-1 rounded-lg px-3 py-2 text-center text-xs font-semibold transition ${
-            mode === 'login' ? 'bg-white/[0.08] text-white' : 'text-slate-500 hover:text-slate-300'
-          }`}
-        >
-          Sign in
-        </Link>
-        <Link
-          href="/signup"
-          role="tab"
-          aria-selected={mode === 'signup'}
-          className={`flex-1 rounded-lg px-3 py-2 text-center text-xs font-semibold transition ${
-            mode === 'signup' ? 'bg-white/[0.08] text-white' : 'text-slate-500 hover:text-slate-300'
-          }`}
-        >
-          Create account
-        </Link>
+    <div className="rounded-[26px] border border-white/[0.08] bg-ink-900/70 p-4 shadow-[0_36px_100px_-50px_rgba(0,0,0,0.95)] backdrop-blur-xl sm:p-5">
+      <div className="flex rounded-2xl border border-white/[0.08] bg-ink-950/60 p-1" role="tablist" aria-label="Account access">
+        {[
+          { href: '/login', label: 'Sign in', active: !isSignup },
+          { href: '/signup', label: 'Create account', active: isSignup },
+        ].map((tab) => (
+          <Link
+            key={tab.href}
+            href={tab.href}
+            role="tab"
+            aria-selected={tab.active}
+            className={`flex min-h-9 flex-1 items-center justify-center rounded-xl px-3 text-[12.5px] font-semibold transition ${
+              tab.active
+                ? 'bg-white/[0.09] text-white shadow-[0_1px_0_0_rgba(255,255,255,0.08)_inset]'
+                : 'text-slate-500 hover:text-slate-300'
+            }`}
+          >
+            {tab.label}
+          </Link>
+        ))}
       </div>
 
-      <div className="space-y-3">
+      <div className="mt-4">
         {googleEnabled ? (
           <a
             href={`/api/auth/google?next=${encodeURIComponent(nextPath && nextPath.startsWith('/') && !nextPath.startsWith('//') ? nextPath : '/dashboard')}`}
-            className="group flex min-h-12 w-full items-center justify-center gap-3 rounded-xl bg-white px-4 py-3 text-sm font-semibold text-ink-950 shadow-[0_12px_40px_-20px_rgba(255,255,255,0.6)] transition hover:bg-slate-100 active:translate-y-px"
+            className="group flex min-h-12 w-full items-center justify-center gap-3 rounded-2xl bg-white px-4 text-sm font-semibold text-ink-950 shadow-[0_12px_40px_-20px_rgba(255,255,255,0.6)] transition hover:bg-slate-100 active:translate-y-px"
           >
             <span className="grid h-7 w-7 place-items-center rounded-full bg-white shadow-sm">
               <GoogleMark className="h-4 w-4" />
             </span>
-            {mode === 'login' ? 'Continue with Google' : 'Create account with Google'}
+            {isSignup ? 'Continue with Google' : 'Continue with Google'}
             <ArrowRight className="ml-auto h-4 w-4 text-ink-950/40 transition group-hover:translate-x-0.5 group-hover:text-ink-950" />
           </a>
         ) : (
           <button
             type="button"
             onClick={() => setError('Google sign-in needs GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET configured first.')}
-            className="flex min-h-12 w-full items-center justify-center gap-3 rounded-xl border border-white/10 bg-white/[0.04] px-4 py-3 text-sm font-semibold text-slate-300 transition hover:border-white/20 hover:bg-white/[0.07]"
+            className="flex min-h-12 w-full items-center justify-center gap-3 rounded-2xl border border-white/10 bg-white/[0.04] px-4 text-sm font-semibold text-slate-300 transition hover:border-white/20 hover:bg-white/[0.07]"
             title="Google OAuth credentials are not configured"
           >
             <span className="grid h-7 w-7 place-items-center rounded-full bg-white/90">
               <GoogleMark className="h-4 w-4" />
             </span>
-            {mode === 'login' ? 'Continue with Google' : 'Create account with Google'}
+            Continue with Google
             <span className="ml-auto rounded-md bg-gold/10 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-gold">
-              Setup needed
+              Setup
             </span>
           </button>
         )}
-        <div className="flex items-center gap-3" aria-hidden="true">
+
+        <div className="my-4 flex items-center gap-3" aria-hidden="true">
           <span className="h-px flex-1 bg-white/[0.08]" />
           <span className="text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-600">or use email</span>
           <span className="h-px flex-1 bg-white/[0.08]" />
@@ -266,116 +306,148 @@ export function AuthForm({
       </div>
 
       {error && (
-        <div className="rounded-xl border border-coral/30 bg-coral/10 px-4 py-3 text-sm text-coral">{error}</div>
+        <div
+          role="alert"
+          className="mb-3 flex items-start gap-2 rounded-2xl border border-coral/30 bg-coral/10 px-3.5 py-2.5 text-[12.5px] leading-relaxed text-coral"
+        >
+          <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+          <span>{error}</span>
+        </div>
       )}
 
-      {mode === 'signup' && (
+      <form onSubmit={onSubmit} className="space-y-3">
+        {isSignup && (
+          <div>
+            <label className="label" htmlFor="username">
+              Username
+            </label>
+            <div className="relative mt-1.5">
+              <User className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
+              <input
+                id="username"
+                className="input input-auth"
+                placeholder="payoutking"
+                autoComplete="username"
+                value={form.username}
+                onChange={update('username')}
+                required
+                minLength={3}
+                maxLength={24}
+              />
+            </div>
+            {fieldErrors.username && <p className="mt-1 text-[11px] text-coral">{fieldErrors.username[0]}</p>}
+          </div>
+        )}
+
         <div>
-          <label className="label" htmlFor="username">
-            Username
+          <label className="label" htmlFor="email">
+            Email
           </label>
           <div className="relative mt-1.5">
-            <User className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
+            <Mail className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
             <input
-              id="username"
-              className="input pl-10"
-              placeholder="payoutking"
-              autoComplete="username"
-              value={form.username}
-              onChange={update('username')}
+              id="email"
+              type="email"
+              inputMode="email"
+              className="input input-auth"
+              placeholder="you@example.com"
+              autoComplete="email"
+              value={form.email}
+              onChange={update('email')}
               required
-              minLength={3}
-              maxLength={24}
             />
           </div>
-          {fieldErrors.username && <p className="mt-1 text-xs text-coral">{fieldErrors.username[0]}</p>}
+          {fieldErrors.email && <p className="mt-1 text-[11px] text-coral">{fieldErrors.email[0]}</p>}
         </div>
-      )}
 
-      <div>
-        <label className="label" htmlFor="email">
-          Email
-        </label>
-        <div className="relative mt-1.5">
-          <Mail className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
-          <input
-            id="email"
-            type="email"
-            className="input pl-10"
-            placeholder="you@example.com"
-            autoComplete="email"
-            value={form.email}
-            onChange={update('email')}
-            required
-          />
-        </div>
-        {fieldErrors.email && <p className="mt-1 text-xs text-coral">{fieldErrors.email[0]}</p>}
-      </div>
-
-      <div>
-        <label className="label" htmlFor="password">
-          Password
-        </label>
-        <div className="relative mt-1.5">
-          <Lock className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
-          <input
-            id="password"
-            type="password"
-            className="input pl-10"
-            placeholder={mode === 'signup' ? 'At least 8 characters' : '••••••••'}
-            autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
-            value={form.password}
-            onChange={update('password')}
-            required
-            minLength={mode === 'signup' ? 8 : 1}
-          />
-        </div>
-        {fieldErrors.password && <p className="mt-1 text-xs text-coral">{fieldErrors.password[0]}</p>}
-      </div>
-
-      {mode === 'signup' && (
-        <div className="grid gap-4 sm:grid-cols-2">
-          <div>
-            <label className="label" htmlFor="country">
-              Country <span className="text-slate-600">(optional)</span>
+        <div>
+          <div className="flex items-baseline justify-between">
+            <label className="label" htmlFor="password">
+              Password
             </label>
-            <input
-              id="country"
-              className="input mt-1.5"
-              placeholder="US"
-              value={form.country}
-              onChange={update('country')}
-              maxLength={60}
-            />
+            {!isSignup && (
+              <span className="text-[10px] text-slate-600" aria-hidden="true">
+                Case sensitive
+              </span>
+            )}
           </div>
-          <div>
-            <label className="label" htmlFor="referral">
-              Referral code
-            </label>
+          <div className="relative mt-1.5">
+            <Lock className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
             <input
-              id="referral"
-              className="input mt-1.5 uppercase"
-              placeholder="FRIEND"
-              value={form.referral}
-              onChange={update('referral')}
-              maxLength={12}
+              id="password"
+              type={showPassword ? 'text' : 'password'}
+              className="input input-auth"
+              placeholder={isSignup ? 'At least 8 characters' : '••••••••'}
+              autoComplete={isSignup ? 'new-password' : 'current-password'}
+              value={form.password}
+              onChange={update('password')}
+              required
+              minLength={isSignup ? 8 : 1}
             />
+            <button
+              type="button"
+              onClick={() => setShowPassword((value) => !value)}
+              aria-label={showPassword ? 'Hide password' : 'Show password'}
+              className="absolute right-1.5 top-1/2 grid h-9 w-9 -translate-y-1/2 place-items-center rounded-lg text-slate-500 transition hover:bg-white/[0.06] hover:text-slate-300"
+            >
+              {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+            </button>
           </div>
+          {fieldErrors.password && <p className="mt-1 text-[11px] text-coral">{fieldErrors.password[0]}</p>}
         </div>
-      )}
 
-      <button type="submit" className="btn-primary w-full py-3" disabled={loading}>
-        {loading ? (
-          <Loader2 className="h-4 w-4 animate-spin" />
-        ) : (
-          <>
-            {mode === 'login' ? 'Sign in' : 'Create account'}
-            <ArrowRight className="h-4 w-4" />
-          </>
+        {isSignup && (
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div>
+              <label className="label" htmlFor="country">
+                Country <span className="text-slate-600">(optional)</span>
+              </label>
+              <input
+                id="country"
+                className="input mt-1.5"
+                placeholder="US"
+                value={form.country}
+                onChange={update('country')}
+                maxLength={60}
+              />
+            </div>
+            <div>
+              <label className="label" htmlFor="referral">
+                Referral code
+              </label>
+              <input
+                id="referral"
+                className="input mt-1.5 uppercase placeholder:normal-case"
+                placeholder="FRIEND"
+                value={form.referral}
+                onChange={update('referral')}
+                maxLength={12}
+              />
+            </div>
+          </div>
         )}
-      </button>
 
-      <div className="grid grid-cols-3 gap-1.5 pt-1">
+        <button
+          type="submit"
+          className="btn-primary w-full py-3.5 text-[15px]"
+          disabled={loading}
+          aria-busy={loading}
+        >
+          {loading ? (
+            <>
+              <ButtonDots />
+              <span>{isSignup ? 'Creating your account…' : 'Signing you in…'}</span>
+            </>
+          ) : (
+            <>
+              {isSignup ? 'Create account' : 'Sign in'}
+              <ArrowRight className="h-4 w-4" />
+            </>
+          )}
+        </button>
+      </form>
+
+      <div className="mt-3 grid grid-cols-3 gap-1.5">
         {[
           { icon: ShieldCheck, label: 'Secure session' },
           { icon: Wallet, label: 'Crypto payouts' },
@@ -391,23 +463,23 @@ export function AuthForm({
         ))}
       </div>
 
-      <p className="pt-1 text-center text-sm text-slate-500">
-        {mode === 'login' ? (
-          <>
-            New here?{' '}
-            <Link href="/signup" className="font-medium text-mint-300 hover:text-mint-200">
-              Create a free account
-            </Link>
-          </>
-        ) : (
+      <p className="mt-3 text-center text-[12.5px] text-slate-500">
+        {isSignup ? (
           <>
             Already earning?{' '}
             <Link href="/login" className="font-medium text-mint-300 hover:text-mint-200">
               Sign in
             </Link>
           </>
+        ) : (
+          <>
+            New here?{' '}
+            <Link href="/signup" className="font-medium text-mint-300 hover:text-mint-200">
+              Create a free account
+            </Link>
+          </>
         )}
       </p>
-    </form>
+    </div>
   );
 }

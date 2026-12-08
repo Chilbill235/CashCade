@@ -20,6 +20,8 @@ export type NotifyInput = {
   actions?: PushAction[];
   /** Security prompts ignore per-type preferences; they must always be seen. */
   bypassPrefs?: boolean;
+  /** Do not push to the device that performed the action. */
+  excludeDeviceId?: string | null;
 };
 
 export type Prefs = {
@@ -168,7 +170,7 @@ export async function notify(input: NotifyInput): Promise<string | null> {
             { action: 'mark_read', title: 'Got it' },
           ],
       },
-      { priority: isUrgent ? 'high' : 'normal' },
+      { priority: isUrgent ? 'high' : 'normal', excludeDeviceId: input.excludeDeviceId ?? null },
     );
   }
 

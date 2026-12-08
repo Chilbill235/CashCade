@@ -129,6 +129,37 @@
   .btn-primary {
     @apply inline-flex select-none items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition duration-150 disabled:cursor-not-allowed disabled:opacity-50;
     @apply bg-mint-400 text-ink-950 shadow-[0_14px_44px_-16px_rgba(78,242,192,0.75)] hover:bg-mint-300 active:translate-y-px;
+    position: relative;
+    overflow: hidden;
+    isolation: isolate;
+  }
+
+  /* A single pass of light across the primary button — the cheapest way to make
+     a flat mint button feel tactile without shipping an animation library. */
+  .btn-primary::after {
+    content: '';
+    position: absolute;
+    top: -60%;
+    bottom: -60%;
+    left: 0;
+    width: 45%;
+    background: linear-gradient(100deg, transparent, rgba(255, 255, 255, 0.55), transparent);
+    transform: translateX(-160%) skewX(-14deg);
+    transition: transform 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+    pointer-events: none;
+  }
+
+  .btn-primary:hover::after,
+  .btn-primary:focus-visible::after {
+    transform: translateX(260%) skewX(-14deg);
+  }
+
+  .btn-lg {
+    @apply min-h-12 rounded-2xl px-6 py-3 text-[15px];
+  }
+
+  .btn-xl {
+    @apply min-h-[3.25rem] rounded-2xl px-6 py-3.5 text-base;
   }
 
   .btn-violet {
@@ -151,6 +182,54 @@
 
   .input {
     @apply w-full rounded-xl border border-white/10 bg-ink-900/80 px-3.5 py-2.5 text-sm text-white outline-none transition placeholder:text-slate-500 focus:border-mint-400/60 focus:ring-2 focus:ring-mint-400/20;
+  }
+
+  /* Taller auth field with room for a leading icon and a trailing action. */
+  .input-auth {
+    @apply min-h-[3.25rem] rounded-2xl border-white/10 bg-ink-950/60 pl-11 pr-11 text-[15px] shadow-[inset_0_1px_0_0_rgba(255,255,255,0.04)];
+  }
+
+  /* Chrome paints autofilled fields bright yellow-white, which breaks the dark
+     auth card on desktop. */
+  .input:-webkit-autofill,
+  .input-auth:-webkit-autofill {
+    -webkit-text-fill-color: #ffffff;
+    -webkit-box-shadow: 0 0 0 1000px #0a0d16 inset;
+    caret-color: #ffffff;
+  }
+
+  .surface {
+    @apply rounded-2xl border border-white/[0.07] bg-white/[0.03];
+  }
+
+  .surface-strong {
+    @apply rounded-3xl border border-white/[0.08] bg-ink-900/80 backdrop-blur-xl;
+  }
+
+  .chip {
+    @apply inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-1 text-[11px] font-medium text-slate-300;
+  }
+
+  .text-gradient {
+    @apply bg-gradient-to-r from-mint-300 via-mint-400 to-plum-300 bg-clip-text text-transparent;
+  }
+
+  .eyebrow {
+    @apply text-[10px] font-semibold uppercase tracking-[0.24em] text-slate-500;
+  }
+
+  .lift {
+    @apply transition duration-300 hover:-translate-y-1 hover:border-white/[0.16] hover:shadow-lift;
+  }
+
+  /* Horizontal snap rail: cards stay swipeable on phones and fall back to a
+     normal grid on larger screens. */
+  .snap-rail {
+    @apply -mx-5 flex snap-x snap-mandatory gap-3 overflow-x-auto px-5 pb-2 no-scrollbar sm:mx-0 sm:px-0;
+  }
+
+  .snap-card {
+    @apply w-[78vw] shrink-0 snap-start sm:w-auto;
   }
 
   .label {

@@ -54,10 +54,12 @@ const config: Config = {
         glow: '0 0 60px -18px rgba(34,211,160,0.55)',
         'glow-plum': '0 0 60px -18px rgba(139,92,246,0.55)',
         card: '0 24px 60px -30px rgba(0,0,0,0.9)',
+        lift: '0 30px 70px -34px rgba(0,0,0,0.95), 0 1px 0 0 rgba(255,255,255,0.05) inset',
       },
       backgroundImage: {
         'grid-fade':
           'linear-gradient(to bottom, rgba(255,255,255,0.05) 1px, transparent 1px), linear-gradient(to right, rgba(255,255,255,0.05) 1px, transparent 1px)',
+        'mint-sheen': 'linear-gradient(100deg, transparent 25%, rgba(255,255,255,0.5) 48%, transparent 72%)',
       },
       keyframes: {
         'fade-up': {
@@ -122,6 +124,36 @@ const config: Config = {
           '60%': { transform: 'scale(1.03)' },
           '100%': { transform: 'scale(1)', opacity: '1' },
         },
+        // Motion added for the loading screens, hero and confirmation flows.
+        sheen: {
+          '0%': { transform: 'translateX(-140%) skewX(-12deg)' },
+          '100%': { transform: 'translateX(260%) skewX(-12deg)' },
+        },
+        bob: {
+          '0%, 100%': { transform: 'translateY(0)' },
+          '50%': { transform: 'translateY(-5px)' },
+        },
+        ripple: {
+          '0%': { transform: 'scale(0.82)', opacity: '0.65' },
+          '100%': { transform: 'scale(1.75)', opacity: '0' },
+        },
+        scan: {
+          '0%': { transform: 'translateY(-40%)', opacity: '0' },
+          '35%': { opacity: '0.8' },
+          '100%': { transform: 'translateY(520%)', opacity: '0' },
+        },
+        blink: {
+          '0%, 100%': { opacity: '1' },
+          '50%': { opacity: '0.2' },
+        },
+        tick: {
+          '0%': { opacity: '0', transform: 'translateY(6px)' },
+          '100%': { opacity: '1', transform: 'translateY(0)' },
+        },
+        'bar-indeterminate': {
+          '0%': { transform: 'translateX(-100%)' },
+          '100%': { transform: 'translateX(320%)' },
+        },
       },
       animation: {
         'fade-up': 'fade-up 0.5s cubic-bezier(0.22,1,0.36,1) both',
@@ -139,6 +171,13 @@ const config: Config = {
         rise: 'rise 0.5s cubic-bezier(0.22,1,0.36,1) both',
         'step-in': 'step-in 0.38s cubic-bezier(0.22,1,0.36,1) both',
         'count-pop': 'count-pop 0.45s cubic-bezier(0.22,1,0.36,1) both',
+        sheen: 'sheen 2.6s ease-in-out infinite',
+        bob: 'bob 3.2s ease-in-out infinite',
+        ripple: 'ripple 2.4s ease-out infinite',
+        scan: 'scan 4.5s ease-in-out infinite',
+        blink: 'blink 1.6s ease-in-out infinite',
+        tick: 'tick 0.34s cubic-bezier(0.22,1,0.36,1) both',
+        'bar-indeterminate': 'bar-indeterminate 1.5s ease-in-out infinite',
       },
     },
   },

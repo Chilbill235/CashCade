@@ -79,6 +79,10 @@ export const profileSchema = z.object({
 export const deviceSchema = z.object({
   endpoint: z.string().url(),
   keys: z.object({ p256dh: z.string().min(1), auth: z.string().min(1) }),
+  /** Browser identity from the client, so pushes can target one device. */
+  deviceId: z.string().trim().max(80).optional(),
+  deviceLabel: z.string().trim().max(60).optional(),
+  platform: z.string().trim().max(40).optional(),
 });
 
 export const appEventSchema = z.object({

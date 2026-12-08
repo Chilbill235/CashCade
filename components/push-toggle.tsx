@@ -2,8 +2,9 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { BellRing, Download, Loader2, Send, ShieldAlert } from 'lucide-react';
+import { BellRing, Download, Loader2, Send, ShieldAlert, Smartphone, Trash2 } from 'lucide-react';
 import { currentPushState, disablePush, enablePush, pushSupported } from '@/lib/push-client';
+import { getClientDevice } from '@/lib/device-client';
 import { useLive } from '@/components/live-provider';
 
 export function PushToggle({ configured }: { configured: boolean }) {
@@ -13,10 +14,45 @@ export function PushToggle({ configured }: { configured: boolean }) {
   const [supported, setSupported] = useState(true);
   const [message, setMessage] = useState<string | null>(null);
   const [iosGate, setIosGate] = useState(false);
+  const [devices, setDevices] = useState<
+    Array<{ key: string; deviceId: string | null; label: string; lastUsedAt: string | null }>
+  >([]);
+  const [thisDeviceId, setThisDeviceId] = useState<string | null>(null);
+
+  async function loadDevices() {
+    try {
+      const response = await fetch('/api/push/subscribe', { cache: 'no-store' });
+      const data = response.ok ? await response.json() : null;
+      if (data) setDevices(data.devices ?? []);
+    } catch {
+      /* keep the previous list */
+    }
+  }
+
+  async function removeDevice(deviceId: string) {
+    setBusy(true);
+    try {
+      await fetch('/api/push/subscribe', {
+        method: 'DELETE',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ deviceId }),
+      });
+      await loadDevices();
+      toast('Push notifications removed for that device.', 'info');
+    } finally {
+      setBusy(false);
+    }
+  }
 
   useEffect(() => {
     setSupported(pushSupported());
     void currentPushState().then(setEnabled);
+    void loadDevices();
+    try {
+      setThisDeviceId(getClientDevice().id || null);
+    } catch {
+      setThisDeviceId(null);
+    }
 
     if (typeof window === 'undefined') return;
     const isIos = /iphone|ipad|ipod/i.test(window.navigator.userAgent);
@@ -40,7 +76,10 @@ export function PushToggle({ configured }: { configured: boolean }) {
         setMessage(result.message);
         setEnabled(result.ok);
         toast(result.message, result.ok ? 'success' : 'error');
-        if (result.ok) await refresh();
+        if (result.ok) {
+          await refresh();
+          await loadDevices();
+        }
       }
     } catch (error) {
       setMessage(error instanceof Error ? error.message : 'Push registration failed.');
@@ -109,8 +148,9 @@ export function PushToggle({ configured }: { configured: boolean }) {
           <p className="text-[11px] font-semibold text-gold">iOS needs the Home Screen app</p>
           <p className="mt-1 text-[11px] leading-relaxed text-slate-400">
             Apple only delivers web push to apps installed from Safari 16.4+. Add Cashcade to your Home Screen, open it
-            from there, then enable push — it will arrive even when the app is closed. Long-press a notification to
-            open it; sign-in approvals are confirmed from there.
+            from there, then enable push — it will arrive even when the app is closed. iOS never draws Approve/Deny
+            buttons on a notification (that is a native-app feature), so tapping it opens the approval screen, where one
+            tap confirms. Android and desktop browsers do show the buttons.
           </p>
           <Link href="/install" className="btn-primary btn-sm mt-2.5">
             <Download className="h-3.5 w-3.5" /> Add to Home Screen
@@ -128,6 +168,46 @@ export function PushToggle({ configured }: { configured: boolean }) {
           Send test
         </button>
       </div>
+
+      {devices.length > 0 && (
+        <div className="mt-4 rounded-xl border border-white/[0.06] bg-white/[0.02] p-3">
+          <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-500">
+            Devices receiving push
+          </p>
+          <ul className="mt-2 space-y-1.5">
+            {devices.map((device) => {
+              const current = Boolean(device.deviceId && thisDeviceId && device.deviceId === thisDeviceId);
+              return (
+                <li key={device.key} className="flex items-center gap-2">
+                  <Smartphone className="h-3.5 w-3.5 shrink-0 text-slate-500" />
+                  <span className="min-w-0 flex-1 truncate text-[11px] text-slate-300">{device.label}</span>
+                  {current ? (
+                    <span className="shrink-0 rounded-md bg-mint-400/10 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-mint-300">
+                      this device
+                    </span>
+                  ) : device.deviceId ? (
+                    <button
+                      type="button"
+                      onClick={() => void removeDevice(device.deviceId!)}
+                      disabled={busy}
+                      aria-label={`Stop push for ${device.label}`}
+                      className="grid h-6 w-6 shrink-0 place-items-center rounded-md text-slate-500 transition hover:bg-coral/10 hover:text-coral disabled:opacity-40"
+                    >
+                      <Trash2 className="h-3 w-3" />
+                    </button>
+                  ) : (
+                    <span className="shrink-0 text-[9px] text-slate-600">linked on next visit</span>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+          <p className="mt-2 text-[10px] leading-relaxed text-slate-600">
+            Sign-in approvals are sent only to the device already signed in on your network — never to the browser
+            asking to sign in.
+          </p>
+        </div>
+      )}
 
       {message && <p className="mt-3 text-[11px] text-slate-500">{message}</p>}
     </div>

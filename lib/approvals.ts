@@ -34,7 +34,21 @@ export type ApprovalContext = {
   required: boolean;
   /** Device that is already signed in and will receive the prompt. */
   approverLabel: string | null;
+  /**
+   * Those devices' ids, so the push can be addressed to the approver instead of
+   * every device on the account (which included the browser signing in).
+   */
+  approverDeviceIds: string[];
 };
+
+/**
+ * Two addresses belong to the same network when they match exactly. Loopback is
+ * the exception: a browser can present as '::1' on one request and '127.0.0.1'
+ * on the next, and locally that is still the same machine and the same wifi.
+ */
+function sameNetwork(column: string): string {
+  return `(coalesce(${column}, '') = $2 or (coalesce(${column}, '') in ('::1', '127.0.0.1') and $2 in ('::1', '127.0.0.1')))`;
+}
 
 /**
  * A sign-in is only held for confirmation when the account has another
@@ -55,6 +69,7 @@ export async function loginApprovalContext(accountId: string, ip: string): Promi
   const row = await one<{
     same_network_session: boolean;
     approver_label: string | null;
+    approver_device_ids: string[] | null;
     has_push: boolean;
     has_live_tab: boolean;
     enabled: boolean;
@@ -65,7 +80,7 @@ export async function loginApprovalContext(accountId: string, ip: string): Promi
           where s.account_id = $1
             and s.revoked_at is null
             and s.expires_at > now()
-            and coalesce(s.ip, '') = $2
+            and ${sameNetwork('s.ip')}
             and (s.last_seen_at > now() - interval '20 minutes'
                  or exists (select 1 from account_presence p
                              where p.account_id = s.account_id
@@ -75,9 +90,20 @@ export async function loginApprovalContext(accountId: string, ip: string): Promi
          where s.account_id = $1
            and s.revoked_at is null
            and s.expires_at > now()
-           and coalesce(s.ip, '') = $2
+           and ${sameNetwork('s.ip')}
          order by s.last_seen_at desc nulls last
          limit 1) as approver_label,
+       (select array_remove(array_agg(distinct s.device_id), null)
+          from sessions s
+         where s.account_id = $1
+           and s.revoked_at is null
+           and s.expires_at > now()
+           and ${sameNetwork('s.ip')}
+           and (s.last_seen_at > now() - interval '20 minutes'
+                or exists (select 1 from account_presence p
+                            where p.account_id = s.account_id
+                              and p.last_seen_at > now() - interval '2 minutes'))
+       ) as approver_device_ids,
        exists(select 1 from push_subscriptions where account_id = $1) as has_push,
        exists(select 1 from account_presence
                 where account_id = $1
@@ -89,7 +115,11 @@ export async function loginApprovalContext(accountId: string, ip: string): Promi
   const required = Boolean(
     row?.same_network_session && (row?.has_push || row?.has_live_tab) && row?.enabled,
   );
-  return { required, approverLabel: required ? (row?.approver_label ?? null) : null };
+  return {
+    required,
+    approverLabel: required ? (row?.approver_label ?? null) : null,
+    approverDeviceIds: required ? (row?.approver_device_ids ?? []).filter(Boolean) : [],
+  };
 }
 
 export async function createLoginApproval(input: {

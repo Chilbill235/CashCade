@@ -212,6 +212,8 @@ export async function requestWithdrawal(input: {
     body: `${input.account.username} requested ${currency.ticker} (${currency.network}). Balance after: ${formatCents(prepared.balance)}.`,
     url: `/dashboard/withdrawals/${withdrawalId}`,
     accountId: input.account.id,
+    // The owner's phone must buzz even when the owner is the one cashing out.
+    includeAccount: true,
   });
 
   let payout: Awaited<ReturnType<typeof createPayout>> | null = null;
@@ -283,6 +285,7 @@ export async function requestWithdrawal(input: {
         url: `/dashboard/withdrawals/${withdrawalId}`,
         accountId: input.account.id,
         dedupeKey: `payout-verification:${withdrawalId}`,
+        includeAccount: true,
       });
     }
 
@@ -295,6 +298,13 @@ export async function requestWithdrawal(input: {
         : `${formatCents(amountCents)} in ${currency.ticker} is on its way to your ${currency.network} wallet.`,
       url: `/dashboard/withdrawals/${withdrawalId}`,
       toastKey: `withdrawal-submitted:${withdrawalId}`,
+      // A payout that is waiting on verification is time-sensitive: it must
+      // reach the phone even inside quiet hours.
+      priority: payout.requiresVerification ? 'high' : 'normal',
+      actions: [
+        { action: 'open', title: payout.requiresVerification ? 'Verify payout' : 'Track payout' },
+        { action: 'mark_read', title: 'Got it' },
+      ],
     });
     await publish(input.account.id, 'withdrawal_created', {
       id: withdrawalId,

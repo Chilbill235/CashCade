@@ -1,3 +1,5 @@
+import { clientDeviceLabel, getClientDevice } from './device-client';
+
 const SW_PATH = '/sw.js';
 
 export function urlBase64ToUint8Array(base64String: string): Uint8Array {
@@ -42,7 +44,12 @@ export async function enablePush(): Promise<{ ok: boolean; message: string }> {
   const response = await fetch('/api/push/subscribe', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify(subscription.toJSON()),
+    body: JSON.stringify({
+      ...subscription.toJSON(),
+      deviceId: getClientDevice().id || undefined,
+      deviceLabel: clientDeviceLabel(),
+      platform: getClientDevice().platform || undefined,
+    }),
   });
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {

@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
+import { ShieldCheck } from 'lucide-react';
 import { AuthForm } from '@/components/auth/auth-form';
 import { getSessionAccount } from '@/lib/auth';
 import { googleConfigured } from '@/lib/google';
@@ -30,20 +31,32 @@ export default async function LoginPage({
 
   return (
     <div>
-      <div className="mb-8">
-        <p className="label">Welcome back</p>
-        <h1 className="h-display mt-2 text-3xl font-semibold">Sign in to Cashcade</h1>
-        <p className="mt-2 text-sm text-slate-400">
-          Signing in on a second device while another one is signed in on the same network? This page stays locked until
-          you approve it there. Any other sign-in just sends the usual new-device notification.
+      <div className="mb-6">
+        <span className="inline-flex items-center gap-1.5 rounded-full border border-mint-400/20 bg-mint-400/[0.08] px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.16em] text-mint-300">
+          <span className="h-1.5 w-1.5 rounded-full bg-mint-400 animate-blink" />
+          Welcome back
+        </span>
+        <h1 className="h-display mt-3 text-[1.75rem] font-semibold leading-tight sm:text-3xl">Sign in to Cashcade</h1>
+        <p className="mt-1.5 text-[13px] leading-relaxed text-slate-400">
+          Pick up your balance, offers and payouts right where you left off.
         </p>
       </div>
+
       {oauthError && (
-        <div role="alert" className="mb-4 rounded-xl border border-coral/30 bg-coral/10 px-4 py-3 text-sm text-coral">
+        <div role="alert" className="mb-4 rounded-2xl border border-coral/30 bg-coral/10 px-4 py-3 text-sm text-coral">
           {oauthError}
         </div>
       )}
+
       <AuthForm mode="login" nextPath={next} googleEnabled={googleConfigured()} />
+
+      <div className="mt-5 flex items-start gap-2.5 rounded-2xl border border-white/[0.06] bg-white/[0.02] px-3.5 py-3">
+        <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-mint-400/70" />
+        <p className="text-[11px] leading-relaxed text-slate-500">
+          Signing in on a second device while another is signed in on your network? This page locks until you approve it
+          there. Every other sign-in just sends a new-device alert.
+        </p>
+      </div>
     </div>
   );
 }
