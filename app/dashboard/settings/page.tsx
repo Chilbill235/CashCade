@@ -566,9 +566,9 @@ export default function SettingsPage() {
               <div className="min-w-0">
                 <p className="text-sm font-semibold text-white">Two-step sign-in</p>
                 <p className="mt-1 max-w-xl text-[11px] leading-relaxed text-slate-500">
-                  The first device you sign in on is trusted. After that, every new device, browser or network has to
-                  be confirmed from a device that is already signed in — so a stolen password alone cannot reach your
-                  balance.
+                  When another device on your network is signed in, a sign-in from a new browser on that network stays
+                  locked — nothing loads there until you confirm it on the device that is already in. Sign-ins from
+                  anywhere else go through with the usual new-device notification, so you can never lock yourself out.
                 </p>
               </div>
             </div>
@@ -588,7 +588,7 @@ export default function SettingsPage() {
                   checked={prefs.loginApprovalEnabled}
                   onChange={(value) => void updatePref('loginApprovalEnabled', value)}
                   label="Ask before a new device signs in"
-                  description="Approve or deny from the push notification, the notification center, or this page. The prompt reaches a device that is already signed in — push makes it instant, an open dashboard is enough to confirm too."
+                  description="Approve or deny from the push notification, the notification center, or this page. The prompt reaches the device that is already signed in on your network — push makes it instant, an open dashboard is enough to confirm too."
                 />
               </div>
 

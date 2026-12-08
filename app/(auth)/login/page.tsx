@@ -34,8 +34,8 @@ export default async function LoginPage({
         <p className="label">Welcome back</p>
         <h1 className="h-display mt-2 text-3xl font-semibold">Sign in to Cashcade</h1>
         <p className="mt-2 text-sm text-slate-400">
-          New device? Confirm it from a device that is already signed in — you&apos;ll get a notification to approve or
-          deny.
+          Signing in on a second device while another one is signed in on the same network? This page stays locked until
+          you approve it there. Any other sign-in just sends the usual new-device notification.
         </p>
       </div>
       {oauthError && (

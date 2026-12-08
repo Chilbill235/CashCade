@@ -64,7 +64,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ token: s
     await setSessionCookie(session.token, session.expiresAt);
     await query(`update accounts set last_login_at = now(), updated_at = now() where id = $1`, [
       claimed.accountId,
-    ]);
+    ]).catch(() => undefined);
     await logAudit(claimed.accountId, 'login', {
       ip,
       userAgent: ua,
@@ -72,7 +72,14 @@ export async function GET(req: Request, { params }: { params: Promise<{ token: s
       approvalId: claimed.id,
     });
 
-    const snapshot = await getWalletSnapshot(claimed.accountId);
+    // The token is spent at this point, so the cookie above is the only way
+    // this device gets in. A snapshot failure must never turn a successful
+    // approval into an error the waiting tab would retry (and then be told the
+    // token was already used) — the dashboard loads its own data anyway.
+    const snapshot = await getWalletSnapshot(claimed.accountId).catch((error) => {
+      console.warn('[auth] approved snapshot failed', error);
+      return null;
+    });
     return ok({ status: 'approved', snapshot });
   });
 }

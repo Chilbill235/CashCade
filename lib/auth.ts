@@ -6,8 +6,14 @@ import { HttpError } from './api';
 import { randomToken, referralCode, sha256 } from './crypto';
 import { notify } from './notify';
 import { sendPushToAccount } from './push';
-import { createLoginApproval, loginApprovalAvailable } from './approvals';
-import { assertDeviceAllowed, assertNetworkAllowed, recordDevice, type DeviceInput } from './device';
+import { createLoginApproval, loginApprovalContext } from './approvals';
+import {
+  assertDeviceAllowed,
+  assertNetworkAllowed,
+  normalizeDevice,
+  recordDevice,
+  type DeviceInput,
+} from './device';
 import { accountStatusBody, assertAccountActive } from './account-status';
 
 export const SESSION_COOKIE = 'cashcade_session';
@@ -241,6 +247,10 @@ export type LoginResult =
       approvalRequired: true;
       accountId: string;
       approval: { id: string; token: string; expiresAt: Date };
+      /** Device on the same network that will be asked to confirm. */
+      approverLabel: string | null;
+      deviceLabel: string;
+      ip: string;
     };
 
 export async function loginAccount(input: {
@@ -270,20 +280,40 @@ export async function loginAccount(input: {
   await assertDeviceAllowed(input.device);
   await assertNetworkAllowed(input.ip);
 
-  const known = await one(
-    `select 1 from sessions
-      where account_id = $1
-        and coalesce(user_agent, '') = $2
-        and coalesce(ip, '') = $3
-        and revoked_at is null
-      limit 1`,
-    [row.id, input.userAgent.slice(0, 400), input.ip],
-  );
+  // "Known" means this exact browser/profile has signed in before. Matching on
+  // user agent and IP alone treated every incognito window on the same wifi as
+  // the same device, which silently skipped the approval gate; the device id
+  // from the client is what actually identifies a browser. It falls back to
+  // user agent + IP for clients that cannot send one.
+  const device = normalizeDevice(input.device);
+  const known = device.id
+    ? await one(
+        `select 1 from sessions
+          where account_id = $1
+            and device_id = $2
+            and revoked_at is null
+          limit 1`,
+        [row.id, device.id],
+      )
+    : await one(
+        `select 1 from sessions
+          where account_id = $1
+            and coalesce(user_agent, '') = $2
+            and coalesce(ip, '') = $3
+            and revoked_at is null
+          limit 1`,
+        [row.id, input.userAgent.slice(0, 400), input.ip],
+      );
 
-  // A new device must be confirmed on a device that is already signed in. This
-  // only kicks in when another live session and a push device exist, so a user
-  // can never be locked out of their own account.
-  if (!known && (await loginApprovalAvailable(row.id).catch(() => false))) {
+  // A new device must be confirmed by a device that is already signed in from
+  // the same network right now. This only kicks in for that concurrent
+  // same-network case, so a user can never be locked out of their own account
+  // by signing in from somewhere their other devices are not.
+  const approvalContext = known
+    ? ({ required: false, approverLabel: null } as const)
+    : await loginApprovalContext(row.id, input.ip).catch(() => null);
+
+  if (!known && approvalContext?.required) {
     // If the approval table or push delivery is unavailable, fall through to a
     // normal sign-in rather than blocking a legitimate login.
     const approval = await createLoginApproval({
@@ -311,7 +341,7 @@ export async function loginAccount(input: {
         accountId: row.id,
         type: 'login',
         title: 'Approve new sign-in?',
-        body: `${deviceLabel(input.userAgent)} · ${input.ip} is trying to sign in.`,
+        body: `${deviceLabel(input.userAgent)} · ${input.ip} is signing in from your network. Approve to let it in.`,
         url: approvalUrl,
         priority: 'high',
         dedupeKey: `login-approval:${approval.id}`,
@@ -322,8 +352,8 @@ export async function loginAccount(input: {
       await sendPushToAccount(
         row.id,
         {
-          title: 'Approve sign-in?',
-          body: `${deviceLabel(input.userAgent)} · ${input.ip} wants to sign in.`,
+          title: 'Sign-in locked on another device',
+          body: `${deviceLabel(input.userAgent)} on your network wants in. Approve to unlock it.`,
           url: approvalUrl,
           tag: `approval-${approval.id}`.slice(0, 32),
           kind: 'login',
@@ -338,7 +368,14 @@ export async function loginAccount(input: {
         { priority: 'high' },
       );
 
-      return { approvalRequired: true, accountId: row.id, approval };
+      return {
+        approvalRequired: true,
+        accountId: row.id,
+        approval,
+        approverLabel: approvalContext.approverLabel,
+        deviceLabel: deviceLabel(input.userAgent),
+        ip: input.ip,
+      };
     }
   }
 

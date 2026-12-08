@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { getClientDevice } from '@/lib/device-client';
-import { LiveTime } from '@/components/ui/live-time';
+import { SignInLock } from '@/components/auth/signin-lock';
 import { ArrowRight, BadgeCheck, Loader2, Lock, Mail, ShieldCheck, User, Wallet } from 'lucide-react';
 
 type Mode = 'login' | 'signup';
@@ -46,7 +46,15 @@ export function AuthForm({
   const router = useRouter();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [approval, setApproval] = useState<{ token: string; expiresAt: string } | null>(null);
+  const [approval, setApproval] = useState<{
+    token: string;
+    expiresAt: string;
+    requestedAt: string;
+    deviceLabel: string;
+    approverLabel: string | null;
+    ip: string | null;
+    email: string;
+  } | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({});
   const [form, setForm] = useState({
     email: '',
@@ -85,9 +93,11 @@ export function AuthForm({
         const data = await response.json().catch(() => ({}));
         if (stopped) return;
 
-        if (response.ok && data.status === 'approved' && data.snapshot) {
-          router.push(nextPath && nextPath.startsWith('/') ? nextPath : '/dashboard');
-          router.refresh();
+        if (response.ok && data.status === 'approved') {
+          // The poll response is what set the session cookie, so a full
+          // navigation is the only way to be certain the dashboard loads with
+          // it (a client-side push can still render from the cached login page).
+          window.location.replace(target());
           return;
         }
         if (data.status === 'denied') {
@@ -114,6 +124,10 @@ export function AuthForm({
       if (!stopped) timer = setTimeout(poll, delay);
     }
 
+    function target() {
+      return nextPath && nextPath.startsWith('/') && !nextPath.startsWith('//') ? nextPath : '/dashboard';
+    }
+
     timer = setTimeout(poll, 1_200);
     return () => {
       stopped = true;
@@ -125,9 +139,10 @@ export function AuthForm({
     const pending = approval;
     setApproval(null);
     if (!pending) return;
-    await fetch(`/api/auth/approval/${encodeURIComponent(pending.token)}`, { method: 'DELETE' }).catch(
-      () => undefined,
-    );
+    await fetch(`/api/auth/approval/${encodeURIComponent(pending.token)}`, {
+      method: 'DELETE',
+      keepalive: true,
+    }).catch(() => undefined);
   }
 
   async function onSubmit(event: React.FormEvent) {
@@ -164,11 +179,21 @@ export function AuthForm({
         return;
       }
       if (data.approvalRequired && data.approvalToken) {
-        setApproval({ token: data.approvalToken, expiresAt: data.expiresAt });
+        // Leave the form mounted-data alone and lock the whole page instead:
+        // no dashboard request is made until the other device approves.
+        setApproval({
+          token: data.approvalToken,
+          expiresAt: data.expiresAt,
+          requestedAt: new Date().toISOString(),
+          deviceLabel: data.deviceLabel ?? 'This device',
+          approverLabel: data.approverLabel ?? null,
+          ip: data.ip ?? null,
+          email: form.email,
+        });
         setLoading(false);
         return;
       }
-      router.push(nextPath && nextPath.startsWith('/') ? nextPath : '/dashboard');
+      router.push(nextPath && nextPath.startsWith('/') && !nextPath.startsWith('//') ? nextPath : '/dashboard');
       router.refresh();
     } catch {
       setError('Network error. Check your connection and retry.');
@@ -177,35 +202,7 @@ export function AuthForm({
   }
 
   if (approval) {
-    return (
-      <div className="rounded-3xl border border-gold/25 bg-ink-900/45 p-5 text-center shadow-[0_30px_90px_-50px_rgba(0,0,0,0.9)] backdrop-blur-sm">
-        <span className="mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-gold/10 text-gold">
-          <ShieldCheck className="h-6 w-6 animate-pulse" />
-        </span>
-        <p className="mt-3 text-sm font-semibold text-white">Confirm this sign-in</p>
-        <p className="mt-1 text-xs leading-relaxed text-slate-400">
-          We sent a request to your other signed-in devices. Approve it there and this device finishes signing in
-          automatically.
-        </p>
-        <p className="mt-3 rounded-xl border border-white/[0.07] bg-white/[0.02] px-3 py-2 text-[11px] leading-relaxed text-slate-500">
-          On iPhone, long-press the notification, then tap <span className="text-slate-300">View</span> to open the
-          approval screen.
-        </p>
-        <div className="mt-3 flex items-center justify-center gap-2 text-[11px] text-slate-500">
-          <Loader2 className="h-3.5 w-3.5 animate-spin" /> Waiting for confirmation…
-        </div>
-        <p className="mt-1 text-[11px] text-slate-600">
-          Request expires <LiveTime iso={approval.expiresAt} />
-        </p>
-        <button
-          type="button"
-          onClick={() => void cancelApproval()}
-          className="btn-ghost btn-sm mt-3 w-full justify-center"
-        >
-          Cancel request
-        </button>
-      </div>
-    );
+    return <SignInLock details={approval} onCancel={() => void cancelApproval()} />;
   }
 
   return (
@@ -236,7 +233,7 @@ export function AuthForm({
       <div className="space-y-3">
         {googleEnabled ? (
           <a
-            href={`/api/auth/google?next=${encodeURIComponent(nextPath && nextPath.startsWith('/') ? nextPath : '/dashboard')}`}
+            href={`/api/auth/google?next=${encodeURIComponent(nextPath && nextPath.startsWith('/') && !nextPath.startsWith('//') ? nextPath : '/dashboard')}`}
             className="group flex min-h-12 w-full items-center justify-center gap-3 rounded-xl bg-white px-4 py-3 text-sm font-semibold text-ink-950 shadow-[0_12px_40px_-20px_rgba(255,255,255,0.6)] transition hover:bg-slate-100 active:translate-y-px"
           >
             <span className="grid h-7 w-7 place-items-center rounded-full bg-white shadow-sm">

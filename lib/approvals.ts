@@ -29,26 +29,67 @@ function mapApproval(row: any): ApprovalView {
   };
 }
 
+export type ApprovalContext = {
+  /** The sign-in must be confirmed elsewhere before a session is issued. */
+  required: boolean;
+  /** Device that is already signed in and will receive the prompt. */
+  approverLabel: string | null;
+};
+
 /**
- * Approval needs a second signed-in session to confirm it, plus a way to reach
- * that session: a push subscription, or a dashboard tab that is still beating
- * presence in the last couple of minutes (the live stream delivers the prompt
- * even when web push is not configured). Without both, a new device signs in
- * normally — with the usual new-device notification — so nobody can lock
- * themselves out of their own account.
+ * A sign-in is only held for confirmation when the account has another
+ * session that is *currently* signed in from the same network — a second
+ * device on the same connection, signed into the same account at that moment.
+ *
+ * That is the only scenario where the person at the keyboard is standing next
+ * to a device that can vouch for them, so it is the only scenario where
+ * locking the new sign-in makes sense. A login from anywhere else proceeds
+ * normally (with the usual new-device notification), which also means nobody
+ * can be locked out of their own account from a hotel wifi.
+ *
+ * "Current" is a recent session heartbeat or a live dashboard tab: presence
+ * beats continuously while the app is open, so a device that has been sitting
+ * on the dashboard for hours still counts.
  */
-export async function loginApprovalAvailable(accountId: string): Promise<boolean> {
-  const row = await one<{ has_session: boolean; has_push: boolean; has_live_tab: boolean; enabled: boolean }>(
+export async function loginApprovalContext(accountId: string, ip: string): Promise<ApprovalContext> {
+  const row = await one<{
+    same_network_session: boolean;
+    approver_label: string | null;
+    has_push: boolean;
+    has_live_tab: boolean;
+    enabled: boolean;
+  }>(
     `select
-       exists(select 1 from sessions where account_id = $1 and revoked_at is null and expires_at > now()) as has_session,
+       exists(
+         select 1 from sessions s
+          where s.account_id = $1
+            and s.revoked_at is null
+            and s.expires_at > now()
+            and coalesce(s.ip, '') = $2
+            and (s.last_seen_at > now() - interval '20 minutes'
+                 or exists (select 1 from account_presence p
+                             where p.account_id = s.account_id
+                               and p.last_seen_at > now() - interval '2 minutes'))
+       ) as same_network_session,
+       (select s.device_label from sessions s
+         where s.account_id = $1
+           and s.revoked_at is null
+           and s.expires_at > now()
+           and coalesce(s.ip, '') = $2
+         order by s.last_seen_at desc nulls last
+         limit 1) as approver_label,
        exists(select 1 from push_subscriptions where account_id = $1) as has_push,
        exists(select 1 from account_presence
                 where account_id = $1
                   and last_seen_at > now() - interval '2 minutes') as has_live_tab,
        coalesce((select login_approval_enabled from notification_prefs where account_id = $1), true) as enabled`,
-    [accountId],
+    [accountId, ip],
   );
-  return Boolean(row?.has_session && (row?.has_push || row?.has_live_tab) && row?.enabled);
+
+  const required = Boolean(
+    row?.same_network_session && (row?.has_push || row?.has_live_tab) && row?.enabled,
+  );
+  return { required, approverLabel: required ? (row?.approver_label ?? null) : null };
 }
 
 export async function createLoginApproval(input: {
