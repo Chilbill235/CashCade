@@ -59,9 +59,9 @@ Built as a single Next.js 15 (App Router) app on **Neon Postgres** — deploys t
 **Real App Store installs & PWA tracking**
 - Four real App Store listings are offers: Tinder, Frenzy, Trump Accounts and Claude
 - `POST /api/offers/:slug/start` issues a per-account install session and a Cashcade `/go/app/<token>` URL; that redirect records the click before leaving for `apps.apple.com`
-- Verification runs automatically when the user returns after the server-timed window (30s by default), then credits once through the normal ledger. Re-verifying a session cannot double-pay
+- Payout is evidence-gated: the offer verifies only once the app (or its attribution partner) posts the required events (`install` + `open` for the current listings) to `POST /api/track/app` with the install token. The 30s window is a minimum settle time, never the proof. Re-verifying a session cannot double-pay
 - Installed PWA is detected from `display-mode: standalone` / `navigator.standalone` and `appinstalled`. Installs and opens are stored per device (`pwa_devices`); the first install pays a one-time **$0.50** bonus, even if the user installed before signing in
-- Signed partner postbacks (`GET/POST /api/postback/app`) confirm an install automatically the moment the app brand or its MMP reports it. Apple exposes no install receipts to websites, so without a connected partner the fallback is the tracked redirect + server-timed return + signed session
+- Signed partner postbacks (`GET/POST /api/postback/app`) confirm an install automatically the moment the app brand or its MMP reports it. Apple exposes no install receipts to websites, so without a connected partner or SDK reporting the offer stays "waiting for events" rather than paying on a timer
 
 **Tracked video offer**
 - The site picks a random video and opens its own `/watch/<token>` page (YouTube IFrame API)

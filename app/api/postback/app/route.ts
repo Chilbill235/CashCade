@@ -3,7 +3,7 @@ import { handler, ok, readJson, HttpError } from '@/lib/api';
 import { hmac, safeEqual } from '@/lib/crypto';
 import { accountSelect, mapAccount } from '@/lib/auth';
 import { one } from '@/lib/db';
-import { getAppSessionByToken, markAppSessionVerified } from '@/lib/apps';
+import { getAppSessionByToken, markAppSessionVerified, recordAppEvent } from '@/lib/apps';
 import { findOffer } from '@/lib/offers/catalog';
 import { submitOffer } from '@/lib/offers/service';
 import { raiseOwnerAlert } from '@/lib/alerts';
@@ -50,6 +50,25 @@ async function handle(input: {
   const offer = findOffer(session.offer_id);
   if (!offer || offer.kind !== 'app_store') {
     throw new HttpError(404, 'This token is not for an App Store offer.', 'offer_not_found');
+  }
+
+  // Mirror the partner's event into app_events so the offer checklist and the
+  // apps page show the real evidence, not just a paid status.
+  const required = offer.requiredEvents?.length ? offer.requiredEvents : ['install'];
+  const reported =
+    event === 'approved' || event === 'completed' || event === '1'
+      ? required
+      : event === 'installed' || event === 'install'
+        ? ['install']
+        : ['open'];
+  for (const reportedEvent of reported) {
+    await recordAppEvent({
+      accountId: session.account_id,
+      campaign: offer.slug,
+      event: reportedEvent,
+      trackingId: session.id,
+      ip: 'partner-postback',
+    });
   }
 
   const row = await one<any>(`select ${accountSelect('a')} from accounts a where a.id = $1`, [

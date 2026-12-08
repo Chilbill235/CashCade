@@ -98,12 +98,15 @@ export function DashboardShell({
   }
 
   const level = snapshot.level;
-  const groups = navGroupsFor(account.role);
+  // Role changes arrive on the live stream, so navigation re-renders from the
+  // snapshot instead of forcing a full page reload.
+  const liveRole = snapshot.account.role || account.role;
+  const groups = navGroupsFor(liveRole);
   // Owners get their console pinned to the top of the sidebar instead of
   // below the fold, where it would be hidden behind a scroll.
-  const sidebarGroups = canAccessAdmin(account.role) ? [OWNER_NAV, ...NAV_GROUPS] : NAV_GROUPS;
-  const isOwner = account.role === 'owner';
-  const adminAccess = canAccessAdmin(account.role);
+  const sidebarGroups = canAccessAdmin(liveRole) ? [OWNER_NAV, ...NAV_GROUPS] : NAV_GROUPS;
+  const isOwner = liveRole === 'owner';
+  const adminAccess = canAccessAdmin(liveRole);
   const liveStatus = snapshot.account.status || account.status;
   const liveReason = snapshot.account.statusReason ?? account.statusReason;
   const frozen = liveStatus === 'frozen';
@@ -303,7 +306,7 @@ export function DashboardShell({
                       >
                         <Crown className="h-3.5 w-3.5" /> Owner console
                         <span className="ml-auto rounded-full bg-gold/15 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide">
-                          {account.role}
+                          {liveRole}
                         </span>
                       </Link>
                     )}

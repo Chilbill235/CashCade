@@ -138,10 +138,14 @@ export function AdminConsole({
     };
     const onOwnerAlert = () => load();
     window.addEventListener('cashcade:owner-alert', onOwnerAlert);
+    // Another moderator's ban/freeze/role change arrives on this account's
+    // stream, so the user list updates without a page reload.
+    window.addEventListener('cashcade:admin-refresh', onOwnerAlert);
     const timer = setInterval(load, 45_000);
     return () => {
       active = false;
       window.removeEventListener('cashcade:owner-alert', onOwnerAlert);
+      window.removeEventListener('cashcade:admin-refresh', onOwnerAlert);
       clearInterval(timer);
     };
   }, [canManageRoles]);

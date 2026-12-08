@@ -4,7 +4,7 @@ import { query } from '@/lib/db';
 import { signPayload, readPayload } from '@/lib/crypto';
 import { appEventSchema } from '@/lib/validation';
 import { notify } from '@/lib/notify';
-import { publish } from '@/lib/realtime';
+import { getAppSessionByToken, recordAppEvent } from '@/lib/apps';
 import { getNotifications } from '@/lib/wallet';
 
 export const dynamic = 'force-dynamic';
@@ -50,15 +50,36 @@ export async function GET() {
   });
 }
 
+/**
+ * Ingest endpoint for in-app behaviour: install, first open, level completions.
+ *
+ * A per-offer install token (`/go/app/<token>`) is the strongest credential: it
+ * binds the event to the account AND the offer, so the campaign recorded on
+ * `app_events` cannot be spoofed by the client. Without a token we fall back to
+ * a signed tracking token or the signed-in session.
+ */
 export async function POST(req: Request) {
   return handler(async () => {
     assertSameOrigin(req);
     const body = appEventSchema.parse(await readJson(req));
 
     let accountId: string | null = null;
+    let campaign = body.campaign;
+    let trackingId = body.trackingId ?? null;
+
     if (body.token) {
-      const payload = readPayload<{ a: string }>(body.token);
-      accountId = payload?.a ?? null;
+      const install = await getAppSessionByToken(body.token).catch(() => null);
+      if (install) {
+        accountId = install.account_id as string;
+        campaign = install.offer_id as string;
+        trackingId = install.id as string;
+      } else {
+        const payload = readPayload<{ a: string; c?: string }>(body.token);
+        if (payload?.a) {
+          accountId = payload.a;
+          campaign = payload.c ?? campaign;
+        }
+      }
     }
     if (!accountId) {
       const account = await requireAccount().catch(() => null);
@@ -66,50 +87,43 @@ export async function POST(req: Request) {
     }
     if (!accountId) throw new HttpError(401, 'A tracking token is required.', 'unauthenticated');
 
-    const account = await query(`select id from accounts where id = $1`, [accountId]);
+    const account = await query(`select id, status from accounts where id = $1`, [accountId]);
     if (!account.length) throw new HttpError(404, 'Unknown account for token.', 'account_not_found');
-
-    const existing = await query(
-      `select 1 from app_events
-        where account_id = $1 and campaign = $2 and event = $3
-          and coalesce(level, 0) = coalesce($4, 0)
-          and coalesce(tracking_id, '') = coalesce($5, '')
-        limit 1`,
-      [accountId, body.campaign, body.event, body.level ?? null, body.trackingId ?? null],
-    );
-    if (existing.length) {
-      return ok({ ok: true, duplicate: true });
+    if (account[0].status !== 'active') {
+      throw new HttpError(403, 'This account cannot record app events.', 'account_inactive');
     }
 
-    await query(
-      `insert into app_events (account_id, campaign, platform, event, level, version, tracking_id, meta)
-       values ($1, $2, $3, $4, $5, $6, $7, $8::jsonb)`,
-      [
-        accountId,
-        body.campaign,
-        body.event === 'install' ? 'app' : 'app',
-        body.event,
-        body.level ?? null,
-        body.version ?? null,
-        body.trackingId ?? null,
-        JSON.stringify({ ip: clientIp(req) }),
-      ],
-    );
-
-    await publish(accountId, 'app_event', {
-      campaign: body.campaign,
+    const { duplicate } = await recordAppEvent({
+      accountId,
+      campaign,
       event: body.event,
       level: body.level ?? null,
+      version: body.version ?? null,
+      trackingId,
+      ip: clientIp(req),
     });
+    if (duplicate) {
+      return ok({ ok: true, duplicate: true, campaign, event: body.event });
+    }
 
     if (body.event === 'install') {
       await notify({
         accountId,
         type: 'offer',
-        title: 'App install tracked',
-        body: `${body.campaign} install recorded. Opening the app and finishing levels updates here live.`,
+        title: 'App install reported',
+        body: `${campaign} reported the install. Open the app once so the first-open event lands and the payout can verify.`,
         url: '/dashboard/apps',
-        dedupeKey: `app-install:${body.campaign}`,
+        dedupeKey: `app-install:${campaign}:${trackingId ?? 'web'}`,
+      });
+    }
+    if (body.event === 'open') {
+      await notify({
+        accountId,
+        type: 'offer',
+        title: 'App first open reported',
+        body: `${campaign} confirmed the first open. Any remaining required events are listed on the offer page.`,
+        url: '/dashboard/apps',
+        dedupeKey: `app-open:${campaign}:${trackingId ?? 'web'}`,
       });
     }
     if (body.event === 'level_complete') {
@@ -117,12 +131,12 @@ export async function POST(req: Request) {
         accountId,
         type: 'offer',
         title: `Level ${body.level ?? '?'} complete`,
-        body: `Progress from ${body.campaign} was verified and synced to your tracking timeline.`,
+        body: `Progress from ${campaign} was verified and synced to your tracking timeline.`,
         url: '/dashboard/apps',
-        dedupeKey: `app-level:${body.campaign}:${body.level}`,
+        dedupeKey: `app-level:${campaign}:${body.level}`,
       });
     }
 
-    return ok({ ok: true, recorded: body.event });
+    return ok({ ok: true, recorded: body.event, campaign, trackingId });
   });
 }

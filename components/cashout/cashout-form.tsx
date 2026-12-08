@@ -66,6 +66,9 @@ type Meta = {
 export function CashoutForm() {
   const router = useRouter();
   const { snapshot, refresh, toast } = useLive();
+  // Freezes arrive live, so the form disables itself in place instead of
+  // letting a frozen account fill in a withdrawal the server will reject.
+  const accountFrozen = snapshot.account.status === 'frozen';
   const [meta, setMeta] = useState<Meta | null>(null);
   const [loadError, setLoadError] = useState(false);
   const [currencyCode, setCurrencyCode] = useState('usdttrc20');
@@ -168,7 +171,12 @@ export function CashoutForm() {
     meta && (meta.providers.demoPayouts || (meta.providers.nowpayments && payoutAuthOk)),
   );
   const canReview =
-    providerReady && Boolean(currency) && amountCents >= effectiveMin && !overBalance && !addressLooksShort;
+    !accountFrozen &&
+    providerReady &&
+    Boolean(currency) &&
+    amountCents >= effectiveMin &&
+    !overBalance &&
+    !addressLooksShort;
   const progress = ownerBypass
     ? balance > 0
       ? 100
@@ -210,7 +218,7 @@ export function CashoutForm() {
   }
 
   async function confirm() {
-    if (!currency || !providerReady) return;
+    if (!currency || !providerReady || accountFrozen) return;
     setStep('sending');
     setError(null);
     try {
@@ -316,6 +324,15 @@ export function CashoutForm() {
             {meta.providers.demoPayouts ? 'demo' : meta.providers.nowpayments && payoutAuthOk ? 'live' : 'paused'}
           </Badge>
         </div>
+
+        {accountFrozen && (
+          <div
+            role="status"
+            className="border-b border-sky-400/20 bg-sky-400/[0.07] px-5 py-3 text-[11px] leading-relaxed text-sky-200"
+          >
+            Your account is frozen, so withdrawals are paused. This banner clears by itself when the freeze is lifted.
+          </div>
+        )}
 
         {step === 'review' || step === 'sending' ? (
           <div className="animate-fade-up p-5">

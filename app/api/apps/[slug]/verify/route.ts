@@ -7,7 +7,7 @@ import { findOffer } from '@/lib/offers/catalog';
 import { getAppSessionForAccount, markAppSessionVerified, publicAppSession } from '@/lib/apps';
 import { submitOffer } from '@/lib/offers/service';
 import { getWalletSnapshot } from '@/lib/wallet';
-import { one } from '@/lib/db';
+import { one, query } from '@/lib/db';
 import { rateLimit } from '@/lib/rate-limit';
 import { raiseOwnerAlert } from '@/lib/alerts';
 import { formatCents } from '@/lib/format';
@@ -58,8 +58,28 @@ export async function POST(req: Request, { params }: { params: Promise<{ slug: s
     if (elapsedSeconds < verifySeconds) {
       throw new HttpError(
         425,
-        `Give the App Store ${Math.ceil(verifySeconds - elapsedSeconds)} more seconds, then verify.`,
+        `Give the App Store ${Math.ceil(verifySeconds - elapsedSeconds)} more seconds, then check again.`,
         'verify_too_soon',
+      );
+    }
+
+    // A timer alone is not proof of anything. The payout requires the events the
+    // app (or its attribution partner) actually reported against this install.
+    const required = offer.requiredEvents?.length ? offer.requiredEvents : ['install'];
+    const reported = await query<{ event: string; level: number | null }>(
+      `select event, max(coalesce(level, 0))::int as level
+         from app_events
+        where account_id = $1 and campaign = $2
+        group by event`,
+      [account.id, offer.slug],
+    );
+    const seen = new Set(reported.map((row) => row.event));
+    const missing = required.filter((event) => !seen.has(event));
+    if (missing.length) {
+      throw new HttpError(
+        425,
+        `${offer.brand} has not reported ${missing.join(' and ')} yet. Install it, open it once, then come back — this page checks itself every few seconds.`,
+        'install_not_reported',
       );
     }
 
@@ -72,7 +92,10 @@ export async function POST(req: Request, { params }: { params: Promise<{ slug: s
       userAgent: userAgent(req),
     });
 
-    const verifiedAt = await markAppSessionVerified(session.id);
+    const verifiedAt = await markAppSessionVerified(session.id, 'return', {
+      events: required,
+      reported: reported.map((row) => row.event),
+    });
     await raiseOwnerAlert({
       kind: 'app_install',
       severity: 'success',

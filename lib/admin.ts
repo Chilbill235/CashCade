@@ -350,6 +350,19 @@ async function writeModAction(input: {
   });
 }
 
+/**
+ * Nudges every other staff console when a moderation change happens, so a mod
+ * sees another mod's ban/freeze/role change without waiting for a reload.
+ */
+async function publishStaffRefresh(action: string, targetId: string | null) {
+  const staff = await query<{ id: string }>(
+    `select id from accounts where role in ('owner', 'mod')`,
+  ).catch(() => []);
+  await Promise.allSettled(
+    staff.map((row) => publish(row.id, 'admin_users_changed', { action, targetId })),
+  );
+}
+
 export async function runAdminAction(admin: Account, input: AdminActionInput) {
   switch (input.action) {
     case 'ban':
@@ -378,6 +391,7 @@ export async function runAdminAction(admin: Account, input: AdminActionInput) {
       // Push the status change before notifications so an open tab reacts even
       // if a notification write fails.
       await publish(target.id, 'account_status', { status: next, reason });
+      await publishStaffRefresh(`status:${input.action}`, target.id);
 
       if (next === 'active') {
         await notify({
@@ -504,6 +518,7 @@ export async function runAdminAction(admin: Account, input: AdminActionInput) {
       // Publish before the notification write so an open moderator tab is
       // kicked even if notification delivery has a transient failure.
       await publish(target.id, 'account_role', { role: input.role });
+      await publishStaffRefresh('set_role', target.id);
       await notify({
         accountId: target.id,
         type: 'system',

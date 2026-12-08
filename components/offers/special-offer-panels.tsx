@@ -6,21 +6,27 @@ import {
   Apple,
   ArrowRight,
   CheckCircle2,
+  Circle,
   ExternalLink,
   Loader2,
   PlayCircle,
+  RefreshCw,
   ShieldCheck,
   Smartphone,
-  Timer,
 } from 'lucide-react';
 import { useLive } from '@/components/live-provider';
 import { formatCents } from '@/lib/format';
 import type { PublicOffer } from '@/lib/offer-ui';
 
+type InstallEvent = { event: string; level: number | null; at: string };
+
 type SessionPayload = {
   session: { status: string; clickedAt: string | null; verifiedAt: string | null; startedAt: string };
   verifySeconds: number;
   remainingSeconds: number | null;
+  requiredEvents: string[];
+  events: InstallEvent[];
+  missingEvents: string[];
 };
 
 type CreditResult = {
@@ -30,68 +36,86 @@ type CreditResult = {
   streakDays: number;
 };
 
+const EVENT_LABEL: Record<string, string> = {
+  install: 'Install reported by the app',
+  open: 'First open reported by the app',
+  level_complete: 'In-app milestone reported',
+  purchase: 'In-app purchase reported',
+};
+
 const storageKey = (slug: string) => `cashcade.app-session.${slug}`;
 
+/**
+ * App install offers pay on evidence, not on a timer: the offer only verifies
+ * when the app (or its attribution partner) has posted the required events to
+ * /api/track/app with this session's install token. This panel polls that
+ * session and shows the real checklist filling in live.
+ */
 export function AppInstallPanel({ offer }: { offer: PublicOffer }) {
   const { refresh, toast } = useLive();
   const [token, setToken] = useState<string | null>(null);
-  const [verifyAt, setVerifyAt] = useState<number | null>(null);
-  const [now, setNow] = useState(() => Date.now());
+  const [session, setSession] = useState<SessionPayload | null>(null);
   const [trackingUrl, setTrackingUrl] = useState<string | null>(null);
-  const [opened, setOpened] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [checking, setChecking] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<CreditResult | null>(null);
-  const autoVerifyTried = useRef(false);
+  const autoVerified = useRef(false);
 
-  const applySession = useCallback((payload: SessionPayload) => {
-    if (!payload.session.clickedAt) return;
-    setOpened(true);
-    // remainingSeconds is measured by the database, then counted down locally.
-    const remaining = Number(payload.remainingSeconds ?? payload.verifySeconds);
-    setVerifyAt(Date.now() + Math.max(0, remaining) * 1000);
-    setNow(Date.now());
-  }, []);
+  const loadSession = useCallback(
+    async (value: string) => {
+      const response = await fetch(`/api/apps/${offer.slug}/session?token=${encodeURIComponent(value)}`, {
+        cache: 'no-store',
+      });
+      if (!response.ok) return null;
+      const data = (await response.json()) as SessionPayload;
+      setSession(data);
+      return data;
+    },
+    [offer.slug],
+  );
 
   // Restore a session created before a reload or after returning from the App Store.
   useEffect(() => {
     const stored = localStorage.getItem(storageKey(offer.slug));
     if (!stored) return;
     setToken(stored);
-    fetch(`/api/apps/${offer.slug}/session?token=${encodeURIComponent(stored)}`, { cache: 'no-store' })
-      .then((response) => (response.ok ? response.json() : null))
-      .then((data: SessionPayload | null) => {
-        if (data) applySession(data);
-      })
-      .catch(() => undefined);
-  }, [offer.slug, applySession]);
+    void loadSession(stored).catch(() => undefined);
+  }, [offer.slug, loadSession]);
 
+  // Live updates while the app is reporting events. Four seconds keeps the
+  // checklist honest without hammering the database.
   useEffect(() => {
-    if (!verifyAt || result) return;
-    const timer = setInterval(() => setNow(Date.now()), 500);
+    if (!token || result) return;
+    if (session?.session.verifiedAt) return;
+    const timer = setInterval(() => {
+      if (document.visibilityState === 'visible') void loadSession(token).catch(() => undefined);
+    }, 4_000);
     const onVisible = () => {
-      if (document.visibilityState === 'visible') setNow(Date.now());
+      if (document.visibilityState === 'visible') void loadSession(token).catch(() => undefined);
     };
     document.addEventListener('visibilitychange', onVisible);
-    window.addEventListener('focus', onVisible);
     return () => {
       clearInterval(timer);
       document.removeEventListener('visibilitychange', onVisible);
-      window.removeEventListener('focus', onVisible);
     };
-  }, [verifyAt, result]);
+  }, [token, result, session?.session.verifiedAt, loadSession]);
 
-  const remaining = verifyAt ? Math.max(0, Math.ceil((verifyAt - now) / 1000)) : 0;
-  const canVerify = Boolean(token && opened && verifyAt && now >= verifyAt) && !result;
+  const missing = session?.missingEvents ?? [];
+  const waited = (session?.remainingSeconds ?? 0) === 0;
 
-  // No manual claim needed: the moment the server-timed window has elapsed and
-  // the tab is back in view, verification runs by itself.
+  // Verify as soon as the provider has reported everything and the settle time
+  // has passed. The server re-checks both, so this is a convenience not a claim.
   useEffect(() => {
-    if (!canVerify || autoVerifyTried.current) return;
-    if (document.visibilityState === 'hidden') return;
-    autoVerifyTried.current = true;
+    if (!token || result || autoVerified.current) return;
+    if (session?.session.verifiedAt) {
+      autoVerified.current = true;
+      return;
+    }
+    if (missing.length > 0 || !waited) return;
+    autoVerified.current = true;
     void verify();
-  }, [canVerify]);
+  }, [token, result, missing.length, waited, session?.session.verifiedAt]);
 
   async function start() {
     setBusy(true);
@@ -107,12 +131,10 @@ export function AppInstallPanel({ offer }: { offer: PublicOffer }) {
       localStorage.setItem(storageKey(offer.slug), sessionToken);
       setToken(sessionToken);
       setTrackingUrl(data.trackingUrl as string);
-      setVerifyAt(Date.now() + Number(data.verifySeconds ?? 30) * 1000);
-      setNow(Date.now());
-      setOpened(true);
+      autoVerified.current = false;
       // A same-tab navigation survives popup blockers (an async window.open is
       // commonly blocked). The token is in localStorage, so returning restores
-      // the session and the server-issued countdown.
+      // the session and its event checklist.
       window.location.href = data.trackingUrl as string;
     } catch {
       setError('Network error — nothing was tracked.');
@@ -123,7 +145,7 @@ export function AppInstallPanel({ offer }: { offer: PublicOffer }) {
 
   async function verify() {
     if (!token) return;
-    setBusy(true);
+    setChecking(true);
     setError(null);
     try {
       const response = await fetch(`/api/apps/${offer.slug}/verify`, {
@@ -133,19 +155,25 @@ export function AppInstallPanel({ offer }: { offer: PublicOffer }) {
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) {
-        setError(data?.error ?? 'Could not verify the install yet.');
+        setError(data?.error ?? 'Verification is not ready yet.');
         return;
       }
       if (data.result) {
         setResult(data.result as CreditResult);
         localStorage.removeItem(storageKey(offer.slug));
         await refresh();
-        toast(`+${formatCents(data.result.payoutCents)} credited`, 'success', 'Install verified', undefined, `offer-credit:${offer.slug}`);
+        toast(
+          `+${formatCents(data.result.payoutCents)} credited`,
+          'success',
+          'Install verified',
+          undefined,
+          `offer-credit:${offer.slug}`,
+        );
       }
     } catch {
       setError('Network error while verifying.');
     } finally {
-      setBusy(false);
+      setChecking(false);
     }
   }
 
@@ -174,6 +202,8 @@ export function AppInstallPanel({ offer }: { offer: PublicOffer }) {
     );
   }
 
+  const checkedIn = Boolean(session?.session.clickedAt);
+
   return (
     <div>
       <div className="flex items-center gap-2.5 rounded-xl border border-white/[0.07] bg-white/[0.02] p-3">
@@ -190,8 +220,8 @@ export function AppInstallPanel({ offer }: { offer: PublicOffer }) {
       <ol className="mt-4 space-y-2.5">
         {[
           ['Open the tracked link', 'Cashcade logs the click and sends you to the real App Store listing.'],
-          ['Install and open the app', `Keep it installed and open it once. Verification unlocks after ${offer.verifySeconds ?? 30}s.`],
-          ['Return — it verifies itself', 'Come back to this tab. The return window is checked by the server and the credit lands automatically.'],
+          ['Install and open the app', 'The app reports the install and your first open back to Cashcade.'],
+          ['Wait for the checklist', 'The payout verifies itself once every required event is on the session.'],
         ].map(([title, body], index) => (
           <li key={title} className="flex gap-2.5">
             <span className="grid h-5 w-5 shrink-0 place-items-center rounded-md bg-mint-400/15 text-[10px] font-semibold text-mint-300">
@@ -219,18 +249,50 @@ export function AppInstallPanel({ offer }: { offer: PublicOffer }) {
         </a>
       )}
 
-      {opened && (
+      {session && (
+        <div className="mt-3 rounded-xl border border-white/[0.07] bg-white/[0.02] px-3 py-2.5">
+          <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-500">
+            Events reported by the app
+          </p>
+          <ul className="mt-2 space-y-1.5">
+            {(session.requiredEvents.length ? session.requiredEvents : ['install']).map((event) => {
+              const got = !session.missingEvents.includes(event);
+              const hit = session.events.find((row) => row.event === event);
+              return (
+                <li key={event} className="flex items-center gap-2 text-[11px]">
+                  {got ? (
+                    <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-mint-300" />
+                  ) : (
+                    <Circle className="h-3.5 w-3.5 shrink-0 text-slate-600" />
+                  )}
+                  <span className={got ? 'text-slate-300' : 'text-slate-500'}>
+                    {EVENT_LABEL[event] ?? event}
+                  </span>
+                  {hit && (
+                    <span className="ml-auto text-[10px] text-slate-600">
+                      {new Date(hit.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                    </span>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+          <p className="mt-2 text-[10px] leading-relaxed text-slate-500">
+            {missing.length
+              ? `Waiting for ${missing.join(' and ')} — this updates automatically.`
+              : 'All required events received. Verifying…'}
+          </p>
+        </div>
+      )}
+
+      {checkedIn && (
         <div className="mt-3 flex items-center gap-2 rounded-xl border border-white/[0.06] bg-white/[0.02] px-3 py-2.5 text-[11px]">
-          <Timer className={`h-3.5 w-3.5 ${remaining > 0 ? 'text-gold' : 'text-mint-300'}`} />
-          {remaining > 0 ? (
-            <span className="text-slate-400">
-              Verifying unlocks in <span className="num text-gold">{remaining}s</span>
-            </span>
-          ) : (
-            <span className="text-mint-300">
-              {busy ? 'Verifying automatically…' : 'Auto-verified on return — press the button below if it stalled.'}
-            </span>
-          )}
+          <RefreshCw className={`h-3.5 w-3.5 ${checking ? 'animate-spin text-gold' : 'text-slate-500'}`} />
+          <span className="text-slate-400">
+            {checking
+              ? 'Checking with the provider…'
+              : waitingCopy(session?.remainingSeconds ?? 0, missing.length)}
+          </span>
         </div>
       )}
 
@@ -242,34 +304,38 @@ export function AppInstallPanel({ offer }: { offer: PublicOffer }) {
 
       <button
         type="button"
-        onClick={opened && token ? verify : start}
-        disabled={busy || (opened && Boolean(token) && !canVerify)}
+        onClick={token ? verify : start}
+        disabled={busy || checking}
         className="btn-primary mt-4 w-full py-3"
       >
-        {busy ? (
+        {busy || checking ? (
           <Loader2 className="h-4 w-4 animate-spin" />
-        ) : opened && token ? (
+        ) : token ? (
           <ShieldCheck className="h-4 w-4" />
         ) : (
           <Smartphone className="h-4 w-4" />
         )}
-        {busy
+        {busy || checking
           ? 'Working…'
-          : opened && token
-            ? canVerify
-              ? 'Verify install & claim'
-              : `Verify in ${remaining}s`
+          : token
+            ? 'Check verification'
             : 'Open App Store through Cashcade'}
       </button>
 
       <p className="mt-3 flex items-start gap-1.5 text-[10px] leading-relaxed text-slate-600">
         <ShieldCheck className="mt-0.5 h-3 w-3 shrink-0" />
-        Apple does not share install receipts with websites. Completion is verified automatically by the tracked
-        redirect and server-timed return, or instantly by a signed postback when the app brand or its attribution
-        partner is connected. It is never a client-side claim.
+        Apple shares no install receipts with websites, so nothing here is claimed by the browser. The app (or its
+        attribution partner) has to post install and first-open events with your session token, and the credit only
+        fires once the server sees them.
       </p>
     </div>
   );
+}
+
+function waitingCopy(remainingSeconds: number, missing: number) {
+  if (remainingSeconds > 0) return `Settle window: ${remainingSeconds}s left before the provider check can pass.`;
+  if (missing > 0) return `Settle window passed — still waiting on ${missing} event${missing === 1 ? '' : 's'}.`;
+  return 'Everything is reported. Auto-verifying now.';
 }
 
 export function VideoOfferPanel({ offer }: { offer: PublicOffer }) {

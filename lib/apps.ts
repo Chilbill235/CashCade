@@ -15,6 +15,12 @@ export function appBaseUrl(): string {
   return (process.env.APP_URL || 'http://localhost:3000').replace(/\/$/, '');
 }
 
+/** HMAC secret for the signed in-app SDK; the postback secret is the fallback. */
+export function appSdkSecret(): string | null {
+  const secret = process.env.APP_SDK_SECRET || process.env.APP_POSTBACK_SECRET;
+  return secret && secret.length >= 16 ? secret : null;
+}
+
 export async function createAppInstallSession(input: {
   accountId: string;
   offer: Offer;
@@ -55,6 +61,53 @@ export async function markAppStoreClick(token: string) {
     [sha256(token)],
   );
   return rows[0] ?? null;
+}
+
+export type AppEventInput = {
+  accountId: string;
+  campaign: string;
+  event: string;
+  level?: number | null;
+  version?: string | null;
+  trackingId?: string | null;
+  ip?: string | null;
+};
+
+/**
+ * Records one in-app event, deduped on the session + event + level. Shared by
+ * the client ingest route, the signed SDK endpoint and partner postbacks so all
+ * three write the same rows the offer checklist and verify gate read.
+ */
+export async function recordAppEvent(input: AppEventInput): Promise<{ duplicate: boolean }> {
+  const existing = await query(
+    `select 1 from app_events
+      where account_id = $1 and campaign = $2 and event = $3
+        and coalesce(level, 0) = coalesce($4, 0)
+        and coalesce(tracking_id, '') = coalesce($5, '')
+      limit 1`,
+    [input.accountId, input.campaign, input.event, input.level ?? null, input.trackingId ?? null],
+  );
+  if (existing.length) return { duplicate: true };
+
+  await query(
+    `insert into app_events (account_id, campaign, platform, event, level, version, tracking_id, meta)
+     values ($1, $2, 'app', $3, $4, $5, $6, $7::jsonb)`,
+    [
+      input.accountId,
+      input.campaign,
+      input.event,
+      input.level ?? null,
+      input.version ?? null,
+      input.trackingId ?? null,
+      JSON.stringify({ ip: input.ip ?? null }),
+    ],
+  );
+  await publish(input.accountId, 'app_event', {
+    campaign: input.campaign,
+    event: input.event,
+    level: input.level ?? null,
+  });
+  return { duplicate: false };
 }
 
 export async function getAppSessionByToken(token: string) {

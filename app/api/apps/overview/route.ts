@@ -18,7 +18,7 @@ export async function GET() {
   return handler(async () => {
     const account = await requireAccount();
 
-    const [pwa, progress, eventRows] = await Promise.all([
+    const [pwa, progress, eventRows, campaignEvents] = await Promise.all([
       listPwaDevices(account.id),
       getOfferProgress(account.id),
       query<any>(
@@ -27,29 +27,54 @@ export async function GET() {
            order by created_at desc limit 20`,
         [account.id],
       ),
+      // One row per campaign + event, not capped: this drives the live checklist.
+      query<{ campaign: string; event: string; level: number | null; at: string }>(
+        `select campaign, event, max(coalesce(level, 0))::int as level, max(created_at) as at
+           from app_events
+          where account_id = $1
+          group by campaign, event`,
+        [account.id],
+      ),
     ]);
 
     const trackedOffers = OFFERS.filter((offer) => offer.kind === 'app_store' || offer.kind === 'video').map(
-      (offer) => ({
-        slug: offer.slug,
-        title: offer.title,
-        brand: offer.brand,
-        glyph: offer.glyph,
-        accent: offer.accent,
-        category: offer.category,
-        payoutCents: offer.payoutCents,
-        minutes: offer.minutes,
-        difficulty: offer.difficulty,
-        tagline: offer.tagline,
-        platform: offer.platform,
-        kind: offer.kind,
-        storeName: offer.storeName ?? null,
-        storeUrl: offer.storeUrl ?? null,
-        verifySeconds: offer.verifySeconds ?? null,
-        videoSeconds: offer.videoSeconds ?? null,
-        repeatable: offer.repeatable ?? null,
-        progress: progress.find((row) => row.offerId === offer.slug) ?? null,
-      }),
+      (offer) => {
+        const required =
+          offer.kind === 'app_store'
+            ? offer.requiredEvents?.length
+              ? offer.requiredEvents
+              : ['install']
+            : [];
+        const reported = campaignEvents.filter((row) => row.campaign === offer.slug);
+        const seen = new Set(reported.map((row) => row.event));
+        return {
+          slug: offer.slug,
+          title: offer.title,
+          brand: offer.brand,
+          glyph: offer.glyph,
+          accent: offer.accent,
+          category: offer.category,
+          payoutCents: offer.payoutCents,
+          minutes: offer.minutes,
+          difficulty: offer.difficulty,
+          tagline: offer.tagline,
+          platform: offer.platform,
+          kind: offer.kind,
+          storeName: offer.storeName ?? null,
+          storeUrl: offer.storeUrl ?? null,
+          verifySeconds: offer.verifySeconds ?? null,
+          videoSeconds: offer.videoSeconds ?? null,
+          repeatable: offer.repeatable ?? null,
+          requiredEvents: required,
+          events: reported.map((row) => ({
+            event: row.event,
+            level: Number(row.level ?? 0) || null,
+            at: new Date(row.at).toISOString(),
+          })),
+          missingEvents: required.filter((event) => !seen.has(event)),
+          progress: progress.find((row) => row.offerId === offer.slug) ?? null,
+        };
+      },
     );
 
     return ok({
@@ -64,6 +89,10 @@ export async function GET() {
         version: row.version ?? null,
         createdAt: new Date(row.created_at).toISOString(),
       })),
+      tracking: {
+        postbackConfigured: Boolean(process.env.APP_POSTBACK_SECRET),
+        sdkConfigured: Boolean(process.env.APP_SDK_SECRET || process.env.APP_POSTBACK_SECRET),
+      },
       links: CAMPAIGNS.map((campaign) => {
         const token = signPayload(
           { a: account.id, c: campaign.campaign, t: account.referral_code },

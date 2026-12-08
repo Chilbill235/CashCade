@@ -21,6 +21,8 @@ export type WalletAccount = {
   memberSince: string;
   status: string;
   statusReason: string | null;
+  /** Live role, so a promotion/demotion updates navigation without a reload. */
+  role: string;
 };
 
 export type LevelInfo = {

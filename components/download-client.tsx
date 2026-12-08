@@ -1,10 +1,21 @@
 'use client';
 
 import Link from 'next/link';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ArrowLeft, Check, Download, Loader2, Radio, Rocket, Smartphone } from 'lucide-react';
 import { Badge } from '@/components/ui';
 
+type InstallPromptEvent = Event & {
+  prompt: () => Promise<void>;
+  userChoice?: Promise<{ outcome: 'accepted' | 'dismissed' }>;
+};
+
+/**
+ * The download page installs the real PWA. It never records an install itself:
+ * the browser can only prove an install from the installed app window, which
+ * `PwaTracker` reports on the first standalone launch. That is what pays the
+ * bonus, so this page cannot be farmed by clicking a button.
+ */
 export function DownloadClient({
   campaign,
   platform,
@@ -14,39 +25,49 @@ export function DownloadClient({
   platform: string;
   clickId: string | null;
 }) {
-  const [state, setState] = useState<'idle' | 'installing' | 'installed' | 'error'>('idle');
+  const [promptEvent, setPromptEvent] = useState<InstallPromptEvent | null>(null);
+  const [state, setState] = useState<'idle' | 'installing' | 'installed'>('idle');
   const [message, setMessage] = useState<string | null>(null);
 
-  async function recordInstall() {
-    setState('installing');
-    setMessage(null);
-    try {
-      const response = await fetch('/api/track/app', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({
-          campaign,
-          event: 'install',
-          version: '1.4.2',
-          trackingId: clickId ?? undefined,
-        }),
-      });
-      const data = await response.json().catch(() => ({}));
-      if (!response.ok) {
-        setState('error');
-        setMessage(
-          response.status === 401
-            ? 'Sign in to record installs against your account, then reopen this tracked link.'
-            : data?.error ?? 'Could not record the install.',
-        );
-        return;
-      }
+  useEffect(() => {
+    const onPrompt = (event: Event) => {
+      event.preventDefault();
+      setPromptEvent(event as InstallPromptEvent);
+    };
+    const onInstalled = () => {
       setState('installed');
-      setMessage('Install recorded. Open the app or finish the tutorial level to keep the event chain going.');
-    } catch {
-      setState('error');
-      setMessage('Network error while recording the install.');
+      setMessage(
+        'Installed. Open Cashcade from your home screen — the first launch from the installed app records the install and pays the bonus.',
+      );
+    };
+    window.addEventListener('beforeinstallprompt', onPrompt);
+    window.addEventListener('appinstalled', onInstalled);
+    return () => {
+      window.removeEventListener('beforeinstallprompt', onPrompt);
+      window.removeEventListener('appinstalled', onInstalled);
+    };
+  }, []);
+
+  async function install() {
+    setMessage(null);
+    if (!promptEvent) {
+      setMessage(
+        /iphone|ipad|ipod/i.test(navigator.userAgent)
+          ? 'Tap Share, then "Add to Home Screen". Open Cashcade from the home screen — the install is reported from the installed app, not from this page.'
+          : 'Open your browser menu and choose "Install app". Then launch Cashcade from the installed window so the install can be verified.',
+      );
+      return;
     }
+    setState('installing');
+    await promptEvent.prompt();
+    const choice = await promptEvent.userChoice?.catch(() => null);
+    setPromptEvent(null);
+    if (choice?.outcome === 'accepted') {
+      setMessage('Install accepted. Launch Cashcade from your home screen to finish — the app reports the install itself.');
+      return;
+    }
+    setState('idle');
+    setMessage('Install dismissed, so nothing was recorded. You can install any time from the browser menu.');
   }
 
   return (
@@ -70,10 +91,12 @@ export function DownloadClient({
             <span className="mx-auto grid h-16 w-16 place-items-center rounded-2xl bg-mint-400/15 text-mint-300">
               <Smartphone className="h-7 w-7" />
             </span>
-            <h1 className="h-display mt-4 text-2xl font-semibold">Cashcade for {platform === 'ios' ? 'iOS' : platform === 'desktop' ? 'desktop' : 'Android'}</h1>
+            <h1 className="h-display mt-4 text-2xl font-semibold">
+              Cashcade for {platform === 'ios' ? 'iOS' : platform === 'desktop' ? 'desktop' : 'Android'}
+            </h1>
             <p className="mt-2 text-sm leading-relaxed text-slate-400">
-              Track offers, watch payouts confirm and keep your streak alive from the app. Install events, opens and
-              level completions sync back to your dashboard in real time.
+              Install the app, then open it from your home screen. The install, every open and your offer progress are
+              reported from the installed app back to your dashboard.
             </p>
 
             <div className="mt-4 flex flex-wrap justify-center gap-2">
@@ -82,10 +105,10 @@ export function DownloadClient({
                 {campaign}
               </Badge>
               {clickId && <Badge tone="plum">click #{clickId}</Badge>}
-              <Badge tone="slate">v1.4.2 · demo build</Badge>
+              <Badge tone="slate">v1.4.2</Badge>
             </div>
 
-            <button type="button" onClick={recordInstall} disabled={state === 'installing'} className="btn-primary mt-6 w-full py-3">
+            <button type="button" onClick={install} disabled={state === 'installing'} className="btn-primary mt-6 w-full py-3">
               {state === 'installing' ? (
                 <Loader2 className="h-4 w-4 animate-spin" />
               ) : state === 'installed' ? (
@@ -93,26 +116,20 @@ export function DownloadClient({
               ) : (
                 <Download className="h-4 w-4" />
               )}
-              {state === 'installed' ? 'Install recorded' : 'Install demo build'}
+              {state === 'installing' ? 'Waiting for your browser…' : state === 'installed' ? 'Installed' : 'Install Cashcade'}
             </button>
 
             {message && (
-              <p
-                className={`mt-3 rounded-xl border px-3 py-2.5 text-[11px] leading-relaxed ${
-                  state === 'error'
-                    ? 'border-coral/30 bg-coral/10 text-coral'
-                    : 'border-mint-400/25 bg-mint-400/[0.07] text-mint-300'
-                }`}
-              >
+              <p className="mt-3 rounded-xl border border-mint-400/25 bg-mint-400/[0.07] px-3 py-2.5 text-[11px] leading-relaxed text-mint-300">
                 {message}
               </p>
             )}
 
             <div className="mt-6 space-y-2 text-left">
               {[
-                ['1', 'Install event posted to /api/track/app'],
-                ['2', 'Open the app — the signed pixel records the launch'],
-                ['3', 'Complete levels — each one is deduped and notified'],
+                ['1', 'Install from the browser prompt (or Share → Add to Home Screen on iOS)'],
+                ['2', 'Launch Cashcade from the home screen — a normal browser tab is not an install'],
+                ['3', 'The app posts install and open events; the $0.50 bonus lands on the first verified launch'],
               ].map(([step, body]) => (
                 <div key={step} className="flex items-start gap-2.5 rounded-xl border border-white/[0.06] bg-white/[0.02] px-3 py-2">
                   <span className="grid h-5 w-5 shrink-0 place-items-center rounded-md bg-mint-400/15 text-[10px] font-semibold text-mint-300">

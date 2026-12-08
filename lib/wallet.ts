@@ -97,6 +97,7 @@ export function publicAccount(account: Account) {
     memberSince: account.created_at,
     status: account.status,
     statusReason: account.status_reason,
+    role: account.role,
   };
 }
 

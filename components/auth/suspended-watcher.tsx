@@ -42,7 +42,9 @@ export function SuspendedWatcher({
     }
 
     void check();
-    const timer = setInterval(check, 10_000);
+    // Faster than the old 10s so an unban/unfreeze lands while the person is
+    // looking at the page, not long after.
+    const timer = setInterval(check, 4_000);
     return () => {
       active = false;
       clearInterval(timer);
@@ -52,7 +54,7 @@ export function SuspendedWatcher({
   return (
     <p className="mt-4 text-center text-[11px] text-slate-600" aria-live="polite">
       {checkedAt
-        ? `Status checked ${checkedAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} · updates automatically every 10s`
+        ? `Status checked ${checkedAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} · updates automatically`
         : 'Checking your account status…'}
     </p>
   );

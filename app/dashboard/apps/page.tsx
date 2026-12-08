@@ -45,8 +45,13 @@ type AppOffer = {
   verifySeconds: number | null;
   videoSeconds: number | null;
   repeatable: string | null;
+  requiredEvents: string[];
+  events: Array<{ event: string; level: number | null; at: string }>;
+  missingEvents: string[];
   progress: { status: string; completedAt: string | null } | null;
 };
+
+type TrackingStatus = { postbackConfigured: boolean; sdkConfigured: boolean };
 
 type AppEvent = {
   id: number;
@@ -73,6 +78,7 @@ export default function AppsPage() {
   const [offers, setOffers] = useState<AppOffer[]>([]);
   const [events, setEvents] = useState<AppEvent[]>([]);
   const [links, setLinks] = useState<TrackLink[]>([]);
+  const [tracking, setTracking] = useState<TrackingStatus | null>(null);
   const [loading, setLoading] = useState(true);
   const [standalone, setStandalone] = useState(false);
 
@@ -93,6 +99,7 @@ export default function AppsPage() {
         setOffers(data.offers ?? []);
         setEvents(data.events ?? []);
         setLinks(data.links ?? []);
+        setTracking(data.tracking ?? null);
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -217,12 +224,65 @@ export default function AppsPage() {
         </div>
       </div>
 
+      <div className="card p-5">
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div>
+            <p className="text-sm font-semibold text-white">Live provider events</p>
+            <p className="mt-1 text-[11px] leading-relaxed text-slate-500">
+              Filled in by the app or its attribution partner. Verification and the payout wait for these.
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            <span className={`pill ${tracking?.sdkConfigured ? 'border-mint-400/25 bg-mint-400/10 text-mint-300' : 'border-white/10 bg-white/[0.04] text-slate-400'}`}>
+              SDK signing {tracking?.sdkConfigured ? 'on' : 'off'}
+            </span>
+            <span className={`pill ${tracking?.postbackConfigured ? 'border-mint-400/25 bg-mint-400/10 text-mint-300' : 'border-white/10 bg-white/[0.04] text-slate-400'}`}>
+              Partner postback {tracking?.postbackConfigured ? 'on' : 'off'}
+            </span>
+          </div>
+        </div>
+
+        <div className="mt-3 grid gap-2 sm:grid-cols-2">
+          {appOffers.length === 0 ? (
+            <p className="text-[11px] text-slate-500">No App Store offers are configured.</p>
+          ) : (
+            appOffers.map((offer) => (
+              <div key={offer.slug} className="rounded-xl border border-white/[0.06] bg-white/[0.02] px-3 py-2.5">
+                <div className="flex items-center gap-2">
+                  <p className="truncate text-[11px] font-semibold text-white">{offer.title}</p>
+                  <span className="ml-auto shrink-0 text-[9px] uppercase tracking-[0.1em] text-slate-600">
+                    {offer.progress?.status === 'completed'
+                      ? 'paid'
+                      : offer.missingEvents.length === 0
+                        ? 'ready'
+                        : `${offer.missingEvents.length} waiting`}
+                  </span>
+                </div>
+                <ul className="mt-1.5 space-y-1">
+                  {offer.requiredEvents.map((event) => {
+                    const got = !offer.missingEvents.includes(event);
+                    return (
+                      <li key={event} className="flex items-center gap-1.5 text-[10px]">
+                        <CheckCircle2 className={`h-3 w-3 shrink-0 ${got ? 'text-mint-300' : 'text-slate-600'}`} />
+                        <span className={got ? 'text-slate-300' : 'text-slate-500'}>
+                          {EVENT_LABEL[event] ?? event}
+                        </span>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            ))
+          )}
+        </div>
+      </div>
+
       <div>
         <div className="flex items-end justify-between">
           <div>
             <h2 className="h-display text-lg font-semibold">App Store offers</h2>
             <p className="mt-1 text-sm text-slate-500">
-              Real listings. The tracked redirect logs the click; returning after the timer verifies the install.
+              Real listings. A payout needs the install and first-open events the app actually reports.
             </p>
           </div>
           <Link href="/dashboard/offers" className="text-xs text-mint-300 hover:underline">
@@ -264,7 +324,7 @@ export default function AppsPage() {
                       <Apple className="h-2.5 w-2.5" /> {offer.storeName ?? 'App Store'}
                     </span>
                     <span className="text-[9px] text-slate-600">
-                      {offer.verifySeconds ?? 30}s verify window
+event-verified payout
                     </span>
                     {offer.progress && !done && (
                       <span className="pill border-sky-400/25 bg-sky-400/10 text-sky-300">in progress</span>

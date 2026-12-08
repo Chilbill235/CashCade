@@ -1,6 +1,7 @@
 'use client';
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { getClientDevice } from '@/lib/device-client';
 import { AlertTriangle, CheckCircle2, Info, X } from 'lucide-react';
 import type { WalletSnapshot } from '@/lib/types';
@@ -21,7 +22,34 @@ const LiveContext = createContext<LiveContextValue | null>(null);
 
 let toastSeed = 0;
 
+// The SSE route closes each stream after ~50s and the browser reconnects. The
+// cursor has to survive that reconnect, otherwise every status change published
+// in the gap is never delivered.
+const CURSOR_KEY = 'cashcade:events:lastId';
+const CURSOR_TTL_MS = 3 * 60_000;
+
+function readCursor(): number {
+  try {
+    const raw = window.localStorage.getItem(CURSOR_KEY);
+    if (!raw) return 0;
+    const parsed = JSON.parse(raw) as { id?: number; at?: number };
+    if (!parsed?.id || !parsed.at || Date.now() - parsed.at > CURSOR_TTL_MS) return 0;
+    return parsed.id;
+  } catch {
+    return 0;
+  }
+}
+
+function rememberCursor(id: number) {
+  try {
+    window.localStorage.setItem(CURSOR_KEY, JSON.stringify({ id, at: Date.now() }));
+  } catch {
+    /* storage unavailable */
+  }
+}
+
 export function LiveProvider({ initial, children }: { initial: WalletSnapshot; children: React.ReactNode }) {
+  const router = useRouter();
   const [snapshot, setSnapshot] = useState<WalletSnapshot>(initial);
   const [tick, setTick] = useState(0);
   const [connected, setConnected] = useState(false);
@@ -82,7 +110,8 @@ export function LiveProvider({ initial, children }: { initial: WalletSnapshot; c
 
     const connect = () => {
       if (stopped) return;
-      source = new EventSource('/api/events');
+      const cursor = readCursor();
+      source = new EventSource(cursor > 0 ? `/api/events?lastId=${cursor}` : '/api/events');
       source.onopen = () => setConnected(true);
       source.onerror = () => setConnected(false);
       source.onmessage = (event) => {
@@ -95,6 +124,7 @@ export function LiveProvider({ initial, children }: { initial: WalletSnapshot; c
             createdAt?: string;
           };
           const body = payload.payload ?? {};
+          if (Number.isFinite(Number(payload.id))) rememberCursor(Number(payload.id));
 
           if (payload.type === 'notification') {
             // The notification stream is the single source of live toasts. Offer and
@@ -115,8 +145,36 @@ export function LiveProvider({ initial, children }: { initial: WalletSnapshot; c
             const status = String(body.status ?? '');
             const statusReason = typeof body.reason === 'string' ? body.reason : null;
             setSnapshot((prev) => ({ ...prev, account: { ...prev.account, status, statusReason } }));
+            if (status === 'banned') {
+              window.location.assign('/suspended?state=banned');
+              return;
+            }
+            if (status === 'frozen') {
+              pushToast(
+                'Earning and cashouts are paused while we review your account.',
+                'error',
+                'Account frozen',
+                undefined,
+                'account-status:frozen',
+              );
+            } else if (status === 'active') {
+              pushToast('Offers and cashouts are available again.', 'success', 'Account restored', undefined, 'account-status:active');
+            }
+            // Frozen and restored both happen in place: the shell banner reads
+            // the live status, so neither needs a reload. A restored account
+            // sitting on the suspended page goes straight back to the dashboard.
+            if (status === 'active' && window.location.pathname.startsWith('/suspended')) {
+              router.replace('/dashboard');
+            }
             scheduleRefresh();
-            if (status === 'banned') window.location.assign('/suspended?state=banned');
+            return;
+          }
+
+          if (payload.type === 'admin_users_changed') {
+            // Another moderator changed an account: the open console refetches
+            // its user list instead of showing stale statuses.
+            window.dispatchEvent(new CustomEvent('cashcade:admin-refresh'));
+            scheduleRefresh();
             return;
           }
 
@@ -127,36 +185,25 @@ export function LiveProvider({ initial, children }: { initial: WalletSnapshot; c
           }
 
           if (payload.type === 'account_role') {
-            const role = String(body.role ?? '');
+            const role = String(body.role ?? 'user');
+            setSnapshot((prev) => ({ ...prev, account: { ...prev.account, role } }));
             const elevated = role === 'owner' || role === 'mod';
             // Demotion must close an already-open moderator console immediately.
             if (!elevated && window.location.pathname.startsWith('/dashboard/admin')) {
-              window.location.assign('/dashboard');
+              router.replace('/dashboard');
               return;
             }
-            // Reload so server-rendered navigation, guards and console access
-            // all switch on the same request instead of waiting for a refresh.
-            window.location.reload();
+            // Re-render server components (guards, console data) in place. The
+            // sidebar already reads the live role, so no full page reload.
+            router.refresh();
+            scheduleRefresh();
             return;
           }
 
-          if (
-            [
-              'offer_completed',
-              'withdrawal_created',
-              'withdrawal_updated',
-              'withdrawal_failed',
-              'notifications_read',
-              'notifications_cleared',
-              'prefs_updated',
-              'app_event',
-              'profile_updated',
-              'account_status',
-              'account_role',
-            ].includes(payload.type)
-          ) {
-            scheduleRefresh();
-          }
+          // Everything that gets this far changed account state, including
+          // event types added later (owner credits publish 'wallet'), so
+          // refetch the snapshot instead of dropping the update.
+          scheduleRefresh();
         } catch {
           /* malformed frame */
         }
@@ -185,7 +232,7 @@ export function LiveProvider({ initial, children }: { initial: WalletSnapshot; c
       document.removeEventListener('visibilitychange', onVisible);
       if (refreshTimer.current) clearTimeout(refreshTimer.current);
     };
-  }, [pushToast, refresh, scheduleRefresh]);
+  }, [pushToast, refresh, router, scheduleRefresh]);
 
   // Cheap fallback watchdog for a dropped event stream: status changes must
   // still kick a banned/frozen or demoted session without a manual reload.

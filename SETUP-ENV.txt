@@ -195,7 +195,9 @@ REQUIRED for the scheduled jobs
 
 OPTIONAL
   POSTBACK_SECRET              Only if you run external offer postbacks.
-  APP_POSTBACK_SECRET          Same, for app-install postbacks.
+  APP_POSTBACK_SECRET          Same, for app-install postbacks (partner approvals).
+  APP_SDK_SECRET               HMAC secret for the signed in-app SDK endpoint
+                               (POST /api/sdk/app). Falls back to the postback secret.
   DB_POOL_MAX                  Postgres pool size, default 8.
   IP_INTEL_ENABLED             false disables the VPN/proxy lookup (useful in dev).
   IP_INTEL_TIMEOUT_MS          Lookup timeout, default 2500.
@@ -389,3 +391,37 @@ Do these in the NOWPayments dashboard (account.nowpayments.io):
 
   Cron endpoints return 401
       CRON_SECRET is missing or different from the Vercel env value.
+
+
+9. APP INSTALL TRACKING (make the App Store offers verify)
+-----------------------------------------------------------
+App Store offers pay only on evidence: an install event and a first-open
+event, recorded against the install token from /go/app/<token>. A timer alone
+never pays. Two ways to get those events in:
+
+  A) Attribution partner postback (production)
+     Set APP_POSTBACK_SECRET (16+ chars, same value on Vercel). For each click
+     the partner receives:
+       token  = the token in the /go/app/<token> link
+       sig    = HMAC_SHA256(`${token}:${event}:${txid}`, APP_POSTBACK_SECRET)
+     and calls:
+       GET /api/postback/app?token=...&event=approved&txid=...&sig=...
+     event=approved (or completed) records every required event and credits
+     once; install/open record just that event. Repeats are idempotent.
+
+  B) Your own app SDK (signed, no browser session or Origin needed)
+     Set APP_SDK_SECRET (or reuse APP_POSTBACK_SECRET), then from the app:
+       POST /api/sdk/app
+       { "token": "<install token>", "event": "install", "level": 0,
+         "ts": <unix seconds>, "sig": "<hex hmac>" }
+       sig = HMAC_SHA256(`${token}:${event}:${level ?? 0}:${ts}`, secret)
+     Requests older than 5 minutes are rejected, and events are deduped.
+
+  Inspect and test from your machine:
+       npm run app:postback                      # secrets + recent sessions
+       npm run app:postback -- --send <token>    # signed approval postback
+       npm run app:postback -- --send <token> --event open
+
+  /dashboard/apps shows the live checklist per offer plus whether SDK signing
+  and the partner postback are configured. Without either path the offers stay
+  "waiting for events" instead of paying on a timer. That is intentional.

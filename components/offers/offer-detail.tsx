@@ -226,8 +226,8 @@ export function OfferDetail({ slug }: { slug: string }) {
               {(offer.kind === 'app_store'
                 ? [
                     ['Tracked redirect', 'The App Store link is issued by Cashcade and logs the click before leaving.'],
-                    ['Server-timed return', 'Verification cannot run until the return window has elapsed.'],
-                    ['Signed session', 'The install token is issued to your account and hashed at rest.'],
+                    ['Provider-reported events', 'The app has to post install and first-open events with your install token — a timer alone never pays.'],
+                    ['Signed session', 'The install token is bound to your account and hashed at rest.'],
                     ['Idempotent credit', 'One credit per offer, enforced in Postgres.'],
                   ]
                 : offer.kind === 'video'
