@@ -69,6 +69,76 @@ export type AppEventSource = 'client' | 'sdk' | 'postback' | 'store';
 export const TRUSTED_EVENT_SOURCES = ['sdk', 'postback'];
 const TRUSTED_SOURCE_SET = new Set<string>(TRUSTED_EVENT_SOURCES);
 
+/**
+ * True when this deployment can receive signed install reports from an app SDK
+ * or an attribution partner. When it is false, an offer would otherwise be
+ * impossible to complete, so tracked return visits become the verification
+ * signal instead.
+ */
+export function partnerVerificationConnected(): boolean {
+  return Boolean(appSdkSecret() || process.env.APP_POSTBACK_SECRET);
+}
+
+/**
+ * Return-visit verification: the tracked store click plus a confirmed return
+ * after the settle window stand in for a partner report. It defaults to on only
+ * when no signed integration exists, and APP_INSTALL_RETURN_VERIFICATION can
+ * force it on (or off) per deployment.
+ */
+export function returnVerificationEnabled(): boolean {
+  const flag = (process.env.APP_INSTALL_RETURN_VERIFICATION ?? '').trim().toLowerCase();
+  if (['off', 'false', '0', 'no'].includes(flag)) return false;
+  if (['on', 'true', '1', 'yes'].includes(flag)) return true;
+  return !partnerVerificationConnected();
+}
+
+/**
+ * Event sources that count as install evidence. Signed reports always count;
+ * return-verified store events only count while return verification is on, so
+ * enabling a partner later cannot silently accept weaker evidence.
+ */
+export function verificationSources(): string[] {
+  return returnVerificationEnabled() ? [...TRUSTED_EVENT_SOURCES, 'store'] : TRUSTED_EVENT_SOURCES;
+}
+
+/**
+ * Fallback evidence for deployments with no partner integration: the tracked
+ * store click plus a confirmed return visit after the settle window are the
+ * only signals available, so the required events are stamped with the 'store'
+ * source. Existing browser-claimed rows are upgraded rather than duplicated.
+ */
+export async function recordReturnVerifiedEvents(input: {
+  accountId: string;
+  campaign: string;
+  trackingId: string;
+  events: string[];
+  ip?: string | null;
+}): Promise<void> {
+  for (const event of input.events) {
+    const updated = await query<{ id: string }>(
+      `update app_events set source = 'store'
+        where account_id = $1 and campaign = $2 and event = $3
+          and coalesce(level, 0) = 0 and coalesce(tracking_id, '') = $4
+        returning id`,
+      [input.accountId, input.campaign, event, input.trackingId],
+    );
+    if (!updated.length) {
+      await query(
+        `insert into app_events (account_id, campaign, platform, event, tracking_id, source, meta)
+         values ($1, $2, 'app', $3, $4, 'store', $5::jsonb)`,
+        [
+          input.accountId,
+          input.campaign,
+          event,
+          input.trackingId,
+          JSON.stringify({ ip: input.ip ?? null, verification: 'return' }),
+        ],
+      );
+    }
+    await publish(input.accountId, 'app_event', { campaign: input.campaign, event, level: null });
+  }
+}
+
 export type AppEventInput = {
   accountId: string;
   campaign: string;

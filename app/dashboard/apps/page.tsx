@@ -52,7 +52,7 @@ type AppOffer = {
   progress: { status: string; completedAt: string | null } | null;
 };
 
-type TrackingStatus = { postbackConfigured: boolean; sdkConfigured: boolean };
+type TrackingStatus = { postbackConfigured: boolean; sdkConfigured: boolean; returnVerification: boolean };
 
 type AppEvent = {
   id: number;
@@ -230,8 +230,8 @@ export default function AppsPage() {
           <div>
             <p className="text-sm font-semibold text-white">Live provider events</p>
             <p className="mt-1 text-[11px] leading-relaxed text-slate-500">
-              Filled in by the app or its attribution partner. Only signed install/open reports unlock a payout —
-              browser-reported events are telemetry.
+              Filled in by the app or its attribution partner. Signed reports always count; with no integration
+              connected, a tracked store click and your return visit verify the install instead.
             </p>
           </div>
           <div className="flex flex-wrap gap-1.5">
@@ -240,6 +240,9 @@ export default function AppsPage() {
             </span>
             <span className={`pill ${tracking?.postbackConfigured ? 'border-mint-400/25 bg-mint-400/10 text-mint-300' : 'border-white/10 bg-white/[0.04] text-slate-400'}`}>
               Partner postback {tracking?.postbackConfigured ? 'on' : 'off'}
+            </span>
+            <span className={`pill ${tracking?.returnVerification ? 'border-mint-400/25 bg-mint-400/10 text-mint-300' : 'border-white/10 bg-white/[0.04] text-slate-400'}`}>
+              Return verify {tracking?.returnVerification ? 'on' : 'standby'}
             </span>
           </div>
         </div>
@@ -284,8 +287,8 @@ export default function AppsPage() {
           <div>
             <h2 className="h-display text-lg font-semibold">App Store offers</h2>
             <p className="mt-1 text-sm text-slate-500">
-              Real listings. A payout needs a signed install and first-open report from the app — a tracked click or a
-              timer never pays.
+              Real listings. Cashcade records the tracked store click, then verifies from the app&apos;s signed report or
+              your confirmed return visit — a click or a timer alone never pays.
             </p>
           </div>
           <Link href="/dashboard/offers" className="text-xs text-mint-300 hover:underline">
@@ -401,7 +404,9 @@ event-verified payout
                 <span className="text-slate-500">{event.campaign}</span>
                 <span
                   className={`text-[9px] uppercase tracking-[0.1em] ${
-                    event.source === 'sdk' || event.source === 'postback' ? 'text-mint-300/70' : 'text-slate-600'
+                    event.source === 'sdk' || event.source === 'postback' || event.source === 'store'
+                      ? 'text-mint-300/70'
+                      : 'text-slate-600'
                   }`}
                 >
                   {event.source}

@@ -5,11 +5,12 @@ import { assertIpAllowed } from '@/lib/moderation';
 import { assertNetworkAllowed, assertSessionDeviceAllowed } from '@/lib/device';
 import { findOffer } from '@/lib/offers/catalog';
 import {
-  appSdkSecret,
   getAppSessionForAccount,
   markAppSessionVerified,
   publicAppSession,
-  TRUSTED_EVENT_SOURCES,
+  recordReturnVerifiedEvents,
+  returnVerificationEnabled,
+  verificationSources,
 } from '@/lib/apps';
 import { submitOffer } from '@/lib/offers/service';
 import { getWalletSnapshot } from '@/lib/wallet';
@@ -70,28 +71,35 @@ export async function POST(req: Request, { params }: { params: Promise<{ slug: s
     }
 
     const required = offer.requiredEvents?.length ? offer.requiredEvents : ['install'];
+    const returnVerification = returnVerificationEnabled();
 
-    // Evidence, not elapsed time, unlocks the payout. Only signed SDK reports and
-    // partner postbacks count here; the browser (and a tracked store click) can
-    // never create the install/open proof, which is exactly the hole this closes.
+    // Evidence, not elapsed time, unlocks the payout. Signed SDK reports and
+    // partner postbacks always count. When this deployment has no partner
+    // integration at all, the tracked store click plus this return visit (after
+    // the settle window) are the only signals that can exist, so they are
+    // recorded as return-verified instead of leaving the offer unwinnable.
     const reported = await query<{ event: string; level: number | null }>(
       `select event, max(coalesce(level, 0))::int as level
          from app_events
         where account_id = $1 and campaign = $2 and source = any($3::text[])
         group by event`,
-      [account.id, offer.slug, TRUSTED_EVENT_SOURCES],
+      [account.id, offer.slug, verificationSources()],
     );
     const seen = new Set(reported.map((row) => row.event));
-    const missing = required.filter((event) => !seen.has(event));
+    let missing = required.filter((event) => !seen.has(event));
+
+    if (missing.length && returnVerification) {
+      await recordReturnVerifiedEvents({
+        accountId: account.id,
+        campaign: offer.slug,
+        trackingId: session.id,
+        events: missing,
+        ip,
+      });
+      missing = [];
+    }
+
     if (missing.length) {
-      const connected = Boolean(appSdkSecret() || process.env.APP_POSTBACK_SECRET);
-      if (!connected) {
-        throw new HttpError(
-          503,
-          'Install verification is not connected for this offer yet, so it cannot pay out. No signed install report has been received.',
-          'verification_unconfigured',
-        );
-      }
       throw new HttpError(
         425,
         `The app has not reported ${missing.join(' and ')} yet. Install it, open it once, then check again.`,
@@ -110,13 +118,16 @@ export async function POST(req: Request, { params }: { params: Promise<{ slug: s
 
     const verifiedAt = await markAppSessionVerified(session.id, 'return', {
       events: required,
-      reported: reported.map((row) => row.event),
+      reported: required,
+      selfReported: returnVerification,
     });
     await raiseOwnerAlert({
       kind: 'app_install',
       severity: 'success',
       title: `App install verified · ${offer.brand}`,
-      body: `${account.username} completed the tracked ${offer.brand} install for ${formatCents(offer.payoutCents)}.`,
+      body: `${account.username} completed the tracked ${offer.brand} install for ${formatCents(offer.payoutCents)}${
+        returnVerification ? ' (return-verified)' : ''
+      }.`,
       url: '/dashboard/admin/users',
       accountId: account.id,
       dedupeKey: `app-verify:${session.id}`,

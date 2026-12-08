@@ -59,9 +59,9 @@ Built as a single Next.js 15 (App Router) app on **Neon Postgres** — deploys t
 **Real App Store installs & PWA tracking**
 - Four real App Store listings are offers: Tinder, Frenzy, Trump Accounts and Claude
 - `POST /api/offers/:slug/start` issues a per-account install session and a Cashcade `/go/app/<token>` URL; that redirect records the click before leaving for `apps.apple.com`
-- Payout is evidence-gated: the offer verifies only once the app (or its attribution partner) posts the required events (`install` + `open` for the current listings) to `POST /api/track/app` with the install token. The 30s window is a minimum settle time, never the proof. Re-verifying a session cannot double-pay
+- Payout is evidence-gated: a signed report from the app (or its attribution partner) posting `install` + `open` always verifies. When no app SDK / partner postback is configured (or `APP_INSTALL_RETURN_VERIFICATION=on`), the tracked store click plus the user's confirmed return after the 30s settle window are recorded as return-verified evidence (`source = 'store'`). A click or timer alone never pays, and re-verifying a session cannot double-pay
 - Installed PWA is detected from `display-mode: standalone` / `navigator.standalone` and `appinstalled`. Installs and opens are stored per device (`pwa_devices`); the first install pays a one-time **$0.50** bonus, even if the user installed before signing in
-- Signed partner postbacks (`GET/POST /api/postback/app`) confirm an install automatically the moment the app brand or its MMP reports it. Apple exposes no install receipts to websites, so without a connected partner or SDK reporting the offer stays "waiting for events" rather than paying on a timer
+- Signed partner postbacks (`GET/POST /api/postback/app`) confirm an install automatically the moment the app brand or its MMP reports it. Apple exposes no install receipts to websites, so with a partner connected the offer waits for that report; without one, return verification (`/go/app` click → settled return → manual confirm) keeps App Store offers completable instead of stuck on "waiting for events"
 
 **Tracked video offer**
 - The site picks a random video and opens its own `/watch/<token>` page (YouTube IFrame API)
@@ -148,6 +148,7 @@ Copy the three printed values into `.env` (and into Vercel). Push is optional: t
 | `SESSION_SECRET` | yes | Session hashing + HMAC signing (16+ chars) |
 | `POSTBACK_SECRET` | yes | HMAC secret shared with offer partners |
 | `APP_POSTBACK_SECRET` | for auto app installs | HMAC secret for partner-confirmed App Store installs |
+| `APP_INSTALL_RETURN_VERIFICATION` | no | `on`/`off` — verify App Store installs from the tracked click + confirmed return visit. Defaults to on when no app SDK/postback secret is configured |
 | `CRON_SECRET` | for scheduled jobs | Bearer token for `/api/cron/push` and `/api/cron/payouts` (Vercel Cron) |
 | `NOWPAYMENTS_API_KEY` | for live payouts | NOWPayments API key |
 | `NOWPAYMENTS_EMAIL` | for live payouts | NOWPayments account email for `POST /v1/auth` |
@@ -215,7 +216,7 @@ Implemented in `lib/wallet.ts#computeCashoutRule` and enforced server-side insid
 | `GET /api/apps/overview` | PWA devices, tracked offers, app events |
 | `POST /api/apps/pwa` | Install/open reporting + install bonus |
 | `GET /api/apps/:slug/session` | Install session status + server-issued countdown |
-| `POST /api/apps/:slug/verify` | Verify a tracked App Store install (the UI does this automatically on return) |
+| `POST /api/apps/:slug/verify` | Verify a tracked App Store install (signed report, or the confirmed return visit when return verification is on) |
 | `GET/POST /api/postback/app` | Signed partner install confirmation |
 | `GET /go/app/:token` | Tracked App Store redirect (logs click, 302) |
 | `POST /api/watch/:token` | Video heartbeat + automatic credit |

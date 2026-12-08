@@ -26,6 +26,8 @@ type SessionPayload = {
   remainingSeconds: number | null;
   requiredEvents: string[];
   verificationConnected: boolean;
+  /** No partner integration: the return visit is the install evidence. */
+  selfReported: boolean;
   events: InstallEvent[];
   missingEvents: string[];
 };
@@ -38,10 +40,10 @@ type CreditResult = {
 };
 
 const EVENT_LABEL: Record<string, string> = {
-  install: 'Install reported by the app',
-  open: 'First open reported by the app',
-  level_complete: 'In-app milestone reported',
-  purchase: 'In-app purchase reported',
+  install: 'Install',
+  open: 'First open',
+  level_complete: 'In-app milestone',
+  purchase: 'In-app purchase',
 };
 
 // Codes that only mean "not yet" — they read as status, never as a failure.
@@ -174,8 +176,10 @@ export function AppInstallPanel({ offer }: { offer: PublicOffer }) {
       if (!active || hardFailRef.current || document.visibilityState !== 'visible') return;
       const data = await loadSession(token).catch(() => null);
       if (!active || !data || data.session.verifiedAt) return;
-      if (data.verificationConnected === false) return;
       if (!data.session.clickedAt) return;
+      // Without a partner integration the install is confirmed by the user on
+      // return, so never auto-credit from a timer alone.
+      if (data.selfReported) return;
       if ((data.remainingSeconds ?? 1) > 0) return;
       await verify(false);
     };
@@ -266,7 +270,10 @@ export function AppInstallPanel({ offer }: { offer: PublicOffer }) {
         {[
           ['Open the tracked link', 'Cashcade logs the click and sends you to the real App Store listing.'],
           ['Install and open the app', 'Install it from the store, then open it once.'],
-          ['The app reports it', 'The app or its attribution partner sends a signed install and first-open report. A click alone never pays.'],
+          [
+            'Come back and verify',
+            'Return to this tab once the settle window passes. A signed app or partner report verifies it by itself; otherwise tap the check button.',
+          ],
         ].map(([title, body], index) => (
           <li key={title} className="flex gap-2.5">
             <span className="grid h-5 w-5 shrink-0 place-items-center rounded-md bg-mint-400/15 text-[10px] font-semibold text-mint-300">
@@ -323,8 +330,10 @@ export function AppInstallPanel({ offer }: { offer: PublicOffer }) {
             })}
           </ul>
           <p className="mt-2 text-[10px] leading-relaxed text-slate-500">
-            {session.verificationConnected === false
-              ? 'Install verification is not connected for this offer yet. A payout needs a signed install report from the app or its attribution partner — the tracked click is not enough.'
+            {session.selfReported
+              ? missing.length
+                ? 'No partner integration is connected, so Cashcade verifies this install from your tracked store click and this return visit. Open the app once, then tap “I installed it — verify”.'
+                : 'Install tracked from your store click and return visit. Tap the button below to claim it.'
               : missing.length
                 ? `Waiting for the app to report ${missing.join(' and ')}. Install it, open it once, then check again.`
                 : 'All required events received. Verifying…'}
@@ -338,7 +347,7 @@ export function AppInstallPanel({ offer }: { offer: PublicOffer }) {
           <span className="text-slate-400">
             {checking
               ? 'Checking the tracked install…'
-              : (pending ?? waitingCopy(session?.remainingSeconds ?? 0, missing.length))}
+              : (pending ?? waitingCopy(session?.remainingSeconds ?? 0, missing.length, Boolean(session?.selfReported)))}
           </span>
         </div>
       )}
@@ -365,21 +374,25 @@ export function AppInstallPanel({ offer }: { offer: PublicOffer }) {
         {busy || checking
           ? 'Working…'
           : token
-            ? 'Check verification'
+            ? session?.selfReported
+              ? 'I installed it — verify now'
+              : 'Check verification'
             : 'Open App Store through Cashcade'}
       </button>
 
       <p className="mt-3 flex items-start gap-1.5 text-[10px] leading-relaxed text-slate-600">
         <ShieldCheck className="mt-0.5 h-3 w-3 shrink-0" />
-        Apple shares no install receipts with websites, so the browser cannot claim this. Only a signed report from the
-        app&apos;s SDK or its attribution partner confirms the install — a tracked click or a timer never pays.
+        Apple shares no install receipts with websites. With an app SDK or attribution partner connected, only a signed
+        report pays. Without one, the tracked store click plus your confirmed return visit are the install evidence —
+        the click alone never pays.
       </p>
     </div>
   );
 }
 
-function waitingCopy(remainingSeconds: number, missing: number) {
+function waitingCopy(remainingSeconds: number, missing: number, selfReported = false) {
   if (remainingSeconds > 0) return `Settle window: ${remainingSeconds}s left before verification can pass.`;
+  if (selfReported) return 'Settle window passed — open the app once, then tap the verify button.';
   if (missing > 0) return `Settle window passed — still waiting on ${missing} event${missing === 1 ? '' : 's'}.`;
   return 'Everything is recorded. Verifying now.';
 }

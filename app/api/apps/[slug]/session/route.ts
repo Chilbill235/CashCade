@@ -2,7 +2,13 @@ import { handler, ok, HttpError } from '@/lib/api';
 import { requireAccount } from '@/lib/auth';
 import { assertAccountActive } from '@/lib/account-status';
 import { findOffer } from '@/lib/offers/catalog';
-import { appSdkSecret, getAppSessionForAccount, publicAppSession, TRUSTED_EVENT_SOURCES } from '@/lib/apps';
+import {
+  getAppSessionForAccount,
+  partnerVerificationConnected,
+  publicAppSession,
+  returnVerificationEnabled,
+  verificationSources,
+} from '@/lib/apps';
 import { one, query } from '@/lib/db';
 
 export const dynamic = 'force-dynamic';
@@ -36,15 +42,16 @@ export async function GET(req: Request, { params }: { params: Promise<{ slug: st
     const elapsed = Math.max(0, Number(timing?.elapsed ?? 0));
 
     const required = offer.requiredEvents?.length ? offer.requiredEvents : ['install'];
-    // Only signed evidence counts for the checklist, so the panel can never show
-    // "ready" from a browser-claimed event that the payout gate will reject.
+    // The checklist reads exactly the sources the payout gate accepts, so it can
+    // never show "ready" for evidence the verify route would reject. With no
+    // partner integration those sources include return-verified store events.
     const events = await query<{ event: string; level: number | null; at: string }>(
       `select event, max(coalesce(level, 0))::int as level, max(created_at) as at
          from app_events
         where account_id = $1 and campaign = $2 and source = any($3::text[])
         group by event
         order by at asc`,
-      [account.id, offer.slug, TRUSTED_EVENT_SOURCES],
+      [account.id, offer.slug, verificationSources()],
     );
     const seen = new Set(events.map((row) => row.event));
 
@@ -55,7 +62,10 @@ export async function GET(req: Request, { params }: { params: Promise<{ slug: st
       // clock difference between the browser and the database.
       remainingSeconds: session.clicked_at ? Math.max(0, Math.ceil(verifySeconds - elapsed)) : null,
       requiredEvents: required,
-      verificationConnected: Boolean(appSdkSecret() || process.env.APP_POSTBACK_SECRET),
+      // Partner reports verify in the background; without one the user confirms
+      // the install on return, so the panel must not auto-credit.
+      verificationConnected: partnerVerificationConnected(),
+      selfReported: returnVerificationEnabled(),
       events: events.map((row) => ({
         event: row.event,
         level: Number(row.level ?? 0) || null,

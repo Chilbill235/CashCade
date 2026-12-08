@@ -3,7 +3,7 @@ import { requireAccount } from '@/lib/auth';
 import { query } from '@/lib/db';
 import { signPayload } from '@/lib/crypto';
 import { assertAccountActive } from '@/lib/account-status';
-import { appBaseUrl, listPwaDevices, TRUSTED_EVENT_SOURCES } from '@/lib/apps';
+import { appBaseUrl, listPwaDevices, returnVerificationEnabled, verificationSources } from '@/lib/apps';
 import { getOfferProgress } from '@/lib/offers/service';
 import { OFFERS } from '@/lib/offers/catalog';
 
@@ -39,7 +39,7 @@ export async function GET() {
            from app_events
           where account_id = $1 and source = any($2::text[])
           group by campaign, event`,
-        [account.id, TRUSTED_EVENT_SOURCES],
+        [account.id, verificationSources()],
       ),
     ]);
 
@@ -99,6 +99,8 @@ export async function GET() {
       tracking: {
         postbackConfigured: Boolean(process.env.APP_POSTBACK_SECRET),
         sdkConfigured: Boolean(process.env.APP_SDK_SECRET || process.env.APP_POSTBACK_SECRET),
+        // Tracked return visits verify installs when no partner report arrives.
+        returnVerification: returnVerificationEnabled(),
       },
       links: CAMPAIGNS.map((campaign) => {
         const token = signPayload(
