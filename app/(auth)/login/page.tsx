@@ -20,9 +20,12 @@ export default async function LoginPage({
 }: {
   searchParams: Promise<{ next?: string; error?: string }>;
 }) {
-  const account = await getSessionAccount().catch(() => null);
-  if (account) redirect('/dashboard');
   const { next, error } = await searchParams;
+  // Only same-origin paths are honoured, so `?next=https://evil` cannot turn
+  // the auth pages into an open redirect.
+  const target = next && next.startsWith('/') && !next.startsWith('//') ? next : '/dashboard';
+  const account = await getSessionAccount().catch(() => null);
+  if (account) redirect(target);
   const oauthError = error ? OAUTH_ERRORS[error] : null;
 
   return (
@@ -31,7 +34,8 @@ export default async function LoginPage({
         <p className="label">Welcome back</p>
         <h1 className="h-display mt-2 text-3xl font-semibold">Sign in to Cashcade</h1>
         <p className="mt-2 text-sm text-slate-400">
-          New device? We send a notification and log it in your session history.
+          New device? Confirm it from a device that is already signed in — you&apos;ll get a notification to approve or
+          deny.
         </p>
       </div>
       {oauthError && (

@@ -1,0 +1,88 @@
+import { handler, ok, clientIp, userAgent, HttpError } from '@/lib/api';
+import { createSession, logAudit, setSessionCookie } from '@/lib/auth';
+import { cancelLoginApproval, claimLoginApproval, getApprovalByToken } from '@/lib/approvals';
+import { query } from '@/lib/db';
+import { recordDevice } from '@/lib/device';
+import { rateLimit } from '@/lib/rate-limit';
+import { getWalletSnapshot } from '@/lib/wallet';
+
+export const dynamic = 'force-dynamic';
+
+/**
+ * The waiting device polls with its approval token. Once another signed-in
+ * device approves, the token is exchanged exactly once for a session — the
+ * cookie is only ever issued to the device that holds the token and the password.
+ */
+export async function GET(req: Request, { params }: { params: Promise<{ token: string }> }) {
+  return handler(async () => {
+    const { token } = await params;
+    const ip = clientIp(req);
+    const ua = userAgent(req);
+    // A 10-minute approval polled every 2.5s is ~240 requests, so the old limit
+    // sat exactly on the boundary and a shared IP could 429 a valid request.
+    await rateLimit(`approval-poll:${ip}`, 600, 600);
+
+    const approval = await getApprovalByToken(token);
+    if (!approval) {
+      throw new HttpError(
+        404,
+        'This sign-in request expired. Please sign in again.',
+        'approval_missing',
+      );
+    }
+
+    if (approval.status === 'denied') {
+      return ok({ status: 'denied', message: 'This sign-in was denied on your other device.' });
+    }
+    if (approval.status === 'cancelled') {
+      return ok({ status: 'cancelled', message: 'This sign-in request was cancelled.' });
+    }
+    if (approval.status === 'expired') {
+      return ok({ status: 'expired', message: 'This sign-in request expired. Please try again.' });
+    }
+    if (approval.status === 'pending') {
+      return ok({ status: 'pending', expiresAt: approval.expiresAt });
+    }
+
+    const claimed = await claimLoginApproval(token);
+    if (!claimed) {
+      // Another poll from this device already used the token. Sending it again
+      // would be a second session, so ask for a fresh sign-in instead.
+      return ok({
+        status: 'claimed',
+        message: 'This approval was already used. Please sign in again.',
+      });
+    }
+
+    const session = await createSession(claimed.accountId, { ip, userAgent: ua });
+    // The device was already checked at password time. Recording it here keeps
+    // the approved session attributable (device bans, VPN review), which a
+    // cookie-only hand-off would otherwise skip.
+    await recordDevice(claimed.accountId, claimed.device, { ip, userAgent: ua }).catch((error) =>
+      console.warn('[auth] approved device save failed', error),
+    );
+    await setSessionCookie(session.token, session.expiresAt);
+    await query(`update accounts set last_login_at = now(), updated_at = now() where id = $1`, [
+      claimed.accountId,
+    ]);
+    await logAudit(claimed.accountId, 'login', {
+      ip,
+      userAgent: ua,
+      approvedOnDevice: true,
+      approvalId: claimed.id,
+    });
+
+    const snapshot = await getWalletSnapshot(claimed.accountId);
+    return ok({ status: 'approved', snapshot });
+  });
+}
+
+/** Withdraw a pending request from the device that started it. */
+export async function DELETE(req: Request, { params }: { params: Promise<{ token: string }> }) {
+  return handler(async () => {
+    const { token } = await params;
+    await rateLimit(`approval-cancel:${clientIp(req)}`, 60, 600);
+    const cancelled = await cancelLoginApproval(token);
+    return ok({ ok: true, cancelled });
+  });
+}

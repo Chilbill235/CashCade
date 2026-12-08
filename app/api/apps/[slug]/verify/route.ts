@@ -4,7 +4,13 @@ import { requireAccount, assertNotFrozen } from '@/lib/auth';
 import { assertIpAllowed } from '@/lib/moderation';
 import { assertNetworkAllowed, assertSessionDeviceAllowed } from '@/lib/device';
 import { findOffer } from '@/lib/offers/catalog';
-import { getAppSessionForAccount, markAppSessionVerified, publicAppSession, recordAppEvent } from '@/lib/apps';
+import {
+  appSdkSecret,
+  getAppSessionForAccount,
+  markAppSessionVerified,
+  publicAppSession,
+  TRUSTED_EVENT_SOURCES,
+} from '@/lib/apps';
 import { submitOffer } from '@/lib/offers/service';
 import { getWalletSnapshot } from '@/lib/wallet';
 import { one, query } from '@/lib/db';
@@ -65,38 +71,30 @@ export async function POST(req: Request, { params }: { params: Promise<{ slug: s
 
     const required = offer.requiredEvents?.length ? offer.requiredEvents : ['install'];
 
-    // A timer alone pays nothing. The events are what count, and for an App Store
-    // offer the collectable ones are the tracked store click (written on the
-    // redirect) and this verified return. Writing them here is what makes the
-    // checklist and the payout work — waiting for the app to call home is what
-    // used to leave every Apple offer stuck on "has not reported install yet".
-    // Partner postbacks and the signed SDK still record their own events; the
-    // dedupe in recordAppEvent keeps this idempotent. Only install/open can be
-    // evidenced from the tracked journey — any deeper requirement still has to
-    // arrive from a partner.
-    for (const event of required.filter((name) => name === 'install' || name === 'open')) {
-      await recordAppEvent({
-        accountId: account.id,
-        campaign: offer.slug,
-        event,
-        trackingId: session.id,
-        ip,
-      });
-    }
-
+    // Evidence, not elapsed time, unlocks the payout. Only signed SDK reports and
+    // partner postbacks count here; the browser (and a tracked store click) can
+    // never create the install/open proof, which is exactly the hole this closes.
     const reported = await query<{ event: string; level: number | null }>(
       `select event, max(coalesce(level, 0))::int as level
          from app_events
-        where account_id = $1 and campaign = $2
+        where account_id = $1 and campaign = $2 and source = any($3::text[])
         group by event`,
-      [account.id, offer.slug],
+      [account.id, offer.slug, TRUSTED_EVENT_SOURCES],
     );
     const seen = new Set(reported.map((row) => row.event));
     const missing = required.filter((event) => !seen.has(event));
     if (missing.length) {
+      const connected = Boolean(appSdkSecret() || process.env.APP_POSTBACK_SECRET);
+      if (!connected) {
+        throw new HttpError(
+          503,
+          'Install verification is not connected for this offer yet, so it cannot pay out. No signed install report has been received.',
+          'verification_unconfigured',
+        );
+      }
       throw new HttpError(
         425,
-        `We could not record ${missing.join(' and ')} for this install. Open the tracked App Store link again, then come back to this tab.`,
+        `The app has not reported ${missing.join(' and ')} yet. Install it, open it once, then check again.`,
         'install_not_reported',
       );
     }

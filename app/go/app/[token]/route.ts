@@ -35,16 +35,16 @@ export async function GET(req: Request, { params }: { params: Promise<{ token: s
     return NextResponse.redirect(`${appBaseUrl()}/dashboard/apps?error=bad_store_url`, { status: 302 });
   }
 
-  // Record the download start as soon as the tracked press happens. Apple never
-  // tells a website that an app was installed, so the tracked store click is the
-  // install signal — written here, server-side, never by the browser. A partner
-  // postback or the signed SDK can still report its own events on top; they are
-  // deduped against this row.
+  // Record the click truthfully. Apple never tells a website that an app was
+  // installed, so this is NOT an install — only a signed SDK report or a partner
+  // postback can unlock the payout. This used to write `install` here, which is
+  // what let anyone claim the offer without installing anything.
   await recordAppEvent({
     accountId: session.account_id,
     campaign: session.offer_id,
-    event: 'install',
+    event: 'store_click',
     trackingId: session.id,
+    source: 'store',
     ip: clientIp(req),
   }).catch(() => undefined);
 

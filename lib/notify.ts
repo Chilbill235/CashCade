@@ -31,6 +31,7 @@ export type Prefs = {
   quiet_hours_start: number;
   quiet_hours_end: number;
   timezone: string;
+  login_approval_enabled: boolean;
   weekly_goal_cents: number;
 };
 
@@ -45,6 +46,7 @@ const DEFAULT_PREFS: Prefs = {
   quiet_hours_start: 22,
   quiet_hours_end: 8,
   timezone: 'UTC',
+  login_approval_enabled: true,
   weekly_goal_cents: 0,
 };
 
@@ -60,7 +62,8 @@ const PREF_FOR_TYPE: Record<NotificationType, keyof Prefs> = {
 export async function getPrefs(accountId: string): Promise<Prefs> {
   const row = await one<Prefs>(
     `select login_alerts, cashout_updates, offer_updates, bonus_alerts, marketing, push_enabled,
-            quiet_hours_enabled, quiet_hours_start, quiet_hours_end, timezone, weekly_goal_cents
+            quiet_hours_enabled, quiet_hours_start, quiet_hours_end, timezone, login_approval_enabled,
+            weekly_goal_cents
        from notification_prefs where account_id = $1`,
     [accountId],
   );

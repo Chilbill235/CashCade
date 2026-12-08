@@ -109,7 +109,8 @@ export function PushToggle({ configured }: { configured: boolean }) {
           <p className="text-[11px] font-semibold text-gold">iOS needs the Home Screen app</p>
           <p className="mt-1 text-[11px] leading-relaxed text-slate-400">
             Apple only delivers web push to apps installed from Safari 16.4+. Add Cashcade to your Home Screen, open it
-            from there, then enable push — it will arrive even when the app is closed.
+            from there, then enable push — it will arrive even when the app is closed. Long-press a notification to
+            open it; sign-in approvals are confirmed from there.
           </p>
           <Link href="/install" className="btn-primary btn-sm mt-2.5">
             <Download className="h-3.5 w-3.5" /> Add to Home Screen

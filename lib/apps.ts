@@ -64,6 +64,11 @@ export async function markAppStoreClick(token: string) {
   return rows[0] ?? null;
 }
 
+export type AppEventSource = 'client' | 'sdk' | 'postback' | 'store';
+
+export const TRUSTED_EVENT_SOURCES = ['sdk', 'postback'];
+const TRUSTED_SOURCE_SET = new Set<string>(TRUSTED_EVENT_SOURCES);
+
 export type AppEventInput = {
   accountId: string;
   campaign: string;
@@ -72,6 +77,8 @@ export type AppEventInput = {
   version?: string | null;
   trackingId?: string | null;
   ip?: string | null;
+  /** Defaults to 'client'; only signed SDK and partner postback events pay. */
+  source?: AppEventSource;
 };
 
 /**
@@ -79,24 +86,41 @@ export type AppEventInput = {
  * the client ingest route, the signed SDK endpoint and partner postbacks so all
  * three write the same rows the offer checklist and verify gate read.
  */
-export async function recordAppEvent(input: AppEventInput): Promise<{ duplicate: boolean }> {
+export async function recordAppEvent(input: AppEventInput): Promise<{
+  duplicate: boolean;
+  source: AppEventSource;
+}> {
   // Ingest is a credit path: no event may land for a banned/frozen account, even
   // when the caller only holds a previously issued install token.
   await assertAccountIdActive(input.accountId);
+  const source: AppEventSource = input.source ?? 'client';
 
-  const existing = await query(
-    `select 1 from app_events
+  const existing = await one<{ id: string; source: AppEventSource }>(
+    `select id::text as id, source from app_events
       where account_id = $1 and campaign = $2 and event = $3
         and coalesce(level, 0) = coalesce($4, 0)
         and coalesce(tracking_id, '') = coalesce($5, '')
       limit 1`,
     [input.accountId, input.campaign, input.event, input.level ?? null, input.trackingId ?? null],
   );
-  if (existing.length) return { duplicate: true };
+  if (existing) {
+    // A signed report upgrades a browser-claimed row instead of being swallowed
+    // as a duplicate. That upgrade is what turns telemetry into payment proof.
+    if (TRUSTED_SOURCE_SET.has(source) && !TRUSTED_SOURCE_SET.has(existing.source)) {
+      await query(`update app_events set source = $2 where id = $1`, [existing.id, source]);
+      await publish(input.accountId, 'app_event', {
+        campaign: input.campaign,
+        event: input.event,
+        level: input.level ?? null,
+      });
+      return { duplicate: false, source };
+    }
+    return { duplicate: true, source: existing.source };
+  }
 
   await query(
-    `insert into app_events (account_id, campaign, platform, event, level, version, tracking_id, meta)
-     values ($1, $2, 'app', $3, $4, $5, $6, $7::jsonb)`,
+    `insert into app_events (account_id, campaign, platform, event, level, version, tracking_id, source, meta)
+     values ($1, $2, 'app', $3, $4, $5, $6, $7, $8::jsonb)`,
     [
       input.accountId,
       input.campaign,
@@ -104,6 +128,7 @@ export async function recordAppEvent(input: AppEventInput): Promise<{ duplicate:
       input.level ?? null,
       input.version ?? null,
       input.trackingId ?? null,
+      source,
       JSON.stringify({ ip: input.ip ?? null }),
     ],
   );
@@ -112,7 +137,7 @@ export async function recordAppEvent(input: AppEventInput): Promise<{ duplicate:
     event: input.event,
     level: input.level ?? null,
   });
-  return { duplicate: false };
+  return { duplicate: false, source };
 }
 
 export async function getAppSessionByToken(token: string) {
@@ -169,6 +194,9 @@ export async function recordPwaEvent(input: {
   userAgent?: string | null;
 }) {
   const install = input.event === 'install';
+  // A standalone window is only possible for an installed app, so that — not a
+  // client boolean alone — is what makes an install signal trustworthy here.
+  const installed = input.standalone;
 
   const outcome = await tx(async (client) => {
     const locked = await client.query(`select id, status, status_reason from accounts where id = $1 for update`, [
@@ -186,7 +214,7 @@ export async function recordPwaEvent(input: {
       `select 1 from pwa_devices where account_id = $1 and awarded_cents > 0 limit 1`,
       [input.accountId],
     );
-    const shouldAward = install && !awarded.rows.length && Number(existing.rows[0]?.awarded_cents ?? 0) === 0;
+    const shouldAward = installed && !awarded.rows.length && Number(existing.rows[0]?.awarded_cents ?? 0) === 0;
     const bonus = shouldAward ? PWA_INSTALL_BONUS_CENTS : 0;
 
     let device: any;
@@ -204,7 +232,7 @@ export async function recordPwaEvent(input: {
         [
           existing.rows[0].id,
           input.platform,
-          install ? new Date() : null,
+          installed ? new Date() : null,
           install ? null : new Date(),
           install ? null : new Date(),
           bonus,
@@ -221,7 +249,7 @@ export async function recordPwaEvent(input: {
           input.accountId,
           input.installId,
           input.platform,
-          install ? new Date() : null,
+          installed ? new Date() : null,
           install ? null : new Date(),
           new Date(),
           bonus,

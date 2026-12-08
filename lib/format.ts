@@ -29,6 +29,39 @@ export function shortId(id: string): string {
   return id.replace(/-/g, '').slice(0, 8).toUpperCase();
 }
 
+const two = (value: number) => (value < 10 ? `0${value}` : String(value));
+
+/**
+ * A count that keeps counting: seconds until it makes a minute, then minutes
+ * and seconds, then hours and minutes, then days and hours.
+ *
+ * Timestamps in the future count down ("in 2m 03s"), so the same formatter
+ * drives cooldowns, expires-at labels and "updated 4s ago" alike. Callers that
+ * render this on screen re-render once a second (see `<LiveTime />`).
+ */
+export function formatElapsed(input: string | Date | null | undefined, now = Date.now()): string {
+  if (!input) return '—';
+  const date = typeof input === 'string' ? new Date(input) : input;
+  const time = date.getTime();
+  if (!Number.isFinite(time)) return '—';
+
+  const diff = time - now;
+  const future = diff > 1_000;
+  const abs = Math.abs(diff);
+  const say = (text: string) => (future ? `in ${text}` : `${text} ago`);
+
+  if (abs < 5_000) return future ? 'in a moment' : 'just now';
+  const seconds = Math.floor(abs / 1_000);
+  if (seconds < 60) return say(`${seconds}s`);
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 60) return say(`${minutes}m ${two(seconds % 60)}s`);
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return say(`${hours}h ${two(minutes % 60)}m`);
+  const days = Math.floor(hours / 24);
+  if (days < 7) return say(`${days}d ${two(hours % 24)}h`);
+  return future ? `on ${formatDate(date)}` : formatDate(date);
+}
+
 export function relativeTime(input: string | Date | null | undefined): string {
   if (!input) return '—';
   const date = typeof input === 'string' ? new Date(input) : input;

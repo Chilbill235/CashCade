@@ -18,11 +18,13 @@ import { useLive } from '@/components/live-provider';
 import { CryptoIcon } from '@/components/crypto-icon';
 import { Badge, CopyField, StatusPill } from '@/components/ui';
 import { WITHDRAWAL_STEPS, currencyIconPath, statusMeta } from '@/lib/currencies';
-import { formatCents, formatDateTime, relativeTime } from '@/lib/format';
+import { formatCents, formatDateTime, formatElapsed } from '@/lib/format';
+import { useNowMs } from '@/components/ui/live-time';
 import type { WithdrawalDetailView } from '@/lib/view-types';
 
 export function WithdrawalTracker({ id }: { id: string }) {
   const { tick, toast } = useLive();
+  const now = useNowMs();
   const [withdrawal, setWithdrawal] = useState<WithdrawalDetailView | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [syncing, setSyncing] = useState(false);
@@ -298,7 +300,7 @@ export function WithdrawalTracker({ id }: { id: string }) {
                 ['Crypto amount', withdrawal.cryptoAmount != null ? `${withdrawal.cryptoAmount} ${withdrawal.ticker}` : 'quoted at send'],
                 ['Network', withdrawal.network],
                 ['Requested', formatDateTime(withdrawal.createdAt)],
-                ['Updated', relativeTime(withdrawal.updatedAt)],
+                ['Updated', formatElapsed(withdrawal.updatedAt, now)],
                 ['Payout ID', withdrawal.nowpaymentsPayoutId ?? '—'],
                 ['Requested IP', withdrawal.requestedIp ?? '—'],
               ].map(([label, value]) => (

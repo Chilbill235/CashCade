@@ -12,9 +12,10 @@ export default async function SignupPage({
 }: {
   searchParams: Promise<{ ref?: string; next?: string }>;
 }) {
-  const account = await getSessionAccount().catch(() => null);
-  if (account) redirect('/dashboard');
   const { ref, next } = await searchParams;
+  const target = next && next.startsWith('/') && !next.startsWith('//') ? next : '/dashboard';
+  const account = await getSessionAccount().catch(() => null);
+  if (account) redirect(target);
 
   return (
     <div>

@@ -3,6 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { getClientDevice } from '@/lib/device-client';
+import { playChime } from '@/lib/sound';
 import { AlertTriangle, CheckCircle2, Info, X } from 'lucide-react';
 import type { WalletSnapshot } from '@/lib/types';
 
@@ -58,6 +59,9 @@ export function LiveProvider({ initial, children }: { initial: WalletSnapshot; c
   const refreshTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const inFlight = useRef(false);
   const recentToastKeys = useRef(new Map<string, number>());
+  // Remembers the last account state so a restore can be announced differently
+  // from an initial "everything is fine" snapshot.
+  const accountStatusRef = useRef(initial.account.status);
 
   const pushToast = useCallback((message: string, tone: Tone = 'info', title?: string, url?: string, toastKey?: string, fromServer = false) => {
     // Server events only become toasts while this tab is the active, focused
@@ -95,6 +99,18 @@ export function LiveProvider({ initial, children }: { initial: WalletSnapshot; c
       inFlight.current = false;
     }
   }, []);
+
+  // Client-side navigation instead of a full reload: the suspended page renders
+  // its own live view, so losing the tab's JS state is unnecessary.
+  const goSuspended = useCallback(
+    (search: string) => {
+      if (window.location.pathname.startsWith('/suspended')) return;
+      // No `refresh()` alongside `replace()`: it aborts the navigation and the
+      // banned account would stay on the old page.
+      router.replace(`/suspended${search}`);
+    },
+    [router],
+  );
 
   const scheduleRefresh = useCallback(() => {
     if (refreshTimer.current) return;
@@ -137,6 +153,11 @@ export function LiveProvider({ initial, children }: { initial: WalletSnapshot; c
               typeof body.toastKey === 'string' ? body.toastKey : `notification:${body.id ?? payload.id}`,
               true,
             );
+            // A sign-in request must reach the approval banner immediately, not
+            // on its next 20s poll.
+            if (typeof body.url === 'string' && body.url.startsWith('/approve/')) {
+              window.dispatchEvent(new CustomEvent('cashcade:approval'));
+            }
             scheduleRefresh();
             return;
           }
@@ -146,7 +167,7 @@ export function LiveProvider({ initial, children }: { initial: WalletSnapshot; c
             const statusReason = typeof body.reason === 'string' ? body.reason : null;
             setSnapshot((prev) => ({ ...prev, account: { ...prev.account, status, statusReason } }));
             if (status === 'banned') {
-              window.location.assign('/suspended?state=banned');
+              goSuspended('?state=banned');
               return;
             }
             if (status === 'frozen') {
@@ -158,7 +179,29 @@ export function LiveProvider({ initial, children }: { initial: WalletSnapshot; c
                 'account-status:frozen',
               );
             } else if (status === 'active') {
-              pushToast('Offers and cashouts are available again.', 'success', 'Account restored', undefined, 'account-status:active');
+              const previous = accountStatusRef.current;
+              accountStatusRef.current = status;
+              if (previous && previous !== 'active') {
+                // A freeze or ban was lifted while this tab was open.
+                playChime('restored');
+                pushToast(
+                  previous === 'banned'
+                    ? "You're unbanned — offers and cashouts are back."
+                    : "You're unfrozen — offers and cashouts are back.",
+                  'success',
+                  'Account restored',
+                  undefined,
+                  'account-status:active',
+                );
+              } else {
+                pushToast(
+                  'Offers and cashouts are available again.',
+                  'success',
+                  'Account restored',
+                  undefined,
+                  'account-status:active',
+                );
+              }
             }
             // Frozen and restored both happen in place: the shell banner reads
             // the live status, so neither needs a reload. A restored account
@@ -232,7 +275,7 @@ export function LiveProvider({ initial, children }: { initial: WalletSnapshot; c
       document.removeEventListener('visibilitychange', onVisible);
       if (refreshTimer.current) clearTimeout(refreshTimer.current);
     };
-  }, [pushToast, refresh, router, scheduleRefresh]);
+  }, [goSuspended, pushToast, refresh, router, scheduleRefresh]);
 
   // Cheap fallback watchdog for a dropped event stream: status changes must
   // still kick a banned/frozen or demoted session without a manual reload.
@@ -247,10 +290,11 @@ export function LiveProvider({ initial, children }: { initial: WalletSnapshot; c
         if (stopped || !data?.authenticated || !data.account) return;
         const status = String(data.account.status ?? '');
         if (status === 'banned') {
-          window.location.assign('/suspended?state=banned');
+          goSuspended('?state=banned');
           return;
         }
         if (status && status !== snapshot.account.status) {
+          accountStatusRef.current = status;
           setSnapshot((prev) => ({ ...prev, account: { ...prev.account, status, statusReason: data.account.statusReason ?? null } }));
           scheduleRefresh();
         }
@@ -267,13 +311,15 @@ export function LiveProvider({ initial, children }: { initial: WalletSnapshot; c
       stopped = true;
       clearInterval(timer);
     };
-  }, [scheduleRefresh, snapshot.account.status]);
+  }, [goSuspended, scheduleRefresh, snapshot.account.status]);
 
   // Register this browser's persistent device UUID + fingerprint. The server
   // stores it on the session, links it to the account, and flags VPN/proxy use.
   useEffect(() => {
     let stopped = false;
-    const timer = setTimeout(async () => {
+    let poll: ReturnType<typeof setInterval> | null = null;
+
+    const checkDevice = async (initial: boolean) => {
       try {
         const response = await fetch('/api/device', {
           method: 'POST',
@@ -285,22 +331,39 @@ export function LiveProvider({ initial, children }: { initial: WalletSnapshot; c
         if (!response.ok) {
           const code = String(json?.code ?? '');
           if (code === 'vpn_blocked' || code === 'device_banned') {
-            window.location.assign(`/suspended?state=blocked&reason=${encodeURIComponent(code)}`);
+            goSuspended(`?state=blocked&reason=${encodeURIComponent(code)}`);
           }
           return;
         }
-        if (json?.vpn && process.env.NODE_ENV !== 'development') {
-          window.location.assign('/suspended?state=blocked&reason=vpn_blocked');
+        if (initial && json?.vpn && process.env.NODE_ENV !== 'development') {
+          goSuspended('?state=blocked&reason=vpn_blocked');
         }
       } catch {
         /* identity capture is best-effort; never break the dashboard */
       }
-    }, 900);
+    };
+
+    const first = setTimeout(() => void checkDevice(true), 900);
+    // A device ban or VPN block can be applied while the tab stays open. Re-run
+    // the same gate the earning routes use so the page reacts without a reload.
+    const repoll = setTimeout(() => {
+      poll = setInterval(() => {
+        if (document.visibilityState === 'visible') void checkDevice(false);
+      }, 60_000);
+    }, 5_000);
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') void checkDevice(false);
+    };
+    document.addEventListener('visibilitychange', onVisible);
+
     return () => {
       stopped = true;
-      clearTimeout(timer);
+      clearTimeout(first);
+      clearTimeout(repoll);
+      if (poll) clearInterval(poll);
+      document.removeEventListener('visibilitychange', onVisible);
     };
-  }, []);
+  }, [goSuspended]);
 
   // Presence heartbeat drives server-side push routing. Hidden or unfocused
   // tabs are deliberately marked offline so push can reach the device.
@@ -366,7 +429,11 @@ export function LiveProvider({ initial, children }: { initial: WalletSnapshot; c
   useEffect(() => {
     if (!('serviceWorker' in navigator)) return;
     const handler = (event: MessageEvent) => {
-      if (event.data?.type === 'PUSH_RECEIVED') void refresh();
+      if (event.data?.type !== 'PUSH_RECEIVED') return;
+      if (typeof event.data.url === 'string' && event.data.url.includes('/approve/')) {
+        window.dispatchEvent(new CustomEvent('cashcade:approval'));
+      }
+      void refresh();
     };
     navigator.serviceWorker.addEventListener('message', handler);
     return () => navigator.serviceWorker.removeEventListener('message', handler);

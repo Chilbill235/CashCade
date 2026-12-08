@@ -285,10 +285,10 @@ export function OfferDetail({ slug }: { slug: string }) {
                 ? [
                     ['Tracked redirect', 'The App Store link is issued by Cashcade and logs the click before leaving.'],
                     [
-                      'Install + open events',
-                      'The tracked store click marks the install; coming back after the settle window records the open. A partner postback records both when it is configured.',
+                      'Signed install report',
+                      'The app (signed SDK) or its attribution partner reports the install and first open. A store click alone is not an install.',
                     ],
-                    ['Signed session', 'The install token is bound to your account and hashed at rest.'],
+                    ['No browser claims', 'Nothing the browser sends can unlock the payout, so claiming without installing fails verification.'],
                     ['Idempotent credit', 'One credit per offer, enforced in Postgres.'],
                   ]
                 : offer.kind === 'video'

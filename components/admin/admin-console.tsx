@@ -24,7 +24,8 @@ import {
   Wallet,
   X,
 } from 'lucide-react';
-import { formatCents, relativeTime } from '@/lib/format';
+import { formatCents } from '@/lib/format';
+import { LiveTime } from '@/components/ui/live-time';
 import type { AdminDeviceBan, AdminIpBan, AdminSummary, AdminUser, FraudGroup } from '@/lib/admin';
 import type { OwnerAlert } from '@/lib/alerts';
 import { PayoutAuthBanner } from './payout-auth-banner';
@@ -1025,7 +1026,7 @@ function AlertRow({ alert, showKind = false }: { alert: OwnerAlert; showKind?: b
           {unread && <span className="ml-auto text-[9px] font-bold uppercase tracking-wide text-gold">new</span>}
         </div>
         <p className={`mt-0.5 break-words text-[11px] leading-relaxed ${unread ? 'text-slate-400' : 'text-slate-600'}`}>{alert.body}</p>
-        <p className="mt-0.5 text-[10px] text-slate-600">{relativeTime(alert.createdAt)}</p>
+        <p className="mt-0.5 text-[10px] text-slate-600"><LiveTime iso={alert.createdAt} /></p>
       </div>
     </div>
   );

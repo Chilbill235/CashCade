@@ -14,8 +14,12 @@ export type PushPayload = {
   requireInteraction?: boolean;
   actions?: PushAction[];
   notificationId?: string;
+  /** Sign-in approval id, so notification actions can approve/deny directly. */
+  approvalId?: string;
   kind?: string;
   renotify?: boolean;
+  /** Absolute deep link; Safari 18.4+ opens it on tap without notificationclick. */
+  navigate?: string;
 };
 
 export type PushResult = { delivered: number; failed: number };
@@ -154,6 +158,23 @@ async function deliver(sub: SubRow, body: string, payload: PushPayload, priority
   }
 }
 
+/**
+ * iOS rejects relative image URLs and needs an absolute navigation URL, so every
+ * URL that reaches a notification is resolved against APP_URL. When APP_URL is
+ * missing we omit the field rather than send something the device will reject.
+ */
+function absoluteUrl(path: string | undefined): string | undefined {
+  if (!path) return undefined;
+  if (/^https?:\/\//i.test(path)) return path;
+  const configured = process.env.APP_URL || process.env.NEXT_PUBLIC_APP_URL;
+  if (!configured) return undefined;
+  try {
+    return new URL(path, new URL(configured).origin).href;
+  } catch {
+    return undefined;
+  }
+}
+
 export async function sendPushToAccount(
   accountId: string,
   payload: PushPayload,
@@ -172,17 +193,20 @@ export async function sendPushToAccount(
   }
   if (!subs.length) return { delivered: 0, failed: 0 };
 
+  const target = payload.url ?? '/dashboard';
   const body = JSON.stringify({
     title: payload.title,
     body: payload.body,
-    url: payload.url ?? '/dashboard',
+    url: target,
+    navigate: payload.navigate ?? absoluteUrl(target),
     tag: payload.tag,
-    icon: payload.icon ?? '/icon.svg',
-    badge: payload.badge ?? '/icon.svg',
+    icon: absoluteUrl(payload.icon ?? '/icons/icon-192.png'),
+    badge: absoluteUrl(payload.badge ?? '/icons/icon-192.png'),
     requireInteraction: payload.requireInteraction ?? options.priority === 'high',
     renotify: payload.renotify ?? false,
     actions: payload.actions ?? [],
     notificationId: payload.notificationId,
+    approvalId: payload.approvalId,
     kind: payload.kind,
     timestamp: Date.now(),
   });

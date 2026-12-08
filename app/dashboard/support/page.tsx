@@ -4,7 +4,8 @@ import { useEffect, useState } from 'react';
 import { ChevronDown, Clock, Headphones, LifeBuoy, Loader2, Send, ShieldCheck } from 'lucide-react';
 import { useLive } from '@/components/live-provider';
 import { Badge, Empty, PageHeader } from '@/components/ui';
-import { formatDateTime, relativeTime } from '@/lib/format';
+import { formatDateTime } from '@/lib/format';
+import { LiveTime } from '@/components/ui/live-time';
 
 type Ticket = {
   id: string;
@@ -148,7 +149,7 @@ export default function SupportPage() {
                     </div>
                     <p className="mt-1 line-clamp-2 text-[10px] leading-relaxed text-slate-500">{ticket.message}</p>
                     <p className="mt-1 text-[9px] text-slate-600">
-                      {ticket.category} · opened {relativeTime(ticket.createdAt)}
+                      {ticket.category} · opened <LiveTime iso={ticket.createdAt} />
                     </p>
                   </div>
                 ))}

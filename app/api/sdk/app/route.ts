@@ -62,6 +62,7 @@ export async function POST(req: Request) {
       level: body.level ?? null,
       version: body.version ?? null,
       trackingId: session.id,
+      source: 'sdk',
       ip: clientIp(req),
     });
 

@@ -46,7 +46,9 @@ export function PwaTracker() {
         const response = await fetch('/api/apps/pwa', {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ event, installId, platform, standalone: event === 'install' ? true : standalone }),
+          // Report the real display mode. The server only credits an install
+          // from a standalone launch, so never claim it from a browser tab.
+          body: JSON.stringify({ event, installId, platform, standalone }),
         });
         if (!response.ok) return;
         const data = await response.json().catch(() => ({}));

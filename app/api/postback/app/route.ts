@@ -71,6 +71,7 @@ async function handle(input: {
       campaign: offer.slug,
       event: reportedEvent,
       trackingId: session.id,
+      source: 'postback',
       ip: 'partner-postback',
     });
   }

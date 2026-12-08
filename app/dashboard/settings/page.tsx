@@ -18,7 +18,8 @@ import {
 import { useLive } from '@/components/live-provider';
 import { Badge, CopyField, PageHeader } from '@/components/ui';
 import { PushToggle } from '@/components/push-toggle';
-import { formatCents, formatDateTime, relativeTime } from '@/lib/format';
+import { formatCents, formatDateTime } from '@/lib/format';
+import { LiveTime } from '@/components/ui/live-time';
 import { TIERS } from '@/lib/levels';
 
 type Tab = 'profile' | 'notifications' | 'security' | 'sessions';
@@ -30,6 +31,7 @@ type Prefs = {
   bonusAlerts: boolean;
   marketing: boolean;
   pushEnabled: boolean;
+  loginApprovalEnabled: boolean;
   quietHoursEnabled: boolean;
   quietHoursStart: number;
   quietHoursEnd: number;
@@ -249,13 +251,15 @@ export default function SettingsPage() {
         subtitle={`Member since ${new Date(snapshot.account.memberSince).toLocaleDateString('en-US', { month: 'long', year: 'numeric' })} · ${formatCents(snapshot.lifetimeEarnedCents)} earned`}
       />
 
-      <div className="flex flex-wrap gap-1.5">
+      {/* One swipeable row on phones instead of tabs wrapping onto a second
+          line with a lone tab under them. */}
+      <div className="-mx-4 flex gap-1.5 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:px-0 sm:pb-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {TABS.map((item) => (
           <button
             key={item.id}
             type="button"
             onClick={() => setTab(item.id)}
-            className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-[11px] font-medium transition ${
+            className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-3.5 py-2 text-[11px] font-medium transition ${
               tab === item.id
                 ? 'bg-mint-400 text-ink-950'
                 : 'border border-white/10 bg-white/[0.03] text-slate-400 hover:text-white'
@@ -399,6 +403,12 @@ export default function SettingsPage() {
                   onChange={(value) => void updatePref('pushEnabled', value)}
                   label="Browser push"
                   description="Master switch for delivering notifications to subscribed devices — including when the site is closed."
+                />
+                <Toggle
+                  checked={prefs.loginApprovalEnabled}
+                  onChange={(value) => void updatePref('loginApprovalEnabled', value)}
+                  label="Confirm sign-ins on another device"
+                  description="A new device needs approval from a device that is already signed in. Needs push enabled on that other device."
                 />
 
                 <div className="mt-4 rounded-xl border border-white/[0.07] bg-white/[0.02] p-3.5">
@@ -614,7 +624,7 @@ export default function SettingsPage() {
                       {session.current && <Badge tone="mint">this device</Badge>}
                     </div>
                     <p className="mt-0.5 text-[10px] text-slate-600">
-                      {session.ip} · last active {relativeTime(session.lastSeenAt)} · created {formatDateTime(session.createdAt)}
+                      {session.ip} · last active <LiveTime iso={session.lastSeenAt} /> · created {formatDateTime(session.createdAt)}
                     </p>
                   </div>
                   {!session.current && (

@@ -110,7 +110,7 @@ export function PageHeader({
       {/* Actions stretch across the phone width, then collapse to inline on
           larger screens so the primary action is never a tiny tap target. */}
       {actions && (
-        <div className="flex w-full flex-wrap gap-2 sm:w-auto sm:justify-end [&>*]:flex-1 sm:[&>*]:flex-none">
+        <div className="flex w-full flex-wrap gap-2 sm:w-auto sm:justify-end [&>*]:grow [&>*]:whitespace-nowrap sm:[&>*]:grow-0">
           {actions}
         </div>
       )}
@@ -235,7 +235,9 @@ export function StatCard({
   return (
     <div className="card p-3.5 sm:p-4">
       <div className="flex items-start justify-between gap-2">
-        <p className="label truncate">{label}</p>
+        {/* Wraps instead of ellipsizing: two short words must stay readable in
+            a half-width mobile card. */}
+        <p className="label min-w-0 leading-tight">{label}</p>
         {icon && <span className={`grid h-7 w-7 shrink-0 place-items-center rounded-lg ${accent}`}>{icon}</span>}
       </div>
       <p className="num mt-1.5 text-xl font-semibold leading-tight text-white sm:mt-2 sm:text-2xl">{value}</p>

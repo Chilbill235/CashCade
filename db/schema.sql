@@ -202,6 +202,9 @@ create table if not exists app_events (
 create index if not exists app_events_account_idx on app_events (account_id, created_at desc);
 create unique index if not exists app_events_dedupe_idx
   on app_events (account_id, campaign, event, level, tracking_id);
+-- Where an event came from. Only signed SDK and partner postback rows are
+-- proof of an install. Browser-reported rows are telemetry and never pay out.
+alter table app_events add column if not exists source text not null default 'client';
 
 create table if not exists audit_log (
   id bigserial primary key,
@@ -222,6 +225,7 @@ alter table notification_prefs add column if not exists quiet_hours_start intege
 alter table notification_prefs add column if not exists quiet_hours_end integer not null default 8;
 alter table notification_prefs add column if not exists timezone text not null default 'UTC';
 alter table notification_prefs add column if not exists weekly_goal_cents bigint not null default 0;
+alter table notification_prefs add column if not exists login_approval_enabled boolean not null default true;
 
 create table if not exists daily_checkins (
   id uuid primary key default gen_random_uuid(),
@@ -473,6 +477,29 @@ alter table sessions add column if not exists device_id text;
 alter table sessions add column if not exists fingerprint text;
 alter table sessions add column if not exists ip_country text;
 alter table sessions add column if not exists vpn_suspected boolean not null default false;
+
+-- Device-to-device sign-in approvals. A brand-new device may only finish
+-- signing in after a session that is already signed in confirms the request.
+-- The token is stored hashed because it is a bearer secret in push payloads.
+create table if not exists login_approvals (
+  id uuid primary key default gen_random_uuid(),
+  account_id uuid not null references accounts(id) on delete cascade,
+  token_hash text not null unique,
+  device_label text,
+  user_agent text,
+  ip text,
+  status text not null default 'pending',
+  resolved_by_session uuid references sessions(id) on delete set null,
+  resolved_at timestamptz,
+  claimed_at timestamptz,
+  created_at timestamptz not null default now(),
+  expires_at timestamptz not null
+);
+-- The requesting device's fingerprint is carried through the approval so the
+-- session created on the other side is attributable to a real device profile.
+alter table login_approvals add column if not exists device jsonb;
+create index if not exists login_approvals_account_idx on login_approvals (account_id, created_at desc);
+create index if not exists login_approvals_pending_idx on login_approvals (account_id) where status = 'pending';
 
 -- YouTube watch sessions. Elapsed time is wall-clock server time, and
 -- watched seconds only advance when heartbeats report forward playback.

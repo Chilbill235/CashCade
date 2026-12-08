@@ -18,8 +18,28 @@ export async function GET(req: Request) {
   if (!secret || (auth !== `Bearer ${secret}` && key !== secret)) {
     return Response.json({ error: 'Unauthorized' }, { status: 401 });
   }
+  // Housekeeping runs even when push is off, so expired sign-in approvals never
+  // linger in the security centre and the table cannot grow without bound.
+  const expiredApprovals = await query<{ id: string }>(
+    `update login_approvals set status = 'expired', resolved_at = now()
+      where status = 'pending' and expires_at <= now()
+      returning id`,
+  ).catch(() => [] as { id: string }[]);
+  const deletedApprovals = await query<{ id: string }>(
+    `delete from login_approvals
+      where coalesce(resolved_at, created_at) < now() - interval '7 days'
+      returning id`,
+  ).catch(() => [] as { id: string }[]);
+  const approvalsExpired = expiredApprovals.length;
+  const approvalsDeleted = deletedApprovals.length;
+
   if (!pushConfigured()) {
-    return Response.json({ skipped: 'push_unconfigured', sent: 0 });
+    return Response.json({
+      skipped: 'push_unconfigured',
+      sent: 0,
+      approvalsExpired,
+      approvalsDeleted,
+    });
   }
 
   const candidates = await query<any>(
@@ -92,6 +112,8 @@ export async function GET(req: Request) {
     streakSent,
     digestSent,
     quietSkipped,
+    approvalsExpired,
+    approvalsDeleted,
     at: new Date().toISOString(),
   };
 

@@ -2,7 +2,7 @@
 
 import { CheckCircle2, FlaskConical, Loader2, RefreshCw, ShieldAlert } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
-import { relativeTime } from '@/lib/format';
+import { LiveTime } from '@/components/ui/live-time';
 
 type PayoutAuthStatus = {
   demo: boolean;
@@ -101,7 +101,7 @@ export function PayoutAuthBanner() {
         <span className="flex items-center gap-2 font-semibold">
           <CheckCircle2 className="h-4 w-4" /> Payout auth live
         </span>
-        <span className="text-mint-300/70">JWT minted from the NOWPayments login · checked {relativeTime(status.checkedAt)}</span>
+        <span className="text-mint-300/70">JWT minted from the NOWPayments login · checked <LiveTime iso={status.checkedAt} /></span>
         <button type="button" onClick={() => void load(true)} disabled={busy} className="btn-ghost btn-sm ml-auto">
           {busy ? <Loader2 className="h-3 w-3 animate-spin" /> : <RefreshCw className="h-3 w-3" />} Retry
         </button>
@@ -115,7 +115,7 @@ export function PayoutAuthBanner() {
         <span className="flex items-center gap-2 text-sm font-semibold text-coral">
           <ShieldAlert className="h-4 w-4" /> Payout auth failing — cashouts are paused
         </span>
-        <span className="text-[10px] text-coral/60">checked {relativeTime(status.checkedAt)}</span>
+        <span className="text-[10px] text-coral/60">checked <LiveTime iso={status.checkedAt} /></span>
         <button
           type="button"
           onClick={() => void load(true)}

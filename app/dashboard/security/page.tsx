@@ -11,12 +11,15 @@ import {
   Loader2,
   Monitor,
   ShieldCheck,
+  Smartphone,
   Trash2,
   X,
 } from 'lucide-react';
 import { useLive } from '@/components/live-provider';
+import { ApprovalActions } from '@/components/auth/approval-actions';
 import { Badge, Empty, PageHeader } from '@/components/ui';
-import { formatCents, formatDateTime, relativeTime } from '@/lib/format';
+import { formatCents, formatDateTime } from '@/lib/format';
+import { LiveTime } from '@/components/ui/live-time';
 
 type SecurityEvent = {
   id: number;
@@ -36,9 +39,20 @@ type Session = {
   lastSeenAt: string;
 };
 
+type PendingApproval = {
+  id: string;
+  label: string;
+  ip: string | null;
+  createdAt: string;
+  expiresAt: string;
+};
+
 const ACTION_META: Record<string, { label: string; tone: string }> = {
   login: { label: 'Signed in', tone: 'mint' },
   login_failed: { label: 'Failed sign-in', tone: 'coral' },
+  login_approval_requested: { label: 'Sign-in confirmation sent', tone: 'gold' },
+  login_approved: { label: 'Sign-in approved', tone: 'mint' },
+  login_denied: { label: 'Sign-in denied', tone: 'coral' },
   signup: { label: 'Account created', tone: 'plum' },
   password_changed: { label: 'Password changed', tone: 'gold' },
   sessions_revoked: { label: 'Sessions revoked', tone: 'gold' },
@@ -53,25 +67,47 @@ export default function SecurityPage() {
   const [events, setEvents] = useState<SecurityEvent[] | null>(null);
   const [stats, setStats] = useState({ logins: 0, failed: 0, revocations: 0 });
   const [sessions, setSessions] = useState<Session[] | null>(null);
+  const [approvals, setApprovals] = useState<PendingApproval[]>([]);
   const [showDelete, setShowDelete] = useState(false);
   const [password, setPassword] = useState('');
   const [confirmText, setConfirmText] = useState('');
   const [deleting, setDeleting] = useState(false);
 
   async function load() {
-    const [security, sessionData] = await Promise.all([
+    const [security, sessionData, approvalData] = await Promise.all([
       fetch('/api/security', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)),
       fetch('/api/auth/sessions', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)),
+      fetch('/api/auth/approvals', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)),
     ]);
     if (security) {
       setEvents(security.events ?? []);
       setStats(security.stats ?? { logins: 0, failed: 0, revocations: 0 });
     }
     if (sessionData) setSessions(sessionData.sessions ?? []);
+    if (approvalData) setApprovals(approvalData.approvals ?? []);
   }
 
+  // Sign-in requests can arrive while this page is open. Refreshing only the
+  // approval list keeps the rest of the page (history, sessions) untouched.
   useEffect(() => {
     void load();
+
+    let active = true;
+    async function loadApprovals() {
+      const response = await fetch('/api/auth/approvals', { cache: 'no-store' }).catch(() => null);
+      if (!active || !response?.ok) return;
+      const data = await response.json().catch(() => null);
+      if (active && data) setApprovals(data.approvals ?? []);
+    }
+
+    const timer = setInterval(() => void loadApprovals(), 20_000);
+    const onApproval = () => void loadApprovals();
+    window.addEventListener('cashcade:approval', onApproval);
+    return () => {
+      active = false;
+      clearInterval(timer);
+      window.removeEventListener('cashcade:approval', onApproval);
+    };
   }, []);
 
   async function revoke(sessionId: string) {
@@ -186,6 +222,36 @@ export default function SecurityPage() {
         </div>
 
         <div className="space-y-4">
+          {approvals.length > 0 && (
+            <div className="card border-gold/25 p-5">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <Smartphone className="h-4 w-4 text-gold" />
+                  <p className="text-sm font-semibold text-white">Sign-in requests</p>
+                </div>
+                <Badge tone="slate">{approvals.length}</Badge>
+              </div>
+              <p className="mt-1 text-[11px] leading-relaxed text-slate-500">
+                A new device is waiting to sign in. Approve or deny it here, or straight from the notification
+                (long-press it on iPhone).
+              </p>
+              <div className="mt-3 space-y-2">
+                {approvals.map((approval) => (
+                  <div key={approval.id} className="rounded-xl border border-white/[0.06] bg-white/[0.02] p-3">
+                    <p className="text-[11px] font-medium text-white">{approval.label}</p>
+                    <p className="mt-0.5 text-[10px] text-slate-600">
+                      {approval.ip ?? 'unknown ip'} · <LiveTime iso={approval.createdAt} /> · expires{' '}
+                      <LiveTime iso={approval.expiresAt} />
+                    </p>
+                    <div className="mt-2">
+                      <ApprovalActions approvalId={approval.id} compact onResolved={() => void load()} />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
           <div className="card p-5">
             <div className="flex items-center justify-between">
               <p className="text-sm font-semibold text-white">Active sessions</p>
@@ -209,7 +275,7 @@ export default function SecurityPage() {
                       {session.current && <Badge tone="mint">this</Badge>}
                     </div>
                     <p className="mt-1 break-all text-[10px] text-slate-600">
-                      {session.ip} · {relativeTime(session.lastSeenAt)}
+                      {session.ip} · <LiveTime iso={session.lastSeenAt} />
                     </p>
                     {!session.current && (
                       <button type="button" onClick={() => void revoke(session.id)} className="mt-2 text-[10px] text-coral hover:underline">

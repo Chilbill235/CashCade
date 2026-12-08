@@ -1,5 +1,6 @@
-import { handler, ok, readJson, assertSameOrigin, HttpError } from '@/lib/api';
-import { requireAccount } from '@/lib/auth';
+import { handler, ok, readJson, assertSameOrigin, clientIp, userAgent, HttpError } from '@/lib/api';
+import { deviceLabel, requireAccount } from '@/lib/auth';
+import { createLoginApproval } from '@/lib/approvals';
 import { pushConfigured, sendPushToAccount, type PushPayload } from '@/lib/push';
 import { rateLimit } from '@/lib/rate-limit';
 import { formatCents } from '@/lib/format';
@@ -63,7 +64,42 @@ export async function POST(req: Request) {
     const body = await readJson<{ kind?: string; amountCents?: number }>(req).catch(
       () => ({}) as { kind?: string; amountCents?: number },
     );
-    const kind = body.kind && SAMPLES[body.kind] ? body.kind : 'offer';
+    const requested = typeof body.kind === 'string' ? body.kind : '';
+    const kind = requested === 'approval' || SAMPLES[requested] ? requested : 'offer';
+
+    // A real, resolvable sign-in request: the Approve/Deny buttons hit the same
+    // endpoint a genuine new-device login would.
+    if (kind === 'approval') {
+      const ip = clientIp(req);
+      const ua = userAgent(req);
+      const approval = await createLoginApproval({
+        accountId: account.id,
+        ip,
+        userAgent: ua,
+        label: `${deviceLabel(ua)} (test)`,
+      });
+      const url = `/approve/${approval.token}`;
+      const result = await sendPushToAccount(
+        account.id,
+        {
+          title: 'Approve sign-in?',
+          body: `${deviceLabel(ua)} · ${ip} wants to sign in.`,
+          url,
+          tag: `approval-${approval.id}`.slice(0, 32),
+          kind: 'login',
+          requireInteraction: true,
+          renotify: true,
+          approvalId: approval.id,
+          actions: [
+            { action: 'approve', title: 'Approve' },
+            { action: 'deny', title: 'Deny' },
+          ],
+        },
+        { priority: 'high' },
+      );
+      return ok({ ...result, kind, approvalId: approval.id, approvalUrl: url });
+    }
+
     const base = SAMPLES[kind];
     const payload: PushPayload = {
       ...base,

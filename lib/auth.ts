@@ -5,6 +5,8 @@ import { one, query, tx } from './db';
 import { HttpError } from './api';
 import { randomToken, referralCode, sha256 } from './crypto';
 import { notify } from './notify';
+import { sendPushToAccount } from './push';
+import { createLoginApproval, loginApprovalAvailable } from './approvals';
 import { assertDeviceAllowed, assertNetworkAllowed, recordDevice, type DeviceInput } from './device';
 import { accountStatusBody, assertAccountActive } from './account-status';
 
@@ -233,13 +235,21 @@ export async function clearSessionCookie() {
   });
 }
 
+export type LoginResult =
+  | { approvalRequired: false; token: string; expiresAt: Date; accountId: string }
+  | {
+      approvalRequired: true;
+      accountId: string;
+      approval: { id: string; token: string; expiresAt: Date };
+    };
+
 export async function loginAccount(input: {
   email: string;
   password: string;
   ip: string;
   userAgent: string;
   device?: DeviceInput | null;
-}): Promise<{ token: string; expiresAt: Date; accountId: string }> {
+}): Promise<LoginResult> {
   const row = await one<any>(`select id, password_hash, status from accounts where lower(email) = lower($1)`, [
     input.email.trim(),
   ]);
@@ -270,6 +280,66 @@ export async function loginAccount(input: {
     [row.id, input.userAgent.slice(0, 400), input.ip],
   );
 
+  // A new device must be confirmed on a device that is already signed in. This
+  // only kicks in when another live session and a push device exist, so a user
+  // can never be locked out of their own account.
+  if (!known && (await loginApprovalAvailable(row.id).catch(() => false))) {
+    // If the approval table or push delivery is unavailable, fall through to a
+    // normal sign-in rather than blocking a legitimate login.
+    const approval = await createLoginApproval({
+      accountId: row.id,
+      ip: input.ip,
+      userAgent: input.userAgent,
+      label: deviceLabel(input.userAgent),
+      device: input.device,
+    }).catch((error) => {
+      console.warn('[auth] sign-in approval unavailable', error);
+      return null;
+    });
+
+    if (approval) {
+      const approvalUrl = `/approve/${approval.token}`;
+      await logAudit(row.id, 'login_approval_requested', {
+        ip: input.ip,
+        userAgent: input.userAgent,
+        approvalId: approval.id,
+      });
+
+      // Inbox record for the other devices' notification list. The actionable
+      // push is sent separately so presence or quiet hours cannot swallow it.
+      await notify({
+        accountId: row.id,
+        type: 'login',
+        title: 'Approve new sign-in?',
+        body: `${deviceLabel(input.userAgent)} · ${input.ip} is trying to sign in.`,
+        url: approvalUrl,
+        priority: 'high',
+        dedupeKey: `login-approval:${approval.id}`,
+        push: false,
+      });
+      await sendPushToAccount(
+        row.id,
+        {
+          title: 'Approve sign-in?',
+          body: `${deviceLabel(input.userAgent)} · ${input.ip} wants to sign in.`,
+          url: approvalUrl,
+          tag: `approval-${approval.id}`.slice(0, 32),
+          kind: 'login',
+          requireInteraction: true,
+          renotify: true,
+          approvalId: approval.id,
+          actions: [
+            { action: 'approve', title: 'Approve' },
+            { action: 'deny', title: 'Deny' },
+          ],
+        },
+        { priority: 'high' },
+      );
+
+      return { approvalRequired: true, accountId: row.id, approval };
+    }
+  }
+
   const session = await createSession(row.id, { ip: input.ip, userAgent: input.userAgent });
   await recordDevice(row.id, input.device, { ip: input.ip, userAgent: input.userAgent, strict: true });
   await query(`update accounts set last_login_at = now(), updated_at = now() where id = $1`, [row.id]);
@@ -296,7 +366,16 @@ export async function loginAccount(input: {
     });
   }
 
-  return { token: session.token, expiresAt: session.expiresAt, accountId: row.id };
+  return { approvalRequired: false, token: session.token, expiresAt: session.expiresAt, accountId: row.id };
+}
+
+/** Session id behind the current cookie, used to attribute sign-in approvals. */
+export async function getCurrentSessionId(): Promise<string | null> {
+  const store = await cookies();
+  const token = store.get(SESSION_COOKIE)?.value;
+  if (!token) return null;
+  const row = await one<{ id: string }>(`select id from sessions where token_hash = $1`, [sha256(token)]);
+  return row?.id ?? null;
 }
 
 export const getSessionAccount = cache(async (): Promise<Account | null> => {

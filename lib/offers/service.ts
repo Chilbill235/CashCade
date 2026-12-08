@@ -3,7 +3,7 @@ import { HttpError } from '../api';
 import { creditAccount, touchStreak } from '../wallet';
 import { notify } from '../notify';
 import { publish } from '../realtime';
-import { logAudit, type Account } from '../auth';
+import { deviceLabel, logAudit, type Account } from '../auth';
 import { syncAchievements } from '../achievements';
 import { formatCents } from '../format';
 import { offerIpRisk, recordOfferEvent } from '../moderation';
@@ -23,6 +23,8 @@ export type SubmissionResult = {
   streakDays: number;
   streakBonusCents: number;
   offer: { slug: string; title: string; brand: string };
+  /** Who completed it and from where, so API clients can see the device. */
+  device: { label: string; ip: string; userAgent: string };
 };
 
 export function evaluateSubmission(
@@ -160,6 +162,11 @@ export async function submitOffer(input: {
   assertAccountActive(input.account);
   const offer = findOffer(input.offerSlug);
   if (!offer) throw new HttpError(404, 'Offer not found.', 'offer_not_found');
+  const device = {
+    label: deviceLabel(input.userAgent),
+    ip: input.ip,
+    userAgent: input.userAgent.slice(0, 400),
+  };
 
   const progress = await one<any>(
     `select id, status, completed_at, started_at,
@@ -183,6 +190,29 @@ export async function submitOffer(input: {
     new Date(progress.completed_at).toDateString() === new Date().toDateString()
   ) {
     throw new HttpError(429, 'This daily offer is already credited today.', 'daily_locked');
+  }
+
+  // A partner postback completes an offer in its own row, so the whole offer
+  // history has to be checked here too — otherwise the client path could pay a
+  // second time for an offer that was already credited.
+  const completedAnywhere = await one<{ completed_at: string | null }>(
+    `select completed_at from offer_progress
+      where account_id = $1 and offer_id = $2 and status = 'completed'
+      order by completed_at desc nulls last
+      limit 1`,
+    [input.account.id, offer.slug],
+  );
+  if (completedAnywhere) {
+    if (!offer.repeatable) {
+      throw new HttpError(409, 'You already completed this offer.', 'already_completed');
+    }
+    if (
+      offer.repeatable === 'daily' &&
+      completedAnywhere.completed_at &&
+      new Date(completedAnywhere.completed_at).toDateString() === new Date().toDateString()
+    ) {
+      throw new HttpError(429, 'This daily offer is already credited today.', 'daily_locked');
+    }
   }
 
   // Timing is measured by Postgres from the stored start time, so a modified
@@ -236,7 +266,7 @@ export async function submitOffer(input: {
       [
         progress.id,
         offer.payoutCents,
-        JSON.stringify({ answers: input.answers, elapsedMs: trustedElapsedMs, clientElapsedMs: input.elapsedMs }),
+        JSON.stringify({ answers: input.answers, elapsedMs: trustedElapsedMs, clientElapsedMs: input.elapsedMs, device }),
       ],
     );
     if (!marked.rows.length) {
@@ -344,8 +374,21 @@ export async function submitOffer(input: {
     streakDays: outcome.streak,
     streakBonusCents: outcome.streakBonus,
     offer: { slug: offer.slug, title: offer.title, brand: offer.brand },
+    device,
   };
 }
+
+export type PostbackDevice = {
+  ip?: string | null;
+  userAgent?: string | null;
+  /** Client-supplied device id, when a native build reports one. */
+  id?: string | null;
+  label?: string | null;
+};
+
+type PostbackOutcome =
+  | { credited: true; balanceCents: number }
+  | { credited: false; reason: 'already_completed' | 'daily_locked' };
 
 /** Server-to-server postback from an offer partner. Idempotent on txn id. */
 export async function awardPostback(input: {
@@ -354,11 +397,29 @@ export async function awardPostback(input: {
   txnId: string;
   payoutCents?: number;
   status?: string;
+  device?: PostbackDevice;
 }) {
   const offer = findOffer(input.offerSlug);
   if (!offer) throw new HttpError(404, 'Unknown offer.', 'offer_not_found');
+
+  // Who completed it and from where: persisted with the credit and returned to
+  // the caller, so an API integration can see the device behind a conversion.
+  const device = {
+    label:
+      input.device?.label?.slice(0, 120) ||
+      (input.device?.userAgent ? deviceLabel(input.device.userAgent) : null),
+    deviceId: input.device?.id ?? null,
+    ip: input.device?.ip ?? null,
+    userAgent: input.device?.userAgent?.slice(0, 400) ?? null,
+  };
+
   if (input.status && !['completed', 'approved', '1'].includes(input.status.toLowerCase())) {
-    return { credited: false, reason: 'ignored_status' as const };
+    return {
+      credited: false,
+      reason: 'ignored_status' as const,
+      message: 'That postback status does not credit anything.',
+      device,
+    };
   }
 
   const account = await one<{ id: string }>(
@@ -374,33 +435,78 @@ export async function awardPostback(input: {
     `select 1 from offer_progress where offer_id = $1 and external_txn_id = $2`,
     [offer.slug, input.txnId],
   );
-  if (existing) return { credited: false, reason: 'duplicate' as const };
+  if (existing) {
+    return {
+      credited: false,
+      duplicate: true,
+      reason: 'already_completed' as const,
+      message: 'You already completed this offer.',
+      accountId: account.id,
+      device,
+    };
+  }
 
   const payout = Math.max(1, Math.min(input.payoutCents ?? offer.payoutCents, 100_000));
 
-  const balance = await tx(async (client) => {
+  const outcome = await tx(async (client): Promise<PostbackOutcome> => {
+    // Serialize per account so two postbacks can never both pay for the same
+    // non-repeatable offer.
+    const locked = await client.query(`select id from accounts where id = $1 for update`, [account.id]);
+    if (!locked.rows.length) throw new HttpError(404, 'Account not found.', 'not_found');
+
+    // Any completed row counts, including a previous postback's own row.
+    const completed = await client.query(
+      `select completed_at from offer_progress
+        where account_id = $1 and offer_id = $2 and status = 'completed'
+        order by completed_at desc limit 1`,
+      [account.id, offer.slug],
+    );
+    if (completed.rows.length) {
+      if (!offer.repeatable) return { credited: false, reason: 'already_completed' };
+      if (
+        offer.repeatable === 'daily' &&
+        completed.rows[0].completed_at &&
+        new Date(completed.rows[0].completed_at).toDateString() === new Date().toDateString()
+      ) {
+        return { credited: false, reason: 'daily_locked' };
+      }
+    }
+
     const inserted = await client.query(
-      `insert into offer_progress (account_id, offer_id, status, source, external_txn_id, completed_at, payout_cents)
-       values ($1, $2, 'completed', 'postback', $3, now(), $4)
+      `insert into offer_progress (account_id, offer_id, status, source, external_txn_id, completed_at, payout_cents, meta)
+       values ($1, $2, 'completed', 'postback', $3, now(), $4, $5::jsonb)
        on conflict do nothing
        returning id`,
-      [account.id, offer.slug, input.txnId, payout],
+      [account.id, offer.slug, input.txnId, payout, JSON.stringify({ txnId: input.txnId, device })],
     );
-    if (!inserted.rows.length) {
-      throw new HttpError(409, 'That transaction was already credited.', 'duplicate_txn');
-    }
-    const credited = await creditAccount(
+    if (!inserted.rows.length) return { credited: false, reason: 'already_completed' };
+
+    const balance = await creditAccount(
       client,
       account.id,
       payout,
       'earning',
       `${offer.title} · ${offer.brand} (postback)`,
       offer.slug,
-      { txnId: input.txnId },
+      { txnId: input.txnId, device },
     );
     await touchStreak(client, account.id);
-    return credited;
+    return { credited: true, balanceCents: balance };
   });
+
+  if (!outcome.credited) {
+    return {
+      credited: false,
+      duplicate: outcome.reason === 'already_completed',
+      reason: outcome.reason,
+      message:
+        outcome.reason === 'already_completed'
+          ? 'You already completed this offer.'
+          : 'This daily offer is already credited today.',
+      accountId: account.id,
+      device,
+    };
+  }
 
   await notify({
     accountId: account.id,
@@ -414,11 +520,33 @@ export async function awardPostback(input: {
     slug: offer.slug,
     title: offer.title,
     payoutCents: payout,
-    balanceCents: balance,
+    balanceCents: outcome.balanceCents,
+  });
+  await recordOfferEvent({
+    accountId: account.id,
+    offerId: offer.slug,
+    kind: 'postback',
+    ip: device.ip,
+    userAgent: device.userAgent,
+    meta: { txnId: input.txnId, payoutCents: payout, device },
+  });
+  await logAudit(account.id, 'postback_credited', {
+    ip: device.ip ?? undefined,
+    userAgent: device.userAgent ?? undefined,
+    offer: offer.slug,
+    txnId: input.txnId,
+    payoutCents: payout,
+    device,
   });
   await syncAchievements(account.id);
 
-  return { credited: true, balanceCents: balance, accountId: account.id };
+  return {
+    credited: true,
+    balanceCents: outcome.balanceCents,
+    accountId: account.id,
+    device,
+    message: 'Offer credited.',
+  };
 }
 
 export async function getOfferProgress(accountId: string) {

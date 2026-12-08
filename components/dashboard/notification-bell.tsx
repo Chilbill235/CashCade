@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { Bell, CheckCheck, Sparkles, Trash2 } from 'lucide-react';
 import { useLive } from '@/components/live-provider';
-import { relativeTime } from '@/lib/format';
+import { LiveTime } from '@/components/ui/live-time';
 
 const TYPE_STYLES: Record<string, string> = {
   login: 'bg-plum-500/15 text-plum-300',
@@ -142,7 +142,7 @@ export function NotificationBell() {
                       <p className="truncate text-xs font-medium text-white">{notification.title}</p>
                       <p className="mt-0.5 line-clamp-2 text-[11px] leading-relaxed text-slate-400">{notification.body}</p>
                       <p suppressHydrationWarning className="mt-1 text-[10px] text-slate-500">
-                        {relativeTime(notification.createdAt)}
+                        <LiveTime iso={notification.createdAt} />
                       </p>
                     </div>
                     {!notification.readAt && <span className="ml-auto mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-mint-400" />}

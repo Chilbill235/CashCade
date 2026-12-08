@@ -6,7 +6,8 @@ import { Bell, BellRing, CheckCheck, CheckCircle2, ExternalLink, Loader2, Send, 
 import { useLive } from '@/components/live-provider';
 import { Badge, Empty, PageHeader } from '@/components/ui';
 import { PushToggle } from '@/components/push-toggle';
-import { formatDate, formatDateTime, relativeTime } from '@/lib/format';
+import { formatDate, formatDateTime } from '@/lib/format';
+import { LiveTime } from '@/components/ui/live-time';
 import type { NotificationView } from '@/lib/types';
 
 const FILTERS = [
@@ -238,7 +239,9 @@ export default function NotificationsPage() {
                           </div>
                           <p className="mt-1 text-xs leading-relaxed text-slate-500">{notification.body}</p>
                           <div className="mt-1.5 flex items-center gap-3 text-[10px] text-slate-600">
-                            <span>{formatDateTime(notification.createdAt)}</span>
+                            <span>
+                              {formatDateTime(notification.createdAt)} · <LiveTime iso={notification.createdAt} />
+                            </span>
                             {notification.url && (
                               <Link
                                 href={notification.url}
@@ -294,7 +297,7 @@ export default function NotificationsPage() {
 
             <p className="mt-3 text-[10px] uppercase tracking-[0.12em] text-slate-600">Fire a real test</p>
             <div className="mt-1.5 flex flex-wrap gap-1.5">
-              {['offer', 'cashout', 'login', 'digest'].map((kind) => (
+              {['offer', 'cashout', 'login', 'digest', 'approval'].map((kind) => (
                 <button
                   key={kind}
                   type="button"
@@ -325,7 +328,7 @@ export default function NotificationsPage() {
                         <XCircle className="h-3 w-3 shrink-0 text-coral" />
                       )}
                       <span className="min-w-0 flex-1 truncate text-[10px] text-slate-400">{delivery.title}</span>
-                      <span className="text-[9px] text-slate-600">{relativeTime(delivery.createdAt)}</span>
+                      <span className="text-[9px] text-slate-600"><LiveTime iso={delivery.createdAt} /></span>
                     </div>
                   ))
                 )}
@@ -342,7 +345,7 @@ export default function NotificationsPage() {
               {[
                 ['Offer approved', 'Instantly, with the payout amount'],
                 ['Payout broadcast + confirmed', 'At each blockchain stage'],
-                ['New device sign-in', 'High priority, includes IP + device'],
+                ['New device sign-in', 'High priority — approve or deny from the notification'],
                 ['Streak + referral bonuses', 'When the bonus credits'],
               ].map(([label, body]) => (
                 <div key={label} className="rounded-lg border border-white/[0.06] bg-white/[0.02] px-3 py-2">

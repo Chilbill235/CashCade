@@ -3,7 +3,7 @@ import { requireAccount } from '@/lib/auth';
 import { query } from '@/lib/db';
 import { signPayload } from '@/lib/crypto';
 import { assertAccountActive } from '@/lib/account-status';
-import { appBaseUrl, listPwaDevices } from '@/lib/apps';
+import { appBaseUrl, listPwaDevices, TRUSTED_EVENT_SOURCES } from '@/lib/apps';
 import { getOfferProgress } from '@/lib/offers/service';
 import { OFFERS } from '@/lib/offers/catalog';
 
@@ -26,18 +26,20 @@ export async function GET() {
       listPwaDevices(account.id),
       getOfferProgress(account.id),
       query<any>(
-        `select id::float8 as id, campaign, platform, event, level, version, created_at
+        `select id::float8 as id, campaign, platform, event, level, version, source, created_at
            from app_events where account_id = $1
            order by created_at desc limit 20`,
         [account.id],
       ),
       // One row per campaign + event, not capped: this drives the live checklist.
-      query<{ campaign: string; event: string; level: number | null; at: string }>(
-        `select campaign, event, max(coalesce(level, 0))::int as level, max(created_at) as at
+      // Only signed reports count, so the checklist matches the payout gate.
+      query<{ campaign: string; event: string; level: number | null; source: string; at: string }>(
+        `select campaign, event, max(coalesce(level, 0))::int as level,
+                max(source) as source, max(created_at) as at
            from app_events
-          where account_id = $1
+          where account_id = $1 and source = any($2::text[])
           group by campaign, event`,
-        [account.id],
+        [account.id, TRUSTED_EVENT_SOURCES],
       ),
     ]);
 
@@ -91,6 +93,7 @@ export async function GET() {
         event: row.event,
         level: row.level ?? null,
         version: row.version ?? null,
+        source: row.source ?? 'client',
         createdAt: new Date(row.created_at).toISOString(),
       })),
       tracking: {

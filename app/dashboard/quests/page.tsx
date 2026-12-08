@@ -6,6 +6,7 @@ import { useLive } from '@/components/live-provider';
 import { Badge, Empty, PageHeader, Progress, SectionTitle } from '@/components/ui';
 import { Confetti } from '@/components/confetti';
 import { formatCents } from '@/lib/format';
+import { DailyReset } from '@/components/ui/live-time';
 
 type Daily = {
   claimedToday: boolean;
@@ -55,7 +56,6 @@ export default function QuestsPage() {
   const [achievements, setAchievements] = useState<Achievement[] | null>(null);
   const [claiming, setClaiming] = useState<string | null>(null);
   const [celebrate, setCelebrate] = useState(0);
-  const [resetIn, setResetIn] = useState('');
 
   useEffect(() => {
     let active = true;
@@ -75,21 +75,6 @@ export default function QuestsPage() {
       active = false;
     };
   }, [tick]);
-
-  useEffect(() => {
-    const update = () => {
-      const now = new Date();
-      const next = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1);
-      const diff = Math.max(0, next - now.getTime());
-      const hours = Math.floor(diff / 3_600_000);
-      const minutes = Math.floor((diff % 3_600_000) / 60_000);
-      const seconds = Math.floor((diff % 60_000) / 1000);
-      setResetIn(`${hours}h ${String(minutes).padStart(2, '0')}m ${String(seconds).padStart(2, '0')}s`);
-    };
-    update();
-    const timer = setInterval(update, 1000);
-    return () => clearInterval(timer);
-  }, []);
 
   async function claimDaily() {
     setClaiming('daily');
@@ -163,7 +148,7 @@ export default function QuestsPage() {
               </div>
               <span className="pill border-white/10 bg-white/[0.04] text-slate-400">
                 <Clock className="h-3 w-3" />
-                resets in {resetIn}
+                <DailyReset />
               </span>
             </div>
 

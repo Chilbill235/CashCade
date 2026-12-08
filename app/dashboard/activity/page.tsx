@@ -5,7 +5,8 @@ import Link from 'next/link';
 import { Activity, Loader2, Radio, Sparkles } from 'lucide-react';
 import { useLive } from '@/components/live-provider';
 import { Badge, Empty, PageHeader } from '@/components/ui';
-import { formatCents, relativeTime } from '@/lib/format';
+import { formatCents } from '@/lib/format';
+import { LiveTime } from '@/components/ui/live-time';
 
 type Event = { id: number; type: string; payload: Record<string, any>; createdAt: string };
 
@@ -148,7 +149,7 @@ export default function ActivityPage() {
                     </div>
                     {detail(event) && <p className="mt-0.5 text-[11px] text-slate-400">{detail(event)}</p>}
                   </div>
-                  <span className="shrink-0 text-[10px] text-slate-600">{relativeTime(event.createdAt)}</span>
+                  <span className="shrink-0 text-[10px] text-slate-600"><LiveTime iso={event.createdAt} /></span>
                 </div>
               );
             })}

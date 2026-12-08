@@ -7,7 +7,8 @@ import { useLive } from '@/components/live-provider';
 import { EarningsChart } from '@/components/charts/earnings-chart';
 import { Badge, CopyField, Empty, PageHeader, Progress, SectionTitle, StatCard } from '@/components/ui';
 import { TIERS } from '@/lib/levels';
-import { formatCents, relativeTime } from '@/lib/format';
+import { formatCents } from '@/lib/format';
+import { LiveTime } from '@/components/ui/live-time';
 
 type LedgerEntry = {
   id: number;
@@ -177,7 +178,7 @@ export default function RewardsPage() {
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-xs font-medium text-white">{entry.description}</p>
                       <p className="mt-0.5 text-[10px] text-slate-600">
-                        {relativeTime(entry.createdAt)} · balance {formatCents(entry.balanceAfterCents)}
+                        <LiveTime iso={entry.createdAt} /> · balance {formatCents(entry.balanceAfterCents)}
                       </p>
                     </div>
                     <span className="hidden sm:inline-flex">

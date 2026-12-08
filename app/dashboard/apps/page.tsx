@@ -16,7 +16,8 @@ import {
 } from 'lucide-react';
 import { useLive } from '@/components/live-provider';
 import { Badge, CopyField, Empty, PageHeader } from '@/components/ui';
-import { formatCents, relativeTime } from '@/lib/format';
+import { formatCents } from '@/lib/format';
+import { LiveTime } from '@/components/ui/live-time';
 
 type PwaDevice = {
   installId: string;
@@ -59,6 +60,7 @@ type AppEvent = {
   platform: string;
   event: string;
   level: number | null;
+  source: string;
   createdAt: string;
 };
 
@@ -67,6 +69,7 @@ type TrackLink = { campaign: string; platform: string; label: string; url: strin
 const EVENT_LABEL: Record<string, string> = {
   install: 'Install',
   open: 'Open',
+  store_click: 'Store click',
   level_complete: 'Level complete',
   uninstall: 'Uninstall',
   purchase: 'Purchase',
@@ -168,7 +171,7 @@ export default function AppsPage() {
               </div>
               <div className="rounded-xl border border-white/[0.06] bg-white/[0.02] px-2 py-2.5">
                 <p className="text-[9px] uppercase tracking-[0.12em] text-slate-600">Last open</p>
-                <p className="num mt-0.5 text-xs font-semibold text-white">{lastOpen ? relativeTime(lastOpen) : '—'}</p>
+                <p className="num mt-0.5 text-xs font-semibold text-white">{lastOpen ? <LiveTime iso={lastOpen} /> : '—'}</p>
               </div>
             </div>
 
@@ -211,7 +214,7 @@ export default function AppsPage() {
                       </span>
                     )}
                     <span className="ml-auto text-[10px] text-slate-600">
-                      {device.lastOpenAt ? relativeTime(device.lastOpenAt) : 'installed'}
+                      {device.lastOpenAt ? <LiveTime iso={device.lastOpenAt} /> : 'installed'}
                     </span>
                   </div>
                   <p className="mt-1.5 font-mono text-[9px] text-slate-600">{device.installId.slice(0, 18)}…</p>
@@ -227,7 +230,8 @@ export default function AppsPage() {
           <div>
             <p className="text-sm font-semibold text-white">Live provider events</p>
             <p className="mt-1 text-[11px] leading-relaxed text-slate-500">
-              Filled in by the app or its attribution partner. Verification and the payout wait for these.
+              Filled in by the app or its attribution partner. Only signed install/open reports unlock a payout —
+              browser-reported events are telemetry.
             </p>
           </div>
           <div className="flex flex-wrap gap-1.5">
@@ -280,7 +284,8 @@ export default function AppsPage() {
           <div>
             <h2 className="h-display text-lg font-semibold">App Store offers</h2>
             <p className="mt-1 text-sm text-slate-500">
-              Real listings. A payout needs the install and first-open events the app actually reports.
+              Real listings. A payout needs a signed install and first-open report from the app — a tracked click or a
+              timer never pays.
             </p>
           </div>
           <Link href="/dashboard/offers" className="text-xs text-mint-300 hover:underline">
@@ -394,7 +399,14 @@ event-verified payout
                   {event.level ? ` · L${event.level}` : ''}
                 </span>
                 <span className="text-slate-500">{event.campaign}</span>
-                <span className="ml-auto text-[10px] text-slate-600">{relativeTime(event.createdAt)}</span>
+                <span
+                  className={`text-[9px] uppercase tracking-[0.1em] ${
+                    event.source === 'sdk' || event.source === 'postback' ? 'text-mint-300/70' : 'text-slate-600'
+                  }`}
+                >
+                  {event.source}
+                </span>
+                <span className="ml-auto text-[10px] text-slate-600"><LiveTime iso={event.createdAt} /></span>
               </div>
             ))}
           </div>

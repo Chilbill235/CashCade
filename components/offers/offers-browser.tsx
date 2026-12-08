@@ -7,6 +7,7 @@ import { useLive } from '@/components/live-provider';
 import { Badge, Empty } from '@/components/ui';
 import { CATEGORY_FILTERS, CATEGORY_LABEL, DIFFICULTY_TONE, type OfferSummary } from '@/lib/offer-ui';
 import { formatCents } from '@/lib/format';
+import { DailyReset } from '@/components/ui/live-time';
 
 type Sort = 'payout' | 'fastest' | 'easiest';
 
@@ -261,8 +262,9 @@ export function OffersBrowser() {
                       <Check className="h-3.5 w-3.5" /> Credited
                     </span>
                   ) : locked ? (
-                    <span className="flex items-center gap-1 text-[11px] font-medium text-slate-500">
-                      <Lock className="h-3.5 w-3.5" /> Tomorrow
+                    <span className="flex flex-wrap items-center gap-1 text-[11px] font-medium text-slate-500">
+                      <Lock className="h-3.5 w-3.5" />
+                      <DailyReset prefix="Resets in" />
                     </span>
                   ) : (
                     <Link

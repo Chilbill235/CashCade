@@ -1,5 +1,5 @@
 /* Cashcade service worker: closed-browser push, deep links, badge, offline shell. */
-const VERSION = 'cashcade-v4';
+const VERSION = 'cashcade-v5';
 const SHELL = ['/offline', '/icon.svg', '/manifest.webmanifest'];
 
 self.addEventListener('install', (event) => {
@@ -29,6 +29,38 @@ async function setBadge(count) {
   } catch (error) {
     /* Badging API not available */
   }
+}
+
+/** Absolute http(s) URL or null. Safari rejects relative navigation targets. */
+function absoluteUrl(value) {
+  if (!value || typeof value !== 'string') return null;
+  try {
+    const url = new URL(value, self.location.origin);
+    return url.protocol === 'http:' || url.protocol === 'https:' ? url.href : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Keep only actions the Notifications API accepts. Safari ignores actions
+ * entirely (long-press shows only "View"), while Chrome/Android render two.
+ */
+function notificationActions(raw) {
+  const fallback = [{ action: 'open', title: 'Open' }];
+  if (!Array.isArray(raw) || !raw.length) return fallback;
+  const valid = raw
+    .filter(
+      (action) =>
+        action &&
+        typeof action.action === 'string' &&
+        action.action.length > 0 &&
+        typeof action.title === 'string' &&
+        action.title.length > 0,
+    )
+    .slice(0, 2)
+    .map((action) => ({ action: action.action.slice(0, 24), title: action.title.slice(0, 40) }));
+  return valid.length ? valid : fallback;
 }
 
 self.addEventListener('message', (event) => {
@@ -77,43 +109,118 @@ self.addEventListener('push', (event) => {
     payload = { title: 'Cashcade', body: event.data ? event.data.text() : 'New activity on your account.' };
   }
 
-  const title = payload.title || 'Cashcade';
-  const actions = Array.isArray(payload.actions) && payload.actions.length
-    ? payload.actions.slice(0, 2)
-    : [{ action: 'open', title: 'Open' }];
+  // Safari 18.4+ can hand a declarative message here with no data; fall back to
+  // the notification it proposed instead of showing an empty one.
+  const proposed = event.notification || null;
+  const title = payload.title || proposed?.title || 'Cashcade';
+  const bodyText = payload.body || proposed?.body || 'New activity on your account.';
+  const target = absoluteUrl(payload.navigate) || absoluteUrl(payload.url) || absoluteUrl('/dashboard');
+  const icon = absoluteUrl(payload.icon) || absoluteUrl('/icons/icon-192.png');
 
   const options = {
-    body: payload.body || 'New activity on your account.',
-    icon: payload.icon || '/icon.svg',
-    badge: payload.badge || '/icon.svg',
+    body: bodyText,
+    icon,
+    badge: absoluteUrl(payload.badge) || icon,
     tag: payload.tag || undefined,
     renotify: Boolean(payload.renotify),
     requireInteraction: Boolean(payload.requireInteraction),
     data: {
-      url: payload.url || '/dashboard',
+      url: target,
       notificationId: payload.notificationId || null,
+      approvalId: payload.approvalId || null,
       kind: payload.kind || 'system',
       timestamp: payload.timestamp || Date.now(),
     },
     vibrate: [90, 40, 90],
     timestamp: payload.timestamp || Date.now(),
-    actions,
+    actions: notificationActions(payload.actions),
+    // Safari 18.4+ opens this URL on tap (and on long-press → View) without
+    // firing notificationclick, which fixes iOS starting the app at its root.
+    navigate: target,
   };
 
   event.waitUntil(
     (async () => {
       const clientList = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
       for (const client of clientList) {
-        client.postMessage({ type: 'PUSH_RECEIVED', title, body: options.body, url: options.data.url });
+        client.postMessage({ type: 'PUSH_RECEIVED', title, body: options.body, url: target });
       }
       // If a tab is actually focused, the in-app toast is the notification.
-      // Do not also raise an OS notification (the server normally suppresses
-      // this push already; this is a second guard for stale presence).
-      if (clientList.some((client) => client.focused)) return;
-      await self.registration.showNotification(title, options);
+      // Sign-in approvals are the exception: the user may be sitting on the
+      // other device and still needs the prompt in front of them.
+      if (!options.data.approvalId && clientList.some((client) => client.focused)) return;
+      try {
+        await self.registration.showNotification(title, options);
+      } catch (error) {
+        // One bad option should never turn a push into a silent one.
+        await self.registration
+          .showNotification(title, { body: bodyText, icon, data: options.data })
+          .catch(() => undefined);
+      }
     })(),
   );
 });
+
+async function focusOrOpen(raw) {
+  const target = absoluteUrl(raw) || absoluteUrl('/dashboard');
+  const clients = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+  const targetPath = new URL(target).pathname;
+
+  for (const client of clients) {
+    let clientPath = '';
+    try {
+      clientPath = new URL(client.url).pathname;
+    } catch {
+      clientPath = '';
+    }
+    if (clientPath !== targetPath) continue;
+    if (!('focus' in client)) continue;
+    await client.focus();
+    if (client.url !== target && 'navigate' in client) {
+      await client.navigate(target).catch(() => undefined);
+    }
+    return;
+  }
+  await self.clients.openWindow(target);
+}
+
+/**
+ * Approve/deny straight from the notification. Chrome/Android render these as
+ * buttons; on iPhone the user long-presses instead and lands on /approve/<token>.
+ */
+async function confirmApproval(data, decision) {
+  const approved = decision === 'approve';
+  let ok = false;
+  if (data.approvalId) {
+    try {
+      const response = await fetch('/api/auth/approvals', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ id: data.approvalId, decision }),
+        credentials: 'same-origin',
+      });
+      ok = response.ok;
+    } catch (error) {
+      ok = false;
+    }
+  }
+
+  const target = absoluteUrl(ok ? '/dashboard/security' : data.url || '/dashboard/security');
+  try {
+    await self.registration.showNotification(approved ? 'Sign-in approved' : 'Sign-in denied', {
+      body: ok
+        ? 'The other device can finish signing in now.'
+        : 'Open Cashcade → Security to review this request.',
+      icon: absoluteUrl('/icons/icon-192.png'),
+      badge: absoluteUrl('/icons/icon-192.png'),
+      tag: 'sign-in-approval-result',
+      data: { url: target },
+      navigate: target,
+    });
+  } catch (error) {
+    /* the notification centre already reflected the action */
+  }
+}
 
 self.addEventListener('notificationclick', (event) => {
   const data = event.notification.data || {};
@@ -133,19 +240,12 @@ self.addEventListener('notificationclick', (event) => {
     return;
   }
 
-  const target = new URL(data.url || '/dashboard', self.location.origin).href;
-  event.waitUntil(
-    (async () => {
-      const clients = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
-      for (const client of clients) {
-        if (client.url === target && 'focus' in client) {
-          await client.focus();
-          return;
-        }
-      }
-      await self.clients.openWindow(target);
-    })(),
-  );
+  if (action === 'approve' || action === 'deny') {
+    event.waitUntil(confirmApproval(data, action));
+    return;
+  }
+
+  event.waitUntil(focusOrOpen(data.url || '/dashboard'));
 });
 
 self.addEventListener('pushsubscriptionchange', (event) => {

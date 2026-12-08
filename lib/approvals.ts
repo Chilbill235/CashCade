@@ -1,0 +1,180 @@
+import { one, query } from './db';
+import { randomToken, sha256 } from './crypto';
+import type { DeviceInput } from './device';
+
+/** How long a new device waits for another signed-in device to confirm it. */
+export const APPROVAL_TTL_SECONDS = 10 * 60;
+
+export type ApprovalStatus = 'pending' | 'approved' | 'denied' | 'expired' | 'cancelled';
+
+export type ApprovalView = {
+  id: string;
+  label: string;
+  ip: string | null;
+  status: ApprovalStatus;
+  createdAt: string;
+  expiresAt: string;
+  resolvedAt: string | null;
+};
+
+function mapApproval(row: any): ApprovalView {
+  return {
+    id: row.id as string,
+    label: (row.device_label as string | null) || 'Unknown device',
+    ip: (row.ip as string | null) ?? null,
+    status: (row.status ?? 'pending') as ApprovalStatus,
+    createdAt: new Date(row.created_at).toISOString(),
+    expiresAt: new Date(row.expires_at).toISOString(),
+    resolvedAt: row.resolved_at ? new Date(row.resolved_at).toISOString() : null,
+  };
+}
+
+/**
+ * Approval needs a second signed-in session to confirm it *and* a push-capable
+ * device to alert it. Without both, a new device signs in normally (with the
+ * usual notification), so nobody can lock themselves out.
+ */
+export async function loginApprovalAvailable(accountId: string): Promise<boolean> {
+  const row = await one<{ has_session: boolean; has_push: boolean; enabled: boolean }>(
+    `select
+       exists(select 1 from sessions where account_id = $1 and revoked_at is null and expires_at > now()) as has_session,
+       exists(select 1 from push_subscriptions where account_id = $1) as has_push,
+       coalesce((select push_enabled from notification_prefs where account_id = $1), true)
+         and coalesce((select login_approval_enabled from notification_prefs where account_id = $1), true) as enabled`,
+    [accountId],
+  );
+  return Boolean(row?.has_session && row?.has_push && row?.enabled);
+}
+
+export async function createLoginApproval(input: {
+  accountId: string;
+  ip: string;
+  userAgent: string;
+  label: string;
+  device?: DeviceInput | null;
+}): Promise<{ id: string; token: string; expiresAt: Date }> {
+  const token = randomToken(32);
+  const expiresAt = new Date(Date.now() + APPROVAL_TTL_SECONDS * 1000);
+  const rows = await query<{ id: string }>(
+    `insert into login_approvals (account_id, token_hash, device_label, user_agent, ip, device, expires_at)
+     values ($1, $2, $3, $4, $5, $6::jsonb, $7)
+     returning id`,
+    [
+      input.accountId,
+      sha256(token),
+      input.label,
+      input.userAgent.slice(0, 400),
+      input.ip,
+      input.device ? JSON.stringify(input.device) : null,
+      expiresAt,
+    ],
+  );
+  return { id: rows[0].id, token, expiresAt };
+}
+
+/**
+ * The waiting device can withdraw its own request, so the prompt does not sit
+ * on the other device's dashboard until it expires.
+ */
+export async function cancelLoginApproval(token: string): Promise<boolean> {
+  const rows = await query<{ id: string }>(
+    `update login_approvals
+        set status = 'cancelled', resolved_at = now()
+      where token_hash = $1 and status = 'pending' and expires_at > now()
+      returning id`,
+    [sha256(token)],
+  );
+  return rows.length > 0;
+}
+
+export async function getApprovalByToken(
+  token: string,
+): Promise<(ApprovalView & { accountId: string }) | null> {
+  const row = await one<any>(
+    `select id, account_id, device_label, ip, status, created_at, expires_at, resolved_at
+       from login_approvals
+      where token_hash = $1`,
+    [sha256(token)],
+  );
+  if (!row) return null;
+
+  // Expire lazily so a stale request never looks pending in the UI.
+  if (row.status === 'pending' && new Date(row.expires_at).getTime() <= Date.now()) {
+    await query(`update login_approvals set status = 'expired', resolved_at = now() where id = $1`, [
+      row.id,
+    ]).catch(() => undefined);
+    row.status = 'expired';
+  }
+
+  return { ...mapApproval(row), accountId: row.account_id as string };
+}
+
+export async function listPendingApprovals(accountId: string): Promise<ApprovalView[]> {
+  const rows = await query<any>(
+    `select id, device_label, ip, status, created_at, expires_at, resolved_at
+       from login_approvals
+      where account_id = $1 and status = 'pending' and expires_at > now()
+      order by created_at desc
+      limit 10`,
+    [accountId],
+  );
+  return rows.map(mapApproval);
+}
+
+export async function resolveLoginApproval(input: {
+  accountId: string;
+  id: string;
+  decision: 'approve' | 'deny';
+  sessionId: string | null;
+}): Promise<
+  | { ok: true; status: 'approved' | 'denied' }
+  | { ok: false; reason: 'not_found' | 'expired' | 'resolved'; status?: string }
+> {
+  const status = input.decision === 'approve' ? 'approved' : 'denied';
+  const rows = await query<{ id: string }>(
+    `update login_approvals
+        set status = $3, resolved_at = now(), resolved_by_session = $4
+      where id = $1 and account_id = $2 and status = 'pending' and expires_at > now()
+      returning id`,
+    [input.id, input.accountId, status, input.sessionId],
+  );
+  if (!rows.length) {
+    const existing = await one<{ status: string }>(
+      `select status from login_approvals where id = $1 and account_id = $2`,
+      [input.id, input.accountId],
+    );
+    if (!existing) return { ok: false, reason: 'not_found' };
+    // Pending rows only fail the update because the TTL passed. Expired and
+    // cancelled requests are equally unusable; approved/denied were already
+    // decided on another device.
+    if (existing.status !== 'approved' && existing.status !== 'denied') {
+      return { ok: false, reason: 'expired', status: existing.status };
+    }
+    return { ok: false, reason: 'resolved', status: existing.status };
+  }
+  return { ok: true, status };
+}
+
+/**
+ * One-time exchange: the requesting device trades its approval token for a
+ * session. Only a claimed token creates a cookie, and only within five minutes
+ * of the confirmation.
+ */
+export async function claimLoginApproval(token: string): Promise<{
+  id: string;
+  accountId: string;
+  device: DeviceInput | null;
+} | null> {
+  const rows = await query<{ id: string; account_id: string; device: DeviceInput | null }>(
+    `update login_approvals
+        set claimed_at = now()
+      where token_hash = $1
+        and status = 'approved'
+        and claimed_at is null
+        and resolved_at > now() - interval '5 minutes'
+      returning id, account_id, device`,
+    [sha256(token)],
+  );
+  const row = rows[0];
+  return row ? { id: row.id, accountId: row.account_id, device: row.device ?? null } : null;
+}

@@ -14,7 +14,11 @@ export default function PartnersPage() {
     txid: `txn_${Math.random().toString(36).slice(2, 10)}`,
     payout: '',
   });
-  const [result, setResult] = useState<{ url: string; signature: string } | null>(null);
+  const [result, setResult] = useState<{
+    url: string;
+    signature: string;
+    device?: { label?: string | null; ip?: string | null };
+  } | null>(null);
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState(false);
 
@@ -57,8 +61,8 @@ export default function PartnersPage() {
               <p className="text-sm font-semibold text-white">Sign a test postback</p>
             </div>
             <p className="mt-1 text-[11px] text-slate-500">
-              Generates the exact signed URL a partner would call. Calling it credits your own account, so only fire it
-              once per txid.
+              Generates the exact signed URL a partner would call. The link is bound to your account and only credits
+              it — freezing the account makes every outstanding link fail. Only fire it once per txid.
             </p>
 
             <div className="mt-4 grid gap-3 sm:grid-cols-2">
@@ -123,7 +127,15 @@ export default function PartnersPage() {
             {result && (
               <div className="mt-4 space-y-3">
                 <CopyField label="Signed postback URL" value={result.url} />
-                <CopyField label="Signature" value={result.signature} hint="hmac_sha256(POSTBACK_SECRET, offer:user:txid:payout)" />
+                <CopyField
+                  label="Signature"
+                  value={result.signature}
+                  hint="hmac_sha256(POSTBACK_SECRET, offer:user:txid:payout:signer)"
+                />
+                <p className="text-[10px] text-slate-600">
+                  Signed on {result.device?.label ?? 'this device'} · {result.device?.ip ?? 'unknown ip'}. Every credit
+                  response also returns the device that completed it.
+                </p>
                 <div className="flex gap-2">
                   <a href={result.url} target="_blank" rel="noreferrer" className="btn-ghost btn-sm">
                     Fire test credit
@@ -191,6 +203,8 @@ export default function PartnersPage() {
             <ul className="mt-3 space-y-2 text-[11px] text-slate-500">
               {[
                 'Unique (offer_id, external_txn_id) index blocks replay attacks',
+                'A replayed or already-credited offer answers "You already completed this offer."',
+                'Browser-signed links are bound to the signing account and stop working when it is frozen',
                 'Payout overrides capped at $1,000 per postback',
                 'Rejected signatures are written to the audit log',
                 'Payout requests accept an idempotency key from the client',

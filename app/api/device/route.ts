@@ -1,7 +1,13 @@
 import { z } from 'zod';
 import { handler, ok, readJson, assertSameOrigin, clientIp, userAgent } from '@/lib/api';
 import { requireAccount } from '@/lib/auth';
-import { assertDeviceAllowed, assertNetworkAllowed, recordDevice } from '@/lib/device';
+import {
+  assertDeviceAllowed,
+  assertNetworkAllowed,
+  assertSessionDeviceAllowed,
+  recordDevice,
+} from '@/lib/device';
+import { assertIpAllowed } from '@/lib/moderation';
 
 export const dynamic = 'force-dynamic';
 
@@ -15,6 +21,23 @@ const schema = z.object({
   touch: z.boolean().optional(),
   memory: z.number().optional(),
 });
+
+/**
+ * Read-only access check for the blocked/suspended page: answers "can this
+ * session earn right now?" without recording a new device sighting. A 200 means
+ * the IP ban, device ban or VPN block is gone, so the page can restore access
+ * live; a 403 carries the `code` of whatever is still blocking.
+ */
+export async function GET(req: Request) {
+  return handler(async () => {
+    const account = await requireAccount();
+    const ip = clientIp(req);
+    await assertIpAllowed(ip);
+    await assertSessionDeviceAllowed(account.id);
+    await assertNetworkAllowed(ip);
+    return ok({ ok: true, checkedAt: new Date().toISOString() });
+  });
+}
 
 export async function POST(req: Request) {
   return handler(async () => {

@@ -7,7 +7,8 @@ import { useLive } from '@/components/live-provider';
 import { CryptoIcon } from '@/components/crypto-icon';
 import { currencyIconPath } from '@/lib/currencies';
 import { Badge, Empty, PageHeader, Progress, StatCard, StatusPill } from '@/components/ui';
-import { formatCents, relativeTime } from '@/lib/format';
+import { formatCents } from '@/lib/format';
+import { LiveTime } from '@/components/ui/live-time';
 import type { WithdrawalView } from '@/lib/view-types';
 
 export default function WithdrawalsPage() {
@@ -71,7 +72,7 @@ export default function WithdrawalsPage() {
           tone="plum"
         />
         <StatCard
-          label="Total cashed out"
+          label="Cashed out"
           value={formatCents(snapshot.totalCashedOutCents)}
           hint={`${snapshot.cashoutCount} requests`}
           icon={<ArrowUpRight className="h-4 w-4" />}
@@ -140,7 +141,7 @@ export default function WithdrawalsPage() {
                     {withdrawal.status === 'failed' && <span className="text-[10px] font-semibold text-mint-300">refunded</span>}
                   </div>
                   <p className="mt-0.5 text-[10px] text-slate-600">
-                    #{withdrawal.shortId} · {relativeTime(withdrawal.createdAt)}
+                    #{withdrawal.shortId} · <LiveTime iso={withdrawal.createdAt} />
                     {withdrawal.txHash ? ` · ${withdrawal.txHash.slice(0, 12)}…` : ''}
                   </p>
                 </div>

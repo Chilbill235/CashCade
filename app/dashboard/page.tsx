@@ -17,7 +17,8 @@ import {
 import { useLive } from '@/components/live-provider';
 import { EarningsChart } from '@/components/charts/earnings-chart';
 import { Badge, Empty, Progress, StatCard } from '@/components/ui';
-import { formatCents, relativeTime } from '@/lib/format';
+import { formatCents } from '@/lib/format';
+import { LiveTime } from '@/components/ui/live-time';
 import type { OfferSummary } from '@/lib/offer-ui';
 import { PushToggle } from '@/components/push-toggle';
 import { OnboardingChecklist } from '@/components/dashboard/onboarding';
@@ -60,19 +61,21 @@ export default function DashboardOverview() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <div className="flex items-center gap-2">
-            <h1 className="h-display text-2xl font-semibold sm:text-3xl">
-              {snapshot.lifetimeEarnedCents > 0 ? 'Welcome back' : 'Welcome to Cashcade'}, {snapshot.account.username}
-            </h1>
-            <span className="pill border-white/10 bg-white/[0.04] text-slate-400">
+          <h1 className="h-display text-2xl font-semibold sm:text-3xl">
+            {snapshot.lifetimeEarnedCents > 0 ? 'Welcome back' : 'Welcome to Cashcade'}, {snapshot.account.username}
+          </h1>
+          {/* The live pill sits with the summary line so it never dangles under
+              a wrapped greeting on a narrow phone. */}
+          <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1.5">
+            <span className="pill shrink-0 whitespace-nowrap border-white/10 bg-white/[0.04] text-slate-400">
               <span className={`h-1.5 w-1.5 rounded-full ${connected ? 'animate-pulse bg-mint-400' : 'bg-slate-600'}`} />
               {connected ? 'live' : 'reconnecting'}
             </span>
+            <p className="text-sm text-slate-500">
+              {snapshot.stats.offersAvailable} offers available · {snapshot.stats.pendingWithdrawals} payout
+              {snapshot.stats.pendingWithdrawals === 1 ? '' : 's'} in flight
+            </p>
           </div>
-          <p className="mt-1 text-sm text-slate-500">
-            {snapshot.stats.offersAvailable} offers available · {snapshot.stats.pendingWithdrawals} payout
-            {snapshot.stats.pendingWithdrawals === 1 ? '' : 's'} in flight
-          </p>
         </div>
         <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto">
           <Link href="/dashboard/offers" className="btn-ghost btn-sm justify-center">
@@ -252,7 +255,7 @@ export default function DashboardOverview() {
                     <p className="truncate text-xs font-medium text-white">{notification.title}</p>
                     <p className="mt-0.5 line-clamp-2 text-[11px] leading-relaxed text-slate-500">{notification.body}</p>
                     <p suppressHydrationWarning className="mt-1 text-[10px] text-slate-600">
-                      {relativeTime(notification.createdAt)}
+                      <LiveTime iso={notification.createdAt} />
                     </p>
                   </div>
                 </div>

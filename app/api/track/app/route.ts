@@ -95,6 +95,7 @@ export async function POST(req: Request) {
     // token gets the account-state JSON, even if the token was issued earlier.
     await assertAccountIdActive(accountId);
 
+    // Browser-originated: recorded for the timeline, but never payout evidence.
     const { duplicate } = await recordAppEvent({
       accountId,
       campaign,
@@ -102,6 +103,7 @@ export async function POST(req: Request) {
       level: body.level ?? null,
       version: body.version ?? null,
       trackingId,
+      source: 'client',
       ip: clientIp(req),
     });
     if (duplicate) {
@@ -113,7 +115,7 @@ export async function POST(req: Request) {
         accountId,
         type: 'offer',
         title: 'App install reported',
-        body: `${campaign} reported the install. Open the app once so the first-open event lands and the payout can verify.`,
+        body: `${campaign} sent an unverified install signal. A signed SDK or partner report is still required before the payout can verify.`,
         url: '/dashboard/apps',
         dedupeKey: `app-install:${campaign}:${trackingId ?? 'web'}`,
       });
@@ -123,7 +125,7 @@ export async function POST(req: Request) {
         accountId,
         type: 'offer',
         title: 'App first open reported',
-        body: `${campaign} confirmed the first open. Any remaining required events are listed on the offer page.`,
+        body: `${campaign} sent an unverified open signal. A signed SDK or partner report is still required before the payout can verify.`,
         url: '/dashboard/apps',
         dedupeKey: `app-open:${campaign}:${trackingId ?? 'web'}`,
       });
