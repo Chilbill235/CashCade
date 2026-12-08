@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import {
   ArrowLeft,
+  ArrowRight,
   Check,
   Copy,
   ExternalLink,
@@ -11,6 +12,7 @@ import {
   RefreshCw,
   ShieldCheck,
   Wallet,
+  XCircle,
 } from 'lucide-react';
 import { useLive } from '@/components/live-provider';
 import { CryptoIcon } from '@/components/crypto-icon';
@@ -90,6 +92,8 @@ export function WithdrawalTracker({ id }: { id: string }) {
 
   const meta = statusMeta(withdrawal.status);
   const stepIndex = meta.step;
+  const failed = withdrawal.status === 'failed';
+  const cancelled = withdrawal.status === 'cancelled';
   const isFinal = ['completed', 'failed', 'cancelled'].includes(withdrawal.status);
 
   return (
@@ -158,9 +162,27 @@ export function WithdrawalTracker({ id }: { id: string }) {
                 </p>
               </div>
 
-              {withdrawal.status === 'failed' && withdrawal.failureReason && (
-                <div className="mt-4 rounded-xl border border-coral/30 bg-coral/10 px-3 py-2.5 text-[11px] text-coral">
-                  {withdrawal.failureReason}
+              {failed && (
+                <div className="mt-4 rounded-xl border border-coral/30 bg-coral/10 px-3.5 py-3">
+                  <p className="flex items-center gap-1.5 text-[11px] font-semibold text-coral">
+                    <XCircle className="h-3.5 w-3.5" /> Payout failed — funds returned
+                  </p>
+                  <p className="mt-1 text-[11px] leading-relaxed text-coral/80">
+                    The provider could not complete this transfer. {formatCents(withdrawal.amountCents)} was credited
+                    back to your balance, so nothing was lost.
+                  </p>
+                  {withdrawal.failureReason && (
+                    <details className="mt-2">
+                      <summary className="cursor-pointer text-[10px] text-slate-400">Technical detail</summary>
+                      <p className="mt-1 break-words text-[10px] leading-relaxed text-slate-500">
+                        {withdrawal.failureReason}
+                      </p>
+                    </details>
+                  )}
+                  <Link href="/dashboard/cashout" className="btn-primary btn-sm mt-3">
+                    Try again
+                    <ArrowRight className="h-3.5 w-3.5" />
+                  </Link>
                 </div>
               )}
 
@@ -192,6 +214,8 @@ export function WithdrawalTracker({ id }: { id: string }) {
                   <ShieldCheck className="h-3 w-3" />
                   broadcast
                 </Badge>
+              ) : failed || cancelled ? (
+                <Badge tone="red">not broadcast</Badge>
               ) : (
                 <Badge tone="slate">pending</Badge>
               )}
@@ -220,6 +244,11 @@ export function WithdrawalTracker({ id }: { id: string }) {
                   <ExternalLink className="h-3 w-3" />
                 </a>
               </div>
+            ) : failed || cancelled ? (
+              <p className="mt-2 text-[11px] leading-relaxed text-slate-500">
+                No transaction was broadcast: the payout {failed ? 'failed' : 'was cancelled'} before signing. The
+                amount was released back to your balance, so there is nothing to confirm on-chain.
+              </p>
             ) : (
               <p className="mt-2 text-[11px] leading-relaxed text-slate-500">
                 A transaction hash appears the moment the payout is broadcast. This page picks it up automatically —

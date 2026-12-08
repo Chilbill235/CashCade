@@ -1,4 +1,4 @@
-import { handler, ok, readJson, assertSameOrigin, clientIp } from '@/lib/api';
+import { handler, ok, readJson, assertSameOrigin, clientIp, HttpError } from '@/lib/api';
 import { requireAccount, assertNotFrozen } from '@/lib/auth';
 import { assertIpAllowed } from '@/lib/moderation';
 import { assertNetworkAllowed, assertSessionDeviceAllowed } from '@/lib/device';
@@ -9,6 +9,7 @@ import { getWalletSnapshot, computeCashoutRule } from '@/lib/wallet';
 import { CURRENCIES, currencyByCode } from '@/lib/currencies';
 import { query } from '@/lib/db';
 import { syncAchievements } from '@/lib/achievements';
+import { payoutAuthProbe } from '@/lib/nowpayments';
 
 export const dynamic = 'force-dynamic';
 
@@ -16,12 +17,22 @@ export async function GET() {
   return handler(async () => {
     const account = await requireAccount();
     const snapshot = await getWalletSnapshot(account.id);
+    const payoutAuth = await payoutAuthProbe().catch(() => ({
+      ok: false,
+      error: 'Payout authentication could not be checked.',
+      code: null as string | null,
+    }));
     return ok({
       rule: computeCashoutRule(account),
       balanceCents: account.balance_cents,
       cashoutCount: account.cashout_count,
       lifetimeEarnedCents: account.lifetime_earned_cents,
-      providers: snapshot.providers,
+      providers: {
+        ...snapshot.providers,
+        payoutAuth: payoutAuth.ok,
+        payoutAuthError: payoutAuth.error,
+        payoutAuthCode: payoutAuth.code,
+      },
       currencies: CURRENCIES.map((currency) => ({
         code: currency.code,
         ticker: currency.ticker,
@@ -53,6 +64,17 @@ export async function POST(req: Request) {
       await rateLimit(`cashout:${account.id}`, 5, 300);
     }
     const body = cashoutSchema.parse(await readJson(req));
+
+    // Fail before the withdrawal row is created: a bad payout credential must
+    // not produce a failed payout, a refund and an owner alert.
+    const payoutAuth = await payoutAuthProbe();
+    if (!payoutAuth.ok) {
+      throw new HttpError(
+        503,
+        payoutAuth.error ?? 'Payouts are paused until NOWPayments authentication succeeds.',
+        'payout_auth_unavailable',
+      );
+    }
 
     const result = await requestWithdrawal({
       account,

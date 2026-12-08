@@ -51,7 +51,15 @@ type Meta = {
   balanceCents: number;
   cashoutCount: number;
   lifetimeEarnedCents: number;
-  providers: { nowpayments: boolean; demoPayouts: boolean; push: boolean; database: boolean };
+  providers: {
+    nowpayments: boolean;
+    demoPayouts: boolean;
+    push: boolean;
+    database: boolean;
+    payoutAuth?: boolean;
+    payoutAuthError?: string | null;
+    payoutAuthCode?: string | null;
+  };
   currencies: Currency[];
 };
 
@@ -137,7 +145,12 @@ export function CashoutForm() {
   const feeCents = currency?.feeCents ?? 0;
   const receiveCents = Math.max(0, amountCents - feeCents);
   const currencyAddresses = savedAddresses.filter((item) => item.currency === currencyCode);
-  const providerReady = Boolean(meta && (meta.providers.demoPayouts || meta.providers.nowpayments));
+  const payoutAuthOk = meta ? meta.providers.demoPayouts || meta.providers.payoutAuth !== false : true;
+  const payoutAuthError = meta?.providers.payoutAuthError ?? null;
+  const payoutRateLimited = meta?.providers.payoutAuthCode === 'payout_auth_rate_limited';
+  const providerReady = Boolean(
+    meta && (meta.providers.demoPayouts || (meta.providers.nowpayments && payoutAuthOk)),
+  );
   const canReview =
     providerReady && Boolean(currency) && amountCents >= effectiveMin && !overBalance && !addressLooksShort;
   const progress = ownerBypass
@@ -270,19 +283,21 @@ export function CashoutForm() {
               <p className="truncate text-[11px] text-slate-500">
                 {meta.providers.demoPayouts
                   ? 'Demo payout engine · full lifecycle simulated'
-                  : meta.providers.nowpayments
+                  : meta.providers.nowpayments && payoutAuthOk
                     ? 'Live NOWPayments payout batch'
-                    : 'Payout provider auth is not configured'}
+                    : meta.providers.nowpayments
+                      ? 'Payout authentication failed · nothing can be sent'
+                      : 'Payout provider auth is not configured'}
               </p>
             </div>
           </div>
           <Badge
             tone={
-              meta.providers.demoPayouts ? 'gold' : meta.providers.nowpayments ? 'mint' : 'coral'
+              meta.providers.demoPayouts ? 'gold' : meta.providers.nowpayments && payoutAuthOk ? 'mint' : 'coral'
             }
           >
             <Radio className="h-3 w-3" />
-            {meta.providers.demoPayouts ? 'demo' : meta.providers.nowpayments ? 'live' : 'offline'}
+            {meta.providers.demoPayouts ? 'demo' : meta.providers.nowpayments && payoutAuthOk ? 'live' : 'paused'}
           </Badge>
         </div>
 
@@ -360,7 +375,7 @@ export function CashoutForm() {
                   ? 'Submitting safely…'
                   : providerReady
                     ? `Confirm & send ${formatCents(amountCents)}`
-                    : 'Payouts unavailable'}
+                    : 'Payouts paused'}
               </button>
               <button
                 type="button"
@@ -643,7 +658,11 @@ export function CashoutForm() {
                 meta.providers.demoPayouts
                   ? 'Demo engine'
                   : meta.providers.nowpayments
-                    ? 'NOWPayments (live)'
+                    ? payoutAuthOk
+                      ? 'NOWPayments (live)'
+                      : payoutRateLimited
+                        ? 'NOWPayments (rate limited)'
+                        : 'NOWPayments (auth failed)'
                     : 'NOWPayments (auth missing)',
               ],
               ['Method', 'Crypto only'],
@@ -666,6 +685,14 @@ export function CashoutForm() {
             <p className="mt-3 rounded-xl border border-coral/25 bg-coral/[0.07] px-3 py-2.5 text-[10px] leading-relaxed text-coral">
               Live payouts are paused because the provider credentials are incomplete. Requests are refunded safely; an
               admin needs to finish the NOWPayments JWT setup.
+            </p>
+          )}
+          {!meta.providers.demoPayouts && meta.providers.nowpayments && !payoutAuthOk && (
+            <p className="mt-3 rounded-xl border border-coral/25 bg-coral/[0.07] px-3 py-2.5 text-[10px] leading-relaxed text-coral">
+              {payoutRateLimited
+                ? 'Live payouts are paused while NOWPayments rate-limits the payout auth check (five failed logins per minute). The credentials were not rejected — wait a minute, then retry the auth check in the owner console.'
+                : 'Live payouts are paused: NOWPayments rejected the payout credentials, so no withdrawal can be created. Use the dashboard login email + password for NOWPAYMENTS_EMAIL / NOWPAYMENTS_PASSWORD — an API key cannot mint a payout JWT.'}{' '}
+              {payoutAuthError ? <span className="text-coral/70">({payoutAuthError.slice(0, 180)})</span> : null}
             </p>
           )}
         </div>

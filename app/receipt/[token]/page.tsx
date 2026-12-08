@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { ExternalLink, ShieldCheck } from 'lucide-react';
+import { ExternalLink, ShieldCheck, XCircle } from 'lucide-react';
 import { decodeReceipt, getPublicReceipt } from '@/lib/receipt';
 import { statusMeta } from '@/lib/currencies';
 import { formatCents, formatDateTime } from '@/lib/format';
@@ -29,6 +29,17 @@ export default async function ReceiptPage({ params }: { params: Promise<{ token:
   }
 
   const meta = statusMeta(receipt.status);
+  const failed = receipt.status === 'failed';
+  const cancelled = receipt.status === 'cancelled';
+  const toneClass =
+    {
+      mint: 'border-mint-400/30 bg-mint-400/10 text-mint-300',
+      blue: 'border-sky-400/25 bg-sky-400/10 text-sky-300',
+      violet: 'border-violet-400/25 bg-violet-400/10 text-violet-300',
+      amber: 'border-amber-400/25 bg-amber-400/10 text-amber-300',
+      red: 'border-coral/30 bg-coral/10 text-coral',
+      slate: 'border-white/10 bg-white/[0.04] text-slate-300',
+    }[meta.tone] ?? 'border-white/10 bg-white/[0.04] text-slate-300';
 
   return (
     <div className="relative min-h-dvh overflow-hidden">
@@ -44,11 +55,11 @@ export default async function ReceiptPage({ params }: { params: Promise<{ token:
         <div className="mx-auto mt-12 max-w-md animate-fade-up">
           <div className="card glow-ring overflow-hidden">
             <div className="border-b border-white/[0.06] px-6 py-4">
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between gap-2">
                 <p className="label">Payout receipt</p>
-                <span className="pill border-mint-400/25 bg-mint-400/10 text-mint-300">
-                  <ShieldCheck className="h-3 w-3" />
-                  verified link
+                <span className={`pill ${toneClass}`}>
+                  <span className="h-1.5 w-1.5 rounded-full bg-current" />
+                  {meta.label}
                 </span>
               </div>
               <p className="num mt-3 text-4xl font-semibold text-white">{formatCents(receipt.amountCents)}</p>
@@ -56,7 +67,27 @@ export default async function ReceiptPage({ params }: { params: Promise<{ token:
                 {receipt.ticker} · {receipt.network}
                 {receipt.demo ? ' · demo payout' : ''}
               </p>
+              <p className="mt-2 flex items-center gap-1.5 text-[10px] text-slate-600">
+                <ShieldCheck className="h-3 w-3" /> Signed, read-only link — this receipt cannot be edited
+              </p>
             </div>
+
+            {(failed || cancelled) && (
+              <div className={`border-b border-white/[0.06] px-6 py-4 ${failed ? 'bg-coral/[0.06]' : 'bg-white/[0.02]'}`}>
+                <p className={`flex items-center gap-2 text-sm font-semibold ${failed ? 'text-coral' : 'text-slate-200'}`}>
+                  <XCircle className="h-4 w-4" />
+                  {failed ? 'Payout failed' : 'Payout cancelled'}
+                </p>
+                <p className="mt-1.5 text-[11px] leading-relaxed text-slate-400">
+                  {failed
+                    ? `The payment provider could not complete this transfer. The full ${formatCents(receipt.amountCents)} was returned to the account balance — nothing left the wallet.`
+                    : 'This payout was cancelled before any funds were sent. The balance was released back to the account.'}
+                </p>
+                <p className="mt-1 text-[10px] text-slate-600">
+                  Requested {formatDateTime(receipt.createdAt)} · no blockchain transaction was created
+                </p>
+              </div>
+            )}
 
             <div className="space-y-3 px-6 py-5 text-[11px]">
               {[
@@ -65,7 +96,14 @@ export default async function ReceiptPage({ params }: { params: Promise<{ token:
                 ['Crypto amount', receipt.cryptoAmount != null ? `${receipt.cryptoAmount} ${receipt.ticker}` : '—'],
                 ['Destination', receipt.address],
                 ['Requested', formatDateTime(receipt.createdAt)],
-                ['Completed', receipt.completedAt ? formatDateTime(receipt.completedAt) : 'pending'],
+                [
+                  failed || cancelled ? 'Settled' : 'Completed',
+                  receipt.completedAt
+                    ? formatDateTime(receipt.completedAt)
+                    : failed || cancelled
+                      ? 'Not completed'
+                      : 'Pending',
+                ],
               ].map(([label, value]) => (
                 <div key={label} className="flex items-start justify-between gap-3">
                   <span className="shrink-0 text-slate-500">{label}</span>

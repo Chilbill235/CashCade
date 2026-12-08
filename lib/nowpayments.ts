@@ -56,6 +56,51 @@ export function paymentsConfigured(): boolean {
 
 let authCache: { token: string; expiresAt: number } | null = null;
 
+/**
+ * NOWPayments throttles `POST /auth` to five FAILED logins per minute and then
+ * answers 429. Retrying inside that window only holds the block open, so the
+ * deadline is shared by every caller: a cashout page load, a cashout attempt
+ * and an owner-console Retry all see the throttle without contacting the
+ * provider again.
+ */
+let authThrottleUntil = 0;
+const AUTH_THROTTLE_MS = 60_000;
+const AUTH_THROTTLE_MAX_MS = 15 * 60_000;
+
+/**
+ * The throttle arrives as HTTP 429, but proxies and some NOWPayments responses
+ * repeat it in the body (`statusCode: 429`, `code: TOO_MANY_REQUESTS`) while
+ * the HTTP status stays 200. Trust both, so a throttled login can never be
+ * reported as a rejected credential.
+ */
+function authThrottled(response: Response, data: any): boolean {
+  if (response.status === 429) return true;
+  if (Number(data?.statusCode ?? data?.status_code) === 429) return true;
+  if (String(data?.code ?? '').toUpperCase() === 'TOO_MANY_REQUESTS') return true;
+  return /too many requests/i.test(String(data?.message ?? ''));
+}
+
+function authThrottleWindowMs(response: Response, data: any): number {
+  const asMs = (value: unknown) => {
+    const parsed = Number(value);
+    return Number.isFinite(parsed) && parsed > 0 ? parsed * 1000 : null;
+  };
+  const header = (response.headers.get('retry-after') ?? '').trim();
+  const fromHeader =
+    asMs(header) ?? (Number.isFinite(Date.parse(header)) ? Date.parse(header) - Date.now() : null);
+  const window = fromHeader ?? asMs(data?.retry_after ?? data?.retryAfter) ?? AUTH_THROTTLE_MS;
+  return Math.min(Math.max(window, 1_000), AUTH_THROTTLE_MAX_MS);
+}
+
+function authThrottleError(remainingMs: number): HttpError {
+  const wait = Math.max(1, Math.ceil(remainingMs / 1000));
+  return new HttpError(
+    503,
+    `NOWPayments rate-limited the payout auth check (HTTP 429): /auth allows five failed logins per minute. Wait ${wait}s before retrying — attempts inside that window only extend the block and say nothing about the configured credentials.`,
+    'payout_auth_rate_limited',
+  );
+}
+
 /** NOWPayments mints a short-lived payout JWT from the account credentials. */
 async function mintPayoutJwt(force = false): Promise<string> {
   const { email, password } = payoutCredentials();
@@ -66,6 +111,7 @@ async function mintPayoutJwt(force = false): Promise<string> {
       'payout_auth_unconfigured',
     );
   }
+  if (authThrottleUntil > Date.now()) throw authThrottleError(authThrottleUntil - Date.now());
   if (!force && authCache && authCache.expiresAt > Date.now() + 30_000) return authCache.token;
 
   const { response, data } = await npFetch('/auth', {
@@ -73,33 +119,44 @@ async function mintPayoutJwt(force = false): Promise<string> {
     body: JSON.stringify({ email, password }),
   });
   if (!response.ok || !data?.token) {
+    if (authThrottled(response, data)) {
+      const window = authThrottleWindowMs(response, data);
+      authThrottleUntil = Date.now() + window;
+      throw authThrottleError(window);
+    }
+    const detail = data?.message || data?.error || `HTTP ${response.status}`;
     throw new HttpError(
       502,
-      data?.message || 'NOWPayments rejected the payout credentials.',
+      `NOWPayments rejected the payout credentials (${detail}). Use the account's login email and password — the API key alone cannot mint a payout JWT.`,
       'payout_auth_failed',
     );
   }
 
+  authThrottleUntil = 0;
   const token = String(data.token);
   const expiresAt = jwtExpiresAt(token) ?? Date.now() + 4 * 60_000;
   authCache = { token, expiresAt };
   return token;
 }
 
-async function payoutAuthHeaders(): Promise<Record<string, string>> {
-  const preset = payoutJwtFromEnv();
+/**
+ * Authorization for payout calls. A pasted `NOWPAYMENTS_PAYOUT_TOKEN` is only
+ * used when it actually is a JWT; a legacy token or an API key pasted there is
+ * ignored in favour of minting from account credentials. That way one stale
+ * variable can never block payouts that could authenticate another way.
+ */
+async function payoutAuthHeaders(options: { ignorePreset?: boolean } = {}): Promise<Record<string, string>> {
+  const preset = options.ignorePreset ? undefined : payoutJwtFromEnv();
+  const { email, password } = payoutCredentials();
+  const canRefresh = Boolean(email && password);
+
   if (preset) {
-    if (!looksLikeJwt(preset)) {
-      throw new HttpError(
-        503,
-        'NOWPAYMENTS_PAYOUT_TOKEN is not a payout JWT. Set NOWPAYMENTS_EMAIL + NOWPAYMENTS_PASSWORD for automatic JWT refresh instead.',
-        'payout_auth_unconfigured',
-      );
-    }
-    const expiresAt = jwtExpiresAt(preset);
-    if (expiresAt && expiresAt <= Date.now() + 30_000) {
-      const { email, password } = payoutCredentials();
-      if (!email || !password) {
+    if (looksLikeJwt(preset)) {
+      const expiresAt = jwtExpiresAt(preset);
+      if (!expiresAt || expiresAt > Date.now() + 30_000) {
+        return { Authorization: `Bearer ${preset}` };
+      }
+      if (!canRefresh) {
         throw new HttpError(
           503,
           'The NOWPayments payout JWT has expired. Add NOWPAYMENTS_EMAIL + NOWPAYMENTS_PASSWORD so it can be refreshed automatically.',
@@ -108,9 +165,73 @@ async function payoutAuthHeaders(): Promise<Record<string, string>> {
       }
       return { Authorization: `Bearer ${await mintPayoutJwt(true)}` };
     }
-    return { Authorization: `Bearer ${preset}` };
+
+    if (canRefresh) {
+      console.warn('[nowpayments] NOWPAYMENTS_PAYOUT_TOKEN is not a JWT — ignoring it and minting from account credentials.');
+      return { Authorization: `Bearer ${await mintPayoutJwt()}` };
+    }
+    throw new HttpError(
+      503,
+      'NOWPAYMENTS_PAYOUT_TOKEN is not a payout JWT (a JWT has three dot-separated segments). Clear it and set NOWPAYMENTS_EMAIL + NOWPAYMENTS_PASSWORD for automatic refresh.',
+      'payout_auth_unconfigured',
+    );
   }
+
   return { Authorization: `Bearer ${await mintPayoutJwt()}` };
+}
+
+let authProbe: { until: number; ok: boolean; error: string | null; code: string | null } | null = null;
+
+/**
+ * Cached payout-auth preflight. The cashout screen, the withdrawal API and the
+ * owner console use it to prove the credentials can mint a JWT before a
+ * withdrawal row exists, so a wrong password cannot become a failed payout plus
+ * a refund. Both outcomes are cached for a minute to stay clear of the /auth
+ * rate limit while still recovering quickly after a password fix; a throttle is
+ * cached for its full window so probing cannot extend it.
+ */
+export async function payoutAuthProbe(options: { force?: boolean } = {}): Promise<{
+  ok: boolean;
+  error: string | null;
+  code: string | null;
+}> {
+  if (demoPayoutsEnabled()) return { ok: true, error: null, code: null };
+  if (!paymentsConfigured()) {
+    return {
+      ok: false,
+      error:
+        'Payout credentials are missing. Set NOWPAYMENTS_EMAIL + NOWPAYMENTS_PASSWORD (dashboard login, not the API key).',
+      code: 'payout_auth_unconfigured',
+    };
+  }
+
+  // A valid pasted JWT needs no network call to prove itself.
+  const preset = payoutJwtFromEnv();
+  if (preset && looksLikeJwt(preset)) {
+    const expiresAt = jwtExpiresAt(preset);
+    if (!expiresAt || expiresAt > Date.now() + 30_000) return { ok: true, error: null, code: null };
+  }
+
+  if (!options.force && authProbe && Date.now() < authProbe.until) {
+    return { ok: authProbe.ok, error: authProbe.error, code: authProbe.code };
+  }
+
+  try {
+    await mintPayoutJwt(Boolean(options.force));
+    authProbe = { until: Date.now() + 60_000, ok: true, error: null, code: null };
+  } catch (error) {
+    const code = error instanceof HttpError ? error.code : null;
+    authProbe = {
+      until:
+        code === 'payout_auth_rate_limited'
+          ? Math.max(authThrottleUntil, Date.now() + 1_000)
+          : Date.now() + 60_000,
+      ok: false,
+      error: error instanceof Error ? error.message : 'NOWPayments payout authentication failed.',
+      code,
+    };
+  }
+  return { ok: authProbe.ok, error: authProbe.error, code: authProbe.code };
 }
 
 async function payoutFetch(path: string, init: RequestInit = {}) {
@@ -121,7 +242,11 @@ async function payoutFetch(path: string, init: RequestInit = {}) {
     const { email, password } = payoutCredentials();
     if (email && password) {
       authCache = null;
-      result = await npFetch(path, { ...init, headers: { ...(init.headers ?? {}), ...(await payoutAuthHeaders()) } });
+      // Ignore the preset JWT here: a revoked or stale one would just fail again.
+      result = await npFetch(path, {
+        ...init,
+        headers: { ...(init.headers ?? {}), ...(await payoutAuthHeaders({ ignorePreset: true })) },
+      });
     }
   }
   return result;

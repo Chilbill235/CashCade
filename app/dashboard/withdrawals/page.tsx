@@ -57,7 +57,7 @@ export default function WithdrawalsPage() {
         </Link>
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid gap-3 grid-cols-2 sm:gap-4 xl:grid-cols-4">
         <StatCard
           label="Available"
           value={formatCents(snapshot.balanceCents)}
@@ -138,6 +138,7 @@ export default function WithdrawalsPage() {
                       {withdrawal.ticker} · {withdrawal.network}
                     </span>
                     {withdrawal.demo && <Badge tone="gold">demo</Badge>}
+                    {withdrawal.status === 'failed' && <span className="text-[10px] font-semibold text-mint-300">refunded</span>}
                   </div>
                   <p className="mt-0.5 text-[10px] text-slate-600">
                     #{withdrawal.shortId} · {relativeTime(withdrawal.createdAt)}

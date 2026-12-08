@@ -83,7 +83,7 @@ export function NotificationBell() {
         />
       )}
       {open && (
-        <div className="fixed inset-x-0 top-[max(4.5rem,calc(env(safe-area-inset-top)+4rem))] z-[56] mx-auto w-[min(92vw,24rem)] animate-pop-in overflow-hidden rounded-2xl border border-white/10 bg-ink-900 shadow-[0_28px_70px_-24px_rgba(0,0,0,0.95)] ring-1 ring-black/40 sm:absolute sm:inset-x-auto sm:right-0 sm:top-11 sm:mx-0 sm:w-[min(92vw,22rem)]">
+        <div className="fixed left-2 right-2 top-[max(4.5rem,calc(env(safe-area-inset-top)+4rem))] z-[56] animate-pop-in overflow-hidden rounded-2xl border border-white/10 bg-ink-900 shadow-[0_28px_70px_-24px_rgba(0,0,0,0.95)] ring-1 ring-black/40 sm:absolute sm:left-auto sm:right-0 sm:top-11 sm:w-[min(92vw,22rem)]">
           <div className="flex items-center justify-between border-b border-white/[0.08] px-4 py-3">
             <div className="flex items-center gap-2">
               <p className="text-sm font-semibold text-white">Notifications</p>

@@ -1,0 +1,369 @@
+CASHCADE — ENVIRONMENT & PAYOUT SETUP
+=====================================
+Everything needed to run locally and on Vercel, in the order you need it.
+Never commit the real .env file. This file contains names only, no secrets.
+
+
+TWO ENV FILES
+-------------
+There are exactly two environment files, and both are gitignored:
+
+  .env                LOCAL development. APP_URL=http://localhost:3000
+                      Used by `npm run dev`.
+  .env.production     PRODUCTION / Vercel. APP_URL=https://cash-cade.vercel.app
+                      Used by `next build` + `next start`, and it is the
+                      source of truth you copy into the Vercel dashboard.
+
+Same keys in both, with these production differences:
+  APP_URL            https://cash-cade.vercel.app (no trailing slash)
+  DATABASE_URL       the POOLED Neon string (serverless-safe)
+  CASHOUT_DEMO_MODE  false (real payouts, not simulated)
+  BLOCK_VPN          true
+  IP_INTEL_ENABLED   true
+  PAYOUT_TOKEN       empty on purpose (JWT is minted from email + password)
+
+The app only ever reads DATABASE_URL; DATABASE_URL_POOLED is a reference copy.
+
+Vercel does NOT read files from your machine. Add the keys from
+.env.production in Project -> Settings -> Environment Variables
+(Production and Preview), or with the CLI:
+
+  vercel env add APP_URL production
+  vercel env add NOWPAYMENTS_EMAIL production
+  ...repeat for every key...
+
+After changing anything on Vercel you must REDEPLOY for it to take effect.
+Google redirect URI for production:
+  https://cash-cade.vercel.app/api/auth/google/callback
+
+
+WHAT LIVES IN .env (grouped)
+----------------------------
+The local .env is now organised into these blocks; keep the same grouping
+when you add values to Vercel.
+
+  APP / CORE            APP_URL, SESSION_SECRET
+  DATABASE              DATABASE_URL, DATABASE_URL_POOLED (reference only),
+                        DB_POOL_MAX
+  NOWPAYMENTS PAYOUTS   NOWPAYMENTS_API_KEY, NOWPAYMENTS_API_BASE,
+                        NOWPAYMENTS_EMAIL, NOWPAYMENTS_PASSWORD,
+                        NOWPAYMENTS_2FA_SECRET, NOWPAYMENTS_IPN_SECRET,
+                        NOWPAYMENTS_PAYOUT_TOKEN (leave empty),
+                        CASHOUT_DEMO_MODE, PAYOUT_ADDRESS, PAYOUT_CURRENCY
+  GOOGLE SIGN-IN        GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET
+  PUSH NOTIFICATIONS    NEXT_PUBLIC_VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY,
+                        VAPID_SUBJECT
+  CRON + POSTBACKS      CRON_SECRET, POSTBACK_SECRET, APP_POSTBACK_SECRET
+  FRAUD / NETWORK       BLOCK_VPN, IP_INTEL_ENABLED, IP_INTEL_TIMEOUT_MS
+
+Section 3 below explains each variable, which ones are required, and what
+breaks if they are missing. A backup of the previous .env was written next
+to it as .env.bak-<timestamp>; delete it once you are happy.
+
+
+0. WHY PAYOUTS WERE FAILING
+---------------------------
+The error was:
+
+    NOWPAYMENTS_PAYOUT_TOKEN is not a payout JWT.
+    Set NOWPAYMENTS_EMAIL + NOWPAYMENTS_PASSWORD for automatic JWT refresh instead.
+
+Two separate problems:
+
+1) NOWPAYMENTS_PAYOUT_TOKEN held a short value (an API key), not a JWT.
+   A payout JWT has THREE dot-separated parts:  aaa.bbb.ccc
+   The app now ignores a non-JWT value there and mints its own JWT from the
+   email + password. It is still cleaner to empty that line.
+
+2) NOWPayments itself rejected the login pair:
+
+       POST https://api.nowpayments.io/v1/auth
+       404 {"error":"Incorrect login or password"}
+
+   /auth needs the NOWPayments DASHBOARD email and password, case-sensitive.
+   The API key cannot mint a payout JWT. Until /auth returns a token, real
+   payouts cannot be sent, no matter what else is configured.
+
+Bonus effect of the fix: if auth is broken, the cashout API now refuses the
+request BEFORE creating a withdrawal. You no longer get a failed payout, a
+refund and an owner alert for a config problem. The cashout page shows
+"Payouts paused" plus the reason, and the owner console shows an auth banner
+with a Retry button.
+
+
+1. LOCAL SETUP (5 minutes)
+--------------------------
+   1. cp .env .env.local        (or just edit .env; both are read at startup)
+   2. Fill the variables from section 3 below.
+   3. npm install
+   4. npm run db:push           (creates/updates tables)
+   5. npm run dev               (http://localhost:3000)
+
+   IMPORTANT: Next.js only reads .env at startup. After ANY env change you
+   must stop and restart `npm run dev` (Ctrl+C, then start it again).
+
+
+2. VERCEL DEPLOYMENT
+--------------------
+   1. Push the repo to GitHub.
+   2. vercel.com -> Add New -> Project -> import the repo.
+      Framework preset: Next.js. Build command: `npm run build`.
+   3. Project -> Settings -> Environment Variables.
+      Add the variables from section 3, scoped to Production AND Preview.
+      Copy values from .env.production one by one.
+      Skip the optional ones you have no value for. In particular do NOT
+      create NOWPAYMENTS_PAYOUT_TOKEN: Vercel rejects empty values, the
+      variable is optional, and the app mints the payout JWT from
+      NOWPAYMENTS_EMAIL + NOWPAYMENTS_PASSWORD by itself.
+   4. Add a domain (Settings -> Domains), then set APP_URL to the final
+      https URL (no trailing slash) and redeploy.
+   5. Run the schema once against the production database from your machine:
+         DATABASE_URL="<production url>" npm run db:push
+   6. Deploy. Env changes only take effect on a NEW deployment, so press
+      Redeploy after editing any value.
+   7. Open https://YOUR_DOMAIN/api/health — it should report ok:true,
+      database:true and nowpayments:true.
+
+   Notes:
+   - NEXT_PUBLIC_VAPID_PUBLIC_KEY is baked in at build time. Set it BEFORE
+     the first build (or redeploy after adding it).
+   - vercel.json already schedules two cron jobs:
+         /api/cron/push      0 18 * * *
+         /api/cron/payouts   30 3 * * *
+     They authenticate with whatever you set as CRON_SECRET.
+   - Hobby plan allows 2 cron jobs per day-ish; if Vercel complains, keep
+     both but reduce frequency, or run them from an external scheduler.
+   - Serverless functions have no fixed IP on Hobby/Pro. If NOWPayments
+     enforces its payout IP allowlist, either disable that allowlist for the
+     API or use static egress (Vercel Secure Compute, an always-on proxy, or
+     run the payout calls from a fixed-IP host).
+
+
+3. VARIABLES TO PUT IN .env AND IN VERCEL
+-----------------------------------------
+Vercel's UI has no comment blocks, so name keys exactly as listed and use the
+group order above when adding them.
+
+REQUIRED — core
+  DATABASE_URL                 Neon connection string (use the POOLED one on Vercel).
+                               Also used by npm run db:push.
+  SESSION_SECRET               Random 32+ chars. Signs sessions and receipt tokens.
+                               Generate: node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+  APP_URL                      https://YOUR_DOMAIN (local: http://localhost:3000).
+                               Used for receipt links, IPN callbacks, Google redirect
+                               and metadata. No trailing slash.
+
+REQUIRED — NOWPayments payouts
+  NOWPAYMENTS_API_KEY          Dashboard -> API keys. Proves read access (balance,
+                               payouts). Fine as-is.
+  NOWPAYMENTS_EMAIL            The NOWPayments DASHBOARD LOGIN EMAIL, exact case.
+                               For this project the registration email is
+                               wakaflockaky@gmail.com (NOT the Cashcade owner
+                               login wakachcaky@gmail.com).
+  NOWPAYMENTS_PASSWORD         The NOWPayments DASHBOARD LOGIN PASSWORD, exact case.
+                               Not the API key, not the 2FA code.
+  NOWPAYMENTS_IPN_SECRET       Dashboard -> IPN settings. Verifies status callbacks.
+  NOWPAYMENTS_2FA_SECRET       Base32 secret behind your 2FA (not the 6 digits).
+                               Used to auto-verify payouts. If you only have the
+                               QR code, reset 2FA in the dashboard to see the text
+                               secret, then re-add it to your authenticator.
+  CASHOUT_DEMO_MODE            Leave it unset, or set false. Only set true locally
+                               to simulate payouts without spending crypto.
+
+OPTIONAL — NOWPayments tuning
+  NOWPAYMENTS_API_BASE         Default https://api.nowpayments.io/v1.
+  NOWPAYMENTS_PAYOUT_TOKEN     Optional. Do NOT create it on Vercel (empty values are
+                               rejected). Only set it if you have a real 3-part JWT,
+                               and even then it expires in 5 minutes. The app ignores
+                               anything that is not a JWT and mints its own.
+  NOWPAYMENTS_PAYOUT_JWT       Alias for the line above.
+  PAYOUT_ADDRESS / PAYOUT_CURRENCY
+                               Defaults for `npm run payout:check`.
+
+REQUIRED for Google sign-in (leave both empty to hide the button)
+  GOOGLE_CLIENT_ID             From Google Cloud OAuth client (section 5).
+  GOOGLE_CLIENT_SECRET         Same client.
+
+REQUIRED for browser push notifications (optional feature)
+  NEXT_PUBLIC_VAPID_PUBLIC_KEY From `npm run vapid`.
+  VAPID_PRIVATE_KEY            From `npm run vapid`. Never prefix with NEXT_PUBLIC_.
+  VAPID_SUBJECT                mailto:you@yourdomain.com
+
+REQUIRED for the scheduled jobs
+  CRON_SECRET                  Random string. Vercel sends it as a Bearer token
+                               to /api/cron/*. Every other caller is rejected.
+
+OPTIONAL
+  POSTBACK_SECRET              Only if you run external offer postbacks.
+  APP_POSTBACK_SECRET          Same, for app-install postbacks.
+  DB_POOL_MAX                  Postgres pool size, default 8.
+  IP_INTEL_ENABLED             false disables the VPN/proxy lookup (useful in dev).
+  IP_INTEL_TIMEOUT_MS          Lookup timeout, default 2500.
+  BLOCK_VPN                    false disables VPN blocking entirely.
+
+DO NOT put secrets in any NEXT_PUBLIC_* variable — those are shipped to the
+browser in plain text.
+
+
+4. NOWPAYMENTS — MAKE LIVE PAYOUTS WORK
+---------------------------------------
+Do these in the NOWPayments dashboard (account.nowpayments.io):
+
+   1. MASS PAYOUTS ACCESS
+      Enable Mass Payouts / payouts for the account. Without it, /payout
+      returns 403 even with perfect credentials.
+
+   2. API KEY
+      Dashboard -> API keys -> create one. Paste it into NOWPAYMENTS_API_KEY.
+      Confirm with:  npm run payout:check
+      (a healthy key returns HTTP 200 on /balance).
+
+   3. LOGIN EMAIL + PASSWORD  <- the current blocker
+      These are the same credentials you type at the NOWPayments login page.
+      They are CASE-SENSITIVE: "You@mail.com" is not "you@mail.com".
+      If you are unsure, reset the password on the login page, sign in with
+      the new one, then paste it into NOWPAYMENTS_PASSWORD.
+      Test without spending anything:
+            npm run payout:check -- --force
+      You want:  "✓ Payout auth — JWT minted from NOWPayments login".
+      HTTP 404 = wrong email/password. HTTP 429 = you tested too often; wait
+      60 seconds and retry. HTTP 403 = payouts not enabled on the account.
+
+   4. TWO-FACTOR (required for automatic verification)
+      Dashboard -> Security -> enable 2FA -> copy the BASE32 SECRET TEXT into
+      NOWPAYMENTS_2FA_SECRET. If you already use an authenticator and cannot
+      see the secret, reset 2FA, capture the new secret, and add it to the
+      authenticator again. The app generates the 6-digit code itself.
+
+   5. IPN CALLBACK (status updates: processing, sent, failed)
+      Dashboard -> IPN settings:
+        Callback URL:  https://YOUR_DOMAIN/api/nowpayments/ipn
+        IPN secret:    copy into NOWPAYMENTS_IPN_SECRET
+      Local testing uses a tunnel (ngrok/cloudflared) whose URL you put in
+      APP_URL, or you can leave IPN unset locally and reconcile manually.
+
+   6. PAYOUT IP ALLOWLIST
+      Dashboard -> payout settings -> allowed IPs. Add the public IP of the
+      machine/server that calls /payout. On Vercel this is the function egress
+      IP (not fixed unless you use Secure Compute), so either disable the
+      allowlist for API payouts or route payouts through a fixed-IP host.
+
+   7. WALLET ADDRESS ALLOWLIST
+      Add every destination address you intend to pay. Address checks pass
+      only for allowlisted addresses:
+            npm run payout:check -- --address <wallet> --currency sol
+
+   8. FUND THE CUSTODY BALANCE
+      Deposit into the NOWPayments balance in the currency you pay out.
+      The network fee is deducted on top of the user amount, so keep a buffer.
+
+   9. FINAL CHECK
+            npm run payout:check -- --force --address <wallet> --currency sol
+      "→ READY" means every check passed. Then send yourself a small payout
+      from /dashboard/cashout and confirm:
+        - the withdrawal moves queued -> processing -> sent/confirmed
+        - the receipt shows a transaction hash
+        - the owner console banner (Admin -> Overview) is green
+
+
+5. GOOGLE SIGN-IN
+-----------------
+   1. console.cloud.google.com -> create (or pick) a project.
+   2. APIs & Services -> OAuth consent screen:
+        User type: External
+        App name, support email, developer email
+        Scopes: openid, email, profile (no sensitive scopes needed)
+        While in "Testing", add your own Google account as a Test user.
+        Publish the app when you are ready for any Google account.
+   3. APIs & Services -> Credentials -> Create credentials -> OAuth client ID
+        Application type: Web application
+        Name: Cashcade
+        Authorized JavaScript origins: NOT used by this app. Sign-in is a
+        server-side authorization-code flow, so you can leave this empty.
+        Optional (harmless) if you want to cover both environments:
+            https://cash-cade.vercel.app
+            http://localhost:3000
+        Authorized redirect URIs (exact, https, no trailing slash):
+            https://cash-cade.vercel.app/api/auth/google/callback
+            http://localhost:3000/api/auth/google/callback
+      (Add the Vercel preview URL too if you test on previews:
+            https://<project>-git-<branch>-<team>.vercel.app/api/auth/google/callback)
+   4. Copy the Client ID and Client secret into:
+        GOOGLE_CLIENT_ID
+        GOOGLE_CLIENT_SECRET
+   5. Restart locally / redeploy on Vercel, then check that the Google button
+      appears on /login and completes a round trip.
+   The redirect URI is built from APP_URL, so a wrong APP_URL is the usual
+   cause of "redirect_uri_mismatch".
+
+
+6. PUSH NOTIFICATIONS (optional)
+--------------------------------
+   1. npm run vapid
+   2. Copy the output into NEXT_PUBLIC_VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY.
+   3. Set VAPID_SUBJECT=mailto:you@yourdomain.com.
+   4. Rebuild/redeploy (the public key is inlined at build time).
+
+
+7. VERIFY EVERYTHING
+--------------------
+   Local:
+     npm run typecheck
+     npm run payout:check -- --force
+     curl http://localhost:3000/api/health
+
+   On Vercel:
+     https://YOUR_DOMAIN/api/health                     -> ok, database, nowpayments
+     Owner console -> Overview                          -> payout auth banner green
+     /dashboard/cashout                                 -> no "Payouts paused" banner
+
+   Database:
+     npm run db:push                                    -> applies every statement
+
+
+8. TROUBLESHOOTING
+------------------
+  "NOWPAYMENTS_PAYOUT_TOKEN is not a payout JWT"
+      Clear that variable. It must be empty or a real 3-part JWT. Email +
+      password are the supported path.
+
+  /auth returns 404 "Incorrect login or password"
+      Wrong dashboard email/password, or wrong case. Reset the password and
+      retype both values. An API key here can never work.
+
+  /auth returns 429 "Too many requests"
+      NOWPayments allows 5 FAILED /auth logins per minute; after that every
+      attempt gets 429 for the rest of the minute. This is not a credential
+      verdict. Wait 60 seconds (Retry-After, when sent) and rerun once — each
+      extra attempt inside the window only extends the block. The app now
+      remembers the window and does not probe /auth again until it expires.
+
+  Payout returns 401 after a JWT was minted
+      The token expired or was revoked. The app re-mints once automatically.
+      If it persists, check that the login still works and that the IP is
+      allowlisted.
+
+  Payout created but stays pending
+      NOWPayments is waiting for 2FA approval. NOWPAYMENTS_2FA_SECRET must be
+      the base32 secret for the same account, and the server clock must be
+      correct (TOTP allows ±30s).
+
+  "validate-address" fails
+      The address is not on the NOWPayments wallet allowlist, or the currency
+      code is wrong (sol, btc, eth, usdt...).
+
+  Cashout page says "Payouts paused"
+      Payout auth preflight failed. The reason is printed under the banner.
+      Fix the env values, restart locally or redeploy, then press Retry in the
+      owner console.
+
+  Google button missing
+      GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET are empty. The UI hides the
+      button instead of sending users to a broken redirect.
+
+  redirect_uri_mismatch from Google
+      APP_URL does not match the redirect URI registered in Google Cloud.
+      Register the exact URL, including https and with no trailing slash.
+
+  Cron endpoints return 401
+      CRON_SECRET is missing or different from the Vercel env value.

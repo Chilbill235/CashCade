@@ -27,6 +27,7 @@ import {
 import { formatCents, relativeTime } from '@/lib/format';
 import type { AdminDeviceBan, AdminIpBan, AdminSummary, AdminUser, FraudGroup } from '@/lib/admin';
 import type { OwnerAlert } from '@/lib/alerts';
+import { PayoutAuthBanner } from './payout-auth-banner';
 
 export type AdminSection = 'overview' | 'alerts' | 'users' | 'reports' | 'ip-bans' | 'audit';
 
@@ -342,6 +343,8 @@ export function AdminConsole({
         </div>
       )}
 
+      {canManageRoles && <PayoutAuthBanner />}
+
       {section === 'overview' && (
         <div className="space-y-4">
           {canManageRoles && (
@@ -573,7 +576,7 @@ export function AdminConsole({
                         )}
                       </div>
 
-                      <div className="flex w-full flex-wrap gap-1.5 sm:w-auto sm:justify-end">
+                      <div className="flex w-full flex-nowrap items-stretch gap-1 sm:w-auto sm:flex-wrap sm:justify-end sm:gap-1.5">
                         {user.role === 'owner' ? (
                           <span className="pill border-gold/25 bg-gold/10 text-gold">
                             <Crown className="h-3 w-3" /> Owner protected
@@ -583,7 +586,7 @@ export function AdminConsole({
                             {user.status === 'banned' ? (
                               <button
                                 type="button"
-                                className="btn-ghost btn-sm text-mint-300"
+                                className="admin-action text-mint-300"
                                 disabled={busyFor(`unban${user.id}`)}
                                 onClick={() => run({ action: 'unban', accountId: user.id }, `${user.username} restored.`)}
                               >
@@ -592,13 +595,13 @@ export function AdminConsole({
                               </button>
                             ) : (
                               <>
-                                <button type="button" className="btn-ghost btn-sm" onClick={() => openDialog({ kind: 'ban', user })}>
+                                <button type="button" className="admin-action" onClick={() => openDialog({ kind: 'ban', user })}>
                                   <Ban className="h-3 w-3" /> Ban
                                 </button>
                                 {user.status === 'frozen' ? (
                                   <button
                                     type="button"
-                                    className="btn-ghost btn-sm text-mint-300"
+                                    className="admin-action text-mint-300"
                                     disabled={busyFor(`unfreeze${user.id}`)}
                                     onClick={() => run({ action: 'unfreeze', accountId: user.id }, `${user.username} unfrozen.`)}
                                   >
@@ -606,24 +609,24 @@ export function AdminConsole({
                                     Unfreeze
                                   </button>
                                 ) : (
-                                  <button type="button" className="btn-ghost btn-sm" onClick={() => openDialog({ kind: 'freeze', user })}>
+                                  <button type="button" className="admin-action" onClick={() => openDialog({ kind: 'freeze', user })}>
                                     <Snowflake className="h-3 w-3" /> Freeze
                                   </button>
                                 )}
                               </>
                             )}
-                            <button type="button" className="btn-ghost btn-sm" onClick={() => openDialog({ kind: 'credit', user })}>
+                            <button type="button" className="admin-action" onClick={() => openDialog({ kind: 'credit', user })}>
                               <Wallet className="h-3 w-3" /> Adjust
                             </button>
                             {canManageRoles && (
-                              <button type="button" className="btn-ghost btn-sm" onClick={() => openDialog({ kind: 'role', user })}>
+                              <button type="button" className="admin-action" onClick={() => openDialog({ kind: 'role', user })}>
                                 <Crown className="h-3 w-3" /> Role
                               </button>
                             )}
                             {canManageRoles && user.deviceId && (
                               <button
                                 type="button"
-                                className="btn-ghost btn-sm text-coral"
+                                className="admin-action text-coral"
                                 title={`Block device ${user.deviceId}`}
                                 aria-label={`Block the device used by ${user.username}`}
                                 disabled={busyFor(`ban_device${user.deviceId}`)}
@@ -649,7 +652,7 @@ export function AdminConsole({
                             )}
                             <button
                               type="button"
-                              className="btn-ghost btn-sm"
+                              className="admin-action"
                               title="Revoke all sessions"
                               aria-label={`Revoke sessions for ${user.username}`}
                               disabled={busyFor(`revoke_sessions${user.id}`)}
