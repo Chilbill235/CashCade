@@ -1,0 +1,134 @@
+import { one, query } from './db';
+import { sendPushToAccount } from './push';
+
+export type OwnerAlertSeverity = 'info' | 'success' | 'warning' | 'critical';
+
+export type OwnerAlert = {
+  id: number;
+  kind: string;
+  severity: OwnerAlertSeverity;
+  title: string;
+  body: string;
+  url: string | null;
+  accountId: string | null;
+  readAt: string | null;
+  createdAt: string;
+};
+
+const iso = (value: unknown) => new Date(value as string).toISOString();
+
+function mapAlert(row: any): OwnerAlert {
+  return {
+    id: Number(row.id),
+    kind: row.kind,
+    severity: (row.severity ?? 'info') as OwnerAlertSeverity,
+    title: row.title,
+    body: row.body,
+    url: row.url ?? null,
+    accountId: row.account_id ?? null,
+    readAt: row.read_at ? iso(row.read_at) : null,
+    createdAt: iso(row.created_at),
+  };
+}
+
+/**
+ * Writes one owner alert. Never throws: an alert failing must not roll back the
+ * signup, payout or offer credit that triggered it.
+ */
+export async function raiseOwnerAlert(input: {
+  kind: string;
+  title: string;
+  body: string;
+  severity?: OwnerAlertSeverity;
+  url?: string | null;
+  accountId?: string | null;
+  dedupeKey?: string | null;
+  meta?: Record<string, unknown>;
+}): Promise<number | null> {
+  try {
+    const rows = await query<{ id: number }>(
+      `insert into owner_alerts (kind, severity, title, body, url, account_id, dedupe_key, meta)
+       values ($1, $2, $3, $4, $5, $6, $7, $8::jsonb)
+       on conflict (dedupe_key) where dedupe_key is not null do nothing
+       returning id::float8 as id`,
+      [
+        input.kind,
+        input.severity ?? 'info',
+        input.title,
+        input.body,
+        input.url ?? null,
+        input.accountId ?? null,
+        input.dedupeKey ?? null,
+        JSON.stringify(input.meta ?? {}),
+      ],
+    );
+    const id = rows[0] ? Number(rows[0].id) : null;
+
+    // Push to every owner device that has notifications enabled. The in-app feed
+    // is still the source of truth, so a failed push never loses an alert.
+    if (id) {
+      try {
+        const owners = await query<{ id: string }>(`select id from accounts where role = 'owner'`);
+        await Promise.allSettled(
+          owners.map((owner) =>
+            sendPushToAccount(
+              owner.id,
+              {
+                title: input.title,
+                body: input.body,
+                url: input.url ?? '/dashboard/admin/alerts',
+                tag: 'owner-alert',
+                icon: '/icon.svg',
+                kind: 'system',
+                requireInteraction: input.severity === 'critical',
+                actions: [{ action: 'open', title: 'Open console' }],
+              },
+              { priority: input.severity === 'critical' || input.severity === 'warning' ? 'high' : 'normal' },
+            ),
+          ),
+        );
+      } catch (error) {
+        console.warn('[alerts] owner push failed', error);
+      }
+    }
+
+    return id;
+  } catch (error) {
+    console.warn('[alerts] owner alert failed', error);
+    return null;
+  }
+}
+
+export async function getOwnerAlerts(limit = 50): Promise<OwnerAlert[]> {
+  const rows = await query<any>(
+    `select id::float8 as id, kind, severity, title, body, url, account_id, read_at, created_at
+       from owner_alerts
+      order by created_at desc
+      limit $1`,
+    [limit],
+  );
+  return rows.map(mapAlert);
+}
+
+export async function getOwnerAlertCount(): Promise<{ unread: number; total: number }> {
+  const row = await one<{ unread: number; total: number }>(
+    `select count(*) filter (where read_at is null)::int as unread,
+            count(*)::int as total
+       from owner_alerts`,
+  );
+  return { unread: Number(row?.unread ?? 0), total: Number(row?.total ?? 0) };
+}
+
+export async function markOwnerAlertsRead(ids?: number[]): Promise<number> {
+  const rows = Array.isArray(ids) && ids.length
+    ? await query<{ id: number }>(
+        `update owner_alerts set read_at = now()
+          where read_at is null and id = any($1::bigint[])
+          returning id`,
+        [ids],
+      )
+    : await query<{ id: number }>(
+        `update owner_alerts set read_at = now() where read_at is null returning id`,
+      );
+  return rows.length;
+}

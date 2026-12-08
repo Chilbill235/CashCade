@@ -5,6 +5,8 @@ export type QuizStep = { id: string; type: 'quiz'; prompt: string; options: stri
 export type WaitStep = { id: string; type: 'wait'; prompt: string; seconds: number };
 export type TaskStep = SurveyStep | QuizStep | WaitStep;
 
+export type OfferKind = 'task' | 'app_store' | 'video';
+
 export type Offer = {
   slug: string;
   title: string;
@@ -23,6 +25,15 @@ export type Offer = {
   premium?: boolean;
   hot?: boolean;
   steps: TaskStep[];
+  /** app_store and video offers use a dedicated tracked flow instead of steps. */
+  kind?: OfferKind;
+  /** Real App Store listing opened through /go/app/<token>. */
+  storeUrl?: string;
+  storeName?: string;
+  /** Seconds that must pass after the tracked store click before verification. */
+  verifySeconds?: number;
+  /** Required watched seconds for video offers. */
+  videoSeconds?: number;
 };
 
 export const CATEGORIES: Array<{ id: OfferCategory | 'all'; label: string }> = [
@@ -289,6 +300,112 @@ export const OFFERS: Offer[] = [
       { id: 'wait', type: 'wait', prompt: 'Running a soft pre-qualification check…', seconds: 10 },
       { id: 'q2', type: 'quiz', prompt: 'A soft credit pull…', options: ['Lowers your score', 'Does not affect your score', 'Requires a hard inquiry'], answer: 1 },
     ],
+  },
+  {
+    slug: 'tinder-install',
+    title: 'Tinder — install & open',
+    brand: 'Tinder',
+    glyph: '🔥',
+    accent: '#FE3C72',
+    category: 'apps',
+    payoutCents: 400,
+    minutes: 3,
+    difficulty: 'Easy',
+    tagline: 'Install Tinder from the App Store and open it once.',
+    description:
+      'Cashcade sends you to the official Tinder listing through a tracked redirect, then verifies your return. Install the app, open it, and come back to claim.',
+    requirements: ['Open the tracked App Store link', 'Install and open Tinder', 'Return to verify (30s minimum after the store opens)'],
+    platform: 'iOS',
+    hot: true,
+    kind: 'app_store',
+    storeUrl: 'https://apps.apple.com/us/app/tinder-dating-app-date-chat/id547702041',
+    storeName: 'App Store',
+    verifySeconds: 30,
+    steps: [],
+  },
+  {
+    slug: 'frenzy-install',
+    title: 'Frenzy — friends only',
+    brand: 'Frenzy',
+    glyph: '⚡',
+    accent: '#7C3AED',
+    category: 'apps',
+    payoutCents: 300,
+    minutes: 2,
+    difficulty: 'Easy',
+    tagline: 'Try Frenzy, the friends-only social app.',
+    description:
+      'Open Frenzy through the tracked App Store link, install it, and return to Cashcade to verify. The tracked click, return time and account are recorded.',
+    requirements: ['Open the tracked App Store link', 'Install and open Frenzy', 'Return to verify (30s minimum)'],
+    platform: 'iOS',
+    kind: 'app_store',
+    storeUrl: 'https://apps.apple.com/us/app/frenzy-friends-only/id6753807741',
+    storeName: 'App Store',
+    verifySeconds: 30,
+    steps: [],
+  },
+  {
+    slug: 'trump-accounts-install',
+    title: 'Trump Accounts — official app',
+    brand: 'Trump Accounts',
+    glyph: '★',
+    accent: '#1F6FEB',
+    category: 'apps',
+    payoutCents: 450,
+    minutes: 3,
+    difficulty: 'Easy',
+    tagline: 'Install the official Trump Accounts app.',
+    description:
+      'A tracked App Store install for the official Trump Accounts app. The redirect records your start; verification happens when you return.',
+    requirements: ['Open the tracked App Store link', 'Install and open the app', 'Return to verify (30s minimum)'],
+    platform: 'iOS',
+    hot: true,
+    kind: 'app_store',
+    storeUrl: 'https://apps.apple.com/us/app/trump-accounts-official-app/id6767364919',
+    storeName: 'App Store',
+    verifySeconds: 30,
+    steps: [],
+  },
+  {
+    slug: 'claude-install',
+    title: 'Claude by Anthropic',
+    brand: 'Anthropic',
+    glyph: '✳',
+    accent: '#D97757',
+    category: 'apps',
+    payoutCents: 250,
+    minutes: 2,
+    difficulty: 'Easy',
+    tagline: 'Install Claude and start a first conversation.',
+    description:
+      'Install Anthropic’s Claude from the App Store through a tracked Cashcade redirect, then return to verify your install.',
+    requirements: ['Open the tracked App Store link', 'Install and open Claude', 'Return to verify (30s minimum)'],
+    platform: 'iOS',
+    kind: 'app_store',
+    storeUrl: 'https://apps.apple.com/us/app/claude-by-anthropic/id6473753684',
+    storeName: 'App Store',
+    verifySeconds: 30,
+    steps: [],
+  },
+  {
+    slug: 'watch-and-earn-video',
+    title: 'Watch a video · 30 seconds',
+    brand: 'Cashcade Video',
+    glyph: '▶',
+    accent: '#FF0033',
+    category: 'daily',
+    payoutCents: 60,
+    minutes: 1,
+    difficulty: 'Easy',
+    tagline: 'A random YouTube video, 30 seconds watched, instant credit.',
+    description:
+      'Cashcade picks a random video and opens its own tracked watch page. Playback is measured by the YouTube player and verified server-side; pausing, hiding the tab or seeking stops the clock.',
+    requirements: ['Watch 30 seconds of the assigned video', 'Keep the tab visible while it plays', 'No seeking or muting the tracker'],
+    platform: 'Any',
+    repeatable: 'daily',
+    kind: 'video',
+    videoSeconds: 30,
+    steps: [],
   },
 ];
 

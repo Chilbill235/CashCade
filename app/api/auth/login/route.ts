@@ -2,6 +2,7 @@ import { handler, ok, readJson, assertSameOrigin, clientIp, userAgent } from '@/
 import { loginSchema } from '@/lib/validation';
 import { loginAccount, setSessionCookie } from '@/lib/auth';
 import { rateLimit } from '@/lib/rate-limit';
+import { assertIpAllowed } from '@/lib/moderation';
 import { getWalletSnapshot } from '@/lib/wallet';
 
 export const dynamic = 'force-dynamic';
@@ -11,6 +12,7 @@ export async function POST(req: Request) {
     assertSameOrigin(req);
     const ip = clientIp(req);
     const ua = userAgent(req);
+    await assertIpAllowed(ip);
     await rateLimit(`login:${ip}`, 10, 600);
 
     const body = loginSchema.parse(await readJson(req));

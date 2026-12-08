@@ -1,0 +1,931 @@
+'use client';
+
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { useEffect, useState } from 'react';
+import {
+  Ban,
+  BellRing,
+  CheckCheck,
+  Crown,
+  Flag,
+  KeyRound,
+  Loader2,
+  RefreshCw,
+  ScrollText,
+  Search,
+  ShieldHalf,
+  Snowflake,
+  UserCheck,
+  UserX,
+  Users,
+  Wallet,
+  X,
+} from 'lucide-react';
+import { formatCents, relativeTime } from '@/lib/format';
+import type { AdminIpBan, AdminSummary, AdminUser, FraudGroup } from '@/lib/admin';
+import type { OwnerAlert } from '@/lib/alerts';
+
+export type AdminSection = 'overview' | 'alerts' | 'users' | 'reports' | 'ip-bans' | 'audit';
+
+const TABS: Array<{ key: AdminSection; href: string; label: string; icon: typeof ShieldHalf; ownerOnly?: boolean }> = [
+  { key: 'overview', href: '/dashboard/admin', label: 'Overview', icon: ShieldHalf },
+  { key: 'alerts', href: '/dashboard/admin/alerts', label: 'Alerts', icon: BellRing, ownerOnly: true },
+  { key: 'users', href: '/dashboard/admin/users', label: 'Users', icon: Users },
+  { key: 'reports', href: '/dashboard/admin/reports', label: 'Fraud reports', icon: Flag },
+  { key: 'ip-bans', href: '/dashboard/admin/ip-bans', label: 'IP bans', icon: Ban },
+  { key: 'audit', href: '/dashboard/admin/audit', label: 'Mod log', icon: ScrollText },
+];
+
+type Dialog =
+  | { kind: 'ban' | 'freeze' | 'credit' | 'role'; user: AdminUser }
+  | { kind: 'ban_ip'; ip: string };
+
+const SEVERITY_TONE: Record<string, string> = {
+  info: 'bg-sky-400 text-sky-300',
+  success: 'bg-mint-400 text-mint-300',
+  warning: 'bg-gold text-gold',
+  critical: 'bg-coral text-coral',
+};
+
+const STATUS_TONE: Record<string, string> = {
+  active: 'border-mint-400/25 bg-mint-400/10 text-mint-300',
+  frozen: 'border-sky-400/25 bg-sky-400/10 text-sky-300',
+  banned: 'border-coral/30 bg-coral/10 text-coral',
+};
+
+function StatusBadge({ status }: { status: string }) {
+  return (
+    <span className={`pill ${STATUS_TONE[status] ?? 'border-white/10 bg-white/[0.04] text-slate-300'}`}>
+      <span className="h-1.5 w-1.5 rounded-full bg-current" />
+      {status}
+    </span>
+  );
+}
+
+function fmtDate(value: string | null) {
+  if (!value) return '—';
+  return new Date(value).toLocaleString(undefined, {
+    month: 'short',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
+function Stat({ label, value, hint, tone = 'text-white' }: { label: string; value: string; hint?: string; tone?: string }) {
+  return (
+    <div className="card p-3.5">
+      <p className="label">{label}</p>
+      <p className={`num mt-1.5 text-xl font-semibold ${tone}`}>{value}</p>
+      {hint && <p className="mt-0.5 text-[10px] text-slate-600">{hint}</p>}
+    </div>
+  );
+}
+
+export function AdminConsole({
+  initial,
+  section,
+  canManageRoles,
+}: {
+  initial: AdminSummary;
+  section: AdminSection;
+  canManageRoles: boolean;
+}) {
+  const router = useRouter();
+  const [data, setData] = useState<AdminSummary>(initial);
+  const [query, setQuery] = useState(initial.search);
+  const [searching, setSearching] = useState(false);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [dialog, setDialog] = useState<Dialog | null>(null);
+  const [reason, setReason] = useState('');
+  const [amount, setAmount] = useState('');
+  const [role, setRole] = useState<'user' | 'mod' | 'owner'>('mod');
+  const [newIp, setNewIp] = useState('');
+  const [ipReason, setIpReason] = useState('');
+  const [ipHours, setIpHours] = useState('');
+  const [ipField, setIpField] = useState('');
+
+  const stats = data.stats;
+  const tabs = canManageRoles ? TABS : TABS.filter((tab) => !tab.ownerOnly);
+
+  // The alert feed is the one console surface that changes without an owner
+  // action, so it polls while open instead of waiting for a manual refresh.
+  useEffect(() => {
+    if (section !== 'alerts' || !canManageRoles) return;
+    let active = true;
+    const timer = setInterval(() => {
+      fetch('/api/admin/alerts', { cache: 'no-store' })
+        .then((response) => (response.ok ? response.json() : null))
+        .then((json) => {
+          if (active && json?.alerts) {
+            setData((prev) => ({
+              ...prev,
+              alerts: json.alerts as OwnerAlert[],
+              alertCount: json.alertCount ?? prev.alertCount,
+            }));
+          }
+        })
+        .catch(() => undefined);
+    }, 30_000);
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
+  }, [section, canManageRoles]);
+
+  async function markAlertsRead(ids?: number[]) {
+    setBusy('alerts');
+    setError(null);
+    try {
+      const response = await fetch('/api/admin/alerts', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(ids?.length ? { ids } : {}),
+      });
+      const json = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        setError(json?.error ?? 'Could not update alerts.');
+        return;
+      }
+      setData((prev) => ({
+        ...prev,
+        alerts: (json.alerts as OwnerAlert[]) ?? prev.alerts,
+        alertCount: json.alertCount ?? { unread: 0, total: prev.alertCount.total },
+      }));
+      setNotice(ids?.length ? 'Alert cleared.' : 'All owner alerts marked read.');
+    } catch {
+      setError('Network error — alerts were not updated.');
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function run(body: Record<string, unknown>, successText: string) {
+    setBusy(String(body.action) + String(body.accountId ?? body.ip ?? ''));
+    setError(null);
+    setNotice(null);
+    try {
+      const response = await fetch('/api/admin/actions', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      const json = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        setError(json?.error ?? 'That action failed.');
+        return false;
+      }
+      if (json?.summary) setData(json.summary as AdminSummary);
+      setNotice(successText);
+      router.refresh();
+      return true;
+    } catch {
+      setError('Network error — nothing was changed.');
+      return false;
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function search(event: React.FormEvent) {
+    event.preventDefault();
+    setSearching(true);
+    setError(null);
+    try {
+      const response = await fetch(`/api/admin/summary?q=${encodeURIComponent(query)}`);
+      const json = await response.json();
+      if (response.ok) setData(json as AdminSummary);
+      else setError(json?.error ?? 'Search failed.');
+    } catch {
+      setError('Search failed.');
+    } finally {
+      setSearching(false);
+    }
+  }
+
+  function openDialog(next: Dialog) {
+    setDialog(next);
+    setError(null);
+    setNotice(null);
+    if (next.kind === 'ban_ip') {
+      setIpField(next.ip);
+      setIpReason('');
+      setIpHours('');
+    } else {
+      setReason(next.user.statusReason ?? '');
+      setAmount('');
+      setRole(next.user.role === 'owner' ? 'mod' : 'mod');
+    }
+  }
+
+  async function submitDialog() {
+    if (!dialog) return;
+    let ok = false;
+    if (dialog.kind === 'ban' || dialog.kind === 'freeze') {
+      ok = await run(
+        { action: dialog.kind, accountId: dialog.user.id, reason },
+        `${dialog.user.username} ${dialog.kind === 'ban' ? 'banned' : 'frozen'}.`,
+      );
+    } else if (dialog.kind === 'credit') {
+      const cents = Math.round(Number.parseFloat(amount) * 100);
+      if (!Number.isFinite(cents) || cents === 0) {
+        setError('Enter a dollar amount (use a minus sign to deduct).');
+        return;
+      }
+      ok = await run(
+        { action: 'credit', accountId: dialog.user.id, amountCents: cents, reason },
+        `${formatCents(Math.abs(cents))} ${cents > 0 ? 'credited to' : 'deducted from'} ${dialog.user.username}.`,
+      );
+    } else if (dialog.kind === 'role') {
+      ok = await run(
+        { action: 'set_role', accountId: dialog.user.id, role },
+        `${dialog.user.username} is now ${role}.`,
+      );
+    } else if (dialog.kind === 'ban_ip') {
+      const hours = ipHours ? Number.parseInt(ipHours, 10) : 0;
+      ok = await run(
+        { action: 'ban_ip', ip: ipField, reason: ipReason, hours: Number.isFinite(hours) ? hours : 0 },
+        `${ipField} blocked.`,
+      );
+    }
+    if (ok) setDialog(null);
+  }
+
+  const busyFor = (key: string) => busy === key;
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <p className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.18em] text-gold">
+            <Crown className="h-3 w-3" /> Owner console
+          </p>
+          <h1 className="h-display mt-1 text-2xl font-semibold sm:text-3xl">Trust &amp; safety</h1>
+          <p className="mt-1 max-w-xl text-sm text-slate-500">
+            Accounts, offer fraud, IP bans and balance tools. Every action is written to the mod log.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => router.refresh()}
+          className="btn-ghost btn-sm"
+          aria-label="Refresh console data"
+        >
+          <RefreshCw className="h-3.5 w-3.5" /> Refresh
+        </button>
+      </div>
+
+      <div className="tab-row" role="tablist" aria-label="Owner console sections">
+        {tabs.map((tab) => (
+          <Link
+            key={tab.key}
+            href={tab.href}
+            role="tab"
+            aria-selected={section === tab.key}
+            className={`flex shrink-0 items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition ${
+              section === tab.key
+                ? 'border-gold/40 bg-gold/10 text-gold'
+                : 'border-white/[0.07] bg-white/[0.02] text-slate-400 hover:text-white'
+            }`}
+          >
+            <tab.icon className="h-3.5 w-3.5" />
+            {tab.label}
+            {tab.key === 'alerts' && data.alertCount.unread > 0 && (
+              <span className="grid min-w-4 place-items-center rounded-full bg-gold px-1 text-[9px] font-bold text-ink-950">
+                {data.alertCount.unread > 99 ? '99+' : data.alertCount.unread}
+              </span>
+            )}
+          </Link>
+        ))}
+      </div>
+
+      {error && (
+        <div role="alert" className="flex items-start gap-2 rounded-xl border border-coral/30 bg-coral/10 px-4 py-3 text-sm text-coral">
+          <X className="mt-0.5 h-4 w-4 shrink-0" />
+          <span className="min-w-0 break-words">{error}</span>
+        </div>
+      )}
+      {notice && (
+        <div role="status" className="rounded-xl border border-mint-400/25 bg-mint-400/[0.07] px-4 py-3 text-sm text-mint-300">
+          {notice}
+        </div>
+      )}
+
+      {section === 'overview' && (
+        <div className="space-y-4">
+          {canManageRoles && (
+            <div className="card overflow-hidden">
+              <div className="flex flex-wrap items-center gap-2 border-b border-white/[0.06] px-4 py-3">
+                <p className="flex items-center gap-2 text-sm font-semibold text-white">
+                  <BellRing className="h-4 w-4 text-gold" /> Owner alerts
+                  {data.alertCount.unread > 0 && (
+                    <span className="pill border-gold/30 bg-gold/10 text-gold">{data.alertCount.unread} new</span>
+                  )}
+                </p>
+                <div className="ml-auto flex items-center gap-3">
+                  {data.alertCount.unread > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => void markAlertsRead()}
+                      disabled={busy === 'alerts'}
+                      className="text-[11px] font-semibold text-slate-400 transition hover:text-white"
+                    >
+                      Mark all read
+                    </button>
+                  )}
+                  <Link href="/dashboard/admin/alerts" className="text-[11px] font-semibold text-mint-300 hover:text-mint-200">
+                    All alerts
+                  </Link>
+                </div>
+              </div>
+              {data.alerts.length === 0 ? (
+                <p className="px-4 py-6 text-sm text-slate-500">
+                  No alerts yet. Signups, cashout requests, payout failures and shared-network flags land here.
+                </p>
+              ) : (
+                <div className="divide-y divide-white/[0.05]">
+                  {data.alerts.slice(0, 4).map((alert) => (
+                    <AlertRow key={alert.id} alert={alert} />
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+            <Stat label="Accounts" value={String(stats.accounts)} hint={`${stats.active} active`} />
+            <Stat label="Paid today" value={formatCents(stats.paidTodayCents)} hint={`${stats.offersToday} offers`} />
+            <Stat label="Banned" value={String(stats.banned)} hint={`${stats.frozen} frozen`} tone="text-coral" />
+            <Stat label="IP bans" value={String(stats.ipBans)} hint={`${stats.offerEvents24h} offer events / 24h`} tone="text-gold" />
+            <Stat label="Signups today" value={String(stats.signupsToday)} />
+            <Stat label="Float" value={formatCents(stats.balanceTotalCents)} hint="unpaid balances" tone="text-mint-300" />
+            <Stat label="Payouts queued" value={String(stats.pendingWithdrawals)} />
+            <Stat label="Owners" value={String(stats.owners)} hint="full access" tone="text-gold" />
+          </div>
+
+          <div className="card overflow-hidden">
+            <div className="flex items-center justify-between border-b border-white/[0.06] px-4 py-3">
+              <p className="flex items-center gap-2 text-sm font-semibold text-white">
+                <Flag className="h-4 w-4 text-coral" /> Shared-network alerts
+              </p>
+              <Link href="/dashboard/admin/reports" className="text-[11px] font-semibold text-mint-300 hover:text-mint-200">
+                All reports
+              </Link>
+            </div>
+            {data.reports.length === 0 ? (
+              <p className="px-4 py-6 text-sm text-slate-500">
+                No network is completing offers across multiple accounts yet.
+              </p>
+            ) : (
+              <div className="divide-y divide-white/[0.05]">
+                {data.reports.slice(0, 4).map((report) => (
+                  <div key={report.ip} className="flex flex-wrap items-center gap-2 px-4 py-3">
+                    <code className="break-all font-mono text-xs text-slate-300">{report.ip}</code>
+                    <span className="pill border-coral/25 bg-coral/10 text-coral">{report.accounts} accounts</span>
+                    <span className="text-[11px] text-slate-500">{report.events} events · {fmtDate(report.lastSeen)}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div className="card overflow-hidden">
+            <div className="flex items-center justify-between border-b border-white/[0.06] px-4 py-3">
+              <p className="flex items-center gap-2 text-sm font-semibold text-white">
+                <ScrollText className="h-4 w-4 text-slate-400" /> Recent mod actions
+              </p>
+              <Link href="/dashboard/admin/audit" className="text-[11px] font-semibold text-mint-300 hover:text-mint-200">
+                Full log
+              </Link>
+            </div>
+            {data.audit.length === 0 ? (
+              <p className="px-4 py-6 text-sm text-slate-500">Nothing yet. Moderation actions will appear here.</p>
+            ) : (
+              <div className="divide-y divide-white/[0.05]">
+                {data.audit.slice(0, 5).map((entry) => (
+                  <div key={entry.id} className="flex flex-wrap items-center gap-2 px-4 py-2.5 text-xs">
+                    <span className="font-mono text-[10px] uppercase tracking-wide text-gold">{entry.action.replace(/_/g, ' ')}</span>
+                    <span className="text-slate-400">{entry.target ?? '—'}</span>
+                    {entry.reason && <span className="min-w-0 truncate text-slate-600">· {entry.reason}</span>}
+                    <span className="ml-auto text-[10px] text-slate-600">{fmtDate(entry.createdAt)}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {section === 'alerts' && canManageRoles && (
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-sm text-slate-500">
+              Signups, cashout requests, payout failures, shared-network flags and moderator actions. Newest first.
+            </p>
+            <div className="flex items-center gap-2">
+              <span className="pill border-white/10 bg-white/[0.04] text-slate-400">
+                {data.alertCount.unread} unread · {data.alertCount.total} total
+              </span>
+              <button
+                type="button"
+                onClick={() => void markAlertsRead()}
+                disabled={busy === 'alerts' || data.alertCount.unread === 0}
+                className="btn-ghost btn-sm"
+              >
+                {busy === 'alerts' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <CheckCheck className="h-3.5 w-3.5" />}
+                Mark all read
+              </button>
+            </div>
+          </div>
+
+          <div className="card overflow-hidden">
+            {data.alerts.length === 0 ? (
+              <div className="px-4 py-12 text-center">
+                <p className="text-sm font-medium text-white">No owner alerts yet</p>
+                <p className="mx-auto mt-1 max-w-sm text-xs leading-relaxed text-slate-500">
+                  Every new signup, cashout request, failed payout and cross-account IP flag will appear here automatically.
+                </p>
+              </div>
+            ) : (
+              <div className="divide-y divide-white/[0.05]">
+                {data.alerts.map((alert) => (
+                  <AlertRow key={alert.id} alert={alert} showKind />
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {section === 'users' && (
+        <div className="space-y-3">
+          <form onSubmit={search} className="flex gap-2">
+            <div className="relative min-w-0 flex-1">
+              <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
+              <input
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                className="input pl-10"
+                placeholder="Search email, username or account id"
+                aria-label="Search accounts"
+              />
+            </div>
+            <button type="submit" className="btn-ghost btn-sm shrink-0" disabled={searching}>
+              {searching ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : 'Search'}
+            </button>
+          </form>
+
+          <div className="card overflow-hidden">
+            <div className="flex items-center justify-between border-b border-white/[0.06] px-4 py-3">
+              <p className="text-sm font-semibold text-white">
+                {data.users.length} account{data.users.length === 1 ? '' : 's'}
+              </p>
+              <p className="text-[10px] text-slate-600">newest first</p>
+            </div>
+            {data.users.length === 0 ? (
+              <p className="px-4 py-8 text-sm text-slate-500">No accounts match that search.</p>
+            ) : (
+              <div className="divide-y divide-white/[0.05]">
+                {data.users.map((user) => (
+                  <div key={user.id} className="px-4 py-4">
+                    <div className="flex flex-wrap items-start gap-3">
+                      <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-plum-500/20 font-display text-sm font-semibold text-plum-200">
+                        {user.username.slice(0, 1).toUpperCase()}
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <p className="max-w-full truncate text-sm font-semibold text-white">{user.username}</p>
+                          <StatusBadge status={user.status} />
+                          {user.role !== 'user' && (
+                            <span className="pill border-gold/30 bg-gold/10 text-gold">
+                              {user.role === 'owner' && <Crown className="h-2.5 w-2.5" />}
+                              {user.role}
+                            </span>
+                          )}
+                        </div>
+                        <p className="truncate text-[11px] text-slate-500">{user.email}</p>
+                        <p className="mt-1 text-[11px] text-slate-500">
+                          {formatCents(user.balanceCents)} balance · {user.offersCompleted} offers · {user.sessions} sessions ·{' '}
+                          {formatCents(user.lifetimeEarnedCents)} lifetime
+                        </p>
+                        <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[10px] text-slate-600">
+                          <span>joined {fmtDate(user.createdAt)}</span>
+                          <span>last login {fmtDate(user.lastLoginAt)}</span>
+                          {user.lastIp && <span className="break-all font-mono">IP {user.lastIp}</span>}
+                        </div>
+                        {user.statusReason && (
+                          <p className="mt-1 break-words text-[11px] text-coral/80">Reason: {user.statusReason}</p>
+                        )}
+                      </div>
+
+                      <div className="flex w-full flex-wrap gap-1.5 sm:w-auto sm:justify-end">
+                        {user.status === 'banned' ? (
+                          <button
+                            type="button"
+                            className="btn-ghost btn-sm text-mint-300"
+                            disabled={busyFor(`unban${user.id}`)}
+                            onClick={() => run({ action: 'unban', accountId: user.id }, `${user.username} restored.`)}
+                          >
+                            {busyFor(`unban${user.id}`) ? <Loader2 className="h-3 w-3 animate-spin" /> : <UserCheck className="h-3 w-3" />}
+                            Unban
+                          </button>
+                        ) : (
+                          <>
+                            <button type="button" className="btn-ghost btn-sm" onClick={() => openDialog({ kind: 'ban', user })}>
+                              <Ban className="h-3 w-3" /> Ban
+                            </button>
+                            {user.status === 'frozen' ? (
+                              <button
+                                type="button"
+                                className="btn-ghost btn-sm text-mint-300"
+                                disabled={busyFor(`unfreeze${user.id}`)}
+                                onClick={() => run({ action: 'unfreeze', accountId: user.id }, `${user.username} unfrozen.`)}
+                              >
+                                {busyFor(`unfreeze${user.id}`) ? <Loader2 className="h-3 w-3 animate-spin" /> : <UserCheck className="h-3 w-3" />}
+                                Unfreeze
+                              </button>
+                            ) : (
+                              <button type="button" className="btn-ghost btn-sm" onClick={() => openDialog({ kind: 'freeze', user })}>
+                                <Snowflake className="h-3 w-3" /> Freeze
+                              </button>
+                            )}
+                          </>
+                        )}
+                        <button type="button" className="btn-ghost btn-sm" onClick={() => openDialog({ kind: 'credit', user })}>
+                          <Wallet className="h-3 w-3" /> Adjust
+                        </button>
+                        {canManageRoles && (
+                          <button type="button" className="btn-ghost btn-sm" onClick={() => openDialog({ kind: 'role', user })}>
+                            <Crown className="h-3 w-3" /> Role
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          className="btn-ghost btn-sm"
+                          title="Revoke all sessions"
+                          aria-label={`Revoke sessions for ${user.username}`}
+                          disabled={busyFor(`revoke_sessions${user.id}`)}
+                          onClick={() => run({ action: 'revoke_sessions', accountId: user.id }, `Signed ${user.username} out everywhere.`)}
+                        >
+                          {busyFor(`revoke_sessions${user.id}`) ? (
+                            <Loader2 className="h-3 w-3 animate-spin" />
+                          ) : (
+                            <KeyRound className="h-3 w-3" />
+                          )}
+                          Sessions
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {section === 'reports' && (
+        <div className="space-y-3">
+          <p className="text-sm text-slate-500">
+            One network completing offers for several accounts. Shared IPs can be legitimate (family, campus, VPN exit), so review before banning.
+          </p>
+          {data.reports.length === 0 ? (
+            <div className="card px-4 py-10 text-center text-sm text-slate-500">
+              No shared-network offer activity in the last 30 days.
+            </div>
+          ) : (
+            data.reports.map((report) => <ReportCard key={report.ip} report={report} onBanIp={() => openDialog({ kind: 'ban_ip', ip: report.ip })} onBanUser={(user) => openDialog({ kind: 'ban', user })} busy={busy} />)
+          )}
+        </div>
+      )}
+
+      {section === 'ip-bans' && (
+        <div className="space-y-3">
+          <form
+            className="card space-y-2.5 p-4"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void run(
+                {
+                  action: 'ban_ip',
+                  ip: newIp,
+                  reason: ipReason,
+                  hours: ipHours ? Number.parseInt(ipHours, 10) : 0,
+                },
+                `${newIp} blocked.`,
+              ).then((ok) => {
+                if (ok) {
+                  setNewIp('');
+                  setIpReason('');
+                  setIpHours('');
+                }
+              });
+            }}
+          >
+            <p className="text-sm font-semibold text-white">Block a network</p>
+            <div className="grid gap-2 sm:grid-cols-2">
+              <input
+                value={newIp}
+                onChange={(event) => setNewIp(event.target.value)}
+                className="input font-mono text-xs"
+                placeholder="203.0.113.7 or IPv6"
+                aria-label="IP address to ban"
+                required
+              />
+              <input
+                value={ipReason}
+                onChange={(event) => setIpReason(event.target.value)}
+                className="input text-xs"
+                placeholder="Reason (shown in logs)"
+                aria-label="Ban reason"
+                maxLength={200}
+              />
+              <input
+                value={ipHours}
+                onChange={(event) => setIpHours(event.target.value.replace(/[^0-9]/g, ''))}
+                className="input text-xs sm:max-w-[12rem]"
+                placeholder="Hours (blank = permanent)"
+                aria-label="Ban duration in hours"
+                inputMode="numeric"
+              />
+              <button type="submit" className="btn-ghost justify-center text-xs text-coral" disabled={!newIp}>
+                <Ban className="h-3.5 w-3.5" /> Block IP
+              </button>
+            </div>
+            <p className="text-[10px] leading-relaxed text-slate-600">
+              Blocked networks cannot sign in, sign up, start offers or cash out. Existing sessions stay readable but lose every earning route.
+            </p>
+          </form>
+
+          <div className="card overflow-hidden">
+            <p className="border-b border-white/[0.06] px-4 py-3 text-sm font-semibold text-white">
+              Active bans ({data.ipBans.length})
+            </p>
+            {data.ipBans.length === 0 ? (
+              <p className="px-4 py-6 text-sm text-slate-500">No IP bans.</p>
+            ) : (
+              <div className="divide-y divide-white/[0.05]">
+                {data.ipBans.map((ban) => (
+                  <IpBanRow key={ban.ip} ban={ban} busy={busyFor(`unban_ip${ban.ip}`)} onRemove={() => run({ action: 'unban_ip', ip: ban.ip }, `${ban.ip} unblocked.`)} />
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {section === 'audit' && (
+        <div className="grid gap-3 lg:grid-cols-2">
+          <div className="card overflow-hidden">
+            <p className="border-b border-white/[0.06] px-4 py-3 text-sm font-semibold text-white">Mod actions</p>
+            {data.audit.length === 0 ? (
+              <p className="px-4 py-6 text-sm text-slate-500">No actions yet.</p>
+            ) : (
+              <div className="divide-y divide-white/[0.05]">
+                {data.audit.map((entry) => (
+                  <div key={entry.id} className="px-4 py-3">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="pill border-gold/30 bg-gold/10 text-gold">{entry.action.replace(/_/g, ' ')}</span>
+                      <span className="text-[11px] text-slate-500">{entry.admin ?? 'system'} → {entry.target ?? '—'}</span>
+                      <span className="ml-auto text-[10px] text-slate-600">{fmtDate(entry.createdAt)}</span>
+                    </div>
+                    {entry.reason && <p className="mt-1 break-words text-xs text-slate-400">{entry.reason}</p>}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div className="card overflow-hidden">
+            <p className="border-b border-white/[0.06] px-4 py-3 text-sm font-semibold text-white">Audit signals</p>
+            {data.signals.length === 0 ? (
+              <p className="px-4 py-6 text-sm text-slate-500">No signals yet.</p>
+            ) : (
+              <div className="divide-y divide-white/[0.05]">
+                {data.signals.map((signal) => (
+                  <div key={signal.id} className="flex flex-wrap items-center gap-2 px-4 py-2.5 text-xs">
+                    <span className="font-mono text-[10px] text-slate-400">{signal.action}</span>
+                    <span className="text-slate-500">{signal.account ?? 'guest'}</span>
+                    {signal.ip && <code className="break-all font-mono text-[10px] text-slate-600">{signal.ip}</code>}
+                    <span className="ml-auto text-[10px] text-slate-600">{fmtDate(signal.createdAt)}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {dialog && (
+        <div className="fixed inset-0 z-[70] flex items-end justify-center p-4 sm:items-center" role="dialog" aria-modal="true" aria-label="Moderation action">
+          <button type="button" className="absolute inset-0 bg-ink-950/80 backdrop-blur-sm" onClick={() => setDialog(null)} aria-label="Cancel" />
+          <div className="relative w-full max-w-md rounded-2xl border border-white/10 bg-ink-900 p-5 shadow-[0_30px_80px_-20px_rgba(0,0,0,0.95)]">
+            <div className="flex items-start gap-3">
+              <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-xl ${dialog.kind === 'ban' || dialog.kind === 'ban_ip' ? 'bg-coral/15 text-coral' : dialog.kind === 'freeze' ? 'bg-sky-400/15 text-sky-300' : 'bg-gold/15 text-gold'}`}>
+                {dialog.kind === 'ban' ? <Ban className="h-4 w-4" /> : dialog.kind === 'freeze' ? <Snowflake className="h-4 w-4" /> : dialog.kind === 'credit' ? <Wallet className="h-4 w-4" /> : dialog.kind === 'role' ? <Crown className="h-4 w-4" /> : <Ban className="h-4 w-4" />}
+              </span>
+              <div className="min-w-0">
+                <p className="text-sm font-semibold text-white">
+                  {dialog.kind === 'ban' && `Ban ${dialog.user.username}`}
+                  {dialog.kind === 'freeze' && `Freeze ${dialog.user.username}`}
+                  {dialog.kind === 'credit' && `Balance adjustment · ${dialog.user.username}`}
+                  {dialog.kind === 'role' && `Role · ${dialog.user.username}`}
+                  {dialog.kind === 'ban_ip' && 'Block network'}
+                </p>
+                <p className="mt-1 text-xs text-slate-500">
+                  {dialog.kind === 'ban' && 'Blocks sign-in, offers and cashouts. The account sees a banned page with your reason.'}
+                  {dialog.kind === 'freeze' && 'Keeps them signed in but disables offers and payouts until unfrozen.'}
+                  {dialog.kind === 'credit' && `Current balance ${formatCents(dialog.user.balanceCents)}. Negative values deduct.`}
+                  {dialog.kind === 'role' && 'Owners can do everything. Mods can use this console but cannot change roles.'}
+                  {dialog.kind === 'ban_ip' && 'Applies to sign-in, signup, offers and cashouts from this address.'}
+                </p>
+              </div>
+              <button type="button" onClick={() => setDialog(null)} className="ml-auto grid h-7 w-7 shrink-0 place-items-center rounded-lg text-slate-500 hover:text-white" aria-label="Close">
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="mt-4 space-y-2.5">
+              {dialog.kind === 'role' ? (
+                <div className="grid grid-cols-3 gap-1.5">
+                  {(['user', 'mod', 'owner'] as const).map((option) => (
+                    <button
+                      key={option}
+                      type="button"
+                      onClick={() => setRole(option)}
+                      className={`rounded-xl border px-2 py-2 text-xs font-semibold capitalize transition ${role === option ? 'border-gold/50 bg-gold/10 text-gold' : 'border-white/10 bg-white/[0.02] text-slate-400'}`}
+                    >
+                      {option}
+                    </button>
+                  ))}
+                </div>
+              ) : dialog.kind === 'ban_ip' ? (
+                <>
+                  <input value={ipField} onChange={(event) => setIpField(event.target.value)} className="input font-mono text-xs" aria-label="IP address" placeholder="203.0.113.7" />
+                  <input value={ipReason} onChange={(event) => setIpReason(event.target.value)} className="input text-xs" aria-label="Reason" placeholder="Reason (optional)" maxLength={200} />
+                  <input
+                    value={ipHours}
+                    onChange={(event) => setIpHours(event.target.value.replace(/[^0-9]/g, ''))}
+                    className="input text-xs"
+                    aria-label="Hours"
+                    placeholder="Hours (blank = permanent)"
+                    inputMode="numeric"
+                  />
+                </>
+              ) : (
+                <>
+                  {dialog.kind === 'credit' && (
+                    <input
+                      value={amount}
+                      onChange={(event) => setAmount(event.target.value.replace(/[^0-9.-]/g, ''))}
+                      className="input text-sm"
+                      placeholder="Amount in USD, e.g. 5 or -2.50"
+                      aria-label="Amount in dollars"
+                      inputMode="decimal"
+                    />
+                  )}
+                  <textarea
+                    value={reason}
+                    onChange={(event) => setReason(event.target.value)}
+                    className="input min-h-[72px] text-sm"
+                    placeholder={dialog.kind === 'credit' ? 'Reason (required, shown to the user)' : 'Reason (shown on the banned page)'}
+                    aria-label="Reason"
+                    maxLength={300}
+                  />
+                </>
+              )}
+            </div>
+
+            <div className="mt-4 flex gap-2">
+              <button type="button" onClick={() => setDialog(null)} className="btn-ghost flex-1 justify-center py-2.5">
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => void submitDialog()}
+                disabled={Boolean(busy)}
+                className={`flex-1 justify-center py-2.5 ${dialog.kind === 'credit' ? 'btn-primary' : dialog.kind === 'ban' || dialog.kind === 'ban_ip' ? 'btn bg-coral text-ink-950 hover:bg-coral/90' : 'btn-violet'}`}
+              >
+                {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Confirm'}
+              </button>
+            </div>
+            <p className="mt-2 text-center text-[10px] text-slate-600">Logged with your account id, time and IP.</p>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function AlertRow({ alert, showKind = false }: { alert: OwnerAlert; showKind?: boolean }) {
+  const unread = !alert.readAt;
+  const body = (
+    <div className={`flex items-start gap-3 px-4 py-3 transition ${unread ? 'bg-white/[0.015]' : ''} ${alert.url ? 'hover:bg-white/[0.03]' : ''}`}>
+      <span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${SEVERITY_TONE[alert.severity] ?? 'bg-slate-500'} ${unread ? '' : 'opacity-35'}`} />
+      <div className="min-w-0 flex-1">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <p className={`truncate text-xs font-semibold ${unread ? 'text-white' : 'text-slate-400'}`}>{alert.title}</p>
+          {showKind && (
+            <span className="rounded-md bg-white/[0.04] px-1.5 py-0.5 font-mono text-[9px] uppercase tracking-wide text-slate-500">
+              {alert.kind.replace(/_/g, ' ')}
+            </span>
+          )}
+          {unread && <span className="ml-auto text-[9px] font-bold uppercase tracking-wide text-gold">new</span>}
+        </div>
+        <p className={`mt-0.5 break-words text-[11px] leading-relaxed ${unread ? 'text-slate-400' : 'text-slate-600'}`}>{alert.body}</p>
+        <p className="mt-0.5 text-[10px] text-slate-600">{relativeTime(alert.createdAt)}</p>
+      </div>
+    </div>
+  );
+  return alert.url ? <Link href={alert.url} className="block">{body}</Link> : body;
+}
+
+function IpBanRow({ ban, busy, onRemove }: { ban: AdminIpBan; busy: boolean; onRemove: () => void }) {
+  const expired = ban.expiresAt ? new Date(ban.expiresAt) < new Date() : false;
+  return (
+    <div className="flex flex-wrap items-center gap-2 px-4 py-3">
+      <code className="break-all font-mono text-xs text-slate-200">{ban.ip}</code>
+      <span className={`pill ${expired ? 'border-white/10 bg-white/[0.04] text-slate-500' : 'border-coral/25 bg-coral/10 text-coral'}`}>
+        {ban.expiresAt ? (expired ? 'expired' : `until ${fmtDate(ban.expiresAt)}`) : 'permanent'}
+      </span>
+      <span className="min-w-0 truncate text-[11px] text-slate-500">{ban.reason}</span>
+      <span className="ml-auto text-[10px] text-slate-600">{ban.createdBy ?? 'owner'} · {fmtDate(ban.createdAt)}</span>
+      <button type="button" onClick={onRemove} disabled={busy} className="btn-ghost btn-sm">
+        {busy ? <Loader2 className="h-3 w-3 animate-spin" /> : <UserCheck className="h-3 w-3" />}
+        Unblock
+      </button>
+    </div>
+  );
+}
+
+function ReportCard({
+  report,
+  onBanIp,
+  onBanUser,
+  busy,
+}: {
+  report: FraudGroup;
+  onBanIp: () => void;
+  onBanUser: (user: AdminUser) => void;
+  busy: string | null;
+}) {
+  return (
+    <div className="card p-4">
+      <div className="flex flex-wrap items-center gap-2">
+        <code className="break-all font-mono text-sm text-white">{report.ip}</code>
+        <span className="pill border-coral/25 bg-coral/10 text-coral">{report.accounts} accounts</span>
+        <span className="text-[11px] text-slate-500">{report.events} offer events · {fmtDate(report.lastSeen)}</span>
+        <button type="button" onClick={onBanIp} className="btn-ghost btn-sm ml-auto text-coral">
+          <Ban className="h-3 w-3" /> Block IP
+        </button>
+      </div>
+
+      <div className="mt-3 flex flex-wrap gap-1.5">
+        {report.accountsDetail.map((account) => (
+          <button
+            key={account.id}
+            type="button"
+            onClick={() =>
+              onBanUser({
+                id: account.id,
+                username: account.username,
+                status: account.status,
+                statusReason: null,
+                email: '',
+                role: 'user',
+                balanceCents: 0,
+                lifetimeEarnedCents: 0,
+                xp: 0,
+                createdAt: new Date().toISOString(),
+                lastLoginAt: null,
+                offersCompleted: 0,
+                sessions: 0,
+                lastIp: report.ip,
+              })
+            }
+            className="pill border-white/10 bg-white/[0.04] text-slate-300 hover:border-coral/30 hover:text-coral"
+            title={`Ban ${account.username}`}
+            disabled={account.status === 'banned'}
+          >
+            <UserX className="h-2.5 w-2.5" />
+            {account.username}
+            {account.status !== 'active' && <span className="text-[9px] uppercase text-slate-500">{account.status}</span>}
+          </button>
+        ))}
+      </div>
+
+      <div className="mt-2 flex flex-wrap items-center gap-1.5">
+        <span className="text-[10px] uppercase tracking-[0.16em] text-slate-600">offers</span>
+        {report.offers.slice(0, 6).map((offer) => (
+          <span key={offer} className="rounded-md bg-white/[0.04] px-1.5 py-0.5 font-mono text-[10px] text-slate-400">
+            {offer}
+          </span>
+        ))}
+      </div>
+      {busy && <p className="mt-2 text-[10px] text-slate-600">Applying action…</p>}
+    </div>
+  );
+}

@@ -16,6 +16,8 @@ export type Account = {
   avatar_seed: string;
   country: string | null;
   status: string;
+  status_reason: string | null;
+  role: 'user' | 'mod' | 'owner';
   referral_code: string;
   referred_by: string | null;
   referral_rewarded: boolean;
@@ -32,7 +34,8 @@ export type Account = {
 
 export function accountSelect(alias = 'a'): string {
   return `${alias}.id, ${alias}.email, ${alias}.username, ${alias}.avatar_seed, ${alias}.country,
-    ${alias}.status, ${alias}.referral_code, ${alias}.referred_by, ${alias}.referral_rewarded,
+    ${alias}.status, ${alias}.status_reason, ${alias}.role,
+    ${alias}.referral_code, ${alias}.referred_by, ${alias}.referral_rewarded,
     ${alias}.balance_cents::float8 as balance_cents,
     ${alias}.lifetime_earned_cents::float8 as lifetime_earned_cents,
     ${alias}.total_cashed_out_cents::float8 as total_cashed_out_cents,
@@ -50,6 +53,8 @@ export function mapAccount(row: any): Account {
     avatar_seed: row.avatar_seed,
     country: row.country ?? null,
     status: row.status,
+    status_reason: row.status_reason ?? null,
+    role: (row.role ?? 'user') as Account['role'],
     referral_code: row.referral_code,
     referred_by: row.referred_by ?? null,
     referral_rewarded: Boolean(row.referral_rewarded),
@@ -110,13 +115,14 @@ export async function logAudit(
 export async function createAccount(input: {
   email: string;
   username: string;
-  password: string;
+  password?: string;
   country?: string | null;
   referral?: string | null;
+  googleId?: string | null;
 }) {
   const email = input.email.trim().toLowerCase();
   const username = input.username.trim();
-  const passwordHash = await bcrypt.hash(input.password, 11);
+  const passwordHash = await bcrypt.hash(input.password ?? randomToken(32), 11);
   const code = referralCode();
 
   return tx(async (client) => {
@@ -130,8 +136,8 @@ export async function createAccount(input: {
     }
 
     const inserted = await client.query(
-      `insert into accounts (email, username, password_hash, country, referral_code, referred_by, avatar_seed)
-       values ($1, $2, $3, $4, $5, $6, $7)
+      `insert into accounts (email, username, password_hash, country, referral_code, referred_by, avatar_seed, google_id)
+       values ($1, $2, $3, $4, $5, $6, $7, $8)
        returning id`,
       [
         email,
@@ -141,6 +147,7 @@ export async function createAccount(input: {
         code,
         referrerId,
         ['mint', 'plum', 'gold', 'coral'][Math.floor(Math.random() * 4)],
+        input.googleId ?? null,
       ],
     );
     const id = inserted.rows[0].id as string;
@@ -160,6 +167,27 @@ export async function createAccount(input: {
     }
     throw error;
   });
+}
+
+/** Usernames are derived from the Google address and de-duplicated with a suffix. */
+export async function createGoogleAccount(profile: { sub: string; email: string; name?: string | null }) {
+  const email = profile.email.trim().toLowerCase();
+  const base = (profile.name || email.split('@')[0] || 'earner')
+    .toLowerCase()
+    .replace(/[^a-z0-9_]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .slice(0, 20) || 'earner';
+  const seed = base.length < 3 ? `${base}user`.slice(0, 24) : base;
+  const taken = await query<{ username: string }>(
+    `select lower(username) as username from accounts where lower(username) like $1`,
+    [`${seed}%`],
+  );
+  const used = new Set(taken.map((row) => row.username));
+  let username = seed;
+  for (let attempt = 0; used.has(username.toLowerCase()) && attempt < 8; attempt += 1) {
+    username = `${seed.slice(0, 18)}${Math.floor(1000 + Math.random() * 9000)}`;
+  }
+  return createAccount({ email, username, googleId: profile.sub });
 }
 
 export async function createSession(
@@ -217,8 +245,13 @@ export async function loginAccount(input: {
     await logAudit(null, 'login_failed', { ip: input.ip, userAgent: input.userAgent, email: input.email });
     throw new HttpError(401, 'Email or password is incorrect.', 'invalid_credentials');
   }
-  if (row.status !== 'active') {
-    throw new HttpError(403, 'This account is suspended. Contact support to restore access.', 'account_suspended');
+  if (row.status === 'banned') {
+    await logAudit(row.id, 'login_blocked', { ip: input.ip, userAgent: input.userAgent, status: row.status });
+    throw new HttpError(
+      403,
+      'This account is banned. Contact support if you believe this is a mistake.',
+      'account_banned',
+    );
   }
 
   const known = await one(
@@ -271,7 +304,6 @@ export const getSessionAccount = cache(async (): Promise<Account | null> => {
       where s.token_hash = $1
         and s.revoked_at is null
         and s.expires_at > now()
-        and a.status = 'active'
       limit 1`,
     [tokenHash],
   );
@@ -288,6 +320,42 @@ export async function requireAccount(): Promise<Account> {
   const account = await getSessionAccount();
   if (!account) {
     throw new HttpError(401, 'Please sign in to continue.', 'unauthenticated');
+  }
+  if (account.status === 'banned') {
+    throw new HttpError(403, 'This account is banned.', 'account_banned');
+  }
+  return account;
+}
+
+/** Frozen accounts can read their dashboard but cannot earn or cash out. */
+export function assertNotFrozen(account: Account) {
+  if (account.status === 'frozen') {
+    throw new HttpError(
+      403,
+      account.status_reason
+        ? `Your account is frozen: ${account.status_reason}`
+        : 'Your account is frozen. Contact support to resolve it.',
+      'account_frozen',
+    );
+  }
+}
+
+export function canModerate(account: Pick<Account, 'role'> | null | undefined) {
+  return account?.role === 'owner' || account?.role === 'mod';
+}
+
+export async function requireModerator(): Promise<Account> {
+  const account = await requireAccount();
+  if (!canModerate(account)) {
+    throw new HttpError(403, 'You do not have access to the owner console.', 'forbidden');
+  }
+  return account;
+}
+
+export async function requireOwner(): Promise<Account> {
+  const account = await requireAccount();
+  if (account.role !== 'owner') {
+    throw new HttpError(403, 'Owner access required.', 'forbidden');
   }
   return account;
 }

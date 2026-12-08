@@ -16,8 +16,9 @@ Built as a single Next.js 15 (App Router) app on **Neon Postgres** — deploys t
 - DB-backed rate limiting on signup, login, password change, cashouts and completions
 
 **Offers & rewards**
-- 12 fully interactive demo offers (surveys, quizzes, timed installs, daily tasks) across 6 categories
+- 17 offers: 12 interactive task offers, 4 real App Store install offers (Tinder, Frenzy, Trump Accounts, Claude) and a tracked YouTube watch offer, across 6 categories
 - Server-side verification: quiz answer keys never leave the server, elapsed-time checks, per-offer/per-day credit limits
+- App Store offers use a tracked `/go/app/<token>` redirect and a server-timed return window; the watch offer uses `/watch/<token>` and the YouTube IFrame API
 - Append-only ledger with running balance, XP, 7 tiers, streaks with 3/7/14/30-day bonuses, referrals
 - S2S partner postbacks with HMAC-SHA256 signatures and idempotent transaction ids
 
@@ -54,6 +55,19 @@ Built as a single Next.js 15 (App Router) app on **Neon Postgres** — deploys t
 - Tracked short links (`/r/:code`) logging clicks, device, referrer and the referring account
 - 1×1 open pixel (`/api/track/open`) and SDK-style events (`POST /api/track/app`: install / open / level_complete / uninstall / purchase)
 - Event timeline with dedupe, plus live notifications on installs and level completions
+
+**Real App Store installs & PWA tracking**
+- Four real App Store listings are offers: Tinder, Frenzy, Trump Accounts and Claude
+- `POST /api/offers/:slug/start` issues a per-account install session and a Cashcade `/go/app/<token>` URL; that redirect records the click before leaving for `apps.apple.com`
+- Verification requires the tracked click plus a server-timed return window (30s by default), then credits once through the normal ledger. Re-verifying a session cannot double-pay
+- Installed PWA is detected from `display-mode: standalone` / `navigator.standalone` and `appinstalled`. Installs and opens are stored per device (`pwa_devices`); the first install pays a one-time **$0.50** bonus, even if the user installed before signing in
+- Apple exposes no install receipts to websites. App Store completion is verified from the tracked redirect, server-timed return and signed session; swap in an MMP/Apple Search Ads postback for platform-level attribution
+
+**Tracked video offer**
+- The site picks a random video and opens its own `/watch/<token>` page (YouTube IFrame API)
+- Watched seconds only grow on forward playback while the tab is visible; position jumps, seeks, pauses and backgrounding add nothing
+- Elapsed time comes from Postgres, never the browser clock, and completion auto-credits on the server when both clocks reach the required 30s
+- One credit per day per account
 
 ---
 
@@ -133,6 +147,8 @@ Copy the three printed values into `.env` (and into Vercel). Push is optional: t
 | `VAPID_PRIVATE_KEY` | for push | VAPID private key |
 | `VAPID_SUBJECT` | for push | `mailto:` contact |
 | `CASHOUT_DEMO_MODE` | no | `true` forces the simulated payout engine |
+| `GOOGLE_CLIENT_ID` | for Google sign-in | OAuth 2.0 Web client id |
+| `GOOGLE_CLIENT_SECRET` | for Google sign-in | OAuth 2.0 Web client secret |
 
 ---
 
@@ -168,6 +184,9 @@ Implemented in `lib/wallet.ts#computeCashoutRule` and enforced server-side insid
 | `POST /api/auth/signup` `login` `logout` | Account + session lifecycle |
 | `GET/DELETE /api/auth/sessions` | List / revoke devices |
 | `POST /api/auth/password` | Rotate password (revokes sessions) |
+| `GET /api/auth/google` → `callback` | Google OAuth sign-in / sign-up |
+| `GET /api/admin/summary` | Owner console data (owner/mod only) |
+| `POST /api/admin/actions` | Ban, freeze, adjust balance, roles, IP bans |
 | `GET /api/wallet?ledger=1` | Snapshot + ledger |
 | `GET /api/offers`, `GET /api/offers/:slug` | Catalog, answers stripped |
 | `POST /api/offers/:slug/start` `complete` | Verified task flow |
@@ -180,11 +199,53 @@ Implemented in `lib/wallet.ts#computeCashoutRule` and enforced server-side insid
 | `GET /api/events` | SSE stream |
 | `GET /api/track/open` | 1×1 pixel |
 | `GET/POST /api/track/app` | Campaign links + app events |
+| `GET /api/apps/overview` | PWA devices, tracked offers, app events |
+| `POST /api/apps/pwa` | Install/open reporting + install bonus |
+| `GET /api/apps/:slug/session` | Install session status + server-issued countdown |
+| `POST /api/apps/:slug/verify` | Verify a tracked App Store install |
+| `GET /go/app/:token` | Tracked App Store redirect (logs click, 302) |
+| `POST /api/watch/:token` | Video heartbeat + automatic credit |
+| `GET/POST /api/admin/alerts` | Owner alert feed + mark read |
 | `GET/POST/PUT /api/postback` | Signed partner credits + URL signer |
 | `POST /api/nowpayments/ipn` | Payout callbacks (signed, idempotent) |
 | `GET /api/cron/payouts` | Reconcile unsettled payouts (cron, `CRON_SECRET`) |
 | `GET /r/:code` | Tracked click redirect |
 | `GET /api/health` | DB + provider status |
+
+## Owner console, moderation and fraud controls
+
+The owner console lives at `/dashboard/admin` and is gated by `accounts.role` (`owner` or `mod`).
+Set the first owner once the account exists:
+
+```sql
+update accounts set role = 'owner' where lower(email) = 'owner@example.com';
+```
+
+Owners see an **Owner** group at the top of the sidebar, a crown button in the top bar and an
+`Owner console` entry in the account menu. The console has six tabs:
+
+- **Overview** — accounts, paid today, float, bans, signups, queued payouts, shared-network alerts and the owner alert feed.
+- **Alerts** — owner-only feed of signups, cashout requests, failed payouts, shared-network flags, moderator actions, PWA installs and verified app installs. Unread counts appear in the sidebar and header, and every alert is also pushed to owner devices when push is enabled.
+- **Users** — search by email/username/id, ban, freeze, unban, adjust balance (positive or negative,
+  always ledgered and notified), change role (owner only) and revoke all sessions.
+- **Fraud reports** — networks that touched offers with more than one account in 30 days, built from
+  `offer_events` (account, offer, IP, user agent, timestamp on every start/submit/rejection).
+- **IP bans** — permanent or time-boxed blocks. Enforced on sign-in, signup, offers and cashouts.
+- **Mod log** — every moderation action plus recent audit signals.
+
+Account status: `banned` redirects the dashboard to `/suspended` and returns `403 account_banned`
+from every API; `frozen` keeps read access but returns `403 account_frozen` for offers, daily rewards,
+mission claims and cashouts, with a banner in the shell. Every offer submission also records the IP;
+two or more accounts completing the same offer from one network raises `risk_score` and surfaces in
+the fraud reports instead of auto-banning.
+
+### Google sign-in
+
+Set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`, then add `<APP_URL>/api/auth/google/callback` as an
+authorised redirect URI in Google Cloud Console. The flow verifies the OAuth `state` cookie, requires a
+verified Google email, links an existing account by email (or creates one with a derived username) and
+issues the normal database session. Without credentials the button is hidden and the route redirects to
+`/login?error=google_unavailable`.
 
 ## Partner postback contract
 

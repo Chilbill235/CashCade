@@ -18,6 +18,7 @@ import {
 import { useLive } from '@/components/live-provider';
 import { Badge } from '@/components/ui';
 import { Confetti } from '@/components/confetti';
+import { AppInstallPanel, VideoOfferPanel } from '@/components/offers/special-offer-panels';
 import { CATEGORY_LABEL, DIFFICULTY_TONE, type PublicOffer, type PublicStep } from '@/lib/offer-ui';
 import { formatCents } from '@/lib/format';
 
@@ -222,12 +223,27 @@ export function OfferDetail({ slug }: { slug: string }) {
           <div className="card p-5">
             <p className="label">How verification works</p>
             <div className="mt-3 space-y-3">
-              {[
-                ['Server-side answer keys', 'Quiz keys never reach the browser. The API grades your submission.'],
-                ['Elapsed-time checks', 'Completions faster than a real read-through are rejected automatically.'],
-                ['Idempotent credit', 'One credit per offer (or per day for daily offers), enforced in Postgres.'],
-                ['Instant ledger entry', 'Your balance, XP and notification update over the live stream.'],
-              ].map(([title, body]) => (
+              {(offer.kind === 'app_store'
+                ? [
+                    ['Tracked redirect', 'The App Store link is issued by Cashcade and logs the click before leaving.'],
+                    ['Server-timed return', 'Verification cannot run until the return window has elapsed.'],
+                    ['Signed session', 'The install token is issued to your account and hashed at rest.'],
+                    ['Idempotent credit', 'One credit per offer, enforced in Postgres.'],
+                  ]
+                : offer.kind === 'video'
+                  ? [
+                      ['Server wall clock', 'Watched time is measured against real elapsed server time.'],
+                      ['Player heartbeats', 'Only forward playback while the tab is visible counts.'],
+                      ['Anti-seek', 'Position jumps and background playback never add time.'],
+                      ['Automatic credit', 'Completion fires on the server the moment both clocks are satisfied.'],
+                    ]
+                  : [
+                      ['Server-side answer keys', 'Quiz keys never reach the browser. The API grades your submission.'],
+                      ['Elapsed-time checks', 'Completions faster than a real read-through are rejected automatically.'],
+                      ['Idempotent credit', 'One credit per offer (or per day for daily offers), enforced in Postgres.'],
+                      ['Instant ledger entry', 'Your balance, XP and notification update over the live stream.'],
+                    ]
+              ).map(([title, body]) => (
                 <div key={title} className="flex items-start gap-2.5">
                   <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-plum-300" />
                   <div>
@@ -247,7 +263,13 @@ export function OfferDetail({ slug }: { slug: string }) {
               <p className="text-sm font-semibold text-white">Task runner</p>
             </div>
             <span className="text-[11px] text-slate-500">
-              {stage === 'running' ? `${stepIndex + 1} / ${totalSteps}` : `Demo · ${totalSteps} steps`}
+              {offer.kind === 'app_store'
+                ? 'Tracked install'
+                : offer.kind === 'video'
+                  ? 'Tracked watch'
+                  : stage === 'running'
+                    ? `${stepIndex + 1} / ${totalSteps}`
+                    : `Task · ${totalSteps} steps`}
             </span>
           </div>
 
@@ -270,11 +292,15 @@ export function OfferDetail({ slug }: { slug: string }) {
                       Find another offer
                     </Link>
                   </div>
+                ) : offer.kind === 'app_store' ? (
+                  <AppInstallPanel offer={offer} />
+                ) : offer.kind === 'video' ? (
+                  <VideoOfferPanel offer={offer} />
                 ) : (
                   <>
                     <p className="text-sm leading-relaxed text-slate-400">
-                      This is a fully working demo task. It mimics a partner offer: the same verification, the same
-                      ledger credit, the same live notification.
+                      This task is verified server-side. Answers are graded in the API, timing is checked, and the
+                      credit lands in your ledger the moment it passes.
                     </p>
                     <div className="mt-4 grid grid-cols-3 gap-2 text-center">
                       {[

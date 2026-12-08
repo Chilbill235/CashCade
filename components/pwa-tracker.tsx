@@ -1,0 +1,83 @@
+'use client';
+
+import { useEffect, useRef } from 'react';
+import { useLive } from '@/components/live-provider';
+
+const INSTALL_ID_KEY = 'cashcade.pwa.installId';
+const SESSION_OPEN_KEY = 'cashcade.pwa.openReported';
+
+function isStandalone(): boolean {
+  if (typeof window === 'undefined') return false;
+  const nav = window.navigator as Navigator & { standalone?: boolean };
+  return window.matchMedia('(display-mode: standalone)').matches || nav.standalone === true;
+}
+
+function platformOf(ua: string): 'ios' | 'android' | 'desktop' | 'web' {
+  if (/iphone|ipad|ipod/i.test(ua)) return 'ios';
+  if (/android/i.test(ua)) return 'android';
+  if (/windows|macintosh|linux|cros/i.test(ua)) return 'desktop';
+  return 'web';
+}
+
+/**
+ * Reports installed-PWA installs and opens. Mounted inside the authenticated
+ * dashboard, so a user who installs first and signs in later still gets their
+ * install credited on the first standalone launch.
+ */
+export function PwaTracker() {
+  const { toast, refresh } = useLive();
+  const reported = useRef(false);
+
+  useEffect(() => {
+    if (reported.current) return;
+    reported.current = true;
+
+    let installId = localStorage.getItem(INSTALL_ID_KEY);
+    if (!installId) {
+      installId = crypto.randomUUID();
+      localStorage.setItem(INSTALL_ID_KEY, installId);
+    }
+
+    const standalone = isStandalone();
+    const platform = platformOf(window.navigator.userAgent);
+
+    async function report(event: 'install' | 'open') {
+      try {
+        const response = await fetch('/api/apps/pwa', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ event, installId, platform, standalone: event === 'install' ? true : standalone }),
+        });
+        if (!response.ok) return;
+        const data = await response.json().catch(() => ({}));
+        if (data?.awardedCents > 0) {
+          toast(
+            `+$${(Number(data.awardedCents) / 100).toFixed(2)} install bonus credited`,
+            'success',
+            'App install tracked',
+          );
+          await refresh();
+        }
+      } catch {
+        /* tracking is best-effort; never block the dashboard */
+      }
+    }
+
+    function onInstalled() {
+      void report('install');
+    }
+    window.addEventListener('appinstalled', onInstalled);
+
+    if (standalone) {
+      void report('install');
+      if (sessionStorage.getItem(SESSION_OPEN_KEY) !== '1') {
+        sessionStorage.setItem(SESSION_OPEN_KEY, '1');
+        void report('open');
+      }
+    }
+
+    return () => window.removeEventListener('appinstalled', onInstalled);
+  }, [toast, refresh]);
+
+  return null;
+}

@@ -16,6 +16,7 @@ import {
 import { OFFERS } from '@/lib/offers/catalog';
 import { formatCents } from '@/lib/format';
 import { CURRENCIES } from '@/lib/currencies';
+import { CryptoIcon } from '@/components/crypto-icon';
 
 const stats = [
   { label: 'Offers live', value: `${OFFERS.length}`, hint: 'surveys · apps · games' },
@@ -331,7 +332,7 @@ export default function LandingPage() {
                   className="pill border-white/10 bg-white/[0.03] text-slate-300"
                   title={`${currency.name} · ${currency.network}`}
                 >
-                  <span className="text-mint-300">{currency.icon}</span>
+                  <CryptoIcon src={currency.iconPath} alt={`${currency.name} logo`} size={16} />
                   {currency.ticker}
                   <span className="text-slate-600">{currency.network}</span>
                 </span>

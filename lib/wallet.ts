@@ -6,6 +6,7 @@ import { levelFromXp, xpForCents } from './levels';
 import { pushConfigured } from './push';
 import { paymentsConfigured, demoPayoutsEnabled } from './nowpayments';
 import { OFFERS } from './offers/catalog';
+import { getOwnerAlertCount } from './alerts';
 import type { CashoutRuleView, NotificationView, WalletSnapshot } from './types';
 
 export const FIRST_CASHOUT_MIN_CENTS = 1_000;
@@ -15,7 +16,22 @@ export const LATER_CASHOUT_FLOOR_CENTS = 500;
 export function computeCashoutRule(account: {
   cashout_count: number;
   lifetime_earned_cents: number;
+  role?: string | null;
 }): CashoutRuleView {
+  // The owner account has no withdrawal minimum and no cashout-count gate: it
+  // can send any available balance at any time.
+  if (account.role === 'owner') {
+    return {
+      minCents: 1,
+      firstCashout: false,
+      ownerBypass: true,
+      percent: 0,
+      percentMinCents: 0,
+      label: 'No minimum · owner account',
+      detail: 'Owner accounts skip the $10 / 5% rule. Any available balance can be withdrawn at any time.',
+    };
+  }
+
   const first = Number(account.cashout_count) === 0;
   const lifetime = Number(account.lifetime_earned_cents ?? 0);
   const percentMin = Math.round((lifetime * LATER_CASHOUT_PERCENT) / 100);
@@ -25,6 +41,7 @@ export function computeCashoutRule(account: {
   return {
     minCents,
     firstCashout: first,
+    ownerBypass: false,
     percent: LATER_CASHOUT_PERCENT,
     percentMinCents: percentMin,
     label: first ? '$10.00 minimum for your first cashout' : '5% of lifetime earnings minimum',
@@ -139,6 +156,9 @@ export async function getWalletSnapshot(accountId: string): Promise<WalletSnapsh
   const available = OFFERS.filter((offer) => offer.repeatable || !completed.has(offer.slug)).length;
 
   const rule = computeCashoutRule(account);
+  // One tiny extra query, and only for owners, so the sidebar and header can
+  // show the owner-alert badge without loading the whole admin console.
+  const adminUnread = account.role === 'owner' ? (await getOwnerAlertCount().catch(() => ({ unread: 0 }))).unread : 0;
 
   return {
     account: publicAccount(account),
@@ -148,6 +168,7 @@ export async function getWalletSnapshot(accountId: string): Promise<WalletSnapsh
     cashoutCount: account.cashout_count,
     level: levelFromXp(account.xp),
     cashoutRule: rule,
+    adminUnread,
     stats: {
       todayCents: Number(accountRow.today_cents ?? 0),
       weekCents: Number(accountRow.week_cents ?? 0),

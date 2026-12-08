@@ -36,6 +36,11 @@ export const OFFER_OPTIONS = [
   { slug: 'daily-pulse', title: 'Daily pulse poll' },
   { slug: 'wander-travel', title: 'Wander travel survey' },
   { slug: 'vaultcard-prequal', title: 'VaultCard pre-qualification' },
+  { slug: 'tinder-install', title: 'Tinder — install & open' },
+  { slug: 'frenzy-install', title: 'Frenzy — friends only' },
+  { slug: 'trump-accounts-install', title: 'Trump Accounts — official app' },
+  { slug: 'claude-install', title: 'Claude by Anthropic' },
+  { slug: 'watch-and-earn-video', title: 'Watch a video · 30 seconds' },
 ] as const;
 
 export type OfferSummary = {
@@ -82,5 +87,10 @@ export type PublicOffer = {
   repeatable?: string;
   premium?: boolean;
   hot?: boolean;
+  kind?: 'task' | 'app_store' | 'video';
+  storeUrl?: string;
+  storeName?: string;
+  verifySeconds?: number;
+  videoSeconds?: number;
   steps: PublicStep[];
 };

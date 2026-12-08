@@ -1,29 +1,51 @@
 'use client';
 
+import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import {
+  Apple,
   ArrowRight,
   CheckCircle2,
   Download,
   Loader2,
   PlayCircle,
   Radio,
-  Rocket,
+  ShieldCheck,
   Smartphone,
   Sparkles,
 } from 'lucide-react';
 import { useLive } from '@/components/live-provider';
 import { Badge, CopyField, Empty } from '@/components/ui';
-import { formatDateTime, relativeTime } from '@/lib/format';
-import type { NotificationView } from '@/lib/types';
+import { formatCents, relativeTime } from '@/lib/format';
 
-type TrackLink = {
-  campaign: string;
+type PwaDevice = {
+  installId: string;
   platform: string;
-  label: string;
-  url: string;
-  openPixel: string;
-  token: string;
+  installedAt: string | null;
+  firstOpenAt: string | null;
+  lastOpenAt: string | null;
+  awardedCents: number;
+};
+
+type AppOffer = {
+  slug: string;
+  title: string;
+  brand: string;
+  glyph: string;
+  accent: string;
+  category: string;
+  payoutCents: number;
+  minutes: number;
+  difficulty: string;
+  tagline: string;
+  platform: string;
+  kind: 'app_store' | 'video';
+  storeName: string | null;
+  storeUrl: string | null;
+  verifySeconds: number | null;
+  videoSeconds: number | null;
+  repeatable: string | null;
+  progress: { status: string; completedAt: string | null } | null;
 };
 
 type AppEvent = {
@@ -32,72 +54,66 @@ type AppEvent = {
   platform: string;
   event: string;
   level: number | null;
-  version: string | null;
   createdAt: string;
 };
 
-const EVENT_META: Record<string, { label: string; tone: string }> = {
-  install: { label: 'Install', tone: 'mint' },
-  open: { label: 'Open', tone: 'blue' },
-  level_complete: { label: 'Level complete', tone: 'plum' },
-  uninstall: { label: 'Uninstall', tone: 'coral' },
-  purchase: { label: 'Purchase', tone: 'gold' },
+type TrackLink = { campaign: string; platform: string; label: string; url: string; openPixel: string };
+
+const EVENT_LABEL: Record<string, string> = {
+  install: 'Install',
+  open: 'Open',
+  level_complete: 'Level complete',
+  uninstall: 'Uninstall',
+  purchase: 'Purchase',
 };
 
 export default function AppsPage() {
-  const { tick, toast } = useLive();
-  const [links, setLinks] = useState<TrackLink[]>([]);
+  const { tick } = useLive();
+  const [pwa, setPwa] = useState<PwaDevice[]>([]);
+  const [offers, setOffers] = useState<AppOffer[]>([]);
   const [events, setEvents] = useState<AppEvent[]>([]);
+  const [links, setLinks] = useState<TrackLink[]>([]);
   const [loading, setLoading] = useState(true);
-  const [busy, setBusy] = useState<string | null>(null);
-
-  async function load() {
-    try {
-      const response = await fetch('/api/track/app', { cache: 'no-store' });
-      if (!response.ok) return;
-      const data = await response.json();
-      setLinks(data.links ?? []);
-      setEvents(data.events ?? []);
-    } finally {
-      setLoading(false);
-    }
-  }
+  const [standalone, setStandalone] = useState(false);
 
   useEffect(() => {
-    void load();
+    setStandalone(
+      window.matchMedia('(display-mode: standalone)').matches ||
+        (window.navigator as Navigator & { standalone?: boolean }).standalone === true,
+    );
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    fetch('/api/apps/overview', { cache: 'no-store' })
+      .then((response) => (response.ok ? response.json() : null))
+      .then((data) => {
+        if (!active || !data) return;
+        setPwa(data.pwa ?? []);
+        setOffers(data.offers ?? []);
+        setEvents(data.events ?? []);
+        setLinks(data.links ?? []);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
   }, [tick]);
 
-  async function track(campaign: string, event: string, level?: number) {
-    setBusy(`${campaign}:${event}:${level ?? 0}`);
-    try {
-      const response = await fetch('/api/track/app', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ campaign, event, level, version: '1.4.2', trackingId: `demo-${campaign}` }),
-      });
-      const data = await response.json().catch(() => ({}));
-      if (!response.ok) {
-        toast(data?.error ?? 'Could not record that event.', 'error');
-        return;
-      }
-      toast(
-        data.duplicate ? 'That event was already recorded.' : `${EVENT_META[event]?.label ?? event} tracked.`,
-        data.duplicate ? 'info' : 'success',
-      );
-      await load();
-    } finally {
-      setBusy(null);
-    }
-  }
-
-  async function runFullDemo(campaign: string) {
-    await track(campaign, 'install');
-    await track(campaign, 'open');
-    for (let level = 1; level <= 5; level += 1) {
-      await track(campaign, 'level_complete', level);
-    }
-    toast('Full install → level 5 journey recorded.', 'success', 'Demo complete');
-  }
+  const installBonus = pwa.reduce((sum, device) => sum + device.awardedCents, 0);
+  const appOffers = offers.filter((offer) => offer.kind === 'app_store');
+  const videoOffer = offers.find((offer) => offer.kind === 'video');
+  const todayUtc = new Date().toISOString().slice(0, 10);
+  const videoDoneToday =
+    videoOffer?.progress?.status === 'completed' &&
+    videoOffer.progress.completedAt?.slice(0, 10) === todayUtc;
+  const lastOpen = pwa
+    .map((device) => device.lastOpenAt ?? device.installedAt)
+    .filter(Boolean)
+    .sort()
+    .at(-1);
 
   return (
     <div className="space-y-5">
@@ -105,168 +121,249 @@ export default function AppsPage() {
         <div>
           <h1 className="h-display text-2xl font-semibold sm:text-3xl">App tracking</h1>
           <p className="mt-1 max-w-2xl text-sm text-slate-500">
-            Signed campaign links, open pixels and SDK-style events. The same endpoints a real iOS/Android build would
-            call, wired to your live notification stream.
+            Real App Store installs through tracked Cashcade redirects, plus install and open tracking for the Cashcade
+            PWA itself.
           </p>
         </div>
-        <Badge tone="mint">
+        <Badge tone={standalone ? 'mint' : 'slate'}>
           <Radio className="h-3 w-3" />
-          realtime
+          {standalone ? 'installed app' : 'browser'}
         </Badge>
       </div>
 
-      <div className="grid gap-4 grid-cols-1 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
-        <div className="space-y-4">
-          {loading ? (
-            <div className="card flex items-center gap-2 p-6 text-sm text-slate-500">
-              <Loader2 className="h-4 w-4 animate-spin" /> Loading campaign links…
-            </div>
-          ) : (
-            links.map((link) => (
-              <div key={link.campaign} className="card p-5">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div className="flex items-center gap-3">
-                    <span className="grid h-10 w-10 place-items-center rounded-xl bg-mint-400/10 text-mint-300">
-                      <Smartphone className="h-5 w-5" />
-                    </span>
-                    <div>
-                      <p className="text-sm font-semibold text-white">{link.label}</p>
-                      <p className="font-mono text-[10px] text-slate-600">{link.campaign}</p>
-                    </div>
-                  </div>
-                  <div className="flex flex-wrap gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => void track(link.campaign, 'install')}
-                      disabled={busy !== null}
-                      className="btn-ghost btn-sm"
-                    >
-                      <Download className="h-3.5 w-3.5" /> Install
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => void track(link.campaign, 'open')}
-                      disabled={busy !== null}
-                      className="btn-ghost btn-sm"
-                    >
-                      <PlayCircle className="h-3.5 w-3.5" /> Open
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => void track(link.campaign, 'level_complete', 5)}
-                      disabled={busy !== null}
-                      className="btn-ghost btn-sm"
-                    >
-                      <CheckCircle2 className="h-3.5 w-3.5" /> Level 5
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => void runFullDemo(link.campaign)}
-                      disabled={busy !== null}
-                      className="btn-primary btn-sm"
-                    >
-                      <Rocket className="h-3.5 w-3.5" /> Full journey
-                    </button>
-                  </div>
-                </div>
-
-                <div className="mt-4 space-y-3">
-                  <CopyField label="Tracked install link" value={link.url} hint="Logs a click, then redirects to /download" />
-                  <CopyField label="Open pixel" value={link.openPixel} hint="Load once at app launch to record an open" />
-                </div>
-
-                <div className="mt-3 flex flex-wrap gap-2 text-[10px] text-slate-600">
-                  <span className="rounded bg-white/[0.04] px-2 py-1 font-mono">POST /api/track/app</span>
-                  <span className="rounded bg-white/[0.04] px-2 py-1 font-mono">event: install | open | level_complete</span>
-                  <a
-                    href={link.url}
-                    className="inline-flex items-center gap-1 text-mint-300 hover:underline"
-                    target="_blank"
-                    rel="noreferrer"
-                  >
-                    Test link <ArrowRight className="h-3 w-3" />
-                  </a>
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
+        <div className="card relative overflow-hidden p-5">
+          <div className="pointer-events-none absolute -right-12 -top-16 h-44 w-44 rounded-full bg-mint-400/[0.09] blur-3xl" />
+          <div className="relative">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <span className="grid h-11 w-11 place-items-center rounded-2xl bg-mint-400/15 text-mint-300">
+                  <Smartphone className="h-5 w-5" />
+                </span>
+                <div>
+                  <p className="text-sm font-semibold text-white">Cashcade app</p>
+                  <p className="text-[11px] text-slate-500">
+                    {standalone
+                      ? 'Running installed · opens are being logged'
+                      : 'Install to unlock push and a full-screen app'}
+                  </p>
                 </div>
               </div>
-            ))
-          )}
-
-          <div className="card p-5">
-            <div className="flex items-center gap-2">
-              <Sparkles className="h-4 w-4 text-gold" />
-              <p className="text-sm font-semibold text-white">How the SDK flow works</p>
+              <Badge tone={standalone ? 'mint' : 'gold'}>{standalone ? 'installed' : 'not installed here'}</Badge>
             </div>
-            <div className="mt-3 grid gap-3 sm:grid-cols-3">
-              {[
-                ['1 · Click', 'The tracked link records click id, device, referrer and the referring account.'],
-                ['2 · Install', 'The app posts install + open to /api/track/app with its signed tracking token.'],
-                ['3 · Levels', 'Each level completion is deduped and pushes a notification to your dashboard.'],
-              ].map(([title, body]) => (
-                <div key={title} className="rounded-xl border border-white/[0.06] bg-white/[0.02] p-3">
-                  <p className="text-[11px] font-semibold text-mint-300">{title}</p>
-                  <p className="mt-1 text-[10px] leading-relaxed text-slate-500">{body}</p>
+
+            <div className="mt-4 grid grid-cols-3 gap-2 text-center">
+              <div className="rounded-xl border border-white/[0.06] bg-white/[0.02] px-2 py-2.5">
+                <p className="text-[9px] uppercase tracking-[0.12em] text-slate-600">Install bonus</p>
+                <p className="num mt-0.5 text-sm font-semibold text-mint-300">{formatCents(installBonus)}</p>
+              </div>
+              <div className="rounded-xl border border-white/[0.06] bg-white/[0.02] px-2 py-2.5">
+                <p className="text-[9px] uppercase tracking-[0.12em] text-slate-600">Devices</p>
+                <p className="num mt-0.5 text-sm font-semibold text-white">{pwa.length}</p>
+              </div>
+              <div className="rounded-xl border border-white/[0.06] bg-white/[0.02] px-2 py-2.5">
+                <p className="text-[9px] uppercase tracking-[0.12em] text-slate-600">Last open</p>
+                <p className="num mt-0.5 text-xs font-semibold text-white">{lastOpen ? relativeTime(lastOpen) : '—'}</p>
+              </div>
+            </div>
+
+            <div className="mt-4 flex flex-wrap gap-2">
+              <Link href="/install" className="btn-primary btn-sm">
+                <Download className="h-3.5 w-3.5" /> {standalone ? 'Install on another device' : 'Install the app'}
+              </Link>
+              <Link href="/dashboard/settings?tab=notifications" className="btn-ghost btn-sm">
+                Enable push
+              </Link>
+            </div>
+
+            <p className="mt-3 flex items-start gap-1.5 text-[10px] leading-relaxed text-slate-600">
+              <ShieldCheck className="mt-0.5 h-3 w-3 shrink-0" />
+              Installs are detected when the app launches in standalone mode, so an install followed by a login still
+              credits correctly. One $0.50 bonus per account; every device and open is recorded.
+            </p>
+          </div>
+        </div>
+
+        <div className="card p-5">
+          <p className="text-sm font-semibold text-white">Tracked devices</p>
+          {pwa.length === 0 ? (
+            <Empty
+              icon={<Smartphone className="h-5 w-5" />}
+              title="No installed devices yet"
+              body="Install Cashcade, open it from your Home Screen, and this list fills in automatically."
+            />
+          ) : (
+            <div className="mt-3 space-y-2.5">
+              {pwa.slice(0, 4).map((device) => (
+                <div key={device.installId} className="rounded-xl border border-white/[0.06] bg-white/[0.02] p-3">
+                  <div className="flex items-center gap-2">
+                    <span className="pill border-white/10 bg-white/[0.04] capitalize text-slate-300">
+                      {device.platform}
+                    </span>
+                    {device.awardedCents > 0 && (
+                      <span className="pill border-gold/25 bg-gold/10 text-gold">
+                        +{formatCents(device.awardedCents)}
+                      </span>
+                    )}
+                    <span className="ml-auto text-[10px] text-slate-600">
+                      {device.lastOpenAt ? relativeTime(device.lastOpenAt) : 'installed'}
+                    </span>
+                  </div>
+                  <p className="mt-1.5 font-mono text-[9px] text-slate-600">{device.installId.slice(0, 18)}…</p>
                 </div>
               ))}
             </div>
+          )}
+        </div>
+      </div>
+
+      <div>
+        <div className="flex items-end justify-between">
+          <div>
+            <h2 className="h-display text-lg font-semibold">App Store offers</h2>
+            <p className="mt-1 text-sm text-slate-500">
+              Real listings. The tracked redirect logs the click; returning after the timer verifies the install.
+            </p>
           </div>
+          <Link href="/dashboard/offers" className="text-xs text-mint-300 hover:underline">
+            All offers
+          </Link>
         </div>
 
-        <div className="card flex flex-col p-5">
-          <div className="flex items-center justify-between">
-            <p className="text-sm font-semibold text-white">Event timeline</p>
-            <span className="text-[10px] text-slate-600">{events.length} events</span>
+        {loading ? (
+          <div className="card mt-4 flex items-center gap-2 p-6 text-sm text-slate-500">
+            <Loader2 className="h-4 w-4 animate-spin" /> Loading tracked apps…
           </div>
-
-          <div className="mt-4 flex-1">
-            {events.length === 0 ? (
-              <Empty
-                icon={<Smartphone className="h-5 w-5" />}
-                title="No app events yet"
-                body="Open a tracked link, then record an install or level to see the timeline populate live."
-              />
-            ) : (
-              <div className="space-y-3">
-                {events.map((event) => {
-                  const meta = EVENT_META[event.event] ?? { label: event.event, tone: 'slate' };
-                  return (
-                    <div key={event.id} className="flex gap-3">
-                      <div className="flex flex-col items-center">
-                        <span
-                          className={`mt-0.5 grid h-6 w-6 place-items-center rounded-lg text-[10px] font-semibold ${
-                            meta.tone === 'mint'
-                              ? 'bg-mint-400/15 text-mint-300'
-                              : meta.tone === 'plum'
-                                ? 'bg-plum-500/15 text-plum-300'
-                                : meta.tone === 'blue'
-                                  ? 'bg-sky-400/15 text-sky-300'
-                                  : 'bg-gold/15 text-gold'
-                          }`}
-                        >
-                          {event.event === 'install' ? '↓' : event.event === 'open' ? '▶' : '✓'}
-                        </span>
-                        <span className="mt-1 h-full w-px bg-white/[0.07]" />
+        ) : (
+          <div className="mt-4 grid gap-3 sm:grid-cols-2">
+            {appOffers.map((offer) => {
+              const done = offer.progress?.status === 'completed';
+              return (
+                <div key={offer.slug} className="card card-hover flex flex-col p-4">
+                  <div className="flex items-start gap-3">
+                    <span
+                      className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl text-lg"
+                      style={{ background: `${offer.accent}1f`, color: offer.accent }}
+                    >
+                      {offer.glyph}
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-1.5">
+                        <p className="truncate text-sm font-semibold text-white">{offer.title}</p>
+                        {done && <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-mint-300" />}
                       </div>
-                      <div className="pb-2">
-                        <p className="text-[11px] font-medium text-white">
-                          {meta.label}
-                          {event.level ? ` · L${event.level}` : ''}
-                        </p>
-                        <p className="text-[10px] text-slate-600">
-                          {event.campaign} · {relativeTime(event.createdAt)}
-                        </p>
-                      </div>
+                      <p className="truncate text-[11px] text-slate-500">{offer.brand}</p>
                     </div>
-                  );
-                })}
+                    <span className="num text-sm font-semibold text-mint-300">{formatCents(offer.payoutCents)}</span>
+                  </div>
+
+                  <p className="mt-2 line-clamp-2 text-[11px] leading-relaxed text-slate-500">{offer.tagline}</p>
+
+                  <div className="mt-3 flex flex-wrap items-center gap-1.5">
+                    <span className="inline-flex items-center gap-1 rounded-md border border-white/10 bg-white/[0.04] px-1.5 py-0.5 text-[9px] font-semibold text-slate-300">
+                      <Apple className="h-2.5 w-2.5" /> {offer.storeName ?? 'App Store'}
+                    </span>
+                    <span className="text-[9px] text-slate-600">
+                      {offer.verifySeconds ?? 30}s verify window
+                    </span>
+                    {offer.progress && !done && (
+                      <span className="pill border-sky-400/25 bg-sky-400/10 text-sky-300">in progress</span>
+                    )}
+                  </div>
+
+                  <Link
+                    href={`/dashboard/offers/${offer.slug}`}
+                    className="btn-ghost btn-sm mt-3 w-full justify-center"
+                  >
+                    {done ? 'View credit' : offer.progress ? 'Continue install' : 'Start tracked install'}
+                    <ArrowRight className="h-3 w-3" />
+                  </Link>
+                </div>
+              );
+            })}
+
+            {videoOffer && (
+              <div className="card flex flex-col p-4 sm:col-span-2">
+                <div className="flex items-start gap-3">
+                  <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-coral/15 text-coral">
+                    <PlayCircle className="h-5 w-5" />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-semibold text-white">{videoOffer.title}</p>
+                    <p className="text-[11px] text-slate-500">
+                      {videoOffer.tagline} · resets daily
+                    </p>
+                  </div>
+                  <span className="num text-sm font-semibold text-mint-300">{formatCents(videoOffer.payoutCents)}</span>
+                </div>
+                <div className="mt-3 flex flex-wrap items-center gap-2">
+                  {videoDoneToday ? (
+                    <span className="pill border-mint-400/25 bg-mint-400/10 text-mint-300">
+                      <CheckCircle2 className="h-3 w-3" /> credited today · resets tomorrow
+                    </span>
+                  ) : (
+                    <Link href={`/dashboard/offers/${videoOffer.slug}`} className="btn-primary btn-sm">
+                      <PlayCircle className="h-3.5 w-3.5" /> Start tracked watch
+                    </Link>
+                  )}
+                  <span className="text-[10px] text-slate-600">
+                    {videoOffer.videoSeconds ?? 30}s watched · server-timed · own /watch URL
+                  </span>
+                </div>
               </div>
             )}
           </div>
-
-          <div className="mt-4 border-t border-white/[0.06] pt-3 text-[10px] text-slate-600">
-            Latest event: {events[0] ? formatDateTime(events[0].createdAt) : '—'}
-          </div>
-        </div>
+        )}
       </div>
+
+      <div className="card overflow-hidden">
+        <div className="flex items-center justify-between border-b border-white/[0.06] px-4 py-3">
+          <p className="flex items-center gap-2 text-sm font-semibold text-white">
+            <Sparkles className="h-4 w-4 text-gold" /> App event timeline
+          </p>
+          <span className="text-[10px] text-slate-600">{events.length} events</span>
+        </div>
+        {events.length === 0 ? (
+          <p className="px-4 py-8 text-sm text-slate-500">
+            Install events appear here after your first tracked app journey.
+          </p>
+        ) : (
+          <div className="divide-y divide-white/[0.05]">
+            {events.slice(0, 8).map((event) => (
+              <div key={event.id} className="flex flex-wrap items-center gap-2 px-4 py-2.5 text-xs">
+                <span className="pill border-white/10 bg-white/[0.04] text-slate-300">
+                  {EVENT_LABEL[event.event] ?? event.event}
+                  {event.level ? ` · L${event.level}` : ''}
+                </span>
+                <span className="text-slate-500">{event.campaign}</span>
+                <span className="ml-auto text-[10px] text-slate-600">{relativeTime(event.createdAt)}</span>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      <details className="card p-4">
+        <summary className="cursor-pointer text-sm font-semibold text-white">
+          Developer tracking links (SDK / postback)
+        </summary>
+        <p className="mt-2 text-[11px] leading-relaxed text-slate-500">
+          These signed links and the <code className="font-mono text-slate-400">/api/track/app</code> endpoint remain
+          available for native builds and partner postbacks. The App Store offers above use their own per-install
+          sessions instead.
+        </p>
+        <div className="mt-3 space-y-3">
+          {links.map((link) => (
+            <div key={link.campaign} className="rounded-xl border border-white/[0.06] bg-white/[0.02] p-3">
+              <p className="text-xs font-medium text-white">{link.label}</p>
+              <div className="mt-2 space-y-2">
+                <CopyField label="Install link" value={link.url} hint="Logs a click, then redirects to /download" />
+                <CopyField label="Open pixel" value={link.openPixel} hint="Load at native app launch" />
+              </div>
+            </div>
+          ))}
+        </div>
+      </details>
     </div>
   );
 }

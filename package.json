@@ -4,7 +4,7 @@
   "private": true,
   "description": "Cashcade - paid offers, surveys and app tasks with crypto cashouts via NOWPayments.",
   "scripts": {
-    "dev": "next dev",
+    "dev": "next dev --turbopack",
     "build": "next build",
     "start": "next start",
     "typecheck": "tsc --noEmit",

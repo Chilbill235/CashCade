@@ -35,6 +35,8 @@ export type LevelInfo = {
 export type CashoutRuleView = {
   minCents: number;
   firstCashout: boolean;
+  /** True for the owner account: no minimum and no first-cashout gate. */
+  ownerBypass: boolean;
   percent: number;
   percentMinCents: number;
   label: string;
@@ -49,6 +51,8 @@ export type WalletSnapshot = {
   cashoutCount: number;
   level: LevelInfo;
   cashoutRule: CashoutRuleView;
+  /** Unread owner-console alerts (owners only, 0 for everyone else). */
+  adminUnread: number;
   stats: {
     todayCents: number;
     weekCents: number;

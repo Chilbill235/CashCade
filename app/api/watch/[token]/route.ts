@@ -1,0 +1,79 @@
+import { z } from 'zod';
+import { handler, ok, readJson, assertSameOrigin, clientIp, userAgent, HttpError } from '@/lib/api';
+import { requireAccount, assertNotFrozen } from '@/lib/auth';
+import { assertIpAllowed } from '@/lib/moderation';
+import {
+  claimVideoCompletion,
+  finishVideoSession,
+  getVideoSessionByToken,
+  recordVideoHeartbeat,
+  releaseVideoSession,
+} from '@/lib/video';
+import { findOffer } from '@/lib/offers/catalog';
+import { submitOffer } from '@/lib/offers/service';
+import { getWalletSnapshot } from '@/lib/wallet';
+import { rateLimit } from '@/lib/rate-limit';
+
+export const dynamic = 'force-dynamic';
+
+const schema = z.object({
+  position: z.number().min(0).max(86_400),
+  playing: z.boolean(),
+});
+
+export async function POST(req: Request, { params }: { params: Promise<{ token: string }> }) {
+  return handler(async () => {
+    assertSameOrigin(req);
+    const account = await requireAccount();
+    assertNotFrozen(account);
+    const ip = clientIp(req);
+    await assertIpAllowed(ip);
+    await rateLimit(`watch:${account.id}`, 150, 300);
+
+    const { token } = await params;
+    const session = await getVideoSessionByToken(token);
+    if (!session || session.account_id !== account.id) {
+      throw new HttpError(404, 'Watch session not found.', 'session_not_found');
+    }
+
+    const body = schema.parse(await readJson(req));
+    const progress = await recordVideoHeartbeat(token, body.position, body.playing);
+    if (!progress) throw new HttpError(404, 'Watch session not found.', 'session_not_found');
+
+    if (progress.completed) {
+      return ok({ progress, completed: true });
+    }
+
+    if (!progress.ready) {
+      return ok({ progress });
+    }
+
+    // Ready means the server-side clock and the player both agree. Claim the
+    // session atomically before crediting so concurrent heartbeats cannot pay
+    // the same watch twice.
+    const claimed = await claimVideoCompletion(token);
+    if (!claimed) {
+      return ok({ progress: { ...progress, completed: true } });
+    }
+
+    try {
+      const offer = findOffer(String(session.offer_id));
+      if (!offer) throw new HttpError(404, 'Offer not found.', 'offer_not_found');
+
+      const result = await submitOffer({
+        account,
+        offerSlug: offer.slug,
+        answers: {},
+        elapsedMs: Math.max(progress.wallSeconds, progress.requiredSeconds) * 1000,
+        ip,
+        userAgent: userAgent(req),
+      });
+      await finishVideoSession(claimed.id);
+      const snapshot = await getWalletSnapshot(account.id);
+      return ok({ progress: { ...progress, completed: true }, result, snapshot });
+    } catch (error) {
+      await releaseVideoSession(claimed.id).catch(() => undefined);
+      throw error;
+    }
+  });
+}

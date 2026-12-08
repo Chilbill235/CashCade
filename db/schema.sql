@@ -293,3 +293,127 @@ create table if not exists support_tickets (
   updated_at timestamptz not null default now()
 );
 create index if not exists support_tickets_account_idx on support_tickets (account_id, created_at desc);
+
+-- ---------------------------------------------------------------------------
+-- Roles, moderation, fraud telemetry and IP bans
+-- ---------------------------------------------------------------------------
+alter table accounts add column if not exists role text not null default 'user';
+alter table accounts add column if not exists status_reason text;
+alter table accounts add column if not exists status_until timestamptz;
+alter table accounts add column if not exists google_id text;
+create unique index if not exists accounts_google_id_key on accounts (google_id) where google_id is not null;
+
+-- Every offer interaction is logged with the network it came from. Reports are
+-- built from this table: one IP touching many accounts is the fraud signal.
+create table if not exists offer_events (
+  id bigserial primary key,
+  account_id uuid references accounts(id) on delete cascade,
+  offer_id text not null,
+  kind text not null,
+  ip text,
+  user_agent text,
+  meta jsonb not null default '{}'::jsonb,
+  created_at timestamptz not null default now()
+);
+create index if not exists offer_events_ip_idx on offer_events (ip, created_at desc);
+create index if not exists offer_events_account_idx on offer_events (account_id, created_at desc);
+create index if not exists offer_events_offer_idx on offer_events (offer_id, created_at desc);
+
+create table if not exists ip_bans (
+  ip text primary key,
+  reason text not null default 'Offer policy violation',
+  created_by uuid references accounts(id) on delete set null,
+  created_at timestamptz not null default now(),
+  expires_at timestamptz
+);
+create index if not exists ip_bans_expiry_idx on ip_bans (expires_at);
+
+create table if not exists mod_actions (
+  id bigserial primary key,
+  admin_id uuid references accounts(id) on delete set null,
+  target_account_id uuid references accounts(id) on delete set null,
+  action text not null,
+  reason text,
+  ip text,
+  meta jsonb not null default '{}'::jsonb,
+  created_at timestamptz not null default now()
+);
+create index if not exists mod_actions_admin_idx on mod_actions (admin_id, created_at desc);
+create index if not exists mod_actions_target_idx on mod_actions (target_account_id, created_at desc);
+
+-- Owner-only alert feed: signups, payout requests/failures, fraud signals and
+-- moderator actions. Kept separate from user notifications so reading them does
+-- not touch anyone's notification prefs, and unread counts stay owner-scoped.
+create table if not exists owner_alerts (
+  id bigserial primary key,
+  kind text not null,
+  severity text not null default 'info',
+  title text not null,
+  body text not null,
+  url text,
+  account_id uuid references accounts(id) on delete set null,
+  dedupe_key text,
+  meta jsonb not null default '{}'::jsonb,
+  read_at timestamptz,
+  created_at timestamptz not null default now()
+);
+create unique index if not exists owner_alerts_dedupe_key on owner_alerts (dedupe_key) where dedupe_key is not null;
+create index if not exists owner_alerts_created_idx on owner_alerts (created_at desc);
+create index if not exists owner_alerts_unread_idx on owner_alerts (read_at) where read_at is null;
+
+-- App Store offers: one row per tracked install attempt. The token is stored
+-- as a hash because it is the only bearer secret in the redirect URL.
+create table if not exists app_install_sessions (
+  id uuid primary key default gen_random_uuid(),
+  account_id uuid not null references accounts(id) on delete cascade,
+  offer_id text not null,
+  token_hash text not null unique,
+  store_url text not null,
+  status text not null default 'started',
+  started_at timestamptz not null default now(),
+  clicked_at timestamptz,
+  verified_at timestamptz,
+  ip text,
+  user_agent text,
+  meta jsonb not null default '{}'::jsonb
+);
+create index if not exists app_install_sessions_account_idx on app_install_sessions (account_id, started_at desc);
+create index if not exists app_install_sessions_offer_idx on app_install_sessions (offer_id, started_at desc);
+
+-- Installed PWA devices. One bonus per account, not per device.
+create table if not exists pwa_devices (
+  id uuid primary key default gen_random_uuid(),
+  account_id uuid not null references accounts(id) on delete cascade,
+  install_id text not null,
+  platform text not null default 'web',
+  installed_at timestamptz,
+  first_open_at timestamptz,
+  last_open_at timestamptz,
+  awarded_cents integer not null default 0,
+  user_agent text,
+  created_at timestamptz not null default now(),
+  unique (account_id, install_id)
+);
+create index if not exists pwa_devices_account_idx on pwa_devices (account_id, last_open_at desc);
+
+-- YouTube watch sessions. Elapsed time is wall-clock server time, and
+-- watched seconds only advance when heartbeats report forward playback.
+create table if not exists video_sessions (
+  id uuid primary key default gen_random_uuid(),
+  account_id uuid not null references accounts(id) on delete cascade,
+  offer_id text not null,
+  token_hash text not null unique,
+  video_id text not null,
+  video_title text not null,
+  required_seconds integer not null,
+  watched_seconds integer not null default 0,
+  last_position_seconds numeric(10, 2),
+  status text not null default 'started',
+  started_at timestamptz not null default now(),
+  last_heartbeat_at timestamptz,
+  completed_at timestamptz,
+  ip text,
+  user_agent text
+);
+create index if not exists video_sessions_account_idx on video_sessions (account_id, started_at desc);
+create index if not exists video_sessions_offer_idx on video_sessions (offer_id, started_at desc);

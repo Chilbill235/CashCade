@@ -30,8 +30,16 @@
     scroll-padding-top: 5rem;
   }
 
+  /* `clip` (not `hidden`) keeps the body from becoming a scroll container,
+     which is what stops position: sticky headers from sticking on mobile. */
   body {
-    overflow-x: hidden;
+    overflow-x: clip;
+  }
+
+  @supports not (overflow: clip) {
+    body {
+      overflow-x: hidden;
+    }
   }
 
   :focus-visible {

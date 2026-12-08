@@ -3,7 +3,9 @@ import { signupSchema } from '@/lib/validation';
 import { createAccount, createSession, setSessionCookie, logAudit } from '@/lib/auth';
 import { notify } from '@/lib/notify';
 import { rateLimit } from '@/lib/rate-limit';
+import { assertIpAllowed } from '@/lib/moderation';
 import { getWalletSnapshot } from '@/lib/wallet';
+import { raiseOwnerAlert } from '@/lib/alerts';
 
 export const dynamic = 'force-dynamic';
 
@@ -12,6 +14,7 @@ export async function POST(req: Request) {
     assertSameOrigin(req);
     const ip = clientIp(req);
     const ua = userAgent(req);
+    await assertIpAllowed(ip);
     await rateLimit(`signup:${ip}`, 6, 600);
 
     const body = signupSchema.parse(await readJson(req));
@@ -26,6 +29,14 @@ export async function POST(req: Request) {
     const session = await createSession(accountId, { ip, userAgent: ua });
     await setSessionCookie(session.token, session.expiresAt);
     await logAudit(accountId, 'signup', { ip, userAgent: ua });
+    await raiseOwnerAlert({
+      kind: 'signup',
+      severity: 'info',
+      title: `New signup · ${body.username}`,
+      body: `${body.email} joined${body.country ? ` from ${body.country}` : ''} · IP ${ip}`,
+      url: `/dashboard/admin/users?q=${encodeURIComponent(body.email)}`,
+      accountId,
+    });
 
     await notify({
       accountId,

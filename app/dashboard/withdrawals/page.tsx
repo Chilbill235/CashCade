@@ -4,6 +4,8 @@ import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { ArrowUpRight, Banknote, Clock, ExternalLink, Loader2, Radio, Wallet } from 'lucide-react';
 import { useLive } from '@/components/live-provider';
+import { CryptoIcon } from '@/components/crypto-icon';
+import { currencyIconPath } from '@/lib/currencies';
 import { Badge, Empty, Progress, StatCard, StatusPill } from '@/components/ui';
 import { formatCents, relativeTime } from '@/lib/format';
 import type { WithdrawalView } from '@/lib/view-types';
@@ -119,7 +121,15 @@ export default function WithdrawalsPage() {
                 className="flex items-center gap-3 px-5 py-4 transition hover:bg-white/[0.025]"
               >
                 <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-white/[0.04] text-sm text-slate-300">
-                  {withdrawal.ticker.slice(0, 1)}
+                  {currencyIconPath(withdrawal.currency) ? (
+                    <CryptoIcon
+                      src={currencyIconPath(withdrawal.currency)!}
+                      alt={`${withdrawal.ticker} logo`}
+                      size={24}
+                    />
+                  ) : (
+                    withdrawal.ticker.slice(0, 1)
+                  )}
                 </span>
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">

@@ -1,0 +1,468 @@
+import { one, query, tx } from './db';
+import { HttpError } from './api';
+import type { Account } from './auth';
+import { creditAccount } from './wallet';
+import { notify } from './notify';
+import { logAudit } from './auth';
+import { clearIpBanCache } from './moderation';
+import { publish } from './realtime';
+import { getOwnerAlertCount, getOwnerAlerts, raiseOwnerAlert, type OwnerAlert } from './alerts';
+
+export type AdminStats = {
+  accounts: number;
+  active: number;
+  banned: number;
+  frozen: number;
+  owners: number;
+  signupsToday: number;
+  offersToday: number;
+  paidTodayCents: number;
+  balanceTotalCents: number;
+  pendingWithdrawals: number;
+  ipBans: number;
+  offerEvents24h: number;
+};
+
+export type AdminUser = {
+  id: string;
+  email: string;
+  username: string;
+  role: string;
+  status: string;
+  statusReason: string | null;
+  balanceCents: number;
+  lifetimeEarnedCents: number;
+  xp: number;
+  createdAt: string;
+  lastLoginAt: string | null;
+  offersCompleted: number;
+  sessions: number;
+  lastIp: string | null;
+};
+
+export type FraudGroup = {
+  ip: string;
+  accounts: number;
+  events: number;
+  lastSeen: string;
+  usernames: string[];
+  offers: string[];
+  accountsDetail: Array<{ id: string; username: string; status: string }>;
+};
+
+export type AdminIpBan = {
+  ip: string;
+  reason: string;
+  createdAt: string;
+  expiresAt: string | null;
+  createdBy: string | null;
+};
+
+export type AdminModAction = {
+  id: number;
+  action: string;
+  reason: string | null;
+  createdAt: string;
+  admin: string | null;
+  target: string | null;
+};
+
+export type AdminSignal = {
+  id: number;
+  action: string;
+  account: string | null;
+  ip: string | null;
+  createdAt: string;
+};
+
+export type AdminSummary = {
+  stats: AdminStats;
+  users: AdminUser[];
+  reports: FraudGroup[];
+  ipBans: AdminIpBan[];
+  audit: AdminModAction[];
+  signals: AdminSignal[];
+  /** Owner-only feed: empty for moderators. */
+  alerts: OwnerAlert[];
+  alertCount: { unread: number; total: number };
+  search: string;
+  generatedAt: string;
+};
+
+const iso = (value: unknown) => (value ? new Date(value as string).toISOString() : null);
+
+export async function getAdminSummary(
+  search = '',
+  viewerRole: string = 'owner',
+): Promise<AdminSummary> {
+  const term = search.trim();
+  const pattern = `%${term.replace(/[%_]/g, '')}%`;
+  const showAlerts = viewerRole === 'owner';
+
+  const [statsRow, userRows, reportRows, banRows, auditRows, signalRows] = await Promise.all([
+    one<any>(`select
+        (select count(*) from accounts)::int as accounts,
+        (select count(*) from accounts where status = 'active')::int as active,
+        (select count(*) from accounts where status = 'banned')::int as banned,
+        (select count(*) from accounts where status = 'frozen')::int as frozen,
+        (select count(*) from accounts where role = 'owner')::int as owners,
+        (select count(*) from accounts where created_at >= date_trunc('day', now()))::int as signups_today,
+        (select count(*) from offer_progress where status = 'completed' and completed_at >= date_trunc('day', now()))::int as offers_today,
+        (select coalesce(sum(amount_cents), 0)::float8 from ledger
+          where kind = 'earning' and created_at >= date_trunc('day', now()))::float8 as paid_today,
+        (select coalesce(sum(balance_cents), 0)::float8 from accounts)::float8 as balance_total,
+        (select count(*) from withdrawals where status in ('queued', 'processing', 'sent'))::int as pending_withdrawals,
+        (select count(*) from ip_bans where expires_at is null or expires_at > now())::int as ip_bans,
+        (select count(*) from offer_events where created_at >= now() - interval '24 hours')::int as offer_events`),
+    query<any>(
+      `select a.id, a.email, a.username, a.role, a.status, a.status_reason,
+              a.balance_cents::float8 as balance_cents,
+              a.lifetime_earned_cents::float8 as lifetime_earned_cents,
+              a.xp, a.created_at, a.last_login_at,
+              (select count(*) from offer_progress p
+                where p.account_id = a.id and p.status = 'completed')::int as offers_completed,
+              (select count(*) from sessions s
+                where s.account_id = a.id and s.revoked_at is null and s.expires_at > now())::int as sessions,
+              (select s.ip from sessions s
+                where s.account_id = a.id order by s.last_seen_at desc limit 1) as last_ip
+         from accounts a
+        where $1 = '' or a.email ilike $2 or a.username ilike $2 or a.id::text = $1
+        order by a.created_at desc
+        limit 60`,
+      [term, pattern],
+    ),
+    query<any>(
+      `select e.ip,
+              count(distinct e.account_id)::int as accounts,
+              count(*)::int as events,
+              max(e.created_at) as last_seen,
+              array_agg(distinct a.username) as usernames,
+              array_agg(distinct e.offer_id) as offers,
+              json_agg(distinct jsonb_build_object('id', e.account_id::text, 'username', a.username, 'status', a.status)) as account_list
+         from offer_events e
+         join accounts a on a.id = e.account_id
+        where e.ip is not null and e.ip <> ''
+          and e.created_at > now() - interval '30 days'
+        group by e.ip
+       having count(distinct e.account_id) > 1
+        order by accounts desc, last_seen desc
+        limit 25`,
+    ),
+    query<any>(
+      `select b.ip, b.reason, b.created_at, b.expires_at, a.username as created_by
+         from ip_bans b left join accounts a on a.id = b.created_by
+        order by b.created_at desc limit 60`,
+    ),
+    query<any>(
+      `select m.id, m.action, m.reason, m.created_at,
+              admin.username as admin, target.username as target
+         from mod_actions m
+         left join accounts admin on admin.id = m.admin_id
+         left join accounts target on target.id = m.target_account_id
+        order by m.created_at desc limit 40`,
+    ),
+    query<any>(
+      `select l.id, l.action, l.ip, l.created_at, a.username as account
+         from audit_log l left join accounts a on a.id = l.account_id
+        order by l.created_at desc limit 25`,
+    ),
+  ]);
+
+  const [alerts, alertCount] = showAlerts
+    ? await Promise.all([
+        getOwnerAlerts(60).catch(() => [] as OwnerAlert[]),
+        getOwnerAlertCount().catch(() => ({ unread: 0, total: 0 })),
+      ])
+    : [[] as OwnerAlert[], { unread: 0, total: 0 }];
+
+  const stats: AdminStats = {
+    accounts: Number(statsRow?.accounts ?? 0),
+    active: Number(statsRow?.active ?? 0),
+    banned: Number(statsRow?.banned ?? 0),
+    frozen: Number(statsRow?.frozen ?? 0),
+    owners: Number(statsRow?.owners ?? 0),
+    signupsToday: Number(statsRow?.signups_today ?? 0),
+    offersToday: Number(statsRow?.offers_today ?? 0),
+    paidTodayCents: Number(statsRow?.paid_today ?? 0),
+    balanceTotalCents: Number(statsRow?.balance_total ?? 0),
+    pendingWithdrawals: Number(statsRow?.pending_withdrawals ?? 0),
+    ipBans: Number(statsRow?.ip_bans ?? 0),
+    offerEvents24h: Number(statsRow?.offer_events ?? 0),
+  };
+
+  return {
+    stats,
+    users: userRows.map((row) => ({
+      id: row.id,
+      email: row.email,
+      username: row.username,
+      role: row.role,
+      status: row.status,
+      statusReason: row.status_reason ?? null,
+      balanceCents: Number(row.balance_cents ?? 0),
+      lifetimeEarnedCents: Number(row.lifetime_earned_cents ?? 0),
+      xp: Number(row.xp ?? 0),
+      createdAt: iso(row.created_at) ?? new Date().toISOString(),
+      lastLoginAt: iso(row.last_login_at),
+      offersCompleted: Number(row.offers_completed ?? 0),
+      sessions: Number(row.sessions ?? 0),
+      lastIp: row.last_ip ?? null,
+    })),
+    reports: reportRows.map((row) => ({
+      ip: row.ip,
+      accounts: Number(row.accounts ?? 0),
+      events: Number(row.events ?? 0),
+      lastSeen: iso(row.last_seen) ?? new Date().toISOString(),
+      usernames: (row.usernames ?? []).filter(Boolean),
+      offers: (row.offers ?? []).filter(Boolean),
+      accountsDetail: (row.account_list ?? []).filter((entry: any) => Boolean(entry?.id)),
+    })),
+    ipBans: banRows.map((row) => ({
+      ip: row.ip,
+      reason: row.reason,
+      createdAt: iso(row.created_at) ?? new Date().toISOString(),
+      expiresAt: iso(row.expires_at),
+      createdBy: row.created_by ?? null,
+    })),
+    audit: auditRows.map((row) => ({
+      id: Number(row.id),
+      action: row.action,
+      reason: row.reason ?? null,
+      createdAt: iso(row.created_at) ?? new Date().toISOString(),
+      admin: row.admin ?? null,
+      target: row.target ?? null,
+    })),
+    signals: signalRows.map((row) => ({
+      id: Number(row.id),
+      action: row.action,
+      account: row.account ?? null,
+      ip: row.ip ?? null,
+      createdAt: iso(row.created_at) ?? new Date().toISOString(),
+    })),
+    alerts,
+    alertCount,
+    search: term,
+    generatedAt: new Date().toISOString(),
+  };
+}
+
+export type AdminActionInput =
+  | { action: 'ban' | 'freeze' | 'unban' | 'unfreeze'; accountId: string; reason?: string }
+  | { action: 'revoke_sessions'; accountId: string }
+  | { action: 'credit'; accountId: string; amountCents: number; reason: string }
+  | { action: 'set_role'; accountId: string; role: 'user' | 'mod' | 'owner' }
+  | { action: 'ban_ip'; ip: string; reason?: string; hours?: number }
+  | { action: 'unban_ip'; ip: string };
+
+const STATUS_LABEL: Record<string, string> = {
+  banned: 'banned',
+  frozen: 'frozen',
+  active: 'active',
+};
+
+async function requireTargetAccount(accountId: string) {
+  const target = await one<{ id: string; username: string; email: string; status: string; role: string }>(
+    `select id, username, email, status, role from accounts where id = $1`,
+    [accountId],
+  );
+  if (!target) throw new HttpError(404, 'Account not found.', 'not_found');
+  return target;
+}
+
+async function writeModAction(input: {
+  admin: Account;
+  targetId?: string | null;
+  action: string;
+  reason?: string | null;
+  ip?: string | null;
+  meta?: Record<string, unknown>;
+}) {
+  await query(
+    `insert into mod_actions (admin_id, target_account_id, action, reason, ip, meta)
+     values ($1, $2, $3, $4, $5, $6::jsonb)`,
+    [input.admin.id, input.targetId ?? null, input.action, input.reason ?? null, input.ip ?? null, JSON.stringify(input.meta ?? {})],
+  );
+  await logAudit(input.admin.id, `mod:${input.action}`, {
+    ip: input.ip ?? undefined,
+    target: input.targetId ?? null,
+    reason: input.reason ?? null,
+    ...input.meta,
+  });
+}
+
+export async function runAdminAction(admin: Account, input: AdminActionInput) {
+  switch (input.action) {
+    case 'ban':
+    case 'freeze':
+    case 'unban':
+    case 'unfreeze': {
+      const target = await requireTargetAccount(input.accountId);
+      if (target.id === admin.id) {
+        throw new HttpError(400, 'You cannot change your own account status.', 'self_action');
+      }
+      const next = input.action === 'ban' ? 'banned' : input.action === 'freeze' ? 'frozen' : 'active';
+      const reason = input.reason?.trim() || (next === 'active' ? null : 'Offer policy violation');
+
+      await query(
+        `update accounts set status = $2, status_reason = $3, status_until = null, updated_at = now() where id = $1`,
+        [target.id, next, reason],
+      );
+
+      if (next === 'active') {
+        await notify({
+          accountId: target.id,
+          type: 'system',
+          title: 'Account restored',
+          body: 'Your account is active again. Offers and cashouts are available.',
+          url: '/dashboard',
+        });
+      } else if (next === 'frozen') {
+        await notify({
+          accountId: target.id,
+          type: 'system',
+          title: 'Account frozen',
+          body: `Earning and cashouts are paused: ${reason}. Reply to this from Support if you need help.`,
+          url: '/dashboard/support',
+          priority: 'high',
+        });
+      }
+
+      await publish(target.id, 'account_status', { status: next, reason });
+      await writeModAction({ admin, targetId: target.id, action: input.action, reason, meta: { status: next } });
+      if (admin.role !== 'owner' && (input.action === 'ban' || input.action === 'freeze')) {
+        await raiseOwnerAlert({
+          kind: 'moderation',
+          severity: 'warning',
+          title: `${target.username} ${input.action === 'ban' ? 'banned' : 'frozen'} by ${admin.username}`,
+          body: reason ?? 'No reason provided',
+          url: '/dashboard/admin/audit',
+          accountId: target.id,
+        });
+      }
+      return { ok: true, status: next, target: target.username };
+    }
+
+    case 'revoke_sessions': {
+      const target = await requireTargetAccount(input.accountId);
+      const rows = await query<{ id: string }>(
+        `update sessions set revoked_at = now()
+          where account_id = $1 and revoked_at is null returning id`,
+        [target.id],
+      );
+      await writeModAction({
+        admin,
+        targetId: target.id,
+        action: 'revoke_sessions',
+        meta: { revoked: rows.length },
+      });
+      return { ok: true, revoked: rows.length };
+    }
+
+    case 'credit': {
+      const target = await requireTargetAccount(input.accountId);
+      const amount = Math.trunc(input.amountCents);
+      if (!Number.isFinite(amount) || amount === 0) {
+        throw new HttpError(400, 'Enter a non-zero amount.', 'bad_amount');
+      }
+      if (Math.abs(amount) > 10_000_000) {
+        throw new HttpError(400, 'Adjustments are capped at $100,000.', 'bad_amount');
+      }
+      const reason = input.reason.trim();
+      if (!reason) throw new HttpError(400, 'A reason is required for balance changes.', 'reason_required');
+
+      const balance = await tx(async (client) => {
+        const locked = await client.query(`select balance_cents from accounts where id = $1 for update`, [target.id]);
+        const current = Number((locked.rows[0] as { balance_cents?: string } | undefined)?.balance_cents ?? 0);
+        if (current + amount < 0) {
+          throw new HttpError(400, 'That deduction is larger than the current balance.', 'insufficient_balance');
+        }
+        return creditAccount(
+          client,
+          target.id,
+          amount,
+          'adjustment',
+          `Owner adjustment · ${reason}`,
+          null,
+          { admin: admin.username, reason },
+        );
+      });
+
+      await notify({
+        accountId: target.id,
+        type: 'bonus',
+        title: amount > 0 ? 'Balance adjustment' : 'Balance correction',
+        body: `${amount > 0 ? '+' : '-'}$${(Math.abs(amount) / 100).toFixed(2)} · ${reason}`,
+        url: '/dashboard/rewards',
+      });
+      await publish(target.id, 'wallet', { balanceCents: balance });
+      await writeModAction({
+        admin,
+        targetId: target.id,
+        action: 'credit',
+        reason,
+        meta: { amountCents: amount, balanceCents: balance },
+      });
+      return { ok: true, balanceCents: balance };
+    }
+
+    case 'set_role': {
+      if (admin.role !== 'owner') {
+        throw new HttpError(403, 'Only an owner can change roles.', 'forbidden');
+      }
+      const target = await requireTargetAccount(input.accountId);
+      if (target.id === admin.id) {
+        throw new HttpError(400, 'You cannot change your own role.', 'self_action');
+      }
+      if (target.role === 'owner' && input.role !== 'owner') {
+        const owners = await one<{ count: number }>(`select count(*)::int as count from accounts where role = 'owner'`);
+        if (Number(owners?.count ?? 0) <= 1) {
+          throw new HttpError(400, 'Promote another owner before demoting the last one.', 'last_owner');
+        }
+      }
+      await query(`update accounts set role = $2, updated_at = now() where id = $1`, [target.id, input.role]);
+      await writeModAction({ admin, targetId: target.id, action: 'set_role', meta: { role: input.role } });
+      return { ok: true, role: input.role };
+    }
+
+    case 'ban_ip': {
+      const ip = input.ip.trim();
+      if (!/^[0-9a-fA-F:.]{3,45}$/.test(ip)) {
+        throw new HttpError(400, 'Enter a valid IPv4 or IPv6 address.', 'bad_ip');
+      }
+      const reason = input.reason?.trim() || 'Offer policy violation';
+      const expires = input.hours && input.hours > 0
+        ? new Date(Date.now() + Math.min(input.hours, 24 * 365) * 3_600_000)
+        : null;
+      await query(
+        `insert into ip_bans (ip, reason, created_by, expires_at) values ($1, $2, $3, $4)
+         on conflict (ip) do update set reason = excluded.reason, created_by = excluded.created_by, expires_at = excluded.expires_at`,
+        [ip, reason, admin.id, expires],
+      );
+      clearIpBanCache(ip);
+      await writeModAction({ admin, action: 'ban_ip', reason, ip, meta: { expiresAt: expires?.toISOString() ?? null } });
+      if (admin.role !== 'owner') {
+        await raiseOwnerAlert({
+          kind: 'moderation',
+          severity: 'warning',
+          title: `IP ${ip} blocked by ${admin.username}`,
+          body: reason,
+          url: '/dashboard/admin/ip-bans',
+        });
+      }
+      return { ok: true, ip };
+    }
+
+    case 'unban_ip': {
+      const ip = input.ip.trim();
+      await query(`delete from ip_bans where ip = $1`, [ip]);
+      clearIpBanCache(ip);
+      await writeModAction({ admin, action: 'unban_ip', ip });
+      return { ok: true, ip };
+    }
+
+    default:
+      throw new HttpError(400, 'Unknown action.', 'unknown_action');
+  }
+}
+
+export const ADMIN_STATUS_LABEL = STATUS_LABEL;

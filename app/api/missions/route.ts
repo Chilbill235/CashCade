@@ -1,5 +1,5 @@
 import { handler, ok, readJson, assertSameOrigin } from '@/lib/api';
-import { requireAccount } from '@/lib/auth';
+import { requireAccount, assertNotFrozen } from '@/lib/auth';
 import { claimMission, getMissionState } from '@/lib/missions';
 import { rateLimit } from '@/lib/rate-limit';
 import { getWalletSnapshot } from '@/lib/wallet';
@@ -20,6 +20,7 @@ export async function POST(req: Request) {
   return handler(async () => {
     assertSameOrigin(req);
     const account = await requireAccount();
+    assertNotFrozen(account);
     await rateLimit(`mission:${account.id}`, 12, 300);
     const body = claimSchema.parse(await readJson(req));
     const result = await claimMission(account.id, body.key);

@@ -9,13 +9,21 @@ export const dynamic = 'force-dynamic';
 export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
   const account = await getSessionAccount();
   if (!account) redirect('/login?next=/dashboard');
+  if (account.status === 'banned') redirect('/suspended');
 
   const snapshot = await getWalletSnapshot(account.id);
 
   return (
     <LiveProvider initial={snapshot}>
       <DashboardShell
-        account={{ username: account.username, email: account.email, referralCode: account.referral_code }}
+        account={{
+          username: account.username,
+          email: account.email,
+          referralCode: account.referral_code,
+          role: account.role,
+          status: account.status,
+          statusReason: account.status_reason,
+        }}
       >
         {children}
       </DashboardShell>

@@ -6,7 +6,11 @@ import { publish } from '../realtime';
 import { logAudit, type Account } from '../auth';
 import { syncAchievements } from '../achievements';
 import { formatCents } from '../format';
+import { offerIpRisk, recordOfferEvent } from '../moderation';
+import { raiseOwnerAlert } from '../alerts';
 import { findOffer, requiredSeconds, type Offer } from './catalog';
+import { createAppInstallSession } from '../apps';
+import { createVideoSession } from '../video';
 
 export { findOffer };
 
@@ -42,7 +46,12 @@ export function evaluateSubmission(
   return { ok: true };
 }
 
-export async function startOffer(account: Account, offerSlug: string, source = 'web') {
+export async function startOffer(
+  account: Account,
+  offerSlug: string,
+  source = 'web',
+  context: { ip?: string; userAgent?: string } = {},
+) {
   const offer = findOffer(offerSlug);
   if (!offer) throw new HttpError(404, 'Offer not found.', 'offer_not_found');
 
@@ -69,14 +78,68 @@ export async function startOffer(account: Account, offerSlug: string, source = '
       [existing.id, source, offer.payoutCents],
     );
   } else {
-    await query(
+    // A double-click can fire two starts at once; the unique index keeps one
+    // row and the loser of the race falls through to the update path.
+    const inserted = await query<{ id: string }>(
       `insert into offer_progress (account_id, offer_id, status, source, payout_cents)
-       values ($1, $2, 'started', $3, $4)`,
+       values ($1, $2, 'started', $3, $4)
+       on conflict do nothing
+       returning id`,
       [account.id, offer.slug, source, offer.payoutCents],
     );
+    if (!inserted.length) {
+      await query(
+        `update offer_progress set status = 'started', started_at = now(), source = $3, payout_cents = $4
+          where account_id = $1 and offer_id = $2 and external_txn_id is null and status <> 'completed'`,
+        [account.id, offer.slug, source, offer.payoutCents],
+      );
+    }
   }
 
+  await recordOfferEvent({
+    accountId: account.id,
+    offerId: offer.slug,
+    kind: 'start',
+    ip: context.ip,
+    userAgent: context.userAgent,
+    meta: { source, kind: offer.kind ?? 'task' },
+  });
   await publish(account.id, 'offer_started', { slug: offer.slug, title: offer.title });
+
+  // App Store and video offers hand back a Cashcade-hosted tracking URL. The
+  // task itself is completed by those servers, never by a client claim.
+  if (offer.kind === 'app_store') {
+    const session = await createAppInstallSession({
+      accountId: account.id,
+      offer,
+      ip: context.ip,
+      userAgent: context.userAgent,
+    });
+    return {
+      startedAt: new Date().toISOString(),
+      payoutCents: offer.payoutCents,
+      trackingUrl: session.trackingUrl,
+      sessionToken: session.token,
+      verifySeconds: session.verifySeconds,
+    };
+  }
+
+  if (offer.kind === 'video') {
+    const session = await createVideoSession({
+      accountId: account.id,
+      offer,
+      ip: context.ip,
+      userAgent: context.userAgent,
+    });
+    return {
+      startedAt: new Date().toISOString(),
+      payoutCents: offer.payoutCents,
+      watchUrl: session.watchUrl,
+      requiredSeconds: session.requiredSeconds,
+      video: session.video,
+    };
+  }
+
   return { startedAt: new Date().toISOString(), payoutCents: offer.payoutCents };
 }
 
@@ -93,6 +156,14 @@ export async function submitOffer(input: {
 
   const verdict = evaluateSubmission(offer, input.answers ?? {}, Number(input.elapsedMs ?? 0));
   if (!verdict.ok) {
+    await recordOfferEvent({
+      accountId: input.account.id,
+      offerId: offer.slug,
+      kind: 'rejected',
+      ip: input.ip,
+      userAgent: input.userAgent,
+      meta: { reason: verdict.reason },
+    });
     await logAudit(input.account.id, 'offer_rejected', {
       ip: input.ip,
       userAgent: input.userAgent,
@@ -203,6 +274,32 @@ export async function submitOffer(input: {
     url: '/dashboard/rewards',
     icon: offer.glyph,
   });
+
+  const sameNetworkAccounts = input.ip ? await offerIpRisk(input.account.id, offer.slug, input.ip) : 0;
+  await recordOfferEvent({
+    accountId: input.account.id,
+    offerId: offer.slug,
+    kind: sameNetworkAccounts > 0 ? 'fraud_flag' : 'complete',
+    ip: input.ip,
+    userAgent: input.userAgent,
+    meta: { payoutCents: offer.payoutCents, sameNetworkAccounts },
+  });
+  if (sameNetworkAccounts > 0) {
+    // Shared connections are common (families, campuses), so this raises the
+    // risk score and surfaces in the owner console instead of auto-banning.
+    await query(`update accounts set risk_score = risk_score + 10, updated_at = now() where id = $1`, [
+      input.account.id,
+    ]).catch(() => undefined);
+    await raiseOwnerAlert({
+      kind: 'fraud',
+      severity: 'warning',
+      title: `Shared-network offer · ${offer.title}`,
+      body: `${input.account.username} completed ${offer.slug} from ${input.ip}, which ${sameNetworkAccounts} other account${sameNetworkAccounts === 1 ? '' : 's'} used in the last 24h.`,
+      url: '/dashboard/admin/reports',
+      accountId: input.account.id,
+      dedupeKey: `fraud:${input.ip}:${offer.slug}:${new Date().toISOString().slice(0, 10)}`,
+    });
+  }
 
   await publish(input.account.id, 'offer_completed', {
     slug: offer.slug,

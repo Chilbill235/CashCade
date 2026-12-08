@@ -201,11 +201,22 @@ export default function RewardsPage() {
 
           <div className="card p-5">
             <p className="label">Cashout rule</p>
-            <p className="num mt-2 text-xl font-semibold text-white">{formatCents(snapshot.cashoutRule.minCents)} minimum</p>
+            <p className="num mt-2 text-xl font-semibold text-white">
+              {snapshot.cashoutRule.ownerBypass ? 'No minimum' : `${formatCents(snapshot.cashoutRule.minCents)} minimum`}
+            </p>
             <p className="mt-1 text-[11px] leading-relaxed text-slate-500">{snapshot.cashoutRule.detail}</p>
             <div className="mt-3">
               <Progress
-                value={Math.min(100, Math.round((snapshot.balanceCents / Math.max(1, snapshot.cashoutRule.minCents)) * 100))}
+                value={
+                  snapshot.cashoutRule.ownerBypass
+                    ? snapshot.balanceCents > 0
+                      ? 100
+                      : 0
+                    : Math.min(
+                        100,
+                        Math.round((snapshot.balanceCents / Math.max(1, snapshot.cashoutRule.minCents)) * 100),
+                      )
+                }
               />
             </div>
           </div>

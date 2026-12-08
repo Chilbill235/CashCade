@@ -42,8 +42,12 @@ export default function DashboardOverview() {
 
   const rule = snapshot.cashoutRule;
   const balance = snapshot.balanceCents;
-  const ready = balance >= rule.minCents;
-  const progress = Math.min(100, Math.round((balance / Math.max(1, rule.minCents)) * 100));
+  const ready = rule.ownerBypass ? balance > 0 : balance >= rule.minCents;
+  const progress = rule.ownerBypass
+    ? balance > 0
+      ? 100
+      : 0
+    : Math.min(100, Math.round((balance / Math.max(1, rule.minCents)) * 100));
   const quick = offers
     .filter((offer) => !offer.completed && !offer.locked)
     .sort((a, b) => b.payoutCents - a.payoutCents)
@@ -92,14 +96,23 @@ export default function DashboardOverview() {
               </div>
               <span className={`pill ${ready ? 'border-mint-400/30 bg-mint-400/10 text-mint-300' : 'border-white/10 bg-white/[0.04] text-slate-400'}`}>
                 <Target className="h-3 w-3" />
-                {ready ? 'cashout ready' : `${formatCents(rule.minCents - balance)} to unlock`}
+                {ready
+                  ? 'cashout ready'
+                  : rule.ownerBypass
+                    ? 'no balance yet'
+                    : `${formatCents(rule.minCents - balance)} to unlock`}
               </span>
             </div>
 
             <div className="mt-6">
               <div className="flex items-center justify-between text-[11px]">
                 <span className="text-slate-400">
-                  {rule.firstCashout ? 'First cashout minimum' : '5% earnings minimum'} · {formatCents(rule.minCents)}
+                  {rule.ownerBypass
+                    ? 'No minimum · owner account'
+                    : rule.firstCashout
+                      ? 'First cashout minimum'
+                      : '5% earnings minimum'}{' '}
+                  {!rule.ownerBypass && `· ${formatCents(rule.minCents)}`}
                 </span>
                 <span className="num text-slate-500">{progress}%</span>
               </div>

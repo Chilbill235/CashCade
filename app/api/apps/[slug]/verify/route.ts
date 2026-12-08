@@ -1,0 +1,86 @@
+import { z } from 'zod';
+import { handler, ok, readJson, assertSameOrigin, clientIp, userAgent, HttpError } from '@/lib/api';
+import { requireAccount, assertNotFrozen } from '@/lib/auth';
+import { assertIpAllowed } from '@/lib/moderation';
+import { findOffer } from '@/lib/offers/catalog';
+import { getAppSessionForAccount, markAppSessionVerified, publicAppSession } from '@/lib/apps';
+import { submitOffer } from '@/lib/offers/service';
+import { getWalletSnapshot } from '@/lib/wallet';
+import { one } from '@/lib/db';
+import { rateLimit } from '@/lib/rate-limit';
+import { raiseOwnerAlert } from '@/lib/alerts';
+import { formatCents } from '@/lib/format';
+
+export const dynamic = 'force-dynamic';
+
+const schema = z.object({ token: z.string().trim().min(10).max(200) });
+
+export async function POST(req: Request, { params }: { params: Promise<{ slug: string }> }) {
+  return handler(async () => {
+    assertSameOrigin(req);
+    const account = await requireAccount();
+    assertNotFrozen(account);
+    const ip = clientIp(req);
+    await assertIpAllowed(ip);
+    await rateLimit(`app-verify:${account.id}`, 20, 600);
+
+    const { slug } = await params;
+    const offer = findOffer(slug);
+    if (!offer || offer.kind !== 'app_store') {
+      throw new HttpError(404, 'This is not a tracked App Store offer.', 'not_found');
+    }
+
+    const body = schema.parse(await readJson(req));
+    const session = await getAppSessionForAccount(account.id, slug, body.token);
+    if (!session) throw new HttpError(404, 'Install session not found. Start the offer again.', 'session_not_found');
+
+    if (session.verified_at) {
+      return ok({ alreadyVerified: true, session: publicAppSession(session) });
+    }
+    if (!session.clicked_at) {
+      throw new HttpError(
+        425,
+        'Open the tracked App Store link first. The install is only counted after the store redirect.',
+        'store_not_opened',
+      );
+    }
+
+    const verifySeconds = Math.max(10, offer.verifySeconds ?? 30);
+    const timing = await one<{ elapsed: number }>(
+      `select extract(epoch from (now() - clicked_at))::float8 as elapsed
+         from app_install_sessions where id = $1`,
+      [session.id],
+    );
+    const elapsedSeconds = Math.max(0, Number(timing?.elapsed ?? 0));
+    if (elapsedSeconds < verifySeconds) {
+      throw new HttpError(
+        425,
+        `Give the App Store ${Math.ceil(verifySeconds - elapsedSeconds)} more seconds, then verify.`,
+        'verify_too_soon',
+      );
+    }
+
+    const result = await submitOffer({
+      account,
+      offerSlug: slug,
+      answers: {},
+      elapsedMs: Math.round(Math.max(elapsedSeconds, verifySeconds) * 1000),
+      ip,
+      userAgent: userAgent(req),
+    });
+
+    await markAppSessionVerified(session.id);
+    await raiseOwnerAlert({
+      kind: 'app_install',
+      severity: 'success',
+      title: `App install verified · ${offer.brand}`,
+      body: `${account.username} completed the tracked ${offer.brand} install for ${formatCents(offer.payoutCents)}.`,
+      url: '/dashboard/admin/users',
+      accountId: account.id,
+      dedupeKey: `app-verify:${session.id}`,
+    });
+
+    const snapshot = await getWalletSnapshot(account.id);
+    return ok({ result, snapshot, session: publicAppSession({ ...session, verified_at: new Date() }) });
+  });
+}

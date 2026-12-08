@@ -10,6 +10,7 @@ import {
   Radio,
   Settings,
   ShieldCheck,
+  ShieldHalf,
   Smartphone,
   Target,
   Trophy,
@@ -20,7 +21,8 @@ export type NavItem = {
   label: string;
   icon: typeof LayoutDashboard;
   exact?: boolean;
-  badge?: 'unread' | 'pending' | 'daily';
+  badge?: 'unread' | 'pending' | 'daily' | 'owner-alerts';
+  ownerOnly?: boolean;
 };
 
 export type NavGroup = { label: string; items: NavItem[] };
@@ -62,7 +64,25 @@ export const NAV_GROUPS: NavGroup[] = [
   },
 ];
 
-export const ALL_NAV = NAV_GROUPS.flatMap((group) => group.items);
+/**
+ * One entry, so the sidebar still fits every account link. The console itself
+ * carries the Users / Reports / IP bans / Mod log tabs.
+ * Only rendered for owner/moderator roles.
+ */
+export const OWNER_NAV: NavGroup = {
+  label: 'Owner',
+  items: [{ href: '/dashboard/admin', label: 'Owner console', icon: ShieldHalf, ownerOnly: true, badge: 'owner-alerts' }],
+};
+
+export const ALL_NAV = [...NAV_GROUPS, OWNER_NAV].flatMap((group) => group.items);
+
+export function canAccessAdmin(role?: string | null) {
+  return role === 'owner' || role === 'mod';
+}
+
+export function navGroupsFor(role?: string | null): NavGroup[] {
+  return canAccessAdmin(role) ? [...NAV_GROUPS, OWNER_NAV] : NAV_GROUPS;
+}
 
 export function isNavActive(pathname: string, href: string, exact?: boolean) {
   return exact ? pathname === href : pathname === href || pathname.startsWith(`${href}/`);

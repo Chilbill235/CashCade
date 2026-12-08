@@ -17,6 +17,7 @@ import { publish } from './realtime';
 import { formatCents, shortId } from './format';
 import type { WithdrawalDetailView, WithdrawalEventView, WithdrawalView } from './view-types';
 import { receiptToken } from './receipt';
+import { raiseOwnerAlert } from './alerts';
 
 export function mapWithdrawal(row: any): WithdrawalView {
   const currency = currencyByCode(row.currency);
@@ -203,6 +204,15 @@ export async function requestWithdrawal(input: {
   const withdrawalId = prepared.withdrawal.id as string;
   let warning: string | null = null;
 
+  await raiseOwnerAlert({
+    kind: 'cashout',
+    severity: amountCents >= 10_000 ? 'warning' : 'info',
+    title: `Cashout request · ${formatCents(amountCents)}`,
+    body: `${input.account.username} requested ${currency.ticker} (${currency.network}). Balance after: ${formatCents(prepared.balance)}.`,
+    url: `/dashboard/withdrawals/${withdrawalId}`,
+    accountId: input.account.id,
+  });
+
   try {
     const payout = await createPayout({
       amountCents,
@@ -316,6 +326,15 @@ async function failAndRefund(withdrawalId: string, accountId: string, amountCent
     body: `${formatCents(amountCents)} was returned to your balance. ${reason.slice(0, 160)}`,
     url: `/dashboard/withdrawals/${withdrawalId}`,
     priority: 'high',
+  });
+  await raiseOwnerAlert({
+    kind: 'payout_failed',
+    severity: 'critical',
+    title: `Payout failed · ${formatCents(amountCents)} refunded`,
+    body: reason.slice(0, 300),
+    url: `/dashboard/withdrawals/${withdrawalId}`,
+    accountId,
+    dedupeKey: `payout-failed:${withdrawalId}`,
   });
   await publish(accountId, 'withdrawal_failed', { id: withdrawalId, reason });
 }

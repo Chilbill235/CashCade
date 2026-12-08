@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 import { AuthForm } from '@/components/auth/auth-form';
 import { getSessionAccount } from '@/lib/auth';
+import { googleConfigured } from '@/lib/google';
 
 export const metadata: Metadata = { title: 'Create account' };
 export const dynamic = 'force-dynamic';
@@ -24,7 +25,7 @@ export default async function SignupPage({
           No card, no subscription. First crypto cashout unlocks at $10.00.
         </p>
       </div>
-      <AuthForm mode="signup" referral={ref} nextPath={next} />
+      <AuthForm mode="signup" referral={ref} nextPath={next} googleEnabled={googleConfigured()} />
     </div>
   );
 }

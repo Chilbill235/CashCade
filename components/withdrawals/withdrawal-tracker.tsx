@@ -13,8 +13,9 @@ import {
   Wallet,
 } from 'lucide-react';
 import { useLive } from '@/components/live-provider';
+import { CryptoIcon } from '@/components/crypto-icon';
 import { Badge, CopyField, StatusPill } from '@/components/ui';
-import { WITHDRAWAL_STEPS, statusMeta } from '@/lib/currencies';
+import { WITHDRAWAL_STEPS, currencyIconPath, statusMeta } from '@/lib/currencies';
 import { formatCents, formatDateTime, relativeTime } from '@/lib/format';
 import type { WithdrawalDetailView } from '@/lib/view-types';
 
@@ -106,7 +107,14 @@ export function WithdrawalTracker({ id }: { id: string }) {
                 <div>
                   <p className="label">Withdrawal #{withdrawal.shortId}</p>
                   <p className="num mt-2 text-4xl font-semibold text-white">{formatCents(withdrawal.amountCents)}</p>
-                  <p className="mt-1 text-sm text-slate-400">
+                  <p className="mt-1 flex items-center gap-1.5 text-sm text-slate-400">
+                    {currencyIconPath(withdrawal.currency) && (
+                      <CryptoIcon
+                        src={currencyIconPath(withdrawal.currency)!}
+                        alt={`${withdrawal.ticker} logo`}
+                        size={18}
+                      />
+                    )}
                     {withdrawal.ticker} · {withdrawal.network}
                     {withdrawal.demo ? ' · demo engine' : ' · NOWPayments'}
                   </p>

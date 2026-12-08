@@ -1,5 +1,6 @@
 import { handler, ok, readJson, assertSameOrigin, clientIp } from '@/lib/api';
-import { requireAccount } from '@/lib/auth';
+import { requireAccount, assertNotFrozen } from '@/lib/auth';
+import { assertIpAllowed } from '@/lib/moderation';
 import { cashoutSchema } from '@/lib/validation';
 import { requestWithdrawal } from '@/lib/withdrawals';
 import { rateLimit } from '@/lib/rate-limit';
@@ -26,6 +27,8 @@ export async function GET() {
         name: currency.name,
         network: currency.network,
         icon: currency.icon,
+        iconPath: currency.iconPath,
+        brand: currency.brand,
         addressHint: currency.addressHint,
         minCents: currency.minCents,
         feeCents: currency.feeCents,
@@ -39,7 +42,13 @@ export async function POST(req: Request) {
   return handler(async () => {
     assertSameOrigin(req);
     const account = await requireAccount();
-    await rateLimit(`cashout:${account.id}`, 5, 300);
+    assertNotFrozen(account);
+    await assertIpAllowed(clientIp(req));
+    // Owners are exempt from the per-account payout throttle: they can cash
+    // out whenever they want. Balance and IP checks still apply.
+    if (account.role !== 'owner') {
+      await rateLimit(`cashout:${account.id}`, 5, 300);
+    }
     const body = cashoutSchema.parse(await readJson(req));
 
     const result = await requestWithdrawal({

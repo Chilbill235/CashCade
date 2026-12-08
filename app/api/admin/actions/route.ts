@@ -1,0 +1,54 @@
+import { z } from 'zod';
+import { handler, ok, readJson, assertSameOrigin, HttpError } from '@/lib/api';
+import { requireModerator } from '@/lib/auth';
+import { runAdminAction, type AdminActionInput } from '@/lib/admin';
+import { rateLimit } from '@/lib/rate-limit';
+import { getAdminSummary } from '@/lib/admin';
+
+export const dynamic = 'force-dynamic';
+
+const schema = z.object({
+  action: z.enum([
+    'ban',
+    'freeze',
+    'unban',
+    'unfreeze',
+    'revoke_sessions',
+    'credit',
+    'set_role',
+    'ban_ip',
+    'unban_ip',
+  ]),
+  accountId: z.string().uuid().optional(),
+  reason: z.string().trim().max(300).optional(),
+  amountCents: z.number().int().min(-10_000_000).max(10_000_000).optional(),
+  role: z.enum(['user', 'mod', 'owner']).optional(),
+  ip: z.string().trim().max(45).optional(),
+  hours: z.number().int().min(0).max(8760).optional(),
+});
+
+export async function POST(req: Request) {
+  return handler(async () => {
+    assertSameOrigin(req);
+    const admin = await requireModerator();
+    await rateLimit(`admin-action:${admin.id}`, 40, 300);
+    const body = schema.parse(await readJson(req));
+
+    const needsAccount = ['ban', 'freeze', 'unban', 'unfreeze', 'revoke_sessions', 'credit', 'set_role'];
+    if (needsAccount.includes(body.action) && !body.accountId) {
+      throw new HttpError(400, 'Pick an account first.', 'account_required');
+    }
+    if (body.action === 'credit' && typeof body.amountCents !== 'number') {
+      throw new HttpError(400, 'Enter an amount.', 'amount_required');
+    }
+    if (body.action === 'set_role' && !body.role) {
+      throw new HttpError(400, 'Pick a role.', 'role_required');
+    }
+    if (body.action === 'ban_ip' || body.action === 'unban_ip') {
+      if (!body.ip) throw new HttpError(400, 'Enter an IP address.', 'ip_required');
+    }
+
+    const result = await runAdminAction(admin, body as AdminActionInput);
+    return ok({ result, summary: await getAdminSummary('', admin.role) });
+  });
+}

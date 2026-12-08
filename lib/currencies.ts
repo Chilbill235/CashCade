@@ -3,7 +3,12 @@ export type CurrencyOption = {
   name: string;
   network: string;
   ticker: string;
+  /** Glyph fallback for text-only surfaces (emails, plain-text receipts). */
   icon: string;
+  /** Official coin mark served from /public/crypto. */
+  iconPath: string;
+  /** Brand color, used for icon rings and selected states. */
+  brand: string;
   decimals: number;
   addressPattern: RegExp;
   addressHint: string;
@@ -24,6 +29,8 @@ export const CURRENCIES: CurrencyOption[] = [
     name: 'Tether USD',
     network: 'TRC20',
     icon: '₮',
+    iconPath: '/crypto/usdt.svg',
+    brand: '#26A17B',
     decimals: 6,
     addressPattern: /^T[1-9A-HJ-NP-Za-km-z]{33}$/,
     addressHint: 'Starts with T, 34 characters',
@@ -38,6 +45,8 @@ export const CURRENCIES: CurrencyOption[] = [
     name: 'Tether USD',
     network: 'ERC20',
     icon: '₮',
+    iconPath: '/crypto/usdt.svg',
+    brand: '#26A17B',
     decimals: 6,
     addressPattern: evm,
     addressHint: '0x followed by 40 hex characters',
@@ -52,6 +61,8 @@ export const CURRENCIES: CurrencyOption[] = [
     name: 'Bitcoin',
     network: 'Bitcoin',
     icon: '₿',
+    iconPath: '/crypto/btc.svg',
+    brand: '#F7931A',
     decimals: 8,
     addressPattern: /^(bc1[a-zA-HJ-NP-Z0-9]{25,62}|[13][a-km-zA-HJ-NP-Z1-9]{25,34})$/,
     addressHint: 'bc1… or legacy 1…/3… address',
@@ -66,6 +77,8 @@ export const CURRENCIES: CurrencyOption[] = [
     name: 'Ethereum',
     network: 'Ethereum',
     icon: 'Ξ',
+    iconPath: '/crypto/eth.svg',
+    brand: '#627EEA',
     decimals: 18,
     addressPattern: evm,
     addressHint: '0x followed by 40 hex characters',
@@ -80,6 +93,8 @@ export const CURRENCIES: CurrencyOption[] = [
     name: 'Litecoin',
     network: 'Litecoin',
     icon: 'Ł',
+    iconPath: '/crypto/ltc.svg',
+    brand: '#345D9D',
     decimals: 8,
     addressPattern: /^(ltc1[a-z0-9]{25,62}|[LM3][a-km-zA-HJ-NP-Z1-9]{26,33})$/,
     addressHint: 'ltc1… or L…/M… address',
@@ -94,6 +109,8 @@ export const CURRENCIES: CurrencyOption[] = [
     name: 'Solana',
     network: 'Solana',
     icon: '◎',
+    iconPath: '/crypto/sol.svg',
+    brand: '#9945FF',
     decimals: 9,
     addressPattern: /^[1-9A-HJ-NP-Za-km-z]{32,44}$/,
     addressHint: 'Base58, 32–44 characters',
@@ -108,6 +125,8 @@ export const CURRENCIES: CurrencyOption[] = [
     name: 'Dogecoin',
     network: 'Dogecoin',
     icon: 'Ð',
+    iconPath: '/crypto/doge.svg',
+    brand: '#C2A633',
     decimals: 8,
     addressPattern: /^D[5-9A-HJ-NP-U][1-9A-HJ-NP-Za-km-z]{32}$/,
     addressHint: 'Starts with D, 34 characters',
@@ -122,6 +141,8 @@ export const CURRENCIES: CurrencyOption[] = [
     name: 'TRON',
     network: 'TRON',
     icon: '◈',
+    iconPath: '/crypto/trx.svg',
+    brand: '#EB0029',
     decimals: 6,
     addressPattern: /^T[1-9A-HJ-NP-Za-km-z]{33}$/,
     addressHint: 'Starts with T, 34 characters',
@@ -136,6 +157,8 @@ export const CURRENCIES: CurrencyOption[] = [
     name: 'BNB',
     network: 'BSC',
     icon: '⬡',
+    iconPath: '/crypto/bnb.svg',
+    brand: '#F3BA2F',
     decimals: 8,
     addressPattern: evm,
     addressHint: '0x followed by 40 hex characters',
@@ -150,6 +173,8 @@ export const CURRENCIES: CurrencyOption[] = [
     name: 'USD Coin',
     network: 'Solana',
     icon: '$',
+    iconPath: '/crypto/usdc.svg',
+    brand: '#2775CA',
     decimals: 6,
     addressPattern: /^[1-9A-HJ-NP-Za-km-z]{32,44}$/,
     addressHint: 'Base58, 32–44 characters',
@@ -162,6 +187,11 @@ export const CURRENCIES: CurrencyOption[] = [
 
 export function currencyByCode(code: string): CurrencyOption | undefined {
   return CURRENCIES.find((currency) => currency.code === code.toLowerCase());
+}
+
+/** Logo path for a stored currency code; null when the code is unknown. */
+export function currencyIconPath(code: string): string | null {
+  return currencyByCode(code)?.iconPath ?? null;
 }
 
 export function explorerFor(code: string, hash: string): string | null {
