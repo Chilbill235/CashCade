@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Apple,
   ArrowRight,
@@ -42,6 +42,7 @@ export function AppInstallPanel({ offer }: { offer: PublicOffer }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<CreditResult | null>(null);
+  const autoVerifyTried = useRef(false);
 
   const applySession = useCallback((payload: SessionPayload) => {
     if (!payload.session.clickedAt) return;
@@ -68,11 +69,29 @@ export function AppInstallPanel({ offer }: { offer: PublicOffer }) {
   useEffect(() => {
     if (!verifyAt || result) return;
     const timer = setInterval(() => setNow(Date.now()), 500);
-    return () => clearInterval(timer);
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') setNow(Date.now());
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('focus', onVisible);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('focus', onVisible);
+    };
   }, [verifyAt, result]);
 
   const remaining = verifyAt ? Math.max(0, Math.ceil((verifyAt - now) / 1000)) : 0;
   const canVerify = Boolean(token && opened && verifyAt && now >= verifyAt) && !result;
+
+  // No manual claim needed: the moment the server-timed window has elapsed and
+  // the tab is back in view, verification runs by itself.
+  useEffect(() => {
+    if (!canVerify || autoVerifyTried.current) return;
+    if (document.visibilityState === 'hidden') return;
+    autoVerifyTried.current = true;
+    void verify();
+  }, [canVerify]);
 
   async function start() {
     setBusy(true);
@@ -121,7 +140,7 @@ export function AppInstallPanel({ offer }: { offer: PublicOffer }) {
         setResult(data.result as CreditResult);
         localStorage.removeItem(storageKey(offer.slug));
         await refresh();
-        toast(`+${formatCents(data.result.payoutCents)} credited`, 'success', 'Install verified');
+        toast(`+${formatCents(data.result.payoutCents)} credited`, 'success', 'Install verified', undefined, `offer-credit:${offer.slug}`);
       }
     } catch {
       setError('Network error while verifying.');
@@ -172,7 +191,7 @@ export function AppInstallPanel({ offer }: { offer: PublicOffer }) {
         {[
           ['Open the tracked link', 'Cashcade logs the click and sends you to the real App Store listing.'],
           ['Install and open the app', `Keep it installed and open it once. Verification unlocks after ${offer.verifySeconds ?? 30}s.`],
-          ['Return and verify', 'Come back to this tab and press verify. The credit lands instantly.'],
+          ['Return — it verifies itself', 'Come back to this tab. The return window is checked by the server and the credit lands automatically.'],
         ].map(([title, body], index) => (
           <li key={title} className="flex gap-2.5">
             <span className="grid h-5 w-5 shrink-0 place-items-center rounded-md bg-mint-400/15 text-[10px] font-semibold text-mint-300">
@@ -208,7 +227,9 @@ export function AppInstallPanel({ offer }: { offer: PublicOffer }) {
               Verifying unlocks in <span className="num text-gold">{remaining}s</span>
             </span>
           ) : (
-            <span className="text-mint-300">Ready to verify — press the button below.</span>
+            <span className="text-mint-300">
+              {busy ? 'Verifying automatically…' : 'Auto-verified on return — press the button below if it stalled.'}
+            </span>
           )}
         </div>
       )}
@@ -243,8 +264,9 @@ export function AppInstallPanel({ offer }: { offer: PublicOffer }) {
 
       <p className="mt-3 flex items-start gap-1.5 text-[10px] leading-relaxed text-slate-600">
         <ShieldCheck className="mt-0.5 h-3 w-3 shrink-0" />
-        Apple does not share install receipts with websites. Completion is verified by the tracked redirect, the
-        server-timed return window and your signed install session — not a client-side claim.
+        Apple does not share install receipts with websites. Completion is verified automatically by the tracked
+        redirect and server-timed return, or instantly by a signed postback when the app brand or its attribution
+        partner is connected. It is never a client-side claim.
       </p>
     </div>
   );

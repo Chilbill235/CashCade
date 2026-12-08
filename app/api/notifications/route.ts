@@ -1,7 +1,7 @@
 import { handler, ok, readJson, assertSameOrigin } from '@/lib/api';
 import { requireAccount } from '@/lib/auth';
 import { getNotifications, getUnreadCount, notificationView } from '@/lib/wallet';
-import { markNotificationsRead } from '@/lib/notify';
+import { clearNotifications, markNotificationsRead } from '@/lib/notify';
 import { z } from 'zod';
 
 export const dynamic = 'force-dynamic';
@@ -25,6 +25,15 @@ export async function PATCH(req: Request) {
     const body = patchSchema.parse(await readJson(req).catch(() => ({})));
     const count = await markNotificationsRead(account.id, body.all ? undefined : body.ids);
     return ok({ ok: true, count, unread: await getUnreadCount(account.id) });
+  });
+}
+
+export async function DELETE(req: Request) {
+  return handler(async () => {
+    assertSameOrigin(req);
+    const account = await requireAccount();
+    const count = await clearNotifications(account.id);
+    return ok({ ok: true, count, unread: 0 });
   });
 }
 

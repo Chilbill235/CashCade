@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
-import { Bell, BellRing, CheckCheck, CheckCircle2, ExternalLink, Loader2, Send, Settings2, Smartphone, Sparkles, XCircle } from 'lucide-react';
+import { Bell, BellRing, CheckCheck, CheckCircle2, ExternalLink, Loader2, Send, Settings2, Smartphone, Sparkles, Trash2, XCircle } from 'lucide-react';
 import { useLive } from '@/components/live-provider';
 import { Badge, Empty } from '@/components/ui';
 import { PushToggle } from '@/components/push-toggle';
@@ -27,6 +27,7 @@ export default function NotificationsPage() {
   } | null>(null);
   const [sending, setSending] = useState<string | null>(null);
   const [pushMessage, setPushMessage] = useState<string | null>(null);
+  const [clearing, setClearing] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -90,6 +91,18 @@ export default function NotificationsPage() {
     toast('All notifications marked read.', 'success');
   }
 
+  async function clearAll() {
+    setClearing(true);
+    try {
+      await fetch('/api/notifications', { method: 'DELETE' });
+      setNotifications([]);
+      await refresh();
+      toast('Notifications cleared.', 'info');
+    } finally {
+      setClearing(false);
+    }
+  }
+
   async function markOne(id: string) {
     await fetch('/api/notifications', {
       method: 'PATCH',
@@ -121,6 +134,16 @@ export default function NotificationsPage() {
             <Settings2 className="h-3.5 w-3.5" />
             Preferences
           </Link>
+          <button
+            type="button"
+            onClick={clearAll}
+            disabled={clearing || (notifications?.length ?? 0) === 0}
+            className="btn-ghost btn-sm"
+            title="Delete all notifications"
+          >
+            <Trash2 className="h-3.5 w-3.5" />
+            {clearing ? 'Clearing…' : 'Clear all'}
+          </button>
           <button type="button" onClick={markAll} className="btn-primary btn-sm">
             <CheckCheck className="h-3.5 w-3.5" />
             Mark all read

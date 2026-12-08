@@ -55,6 +55,8 @@ export function PwaTracker() {
             `+$${(Number(data.awardedCents) / 100).toFixed(2)} install bonus credited`,
             'success',
             'App install tracked',
+            undefined,
+            'pwa-install-bonus',
           );
           await refresh();
         }

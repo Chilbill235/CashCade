@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
-import { Bell, CheckCheck, Sparkles } from 'lucide-react';
+import { Bell, CheckCheck, Sparkles, Trash2 } from 'lucide-react';
 import { useLive } from '@/components/live-provider';
 import { relativeTime } from '@/lib/format';
 
@@ -19,6 +19,7 @@ export function NotificationBell() {
   const { snapshot, refresh } = useLive();
   const [open, setOpen] = useState(false);
   const container = useRef<HTMLDivElement>(null);
+  const [clearing, setClearing] = useState(false);
   const unread = snapshot.stats.unread;
 
   useEffect(() => {
@@ -43,6 +44,16 @@ export function NotificationBell() {
       body: JSON.stringify({ all: true }),
     }).catch(() => undefined);
     await refresh();
+  }
+
+  async function clearAll() {
+    setClearing(true);
+    try {
+      await fetch('/api/notifications', { method: 'DELETE' }).catch(() => undefined);
+      await refresh();
+    } finally {
+      setClearing(false);
+    }
   }
 
   return (
@@ -74,14 +85,28 @@ export function NotificationBell() {
                 </span>
               )}
             </div>
-            <button
-              type="button"
-              onClick={markAll}
-              className="flex items-center gap-1 text-[11px] text-slate-400 transition hover:text-mint-300"
-            >
-              <CheckCheck className="h-3 w-3" />
-              Mark read
-            </button>
+            <div className="flex items-center gap-2.5">
+              <button
+                type="button"
+                onClick={markAll}
+                disabled={unread === 0}
+                className="flex items-center gap-1 text-[11px] text-slate-400 transition hover:text-mint-300 disabled:opacity-40"
+              >
+                <CheckCheck className="h-3 w-3" />
+                Mark read
+              </button>
+              <button
+                type="button"
+                onClick={clearAll}
+                disabled={clearing || snapshot.notifications.length === 0}
+                className="flex items-center gap-1 text-[11px] text-slate-400 transition hover:text-coral disabled:opacity-40"
+                aria-label="Clear all notifications"
+                title="Delete all notifications"
+              >
+                <Trash2 className="h-3 w-3" />
+                {clearing ? 'Clearing…' : 'Clear'}
+              </button>
+            </div>
           </div>
 
           <div className="max-h-80 overflow-y-auto overscroll-contain">

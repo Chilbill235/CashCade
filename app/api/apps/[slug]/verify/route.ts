@@ -69,7 +69,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ slug: s
       userAgent: userAgent(req),
     });
 
-    await markAppSessionVerified(session.id);
+    const verifiedAt = await markAppSessionVerified(session.id);
     await raiseOwnerAlert({
       kind: 'app_install',
       severity: 'success',
@@ -81,6 +81,11 @@ export async function POST(req: Request, { params }: { params: Promise<{ slug: s
     });
 
     const snapshot = await getWalletSnapshot(account.id);
-    return ok({ result, snapshot, session: publicAppSession({ ...session, verified_at: new Date() }) });
+    return ok({
+      result,
+      snapshot,
+      // Use the database timestamp, not Node's clock (Neon can run ahead).
+      session: publicAppSession({ ...session, verified_at: verifiedAt ?? new Date() }),
+    });
   });
 }

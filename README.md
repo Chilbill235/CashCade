@@ -59,9 +59,9 @@ Built as a single Next.js 15 (App Router) app on **Neon Postgres** — deploys t
 **Real App Store installs & PWA tracking**
 - Four real App Store listings are offers: Tinder, Frenzy, Trump Accounts and Claude
 - `POST /api/offers/:slug/start` issues a per-account install session and a Cashcade `/go/app/<token>` URL; that redirect records the click before leaving for `apps.apple.com`
-- Verification requires the tracked click plus a server-timed return window (30s by default), then credits once through the normal ledger. Re-verifying a session cannot double-pay
+- Verification runs automatically when the user returns after the server-timed window (30s by default), then credits once through the normal ledger. Re-verifying a session cannot double-pay
 - Installed PWA is detected from `display-mode: standalone` / `navigator.standalone` and `appinstalled`. Installs and opens are stored per device (`pwa_devices`); the first install pays a one-time **$0.50** bonus, even if the user installed before signing in
-- Apple exposes no install receipts to websites. App Store completion is verified from the tracked redirect, server-timed return and signed session; swap in an MMP/Apple Search Ads postback for platform-level attribution
+- Signed partner postbacks (`GET/POST /api/postback/app`) confirm an install automatically the moment the app brand or its MMP reports it. Apple exposes no install receipts to websites, so without a connected partner the fallback is the tracked redirect + server-timed return + signed session
 
 **Tracked video offer**
 - The site picks a random video and opens its own `/watch/<token>` page (YouTube IFrame API)
@@ -138,6 +138,7 @@ Copy the three printed values into `.env` (and into Vercel). Push is optional: t
 | `APP_URL` | yes | Public origin, used for absolute tracking/payout URLs |
 | `SESSION_SECRET` | yes | Session hashing + HMAC signing (16+ chars) |
 | `POSTBACK_SECRET` | yes | HMAC secret shared with offer partners |
+| `APP_POSTBACK_SECRET` | for auto app installs | HMAC secret for partner-confirmed App Store installs |
 | `CRON_SECRET` | for scheduled jobs | Bearer token for `/api/cron/push` and `/api/cron/payouts` (Vercel Cron) |
 | `NOWPAYMENTS_API_KEY` | for live payouts | NOWPayments API key |
 | `NOWPAYMENTS_PAYOUT_TOKEN` | for live payouts | Payout verification token |
@@ -192,7 +193,7 @@ Implemented in `lib/wallet.ts#computeCashoutRule` and enforced server-side insid
 | `POST /api/offers/:slug/start` `complete` | Verified task flow |
 | `GET/POST /api/cashout` | Rules + create withdrawal |
 | `GET /api/withdrawals`, `GET /api/withdrawals/:id` | Payout list + live tracker |
-| `GET/PATCH /api/notifications` | Centre + mark read |
+| `GET/PATCH/DELETE /api/notifications` | Centre, mark read, clear all |
 | `GET/PATCH /api/prefs`, `PUT /api/prefs` | Preferences + profile |
 | `GET/POST/DELETE /api/push/subscribe` | Device subscriptions |
 | `POST /api/push/test` | Test delivery |
@@ -202,7 +203,8 @@ Implemented in `lib/wallet.ts#computeCashoutRule` and enforced server-side insid
 | `GET /api/apps/overview` | PWA devices, tracked offers, app events |
 | `POST /api/apps/pwa` | Install/open reporting + install bonus |
 | `GET /api/apps/:slug/session` | Install session status + server-issued countdown |
-| `POST /api/apps/:slug/verify` | Verify a tracked App Store install |
+| `POST /api/apps/:slug/verify` | Verify a tracked App Store install (the UI does this automatically on return) |
+| `GET/POST /api/postback/app` | Signed partner install confirmation |
 | `GET /go/app/:token` | Tracked App Store redirect (logs click, 302) |
 | `POST /api/watch/:token` | Video heartbeat + automatic credit |
 | `GET/POST /api/admin/alerts` | Owner alert feed + mark read |
@@ -255,6 +257,15 @@ GET /api/postback?offer=daily-pulse&user=<ref_code|username|uuid>&txid=t_123&pay
 ```
 
 `payout` is optional and in cents (capped at $1,000). Credits are unique per `(offer, txid)`; replays are rejected. The in-app **Partners** page signs test URLs for you.
+
+### App install postback contract
+
+```
+sig = HMAC_SHA256(APP_POSTBACK_SECRET, `${token}:${event}:${txid}`)
+GET /api/postback/app?token=<install token>&event=install&txid=t_123&sig=<sig>
+```
+
+`token` is the per-account token from the `/go/app/<token>` link the user clicked; `event` is `install` (or `open` / `approved`); `txid` is the partner's idempotency id. The response includes `credited`, `payoutCents` and `balanceCents`; replays return `duplicate` and never double-pay. The token is never exposed in a public API response other than to the account that created it.
 
 ## Project layout
 

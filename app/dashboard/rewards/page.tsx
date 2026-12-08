@@ -30,6 +30,11 @@ const KIND_STYLE: Record<string, { tone: string; label: string }> = {
 export default function RewardsPage() {
   const { snapshot, tick } = useLive();
   const [ledger, setLedger] = useState<LedgerEntry[] | null>(null);
+  const [origin, setOrigin] = useState('');
+
+  useEffect(() => {
+    setOrigin(window.location.origin);
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -47,7 +52,7 @@ export default function RewardsPage() {
   }, [tick]);
 
   const level = snapshot.level;
-  const referralUrl = `${typeof window !== 'undefined' ? window.location.origin : ''}/signup?ref=${snapshot.account.referralCode}`;
+  const referralUrl = origin ? `${origin}/signup?ref=${snapshot.account.referralCode}` : '';
 
   return (
     <div className="space-y-6">

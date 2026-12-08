@@ -13,6 +13,8 @@ export type NotifyInput = {
   icon?: string;
   priority?: 'low' | 'normal' | 'high';
   dedupeKey?: string;
+  /** Matches a locally-shown toast so the live stream does not show it twice. */
+  toastKey?: string;
   push?: boolean;
   actions?: PushAction[];
 };
@@ -121,6 +123,7 @@ export async function notify(input: NotifyInput): Promise<string | null> {
     body: input.body,
     url: input.url ?? null,
     priority: input.priority ?? 'normal',
+    toastKey: input.toastKey ?? null,
   });
 
   const isUrgent = input.priority === 'high';
@@ -145,6 +148,15 @@ export async function notify(input: NotifyInput): Promise<string | null> {
   }
 
   return row.id;
+}
+
+export async function clearNotifications(accountId: string): Promise<number> {
+  const rows = await query<{ id: string }>(
+    `delete from notifications where account_id = $1 returning id`,
+    [accountId],
+  );
+  await publish(accountId, 'notifications_cleared', { count: rows.length });
+  return rows.length;
 }
 
 export async function markNotificationsRead(accountId: string, ids?: string[]): Promise<number> {

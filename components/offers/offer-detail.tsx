@@ -129,7 +129,7 @@ export function OfferDetail({ slug }: { slug: string }) {
       setStage('done');
       setProgress({ status: 'completed', completedAt: new Date().toISOString() });
       await refresh();
-      toast(`+${formatCents(data.result.payoutCents)} credited`, 'success', 'Offer approved');
+      toast(`+${formatCents(data.result.payoutCents)} credited`, 'success', 'Offer approved', undefined, `offer-credit:${slug}`);
     } catch {
       setError('Network error while submitting. Your task is still open — retry.');
       setStage('running');

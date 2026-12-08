@@ -95,6 +95,7 @@ export async function claimDaily(accountId: string) {
     body: `Day ${result.cycleDay} of 7 claimed. Day 7 pays ${formatCents(DAILY_CYCLE_CENTS[6])}.`,
     url: '/dashboard/quests',
     icon: '✓',
+    toastKey: 'daily-claim',
   });
   await publish(accountId, 'daily_claimed', { cents: result.cents, cycleDay: result.cycleDay });
   await syncAchievements(accountId);

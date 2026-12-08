@@ -184,12 +184,12 @@ export function CashoutForm() {
       }
       await refresh();
       if (data.warning) {
-        toast(data.warning, 'error', 'Payout refunded');
+        toast(data.warning, 'error', 'Payout refunded', undefined, data.withdrawal?.id ? `withdrawal-refunded:${data.withdrawal.id}` : undefined);
         setError(data.warning);
         setStep('form');
         return;
       }
-      toast(`${formatCents(amountCents)} is on the way`, 'success', 'Withdrawal created');
+      toast(`${formatCents(amountCents)} is on the way`, 'success', 'Withdrawal created', undefined, `withdrawal-submitted:${data.withdrawal.id}`);
       router.push(`/dashboard/withdrawals/${data.withdrawal.id}`);
     } catch {
       setError('Network error while requesting the payout.');

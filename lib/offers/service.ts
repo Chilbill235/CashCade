@@ -147,40 +147,28 @@ export async function submitOffer(input: {
   account: Account;
   offerSlug: string;
   answers: Record<string, number>;
+  /** Kept for diagnostics only; the server clock below is authoritative. */
   elapsedMs: number;
   ip: string;
   userAgent: string;
+  /** A signed partner postback can confirm before the UI timer would allow. */
+  authoritative?: boolean;
 }): Promise<SubmissionResult> {
   const offer = findOffer(input.offerSlug);
   if (!offer) throw new HttpError(404, 'Offer not found.', 'offer_not_found');
 
-  const verdict = evaluateSubmission(offer, input.answers ?? {}, Number(input.elapsedMs ?? 0));
-  if (!verdict.ok) {
-    await recordOfferEvent({
-      accountId: input.account.id,
-      offerId: offer.slug,
-      kind: 'rejected',
-      ip: input.ip,
-      userAgent: input.userAgent,
-      meta: { reason: verdict.reason },
-    });
-    await logAudit(input.account.id, 'offer_rejected', {
-      ip: input.ip,
-      userAgent: input.userAgent,
-      offer: offer.slug,
-      reason: verdict.reason,
-    });
-    await publish(input.account.id, 'offer_rejected', { slug: offer.slug, reason: verdict.reason });
-    throw new HttpError(422, verdict.reason, 'verification_failed');
-  }
-
   const progress = await one<any>(
-    `select id, status, completed_at from offer_progress
+    `select id, status, completed_at, started_at,
+            extract(epoch from (now() - started_at))::float8 as server_elapsed_seconds
+       from offer_progress
       where account_id = $1 and offer_id = $2 and external_txn_id is null`,
     [input.account.id, offer.slug],
   );
   if (!progress) {
     throw new HttpError(409, 'Start the offer before submitting it.', 'not_started');
+  }
+  if (!progress.started_at) {
+    throw new HttpError(409, 'Start the offer again before submitting it.', 'not_started');
   }
   if (progress.status === 'completed' && !offer.repeatable) {
     throw new HttpError(409, 'You have already been credited for this offer.', 'already_completed');
@@ -191,6 +179,37 @@ export async function submitOffer(input: {
     new Date(progress.completed_at).toDateString() === new Date().toDateString()
   ) {
     throw new HttpError(429, 'This daily offer is already credited today.', 'daily_locked');
+  }
+
+  // Timing is measured by Postgres from the stored start time, so a modified
+  // client payload cannot fast-forward a task. Signed partner confirmations are
+  // trusted to have already happened and get the minimum required duration.
+  const serverElapsedMs = Math.max(
+    0,
+    Math.round(Number(progress.server_elapsed_seconds ?? 0) * 1000),
+  );
+  const trustedElapsedMs = input.authoritative
+    ? Math.max(serverElapsedMs, requiredSeconds(offer) * 1000)
+    : serverElapsedMs;
+
+  const verdict = evaluateSubmission(offer, input.answers ?? {}, trustedElapsedMs);
+  if (!verdict.ok) {
+    await recordOfferEvent({
+      accountId: input.account.id,
+      offerId: offer.slug,
+      kind: 'rejected',
+      ip: input.ip,
+      userAgent: input.userAgent,
+      meta: { reason: verdict.reason, serverElapsedMs, clientElapsedMs: input.elapsedMs },
+    });
+    await logAudit(input.account.id, 'offer_rejected', {
+      ip: input.ip,
+      userAgent: input.userAgent,
+      offer: offer.slug,
+      reason: verdict.reason,
+    });
+    await publish(input.account.id, 'offer_rejected', { slug: offer.slug, reason: verdict.reason });
+    throw new HttpError(422, verdict.reason, 'verification_failed');
   }
 
   const outcome = await tx(async (client) => {
@@ -210,7 +229,11 @@ export async function submitOffer(input: {
         where id = $1
           and (status <> 'completed' or completed_at is null or completed_at::date < current_date)
         returning id`,
-      [progress.id, offer.payoutCents, JSON.stringify({ answers: input.answers, elapsedMs: input.elapsedMs })],
+      [
+        progress.id,
+        offer.payoutCents,
+        JSON.stringify({ answers: input.answers, elapsedMs: trustedElapsedMs, clientElapsedMs: input.elapsedMs }),
+      ],
     );
     if (!marked.rows.length) {
       throw new HttpError(429, 'This offer was already credited today.', 'daily_locked');
@@ -273,6 +296,7 @@ export async function submitOffer(input: {
         : `${offer.title} was approved by ${offer.brand}.`,
     url: '/dashboard/rewards',
     icon: offer.glyph,
+    toastKey: `offer-credit:${offer.slug}`,
   });
 
   const sameNetworkAccounts = input.ip ? await offerIpRisk(input.account.id, offer.slug, input.ip) : 0;
@@ -379,6 +403,7 @@ export async function awardPostback(input: {
     title: `+${formatCents(payout)} credited`,
     body: `${offer.brand} confirmed "${offer.title}".`,
     url: '/dashboard/rewards',
+    toastKey: `offer-credit:${offer.slug}`,
   });
   await publish(account.id, 'offer_completed', {
     slug: offer.slug,

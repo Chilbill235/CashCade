@@ -69,13 +69,21 @@ export async function getAppSessionForAccount(accountId: string, offerId: string
   );
 }
 
-export async function markAppSessionVerified(sessionId: string) {
-  await query(
+export async function markAppSessionVerified(
+  sessionId: string,
+  source: 'return' | 'partner' = 'return',
+  meta: Record<string, unknown> = {},
+) {
+  const rows = await query<{ verified_at: string }>(
     `update app_install_sessions
-        set status = 'verified', verified_at = now()
-      where id = $1`,
-    [sessionId],
+        set status = 'verified',
+            verified_at = coalesce(verified_at, now()),
+            meta = meta || $2::jsonb
+      where id = $1 and verified_at is null
+      returning verified_at`,
+    [sessionId, JSON.stringify({ ...meta, verification: source })],
   );
+  return rows[0]?.verified_at ?? null;
 }
 
 export function publicAppSession(row: any) {
@@ -184,6 +192,7 @@ export async function recordPwaEvent(input: {
       body: `+${formatCents(outcome.awardedCents)} for installing Cashcade. Open the app any time — we track opens too.`,
       url: '/dashboard/apps',
       dedupeKey: 'pwa-install-bonus',
+      toastKey: 'pwa-install-bonus',
     });
     await raiseOwnerAlert({
       kind: 'app_install',

@@ -3,7 +3,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, CheckCircle2, Info, X } from 'lucide-react';
 import type { WalletSnapshot } from '@/lib/types';
-import { formatCents } from '@/lib/format';
 
 type Tone = 'success' | 'error' | 'info';
 type Toast = { id: number; title?: string; message: string; tone: Tone; url?: string };
@@ -14,7 +13,7 @@ type LiveContextValue = {
   connected: boolean;
   lastEventAt: string | null;
   refresh: () => Promise<void>;
-  toast: (message: string, tone?: Tone, title?: string, url?: string) => void;
+  toast: (message: string, tone?: Tone, title?: string, url?: string, toastKey?: string) => void;
 };
 
 const LiveContext = createContext<LiveContextValue | null>(null);
@@ -29,8 +28,20 @@ export function LiveProvider({ initial, children }: { initial: WalletSnapshot; c
   const [toasts, setToasts] = useState<Toast[]>([]);
   const refreshTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const inFlight = useRef(false);
+  const recentToastKeys = useRef(new Map<string, number>());
 
-  const pushToast = useCallback((message: string, tone: Tone = 'info', title?: string, url?: string) => {
+  const pushToast = useCallback((message: string, tone: Tone = 'info', title?: string, url?: string, toastKey?: string) => {
+    if (toastKey) {
+      const now = Date.now();
+      const last = recentToastKeys.current.get(toastKey);
+      if (last && now - last < 12_000) return;
+      recentToastKeys.current.set(toastKey, now);
+      if (recentToastKeys.current.size > 60) {
+        for (const [key, at] of recentToastKeys.current) {
+          if (now - at > 12_000) recentToastKeys.current.delete(key);
+        }
+      }
+    }
     const id = ++toastSeed;
     setToasts((prev) => [...prev.slice(-3), { id, message, tone, title, url }]);
     setTimeout(() => setToasts((prev) => prev.filter((toast) => toast.id !== id)), 6000);
@@ -82,38 +93,27 @@ export function LiveProvider({ initial, children }: { initial: WalletSnapshot; c
           const body = payload.payload ?? {};
 
           if (payload.type === 'notification') {
+            // The notification stream is the single source of live toasts. Offer and
+            // payout events below only refresh, so one action never toasts twice.
             pushToast(
               String(body.body ?? 'New activity on your account.'),
-              body.priority === 'high' ? 'info' : 'info',
+              'info',
               String(body.title ?? 'Cashcade'),
               typeof body.url === 'string' ? body.url : undefined,
+              typeof body.toastKey === 'string' ? body.toastKey : `notification:${body.id ?? payload.id}`,
             );
-            scheduleRefresh();
-            return;
-          }
-
-          if (payload.type === 'offer_completed') {
-            pushToast(
-              `${body.title ?? 'Offer'} approved.`,
-              'success',
-              `+${formatCents(Number(body.payoutCents ?? 0))} credited`,
-            );
-            scheduleRefresh();
-            return;
-          }
-
-          if (payload.type === 'withdrawal_updated') {
-            if (body.status === 'completed') pushToast('Your payout is confirmed on-chain.', 'success', 'Cashout completed');
-            else if (body.status === 'failed') pushToast('Payout failed — funds returned to your balance.', 'error', 'Payout issue');
             scheduleRefresh();
             return;
           }
 
           if (
             [
+              'offer_completed',
               'withdrawal_created',
+              'withdrawal_updated',
               'withdrawal_failed',
               'notifications_read',
+              'notifications_cleared',
               'prefs_updated',
               'app_event',
               'profile_updated',

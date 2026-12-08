@@ -77,7 +77,7 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
             toast(data?.error ?? 'Claim failed.', 'error');
             return;
           }
-          toast(`+${formatCents(data.result.cents)} checked in`, 'success', 'Daily bonus');
+          toast(`+${formatCents(data.result.cents)} checked in`, 'success', 'Daily bonus', undefined, 'daily-claim');
           await refresh();
         },
       },

@@ -261,6 +261,7 @@ export async function requestWithdrawal(input: {
       title: 'Withdrawal submitted',
       body: `${formatCents(amountCents)} in ${currency.ticker} is on its way to your ${currency.network} wallet.`,
       url: `/dashboard/withdrawals/${withdrawalId}`,
+      toastKey: `withdrawal-submitted:${withdrawalId}`,
     });
     await publish(input.account.id, 'withdrawal_created', {
       id: withdrawalId,
@@ -326,6 +327,7 @@ async function failAndRefund(withdrawalId: string, accountId: string, amountCent
     body: `${formatCents(amountCents)} was returned to your balance. ${reason.slice(0, 160)}`,
     url: `/dashboard/withdrawals/${withdrawalId}`,
     priority: 'high',
+    toastKey: `withdrawal-refunded:${withdrawalId}`,
   });
   await raiseOwnerAlert({
     kind: 'payout_failed',

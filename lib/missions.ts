@@ -131,6 +131,7 @@ export async function claimMission(accountId: string, key: string) {
     body: `${mission.title} — weekly bonus credited.`,
     url: '/dashboard/quests',
     icon: '★',
+    toastKey: `mission-claim:${key}`,
   });
   await publish(accountId, 'mission_claimed', { key, cents: mission.rewardCents });
 

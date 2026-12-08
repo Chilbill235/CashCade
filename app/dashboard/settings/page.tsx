@@ -101,6 +101,11 @@ export default function SettingsPage() {
   const [passwords, setPasswords] = useState({ current: '', next: '', confirm: '' });
   const [passwordBusy, setPasswordBusy] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [origin, setOrigin] = useState('');
+
+  useEffect(() => {
+    setOrigin(window.location.origin);
+  }, []);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -234,7 +239,7 @@ export default function SettingsPage() {
     toast('All other sessions signed out.', 'success');
   }
 
-  const referralUrl = typeof window !== 'undefined' ? `${window.location.origin}/signup?ref=${snapshot.account.referralCode}` : '';
+  const referralUrl = origin ? `${origin}/signup?ref=${snapshot.account.referralCode}` : '';
 
   return (
     <div className="space-y-5">

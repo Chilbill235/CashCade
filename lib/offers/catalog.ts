@@ -313,8 +313,8 @@ export const OFFERS: Offer[] = [
     difficulty: 'Easy',
     tagline: 'Install Tinder from the App Store and open it once.',
     description:
-      'Cashcade sends you to the official Tinder listing through a tracked redirect, then verifies your return. Install the app, open it, and come back to claim.',
-    requirements: ['Open the tracked App Store link', 'Install and open Tinder', 'Return to verify (30s minimum after the store opens)'],
+      'Cashcade sends you to the official Tinder listing through a tracked redirect, then verifies your return automatically. Install the app, open it, and come back to this tab.',
+    requirements: ['Open the tracked App Store link', 'Install and open Tinder', 'Return after 30s — verification runs itself'],
     platform: 'iOS',
     hot: true,
     kind: 'app_store',
@@ -336,7 +336,7 @@ export const OFFERS: Offer[] = [
     tagline: 'Try Frenzy, the friends-only social app.',
     description:
       'Open Frenzy through the tracked App Store link, install it, and return to Cashcade to verify. The tracked click, return time and account are recorded.',
-    requirements: ['Open the tracked App Store link', 'Install and open Frenzy', 'Return to verify (30s minimum)'],
+    requirements: ['Open the tracked App Store link', 'Install and open Frenzy', 'Return after 30s — verification runs itself'],
     platform: 'iOS',
     kind: 'app_store',
     storeUrl: 'https://apps.apple.com/us/app/frenzy-friends-only/id6753807741',
@@ -357,7 +357,7 @@ export const OFFERS: Offer[] = [
     tagline: 'Install the official Trump Accounts app.',
     description:
       'A tracked App Store install for the official Trump Accounts app. The redirect records your start; verification happens when you return.',
-    requirements: ['Open the tracked App Store link', 'Install and open the app', 'Return to verify (30s minimum)'],
+    requirements: ['Open the tracked App Store link', 'Install and open the app', 'Return after 30s — verification runs itself'],
     platform: 'iOS',
     hot: true,
     kind: 'app_store',
@@ -379,7 +379,7 @@ export const OFFERS: Offer[] = [
     tagline: 'Install Claude and start a first conversation.',
     description:
       'Install Anthropic’s Claude from the App Store through a tracked Cashcade redirect, then return to verify your install.',
-    requirements: ['Open the tracked App Store link', 'Install and open Claude', 'Return to verify (30s minimum)'],
+    requirements: ['Open the tracked App Store link', 'Install and open Claude', 'Return after 30s — verification runs itself'],
     platform: 'iOS',
     kind: 'app_store',
     storeUrl: 'https://apps.apple.com/us/app/claude-by-anthropic/id6473753684',
