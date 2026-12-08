@@ -256,7 +256,10 @@ export async function getPayoutStatus(
 ): Promise<PayoutStatusResult> {
   let lastError: any = null;
   for (const id of [payoutId, fallbackId].filter(Boolean) as string[]) {
-    const { response, data } = await npFetch(`/payout/${encodeURIComponent(id)}`);
+    // Status lookups render a page, so cap them well below the payout timeout.
+    const { response, data } = await npFetch(`/payout/${encodeURIComponent(id)}`, {
+      signal: AbortSignal.timeout(5_000),
+    });
     if (!response.ok) {
       lastError = data;
       continue;

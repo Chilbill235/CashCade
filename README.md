@@ -119,7 +119,8 @@ Copy the three printed values into `.env` (and into Vercel). Push is optional: t
 
 | Variable | Required | Purpose |
 | --- | --- | --- |
-| `DATABASE_URL` | yes | Neon pooled Postgres connection string |
+| `DATABASE_URL` | yes | Neon **pooled** Postgres connection string (host contains `-pooler`) |
+| `DB_POOL_MAX` | no | Connections per instance, default `8` |
 | `APP_URL` | yes | Public origin, used for absolute tracking/payout URLs |
 | `SESSION_SECRET` | yes | Session hashing + HMAC signing (16+ chars) |
 | `POSTBACK_SECRET` | yes | HMAC secret shared with offer partners |
@@ -143,9 +144,11 @@ Copy the three printed values into `.env` (and into Vercel). Push is optional: t
 4. Set `APP_URL` to the production URL (no trailing slash) and add the IPN URL in NOWPayments.
 5. Run `npm run db:push` (locally, pointed at the production Neon branch) if you have not already.
 
-`vercel.json` schedules two crons: `/api/cron/push` daily at 18:00 UTC and `/api/cron/payouts`
-every 10 minutes. Vercel sends `CRON_SECRET` automatically; on Hobby (daily-only crons) point any
-external scheduler at `/api/cron/payouts?key=$CRON_SECRET` instead. No queues or extra services required.
+`vercel.json` schedules two **daily** crons, which is what the Vercel Hobby plan allows:
+`/api/cron/push` at 18:00 UTC and `/api/cron/payouts` at 03:30 UTC. Vercel sends `CRON_SECRET`
+automatically. Reconcile more often by running `/api/cron/payouts?key=$CRON_SECRET` from an external
+scheduler, or by changing the schedule on Vercel Pro. The IPN callback and the tracker's 5s poll remain
+the primary update paths, so the cron is only a safety net for missed callbacks.
 
 ---
 
@@ -305,7 +308,8 @@ NOWPayments posts a payout status change to `APP_URL/api/nowpayments/ipn` as a *
   hash is still captured. A `COMPLETED` payout is never refunded by a late failure callback.
 - Fallbacks: the tracker polls `/api/withdrawals/:id` every 5 seconds, which re-reads `GET /v1/payout/:id` (array,
   `withdrawals[]` and single-object responses are all supported), and `/api/cron/payouts` re-checks every unsettled
-  payout every 10 minutes in case the callback never arrives.
+  payout daily in case the callback never arrives (Vercel Hobby only permits daily crons; run it from an external
+  scheduler if you need it more often).
 
 Verify the whole path without moving funds:
 
@@ -327,10 +331,24 @@ Web Push is delivered by the browser's push service (FCM, Mozilla autopush, APNs
 - **Scheduled pushes**: `vercel.json` runs `/api/cron/push` daily at 18:00 UTC to send streak reminders and unread digests. Set `CRON_SECRET`; Vercel sends it as a Bearer token automatically.
 - **Reliability**: delivery attempts (including one retry on 429/5xx) are logged to `push_deliveries`, expired subscriptions are pruned, and the diagnostics panel shows delivered/failed counts per account.
 
+## Performance notes
+
+- The dashboard layout's wallet snapshot is **one SQL statement** (account + stats + notifications + 14-day series as
+  correlated subqueries) and runs in a single round trip. It used to issue 11 statements, which queued into three
+  waves on a small pool because Neon is ~50ms away per round trip.
+- `DATABASE_URL` should use the Neon **pooled** endpoint (`-pooler` in the host); `DB_POOL_MAX` (default 8) sizes the
+  per-instance pool.
+- Space Grotesk is self-hosted through `next/font`, so there is no blocking `fonts.googleapis.com` request or extra
+  preconnect on first paint.
+- The live stream is the primary update path: while the SSE connection is open the client does not also poll
+  `/api/wallet`. Offer catalog and notification lists reload only when their data changes, not on every tick.
+- Provider calls are time-boxed (12s for payouts, 5s for status lookups) so a slow NOWPayments response cannot hold a
+  page render open.
+
 ## Notes & limitations
 
 - All money is handled in integer cents (`bigint` in Postgres, cast to `float8` on read) — no float math on balances.
 - The offer catalog is config, not a live network integration; the postback endpoint is the seam where real CPA networks plug in.
 - Demo payout mode is auto-enabled when NOWPayments keys are missing, and every such withdrawal is labelled `demo` in the UI.
 - Email delivery (verification, password reset) is intentionally out of scope; login and payout alerts are in-app + push.
-- Payout status is driven by NOWPayments IPN callbacks, with a 5s tracker poll and a 10-minute reconciliation cron as fallbacks. If the IPN URL is not publicly reachable, only the fallbacks run — set `APP_URL` to the public origin before going live.
+- Payout status is driven by NOWPayments IPN callbacks, with a 5s tracker poll and a daily reconciliation cron as fallbacks. If the IPN URL is not publicly reachable, only the fallbacks run — set `APP_URL` to the public origin before going live.
