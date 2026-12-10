@@ -43,8 +43,16 @@ const TABS: Array<{ key: AdminSection; href: string; label: string; icon: typeof
 ];
 
 type Dialog =
-  | { kind: 'ban' | 'freeze' | 'credit' | 'role'; user: AdminUser }
+  | { kind: 'ban' | 'freeze' | 'credit' | 'role' | 'ban_device'; user: AdminUser }
   | { kind: 'ban_ip'; ip: string };
+
+/** Quick picks for a temporary restriction; blank means permanent. */
+const BAN_DURATIONS: Array<{ label: string; hours: number }> = [
+  { label: 'Permanent', hours: 0 },
+  { label: '24h', hours: 24 },
+  { label: '7 days', hours: 24 * 7 },
+  { label: '30 days', hours: 24 * 30 },
+];
 
 const SEVERITY_TONE: Record<string, string> = {
   info: 'bg-sky-400 text-sky-300',
@@ -179,6 +187,8 @@ function AdMonetization({
                 if (next !== revenuePerBreakCents) onRevenueChange(next);
                 else setDraftRevenue(String(revenuePerBreakCents));
               }}
+              aria-label="Ad revenue per break in cents"
+              inputMode="numeric"
               className="input w-16 px-2 py-1 text-xs"
             />
             <span className="text-slate-600">¢</span>
@@ -188,23 +198,31 @@ function AdMonetization({
             <span className="pill border-coral/30 bg-coral/10 text-coral">Paying more than earned per break</span>
           )}
         </div>
-        <div className="mt-3 flex items-end gap-1.5">
-          {series.map((day) => (
-            <div
-              key={day.date}
-              className="flex min-w-0 flex-1 flex-col items-center gap-1"
-              title={`${day.date}: ${day.breaks} breaks · ${formatCents(day.rewardsCents)} rewards · net ${formatCents(day.netCents)}`}
-            >
-              <div className="flex h-16 w-full items-end">
-                <div
-                  className="w-full rounded-t bg-gradient-to-t from-gold/25 to-gold/80"
-                  style={{ height: `${Math.max(3, Math.round((day.rewardsCents / peak) * 100))}%` }}
-                />
+        {series.length === 0 ? (
+          <p className="mt-3 rounded-xl border border-white/[0.06] bg-white/[0.02] px-3 py-4 text-center text-[11px] text-slate-500">
+            No sponsored breaks recorded in the last seven days.
+          </p>
+        ) : (
+          <div className="mt-3 flex items-end gap-1 sm:gap-1.5">
+            {series.map((day) => (
+              <div
+                key={day.date}
+                className="flex min-w-0 flex-1 flex-col items-center gap-1"
+                title={`${day.date}: ${day.breaks} breaks · ${formatCents(day.rewardsCents)} rewards · net ${formatCents(day.netCents)}`}
+              >
+                <div className="flex h-16 w-full items-end">
+                  <div
+                    className="w-full rounded-t bg-gradient-to-t from-gold/25 to-gold/80"
+                    style={{ height: `${Math.max(3, Math.round((day.rewardsCents / peak) * 100))}%` }}
+                  />
+                </div>
+                <span className="whitespace-nowrap text-[8px] tabular-nums text-slate-500 sm:text-[9px]">
+                  {day.date.slice(5)}
+                </span>
               </div>
-              <span className="text-[9px] tabular-nums text-slate-600">{day.date.slice(5)}</span>
-            </div>
-          ))}
-        </div>
+            ))}
+          </div>
+        )}
       </div>
     </div>
   );
@@ -232,12 +250,14 @@ export function AdminConsole({
   const router = useRouter();
   const [data, setData] = useState<AdminSummary>(initial);
   const [query, setQuery] = useState(initial.search);
+  const [userFilter, setUserFilter] = useState<'all' | 'active' | 'banned' | 'frozen'>('all');
   const [searching, setSearching] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [reason, setReason] = useState('');
+  const [banHours, setBanHours] = useState('');
   const [amount, setAmount] = useState('');
   const [role, setRole] = useState<'user' | 'mod'>('mod');
   const [newIp, setNewIp] = useState('');
@@ -250,6 +270,14 @@ export function AdminConsole({
 
   const stats = data.stats;
   const tabs = canManageRoles ? TABS : TABS.filter((tab) => !tab.ownerOnly);
+  const filteredUsers =
+    userFilter === 'all' ? data.users : data.users.filter((user) => user.status === userFilter);
+  const userCounts = {
+    all: data.users.length,
+    active: data.users.filter((user) => user.status === 'active').length,
+    banned: data.users.filter((user) => user.status === 'banned').length,
+    frozen: data.users.filter((user) => user.status === 'frozen').length,
+  };
 
   // The owner alert feed updates instantly over the live event stream, with a
   // slow poll as a fallback for a dropped connection.
@@ -451,20 +479,42 @@ export function AdminConsole({
       setIpField(next.ip);
       setIpReason('');
       setIpHours('');
+    } else if (next.kind === 'ban_device') {
+      setDeviceReason(`Device used by ${next.user.username}`);
+      setBanHours('');
+      setDeviceHours('');
     } else {
       setReason(next.user.statusReason ?? '');
+      setBanHours('');
       setAmount('');
       setRole(next.user.role === 'mod' ? 'mod' : 'user');
     }
   }
 
+  // The dialog is a real modal: Escape closes it and the page behind it does
+  // not scroll, which it previously did while a reason was being typed.
+  useEffect(() => {
+    if (!dialog) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !busy) setDialog(null);
+    };
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      document.body.style.overflow = previous;
+    };
+  }, [busy, dialog]);
+
   async function submitDialog() {
     if (!dialog) return;
     let ok = false;
     if (dialog.kind === 'ban' || dialog.kind === 'freeze') {
+      const hours = banHours ? Math.max(0, Number.parseInt(banHours, 10) || 0) : 0;
       ok = await run(
-        { action: dialog.kind, accountId: dialog.user.id, reason },
-        `${dialog.user.username} ${dialog.kind === 'ban' ? 'banned' : 'frozen'}.`,
+        { action: dialog.kind, accountId: dialog.user.id, reason, hours },
+        `${dialog.user.username} ${dialog.kind === 'ban' ? 'banned' : 'frozen'}${hours ? ` for ${hours >= 24 ? `${Math.round(hours / 24)} day${hours >= 48 ? 's' : ''}` : `${hours}h`}` : ''}.`,
       );
     } else if (dialog.kind === 'credit') {
       const cents = Math.round(Number.parseFloat(amount) * 100);
@@ -486,6 +536,18 @@ export function AdminConsole({
       ok = await run(
         { action: 'ban_ip', ip: ipField, reason: ipReason, hours: Number.isFinite(hours) ? hours : 0 },
         `${ipField} blocked.`,
+      );
+    } else if (dialog.kind === 'ban_device') {
+      const hours = banHours ? Math.max(0, Number.parseInt(banHours, 10) || 0) : 0;
+      ok = await run(
+        {
+          action: 'ban_device',
+          deviceId: dialog.user.deviceId ?? '',
+          fingerprint: dialog.user.fingerprint ?? undefined,
+          reason: deviceReason,
+          hours,
+        },
+        `Device for ${dialog.user.username} blocked and signed out.`,
       );
     }
     if (ok) setDialog(null);
@@ -757,17 +819,37 @@ export function AdminConsole({
           </form>
 
           <div className="card overflow-hidden">
-            <div className="flex items-center justify-between border-b border-white/[0.06] px-4 py-3">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.06] px-4 py-3">
               <p className="text-sm font-semibold text-white">
-                {data.users.length} account{data.users.length === 1 ? '' : 's'}
+                {filteredUsers.length} of {data.users.length} account{data.users.length === 1 ? '' : 's'}
               </p>
-              <p className="text-[10px] text-slate-600">owner first · newest</p>
+              <div className="flex flex-wrap items-center gap-1">
+                {(['all', 'active', 'frozen', 'banned'] as const).map((option) => (
+                  <button
+                    key={option}
+                    type="button"
+                    onClick={() => setUserFilter(option)}
+                    aria-pressed={userFilter === option}
+                    className={`rounded-full border px-2.5 py-1 text-[10px] font-semibold capitalize transition ${
+                      userFilter === option
+                        ? 'border-mint-400/40 bg-mint-400/10 text-mint-300'
+                        : 'border-white/[0.07] bg-white/[0.02] text-slate-400 hover:text-white'
+                    }`}
+                  >
+                    {option} {userCounts[option]}
+                  </button>
+                ))}
+              </div>
             </div>
-            {data.users.length === 0 ? (
-              <p className="px-4 py-8 text-sm text-slate-500">No accounts match that search.</p>
+            {filteredUsers.length === 0 ? (
+              <p className="px-4 py-8 text-sm text-slate-500">
+                {data.users.length === 0
+                  ? 'No accounts match that search.'
+                  : `No ${userFilter} accounts in this search.`}
+              </p>
             ) : (
               <div className="divide-y divide-white/[0.05]">
-                {data.users.map((user) => (
+                {filteredUsers.map((user) => (
                   <div key={user.id} className="px-4 py-4">
                     <div className="flex flex-wrap items-start gap-3">
                       <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-plum-500/20 font-display text-sm font-semibold text-plum-200">
@@ -777,6 +859,11 @@ export function AdminConsole({
                         <div className="flex flex-wrap items-center gap-1.5">
                           <p className="max-w-full truncate text-sm font-semibold text-white">{user.username}</p>
                           <StatusBadge status={user.status} />
+                          {user.status !== 'active' && user.statusUntil && (
+                            <span className="pill border-white/10 bg-white/[0.04] text-slate-400">
+                              until {fmtDate(user.statusUntil)}
+                            </span>
+                          )}
                           {user.role !== 'user' && (
                             <span className="pill border-gold/30 bg-gold/10 text-gold">
                               {user.role === 'owner' && <Crown className="h-2.5 w-2.5" />}
@@ -860,24 +947,11 @@ export function AdminConsole({
                                 className="admin-action text-coral"
                                 title={`Block device ${user.deviceId}`}
                                 aria-label={`Block the device used by ${user.username}`}
-                                disabled={busyFor(`ban_device${user.deviceId}`)}
-                                onClick={() =>
-                                  run(
-                                    {
-                                      action: 'ban_device',
-                                      deviceId: user.deviceId,
-                                      fingerprint: user.fingerprint ?? undefined,
-                                      reason: `Device used by ${user.username}`,
-                                    },
-                                    `Device for ${user.username} blocked.`,
-                                  )
-                                }
+                                // A one-click hardware block is too easy to fire by
+                                // mistake; the dialog shows which device it is.
+                                onClick={() => openDialog({ kind: 'ban_device', user })}
                               >
-                                {busyFor(`ban_device${user.deviceId}`) ? (
-                                  <Loader2 className="h-3 w-3 animate-spin" />
-                                ) : (
-                                  <Laptop className="h-3 w-3" />
-                                )}
+                                <Laptop className="h-3 w-3" />
                                 Device
                               </button>
                             )}
@@ -1127,8 +1201,8 @@ export function AdminConsole({
           <button type="button" className="absolute inset-0 bg-ink-950/80 backdrop-blur-sm" onClick={() => setDialog(null)} aria-label="Cancel" />
           <div className="relative max-h-[min(92dvh,46rem)] w-full max-w-md overflow-y-auto rounded-t-3xl border border-white/10 bg-ink-900 p-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] shadow-[0_30px_80px_-20px_rgba(0,0,0,0.95)] sm:rounded-2xl sm:pb-5">
             <div className="flex items-start gap-3">
-              <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-xl ${dialog.kind === 'ban' || dialog.kind === 'ban_ip' ? 'bg-coral/15 text-coral' : dialog.kind === 'freeze' ? 'bg-sky-400/15 text-sky-300' : 'bg-gold/15 text-gold'}`}>
-                {dialog.kind === 'ban' ? <Ban className="h-4 w-4" /> : dialog.kind === 'freeze' ? <Snowflake className="h-4 w-4" /> : dialog.kind === 'credit' ? <Wallet className="h-4 w-4" /> : dialog.kind === 'role' ? <Crown className="h-4 w-4" /> : <Ban className="h-4 w-4" />}
+              <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-xl ${dialog.kind === 'ban' || dialog.kind === 'ban_ip' || dialog.kind === 'ban_device' ? 'bg-coral/15 text-coral' : dialog.kind === 'freeze' ? 'bg-sky-400/15 text-sky-300' : 'bg-gold/15 text-gold'}`}>
+                {dialog.kind === 'ban' ? <Ban className="h-4 w-4" /> : dialog.kind === 'freeze' ? <Snowflake className="h-4 w-4" /> : dialog.kind === 'credit' ? <Wallet className="h-4 w-4" /> : dialog.kind === 'role' ? <Crown className="h-4 w-4" /> : dialog.kind === 'ban_device' ? <Laptop className="h-4 w-4" /> : <Ban className="h-4 w-4" />}
               </span>
               <div className="min-w-0">
                 <p className="text-sm font-semibold text-white">
@@ -1137,23 +1211,26 @@ export function AdminConsole({
                   {dialog.kind === 'credit' && `Balance adjustment · ${dialog.user.username}`}
                   {dialog.kind === 'role' && `Role · ${dialog.user.username}`}
                   {dialog.kind === 'ban_ip' && 'Block network'}
+                  {dialog.kind === 'ban_device' && `Block device · ${dialog.user.username}`}
                 </p>
                 <p className="mt-1 text-xs text-slate-500">
-                  {dialog.kind === 'ban' && 'Blocks sign-in, offers and cashouts. The account sees a banned page with your reason.'}
-                  {dialog.kind === 'freeze' && 'Keeps them signed in but disables offers and payouts until unfrozen.'}
+                  {dialog.kind === 'ban' && 'Blocks sign-in, offers and cashouts, signs them out everywhere, and shows your reason on their suspended page.'}
+                  {dialog.kind === 'freeze' && 'Keeps them signed in but disables offers and payouts. A temporary freeze lifts itself when it expires.'}
                   {dialog.kind === 'credit' && `Current balance ${formatCents(dialog.user.balanceCents)}. Negative values deduct.`}
                   {dialog.kind === 'role' && 'Only owners can change roles, and only between user and mod. Owner accounts are locked.'}
                   {dialog.kind === 'ban_ip' && 'Applies to sign-in, signup, offers and cashouts from this address.'}
+                  {dialog.kind === 'ban_device' &&
+                    'Signs this browser out now, blocks it from signing in or creating accounts, and drops its push subscription.'}
                 </p>
               </div>
-              <button type="button" onClick={() => setDialog(null)} className="ml-auto grid h-7 w-7 shrink-0 place-items-center rounded-lg text-slate-500 hover:text-white" aria-label="Close">
+              <button type="button" onClick={() => setDialog(null)} className="ml-auto grid h-9 w-9 shrink-0 place-items-center rounded-xl text-slate-400 transition hover:bg-white/[0.06] hover:text-white" aria-label="Close">
                 <X className="h-4 w-4" />
               </button>
             </div>
 
             <div className="mt-4 space-y-2.5">
               {dialog.kind === 'role' ? (
-                <div className="grid grid-cols-3 gap-1.5">
+                <div className="grid grid-cols-2 gap-1.5">
                   {(['user', 'mod'] as const).map((option) => (
                     <button
                       key={option}
@@ -1177,6 +1254,28 @@ export function AdminConsole({
                     placeholder="Hours (blank = permanent)"
                     inputMode="numeric"
                   />
+                </>
+              ) : dialog.kind === 'ban_device' ? (
+                <>
+                  <div className="rounded-xl border border-white/[0.07] bg-white/[0.02] px-3 py-2.5">
+                    <p className="label">Device id</p>
+                    <code className="mt-1 block break-all font-mono text-[11px] text-white">{dialog.user.deviceId}</code>
+                    {dialog.user.fingerprint && (
+                      <p className="mt-1 break-all font-mono text-[10px] text-slate-500">fp {dialog.user.fingerprint}</p>
+                    )}
+                    <p className="mt-1.5 text-[10px] text-slate-500">
+                      {dialog.user.devices > 0 ? `${dialog.user.devices} device profile${dialog.user.devices === 1 ? '' : 's'} on this account` : ''}
+                    </p>
+                  </div>
+                  <input
+                    value={deviceReason}
+                    onChange={(event) => setDeviceReason(event.target.value)}
+                    className="input text-xs"
+                    aria-label="Device ban reason"
+                    placeholder="Reason (shown in the mod log)"
+                    maxLength={200}
+                  />
+                  <DurationPicker value={banHours} onChange={setBanHours} />
                 </>
               ) : (
                 <>
@@ -1204,6 +1303,9 @@ export function AdminConsole({
                     aria-label="Reason"
                     maxLength={300}
                   />
+                  {(dialog.kind === 'ban' || dialog.kind === 'freeze') && (
+                    <DurationPicker value={banHours} onChange={setBanHours} />
+                  )}
                 </>
               )}
             </div>
@@ -1223,9 +1325,23 @@ export function AdminConsole({
                 type="button"
                 onClick={() => void submitDialog()}
                 disabled={Boolean(busy)}
-                className={`flex-1 justify-center py-2.5 ${dialog.kind === 'credit' ? 'btn-primary' : dialog.kind === 'ban' || dialog.kind === 'ban_ip' ? 'btn bg-coral text-ink-950 hover:bg-coral/90' : 'btn-violet'}`}
+                className={`flex-1 justify-center py-2.5 ${dialog.kind === 'credit' ? 'btn-primary' : dialog.kind === 'ban' || dialog.kind === 'ban_ip' || dialog.kind === 'ban_device' ? 'btn bg-coral text-ink-950 hover:bg-coral/90' : 'btn-violet'}`}
               >
-                {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Confirm'}
+                {busy ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : dialog.kind === 'ban' ? (
+                  'Ban account'
+                ) : dialog.kind === 'freeze' ? (
+                  'Freeze account'
+                ) : dialog.kind === 'ban_ip' ? (
+                  'Block network'
+                ) : dialog.kind === 'ban_device' ? (
+                  'Block device'
+                ) : dialog.kind === 'credit' ? (
+                  'Apply adjustment'
+                ) : (
+                  'Save role'
+                )}
               </button>
             </div>
             <p className="mt-2 text-center text-[10px] text-slate-600">Logged with your account id, time and IP.</p>
@@ -1257,6 +1373,40 @@ function AlertRow({ alert, showKind = false }: { alert: OwnerAlert; showKind?: b
     </div>
   );
   return alert.url ? <Link href={alert.url} className="block">{body}</Link> : body;
+}
+
+/** Permanent / 24h / 7d / 30d quick picks shared by every restriction dialog. */
+function DurationPicker({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+  return (
+    <div>
+      <p className="label mb-1.5">Duration</p>
+      <div className="grid grid-cols-4 gap-1.5">
+        {BAN_DURATIONS.map((option) => {
+          const active = option.hours === 0 ? !value : Number(value) === option.hours;
+          return (
+            <button
+              key={option.label}
+              type="button"
+              onClick={() => onChange(option.hours ? String(option.hours) : '')}
+              aria-pressed={active}
+              className={`rounded-xl border px-1 py-2 text-[11px] font-semibold transition ${
+                active
+                  ? 'border-mint-400/40 bg-mint-400/10 text-mint-300'
+                  : 'border-white/10 bg-white/[0.02] text-slate-400 hover:text-white'
+              }`}
+            >
+              {option.label}
+            </button>
+          );
+        })}
+      </div>
+      <p className="mt-1.5 text-[10px] leading-relaxed text-slate-500">
+        {value
+          ? 'Lifts automatically when the time is up — no follow-up needed.'
+          : 'Permanent until a moderator removes it.'}
+      </p>
+    </div>
+  );
 }
 
 function IpBanRow({ ban, busy, onRemove }: { ban: AdminIpBan; busy: boolean; onRemove: () => void }) {
@@ -1335,6 +1485,7 @@ function ReportCard({
                 username: account.username,
                 status: account.status,
                 statusReason: null,
+                statusUntil: null,
                 email: '',
                 role: account.role ?? 'user',
                 balanceCents: 0,

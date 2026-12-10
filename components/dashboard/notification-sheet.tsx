@@ -172,7 +172,7 @@ export function NotificationSheet({
       aria-label={`Actions for ${notification.title}`}
     >
       <button type="button" className="absolute inset-0 bg-ink-950/75 backdrop-blur-sm" onClick={onClose} aria-label="Close actions" />
-      <div className="absolute inset-x-0 bottom-0 animate-sheet-up rounded-t-3xl border-t border-white/10 bg-ink-900 px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 sm:inset-x-auto sm:left-1/2 sm:top-1/2 sm:w-[23rem] sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-2xl sm:border sm:pb-4">
+      <div className="absolute inset-x-0 bottom-0 max-h-[85dvh] animate-sheet-up overflow-y-auto overscroll-contain rounded-t-3xl border-t border-white/10 bg-ink-900 px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 sm:inset-x-auto sm:left-1/2 sm:top-1/2 sm:max-h-[min(85dvh,34rem)] sm:w-[23rem] sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-2xl sm:border sm:pb-4">
         <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-white/15 sm:hidden" />
 
         <div className="flex items-start gap-3">

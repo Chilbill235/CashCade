@@ -63,15 +63,31 @@ export function AuthForm({
   nextPath,
   referral,
   googleEnabled = false,
+  pendingApproval = null,
 }: {
   mode: Mode;
   nextPath?: string;
   referral?: string;
   googleEnabled?: boolean;
+  /**
+   * A Google sign-in that the callback held for confirmation. The OAuth round
+   * trip cannot keep React state, so the token arrives by URL and the normal
+   * approval poller takes over from here.
+   */
+  pendingApproval?: {
+    token: string;
+    expiresAt: string;
+    deviceLabel?: string | null;
+    approverLabel?: string | null;
+    ip?: string | null;
+  } | null;
 }) {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // A blocked device/network gets a link to the full explanation instead of
+  // only a red line of text.
+  const [blockedCode, setBlockedCode] = useState<string | null>(null);
   const [showPassword, setShowPassword] = useState(false);
   const [approval, setApproval] = useState<{
     token: string;
@@ -94,6 +110,30 @@ export function AuthForm({
 
   const update = (key: keyof typeof form) => (event: React.ChangeEvent<HTMLInputElement>) =>
     setForm((prev) => ({ ...prev, [key]: event.target.value }));
+
+  // A Google sign-in held for confirmation arrives as URL parameters. Seeding
+  // the lock after mount (not during render) keeps the countdown from causing a
+  // hydration mismatch, and the token is stripped from the URL so reloading the
+  // page cannot replay a spent approval.
+  const pendingToken = pendingApproval?.token ?? null;
+  useEffect(() => {
+    if (!pendingToken || !pendingApproval) return;
+    setApproval({
+      token: pendingApproval.token,
+      expiresAt: pendingApproval.expiresAt,
+      requestedAt: new Date().toISOString(),
+      deviceLabel: pendingApproval.deviceLabel || 'This device',
+      approverLabel: pendingApproval.approverLabel ?? null,
+      ip: pendingApproval.ip ?? null,
+      email: 'your account',
+      status: 'waiting',
+    });
+    const url = new URL(window.location.href);
+    for (const key of ['approval', 'expires', 'device', 'approver', 'ip']) url.searchParams.delete(key);
+    window.history.replaceState(null, '', url.toString());
+    // Only the token identifies the request; the rest is static per redirect.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pendingToken]);
 
   // While a new device waits for confirmation, poll the approval token. The
   // session cookie is issued by the poll response once it is approved.
@@ -174,10 +214,19 @@ export function AuthForm({
     }).catch(() => undefined);
   }
 
+  /** Send the browser's device id through OAuth so the callback can gate it. */
+  function startGoogle() {
+    const target = nextPath && nextPath.startsWith('/') && !nextPath.startsWith('//') ? nextPath : '/dashboard';
+    const device = getClientDevice();
+    const params = new URLSearchParams({ next: target, device: device.id, fingerprint: device.fingerprint });
+    window.location.href = `/api/auth/google?${params.toString()}`;
+  }
+
   async function onSubmit(event: React.FormEvent) {
     event.preventDefault();
     setLoading(true);
     setError(null);
+    setBlockedCode(null);
     setFieldErrors({});
 
     const endpoint = mode === 'login' ? '/api/auth/login' : '/api/auth/signup';
@@ -203,6 +252,10 @@ export function AuthForm({
       const data = await response.json().catch(() => ({}));
       if (!response.ok) {
         setError(data?.error ?? 'Something went wrong. Please try again.');
+        const code = String(data?.code ?? '');
+        setBlockedCode(
+          code === 'device_banned' || code === 'ip_banned' || code === 'vpn_blocked' ? code : null,
+        );
         if (data?.details && typeof data.details === 'object') setFieldErrors(data.details);
         setLoading(false);
         return;
@@ -273,6 +326,13 @@ export function AuthForm({
         {googleEnabled ? (
           <a
             href={`/api/auth/google?next=${encodeURIComponent(nextPath && nextPath.startsWith('/') && !nextPath.startsWith('//') ? nextPath : '/dashboard')}`}
+            onClick={(event) => {
+              // Only intercept plain left clicks; middle-click/ctrl-click keep
+              // the plain URL, which still works (just without a device id).
+              if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
+              event.preventDefault();
+              startGoogle();
+            }}
             className="group flex min-h-12 w-full items-center justify-center gap-3 rounded-2xl bg-white px-4 text-sm font-semibold text-ink-950 shadow-[0_12px_40px_-20px_rgba(255,255,255,0.6)] transition hover:bg-slate-100 active:translate-y-px"
           >
             <span className="grid h-7 w-7 place-items-center rounded-full bg-white shadow-sm">
@@ -313,6 +373,16 @@ export function AuthForm({
           <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
           <span>{error}</span>
         </div>
+      )}
+
+      {blockedCode && (
+        <Link
+          href={`/suspended?state=blocked&reason=${encodeURIComponent(blockedCode)}`}
+          className="mb-3 flex items-center justify-between gap-2 rounded-2xl border border-coral/25 bg-coral/[0.06] px-3.5 py-2.5 text-[12px] text-coral transition hover:bg-coral/[0.1]"
+        >
+          <span>See what is blocked and how to appeal it</span>
+          <ArrowRight className="h-3.5 w-3.5 shrink-0" />
+        </Link>
       )}
 
       <form onSubmit={onSubmit} className="space-y-3">

@@ -8,7 +8,8 @@ import { rateLimit } from '@/lib/rate-limit';
 export const dynamic = 'force-dynamic';
 
 const schema = z.object({
-  password: z.string().min(1).max(200),
+  // Optional for Google sign-ups, which have no password of their own yet.
+  password: z.string().max(200).optional(),
   confirm: z.literal('DELETE'),
 });
 
@@ -19,9 +20,13 @@ export async function POST(req: Request) {
     await rateLimit(`delete:${account.id}`, 3, 900);
     const body = schema.parse(await readJson(req));
 
-    const row = await one<{ password_hash: string }>(`select password_hash from accounts where id = $1`, [account.id]);
-    if (!row || !(await bcrypt.compare(body.password, row.password_hash))) {
-      throw new HttpError(400, 'Password is incorrect.', 'bad_password');
+    if (account.password_set) {
+      const row = await one<{ password_hash: string }>(`select password_hash from accounts where id = $1`, [
+        account.id,
+      ]);
+      if (!body.password || !row || !(await bcrypt.compare(body.password, row.password_hash))) {
+        throw new HttpError(400, 'Password is incorrect.', 'bad_password');
+      }
     }
     if (account.balance_cents >= 1000) {
       throw new HttpError(

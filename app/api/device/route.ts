@@ -32,7 +32,16 @@ export async function GET(req: Request) {
   return handler(async () => {
     const account = await requireAccount();
     const ip = clientIp(req);
+    // The client reports the same device id it sends on POST. Checking only the
+    // session's device here made the blocked page say "unblocked" while the
+    // dashboard check still blocked, which looped the two screens forever.
+    const url = new URL(req.url);
+    const id = (url.searchParams.get('device') ?? url.searchParams.get('id') ?? '').trim().slice(0, 80);
+    const fingerprint = (url.searchParams.get('fingerprint') ?? '').trim().slice(0, 500);
     await assertIpAllowed(ip);
+    if (id || fingerprint) {
+      await assertDeviceAllowed({ id: id || undefined, fingerprint: fingerprint || undefined });
+    }
     await assertSessionDeviceAllowed(account.id, await getCurrentSessionId());
     await assertNetworkAllowed(ip);
     return ok({ ok: true, checkedAt: new Date().toISOString() });

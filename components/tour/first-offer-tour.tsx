@@ -373,13 +373,27 @@ export function FirstOfferTour({ accountId }: { accountId: string }) {
     // Someone already scrolling is exploring — do not interrupt them.
     if (window.scrollY > 80) return;
 
+    // One automatic run per browser session: a tour left unfinished used to
+    // re-open (and block the page) on every return to the dashboard.
+    const sessionKey = `cashcade:tour:auto:${accountId}`;
+    try {
+      if (window.sessionStorage.getItem(sessionKey)) return;
+    } catch {
+      return;
+    }
+
     const timer = window.setTimeout(() => {
       if (window.scrollY > 80) return;
+      try {
+        window.sessionStorage.setItem(sessionKey, '1');
+      } catch {
+        /* storage blocked: skip rather than loop */
+      }
       setIndex(saved);
       setOpen(true);
-    }, 1200);
+    }, 2500);
     return () => window.clearTimeout(timer);
-  }, [pathname, open, snapshot.stats.offersCompleted, snapshot.lifetimeEarnedCents, storageKey]);
+  }, [accountId, pathname, open, snapshot.stats.offersCompleted, snapshot.lifetimeEarnedCents, storageKey]);
 
   // Focus the panel so keyboard users land inside the tour, not on the page.
   useEffect(() => {

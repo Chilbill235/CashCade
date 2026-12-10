@@ -19,9 +19,18 @@ export const dynamic = 'force-dynamic';
 export default async function LoginPage({
   searchParams,
 }: {
-  searchParams: Promise<{ next?: string; error?: string }>;
+  searchParams: Promise<{
+    next?: string;
+    error?: string;
+    /** Set when a Google sign-in is waiting for another device to approve it. */
+    approval?: string;
+    expires?: string;
+    device?: string;
+    approver?: string;
+    ip?: string;
+  }>;
 }) {
-  const { next, error } = await searchParams;
+  const { next, error, approval, expires, device, approver, ip } = await searchParams;
   // Only same-origin paths are honoured, so `?next=https://evil` cannot turn
   // the auth pages into an open redirect.
   const target = next && next.startsWith('/') && !next.startsWith('//') ? next : '/dashboard';
@@ -48,7 +57,16 @@ export default async function LoginPage({
         </div>
       )}
 
-      <AuthForm mode="login" nextPath={next} googleEnabled={googleConfigured()} />
+      <AuthForm
+        mode="login"
+        nextPath={next}
+        googleEnabled={googleConfigured()}
+        pendingApproval={
+          approval && expires
+            ? { token: approval, expiresAt: expires, deviceLabel: device ?? null, approverLabel: approver ?? null, ip: ip ?? null }
+            : null
+        }
+      />
 
       <div className="mt-5 flex items-start gap-2.5 rounded-2xl border border-white/[0.06] bg-white/[0.02] px-3.5 py-3">
         <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-mint-400/70" />

@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useState } from 'react';
 import { MoreHorizontal } from 'lucide-react';
+import { useLive } from '@/components/live-provider';
 import { ApprovalActions } from '@/components/auth/approval-actions';
 import { NotificationSheet, useLongPress } from '@/components/dashboard/notification-sheet';
 import { Badge } from '@/components/ui';
@@ -35,20 +36,27 @@ export function NotificationRow({
   onOpen?: () => void;
   onChanged?: () => void;
 }) {
+  const { refresh } = useLive();
   const [sheetOpen, setSheetOpen] = useState(false);
   const longPress = useLongPress(() => setSheetOpen(true));
   const unread = !notification.readAt;
 
-  function handleOpen() {
-    onOpen?.();
+  // Opening a notification is an implicit read. Refreshing here is what makes
+  // the dot and the bell badge clear immediately instead of on some later poll.
+  function markRead() {
     if (!unread) return;
-    // Opening a notification is an implicit read; the bell badge follows on the
-    // next snapshot refresh, so it is not awaited.
     fetch('/api/notifications', {
       method: 'PATCH',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ ids: [notification.id] }),
-    }).catch(() => undefined);
+    })
+      .catch(() => undefined)
+      .finally(() => void refresh());
+  }
+
+  function handleOpen() {
+    onOpen?.();
+    markRead();
   }
 
   const content = (
@@ -93,13 +101,27 @@ export function NotificationRow({
             {content}
           </Link>
         ) : (
-          <div className="flex min-w-0 flex-1 gap-3">{content}</div>
+          // A notification without a deep link used to be a dead tap. It now
+          // opens its own actions instead.
+          <button
+            type="button"
+            onClick={() => {
+              // Mark read in place, but do not fire `onOpen`: inside the bell
+              // popover that closes the parent and would unmount this sheet.
+              markRead();
+              setSheetOpen(true);
+            }}
+            aria-label={`Open actions for ${notification.title}`}
+            className="flex min-w-0 flex-1 gap-3 text-left"
+          >
+            {content}
+          </button>
         )}
         <button
           type="button"
           onClick={() => setSheetOpen(true)}
           aria-label={`Actions for ${notification.title}`}
-          className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-slate-600 transition hover:bg-white/[0.06] hover:text-white"
+          className="grid h-9 w-9 shrink-0 place-items-center rounded-lg text-slate-500 transition hover:bg-white/[0.06] hover:text-white"
         >
           <MoreHorizontal className="h-4 w-4" />
         </button>

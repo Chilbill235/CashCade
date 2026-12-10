@@ -1,7 +1,6 @@
 import { one, query } from './db';
 import { publish } from './realtime';
 import { pushConfigured, sendPushToAccount, withinQuietHours, type PushAction } from './push';
-import { isAccountOnPage } from './presence';
 
 export type NotificationType = 'login' | 'cashout' | 'offer' | 'bonus' | 'system' | 'marketing';
 
@@ -163,10 +162,11 @@ export async function notify(input: NotifyInput): Promise<string | null> {
   const isUrgent = input.priority === 'high';
   const quiet = withinQuietHours(prefs) && !isUrgent;
 
-  // While the user is actively looking at a focused tab, the SSE toast is the
-  // notification. Push is reserved for hidden/unfocused/closed tabs.
-  const onPage = await isAccountOnPage(input.accountId).catch(() => false);
-  if (input.push !== false && !onPage && prefs.push_enabled && pushConfigured() && !quiet) {
+  // Push is decided per device by the service worker, which skips showing a
+  // notification when *that* browser has a focused tab. Suppressing server-side
+  // on "any tab of the account is focused" silently stopped delivery to every
+  // other device, so a phone never buzzed while a laptop had the site open.
+  if (input.push !== false && prefs.push_enabled && pushConfigured() && !quiet) {
     // The unread count travels with the push so the app icon badge is correct
     // even when the app is closed (the open-app path updates it live anyway).
     const unreadRow = await one<{ count: number }>(

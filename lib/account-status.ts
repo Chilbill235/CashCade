@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { HttpError } from './api';
-import { one } from './db';
+import { one, query } from './db';
 
 /**
  * One gate for every money- or tracking-shaped endpoint.
@@ -58,8 +58,8 @@ export function assertAccountActive(account: AccountGate): void {
 }
 
 export async function accountStatusFor(accountId: string) {
-  return one<{ id: string; status: string; status_reason: string | null }>(
-    `select id, status, status_reason from accounts where id = $1`,
+  return one<{ id: string; status: string; status_reason: string | null; status_until: string | null }>(
+    `select id, status, status_reason, status_until from accounts where id = $1`,
     [accountId],
   );
 }
@@ -68,6 +68,17 @@ export async function accountStatusFor(accountId: string) {
 export async function assertAccountIdActive(accountId: string) {
   const row = await accountStatusFor(accountId);
   if (!row) throw new HttpError(404, 'Unknown account.', 'account_not_found');
+  // A temporary ban that has run out must not keep blocking postbacks and
+  // tracking links until somebody happens to open the dashboard.
+  if (row.status !== 'active' && row.status_until && new Date(row.status_until).getTime() <= Date.now()) {
+    await query(
+      `update accounts
+          set status = 'active', status_reason = null, status_until = null, updated_at = now()
+        where id = $1 and status <> 'active' and status_until is not null and status_until <= now()`,
+      [row.id],
+    ).catch(() => undefined);
+    return { ...row, status: 'active', status_reason: null, status_until: null };
+  }
   assertAccountActive(row);
   return row;
 }

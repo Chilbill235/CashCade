@@ -7,6 +7,7 @@ import { signOutToLogin } from '@/lib/logout-client';
 import { AdScripts } from '@/components/ads/ad-scripts';
 import { SponsoredBreak } from '@/components/ads/sponsored-break';
 import { PushPrompt } from '@/components/push-prompt';
+import { SetPasswordPrompt } from '@/components/dashboard/set-password-prompt';
 import {
   ArrowUpRight,
   Banknote,
@@ -356,6 +357,7 @@ export function DashboardShell({
         <main id="dashboard-main" className="mx-auto w-full max-w-6xl px-4 pb-28 pt-5 sm:px-6 sm:pt-6 lg:pb-12">
           <InstallPrompt />
           <ApprovalBanner />
+          <SetPasswordPrompt />
           <PushPrompt configured={snapshot.providers.push} />
           {frozen && (
             <div className="mb-5 flex flex-col gap-2 rounded-2xl border border-sky-400/25 bg-sky-400/[0.07] px-4 py-3 sm:flex-row sm:items-center">

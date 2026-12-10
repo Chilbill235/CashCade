@@ -345,17 +345,23 @@ export default function SecurityPage() {
             )}
 
             <div className="mt-4 space-y-3">
-              <div>
-                <label className="label" htmlFor="close-password">Password</label>
-                <input
-                  id="close-password"
-                  type="password"
-                  className="input mt-1.5"
-                  value={password}
-                  onChange={(event) => setPassword(event.target.value)}
-                  autoComplete="current-password"
-                />
-              </div>
+              {snapshot.account.passwordSet ? (
+                <div>
+                  <label className="label" htmlFor="close-password">Password</label>
+                  <input
+                    id="close-password"
+                    type="password"
+                    className="input mt-1.5"
+                    value={password}
+                    onChange={(event) => setPassword(event.target.value)}
+                    autoComplete="current-password"
+                  />
+                </div>
+              ) : (
+                <p className="rounded-xl border border-white/[0.07] bg-white/[0.02] px-3 py-2 text-[11px] leading-relaxed text-slate-400">
+                  You signed up with Google, so there is no password to enter. Typing DELETE is enough to confirm.
+                </p>
+              )}
               <div>
                 <label className="label" htmlFor="close-confirm">Type DELETE to confirm</label>
                 <input
@@ -372,7 +378,7 @@ export default function SecurityPage() {
               <button
                 type="button"
                 onClick={closeAccount}
-                disabled={deleting || confirmText !== 'DELETE' || !password}
+                disabled={deleting || confirmText !== 'DELETE' || (snapshot.account.passwordSet && !password)}
                 className="btn-ghost flex-1 justify-center border-coral/30 text-coral"
               >
                 {deleting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}

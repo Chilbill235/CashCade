@@ -1,7 +1,13 @@
 import { randomBytes } from 'node:crypto';
 import { cookies } from 'next/headers';
 import { NextResponse, type NextRequest } from 'next/server';
-import { GOOGLE_NEXT_COOKIE, GOOGLE_STATE_COOKIE, googleAuthUrl, googleConfigured } from '@/lib/google';
+import {
+  GOOGLE_DEVICE_COOKIE,
+  GOOGLE_NEXT_COOKIE,
+  GOOGLE_STATE_COOKIE,
+  googleAuthUrl,
+  googleConfigured,
+} from '@/lib/google';
 
 export const dynamic = 'force-dynamic';
 
@@ -13,11 +19,27 @@ export async function GET(req: NextRequest) {
   const state = randomBytes(24).toString('base64url');
   const nextRaw = req.nextUrl.searchParams.get('next') ?? '/dashboard';
   const next = nextRaw.startsWith('/') && !nextRaw.startsWith('//') ? nextRaw : '/dashboard';
+  // Device identity travels through the OAuth round trip in a short-lived
+  // cookie. Without it the callback cannot tell this browser from a new one,
+  // which is why Google sign-in used to skip the approval gate entirely.
+  const deviceId = (req.nextUrl.searchParams.get('device') ?? '').trim().slice(0, 80);
+  const fingerprint = (req.nextUrl.searchParams.get('fingerprint') ?? '').trim().slice(0, 500);
   const store = await cookies();
   const secure = process.env.NODE_ENV === 'production';
 
   store.set({ name: GOOGLE_STATE_COOKIE, value: state, httpOnly: true, sameSite: 'lax', secure, path: '/', maxAge: 600 });
   store.set({ name: GOOGLE_NEXT_COOKIE, value: next, httpOnly: true, sameSite: 'lax', secure, path: '/', maxAge: 600 });
+  if (deviceId) {
+    store.set({
+      name: GOOGLE_DEVICE_COOKIE,
+      value: JSON.stringify({ id: deviceId, fingerprint }),
+      httpOnly: true,
+      sameSite: 'lax',
+      secure,
+      path: '/',
+      maxAge: 600,
+    });
+  }
 
   return NextResponse.redirect(googleAuthUrl(state));
 }

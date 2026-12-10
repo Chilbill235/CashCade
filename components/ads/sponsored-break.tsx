@@ -10,8 +10,8 @@ import { formatCents } from '@/lib/format';
 
 /** How long a break must be watched, mirroring the server's requirement. */
 const REQUIRED_SECONDS = 30;
-/** How often a break is offered, starting five minutes after the first load. */
-const INTERVAL_MS = 5 * 60_000;
+/** Fallback gap between offers; the server's configured interval wins. */
+const DEFAULT_INTERVAL_MS = 15 * 60_000;
 /** Earliest the close button appears (the reward still needs all 30 seconds). */
 const CLOSE_AFTER_SECONDS = 5;
 const STORAGE_KEY = 'cashcade:ad-break:next';
@@ -107,8 +107,10 @@ function writeNextAt(at: number) {
 }
 
 /**
- * The sponsored break: one full-screen ad every five minutes, starting five
- * minutes after the dashboard first loads.
+ * The sponsored break. It is opt-in: once a reward is available the dashboard
+ * shows a small corner card and nothing opens until the user taps it. Forced
+ * full-screen ads every few minutes made the page feel blocked, so a claimed
+ * day never prompts again until the reward resets.
  *
  * The reward is not a client timer. Starting a break creates a server row, the
  * page heartbeats while the ad is visibly on screen, and the claim is only
@@ -131,6 +133,9 @@ export function SponsoredBreak() {
   const [paused, setPaused] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [adsEnabled, setAdsEnabled] = useState(true);
+  const [intervalMs, setIntervalMs] = useState(DEFAULT_INTERVAL_MS);
+  const [availableCents, setAvailableCents] = useState(0);
+  const [offerVisible, setOfferVisible] = useState(false);
   const openRef = useRef(false);
   const excluded = EXCLUDED.some((path) => pathname.startsWith(path));
 
@@ -144,7 +149,13 @@ export function SponsoredBreak() {
     fetch('/api/ads', { cache: 'no-store' })
       .then((response) => (response.ok ? response.json() : null))
       .then((data) => {
-        if (active && data) setAdsEnabled(Boolean(data.allowed));
+        if (!active || !data) return;
+        setAdsEnabled(Boolean(data.allowed));
+        setAvailableCents(Number(data.adBreak?.rewardCents ?? 0));
+        const interval = Number(data.adBreak?.intervalMs ?? 0);
+        const gap = Number.isFinite(interval) && interval >= 60_000 ? interval : DEFAULT_INTERVAL_MS;
+        setIntervalMs(gap);
+        if (!readNextAt()) writeNextAt(Date.now() + gap);
       })
       .catch(() => undefined);
     return () => {
@@ -155,17 +166,24 @@ export function SponsoredBreak() {
   const close = useCallback(() => {
     openRef.current = false;
     setOpen(false);
+    setOfferVisible(false);
     setPhase('idle');
     setBreakId(null);
     setSeconds(0);
     setError(null);
     setPaused(false);
-    writeNextAt(Date.now() + INTERVAL_MS);
-  }, []);
+    writeNextAt(Date.now() + intervalMs);
+  }, [intervalMs]);
+
+  const dismissOffer = useCallback(() => {
+    setOfferVisible(false);
+    writeNextAt(Date.now() + intervalMs);
+  }, [intervalMs]);
 
   const openBreak = useCallback(async () => {
     if (openRef.current) return;
     openRef.current = true;
+    setOfferVisible(false);
     setSponsor(SPONSORS[Math.floor(Math.random() * SPONSORS.length)]);
     setSeconds(0);
     setError(null);
@@ -196,18 +214,18 @@ export function SponsoredBreak() {
     }
   }, [close]);
 
-  // Scheduling: five minutes after the first dashboard load, then every five
-  // minutes while the tab is visible and no other break is already open.
+  // Scheduling: once the interval has passed and the reward is still unclaimed,
+  // surface a non-blocking corner card. Nothing opens by itself.
   useEffect(() => {
-    if (excluded || !adsEnabled) return;
-    if (!readNextAt()) writeNextAt(Date.now() + INTERVAL_MS);
+    if (excluded || !adsEnabled || availableCents <= 0) return;
+    if (!readNextAt()) writeNextAt(Date.now() + intervalMs);
     const timer = window.setInterval(() => {
       if (document.visibilityState !== 'visible' || openRef.current) return;
       const nextAt = readNextAt();
-      if (nextAt && Date.now() >= nextAt) void openBreak();
+      if (nextAt && Date.now() >= nextAt) setOfferVisible(true);
     }, 5_000);
     return () => window.clearInterval(timer);
-  }, [adsEnabled, excluded, openBreak]);
+  }, [adsEnabled, availableCents, excluded, intervalMs]);
 
   // Count only visible time: a hidden tab pauses the break instead of banking it.
   useEffect(() => {
@@ -246,7 +264,9 @@ export function SponsoredBreak() {
   // Navigating into an excluded screen (cashout, withdrawals) dismisses an open
   // break instead of leaving a frozen overlay behind.
   useEffect(() => {
-    if (excluded && openRef.current) close();
+    if (!excluded) return;
+    setOfferVisible(false);
+    if (openRef.current) close();
   }, [close, excluded]);
 
   useEffect(() => {
@@ -277,6 +297,9 @@ export function SponsoredBreak() {
       const cents = Number(data.result?.cents ?? 0);
       setPhase('done');
       if (cents > 0) {
+        // The daily reward is spent: no more nudges until it resets.
+        setAvailableCents(0);
+        setOfferVisible(false);
         toast(`${formatCents(cents)} added — thanks for watching.`, 'success', 'Sponsored break');
         void refresh();
       }
@@ -287,24 +310,80 @@ export function SponsoredBreak() {
     }
   }
 
-  if (!mounted || !open || excluded) return null;
+  // Esc dismisses a break once its five-second minimum has passed, so a
+  // keyboard user is never trapped behind the overlay.
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && (seconds >= CLOSE_AFTER_SECONDS || error)) close();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [close, error, open, seconds]);
+
+  if (!mounted || excluded) return null;
 
   const ready = seconds >= required;
+  const closable = seconds >= CLOSE_AFTER_SECONDS || Boolean(error);
   const left = Math.max(0, required - seconds);
   const progress = Math.min(100, (seconds / required) * 100);
   const paid = rewardCents > 0;
 
-  return createPortal(
+  return (
+    <>
+      {/* Non-blocking offer: a small corner card, never a full-screen takeover. */}
+      {offerVisible && !open && adsEnabled && availableCents > 0 && (
+        <div className="fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom))] right-3 z-[60] w-[min(20rem,calc(100vw-1.5rem))] animate-pop-in rounded-2xl border border-mint-400/25 bg-ink-900/95 p-3 shadow-[0_24px_60px_-24px_rgba(0,0,0,0.95)] ring-1 ring-black/40 sm:bottom-6 sm:right-6">
+          <div className="flex items-start gap-2.5">
+            <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-mint-400/15 text-mint-300">
+              <Megaphone className="h-4 w-4" />
+            </span>
+            <div className="min-w-0 flex-1">
+              <p className="text-xs font-semibold text-white">A 30s break is ready</p>
+              <p className="mt-0.5 text-[11px] leading-relaxed text-slate-400">
+                Bank {formatCents(availableCents)} — one reward per day.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={dismissOffer}
+              aria-label="Hide the sponsored break offer"
+              className="grid h-7 w-7 shrink-0 place-items-center rounded-lg text-slate-500 transition hover:bg-white/[0.06] hover:text-slate-300"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+          <div className="mt-2.5 flex gap-2">
+            <button type="button" onClick={() => void openBreak()} className="btn-primary btn-sm flex-1 justify-center">
+              Start break
+            </button>
+            <button type="button" onClick={dismissOffer} className="btn-ghost btn-sm justify-center px-3 text-slate-400">
+              Later
+            </button>
+          </div>
+        </div>
+      )}
+
+      {open &&
+        createPortal(
     <div
-      className="fixed inset-0 z-[90] flex items-end justify-center overflow-y-auto bg-ink-950/85 p-3 backdrop-blur-md sm:items-center sm:p-5"
+      className="fixed inset-0 z-[90] flex justify-center overflow-y-auto overscroll-contain bg-ink-950/85 px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-[max(0.75rem,env(safe-area-inset-top))] backdrop-blur-md sm:p-5"
       role="dialog"
       aria-modal="true"
       aria-labelledby="sponsor-title"
+      onClick={(event) => {
+        // A backdrop tap is the expected way out on a phone. It only counts
+        // after the minimum watch time, matching the close button.
+        if (event.target === event.currentTarget && closable) close();
+      }}
     >
-      <div className="w-full max-w-md animate-pop-in overflow-hidden rounded-[26px] border border-white/10 bg-ink-900 shadow-[0_60px_160px_-60px_rgba(0,0,0,0.98)]">
+      {/* `my-auto` (not `items-end`) keeps a card taller than a short phone
+          screen fully reachable instead of clipping its top out of the scroll
+          area. The inner scroll handles landscape phones. */}
+      <div className="relative my-auto max-h-[min(100dvh_-_1.5rem,46rem)] w-full max-w-md animate-pop-in overflow-y-auto overscroll-contain rounded-[26px] border border-white/10 bg-ink-900 shadow-[0_60px_160px_-60px_rgba(0,0,0,0.98)]">
         {/* Creative band */}
         <div
-          className="relative overflow-hidden px-5 pb-6 pt-5"
+          className="relative overflow-hidden px-4 pb-5 pt-4 sm:px-5 sm:pb-6 sm:pt-5"
           style={{
             background: `radial-gradient(120% 100% at 0% 0%, ${sponsor.accent}33 0%, transparent 58%), linear-gradient(160deg, rgba(255,255,255,0.06), transparent 60%)`,
           }}
@@ -314,14 +393,14 @@ export function SponsoredBreak() {
               <Megaphone className="h-3 w-3" />
               Ad
             </span>
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1.5">
               <span className="text-[10px] font-medium uppercase tracking-[0.16em] text-slate-400">Sponsored break</span>
-              {(seconds >= CLOSE_AFTER_SECONDS || Boolean(error)) && phase !== 'done' && (
+              {closable && phase !== 'done' && (
                 <button
                   type="button"
                   onClick={close}
                   aria-label="Close the sponsored break"
-                  className="grid h-7 w-7 place-items-center rounded-lg text-slate-400 transition hover:bg-white/10 hover:text-white"
+                  className="grid h-9 w-9 place-items-center rounded-xl text-slate-300 transition hover:bg-white/10 hover:text-white active:scale-95"
                 >
                   <X className="h-4 w-4" />
                 </button>
@@ -329,9 +408,9 @@ export function SponsoredBreak() {
             </div>
           </div>
 
-          <div className="mt-5 flex items-start gap-3.5">
+          <div className="mt-4 flex items-start gap-3 sm:mt-5 sm:gap-3.5">
             <span
-              className="grid h-16 w-16 shrink-0 place-items-center rounded-2xl text-2xl shadow-[0_18px_40px_-18px_rgba(0,0,0,0.9)]"
+              className="grid h-14 w-14 shrink-0 place-items-center rounded-2xl text-xl shadow-[0_18px_40px_-18px_rgba(0,0,0,0.9)] sm:h-16 sm:w-16 sm:text-2xl"
               style={{ background: `${sponsor.accent}1f`, border: `1px solid ${sponsor.accent}44` }}
               aria-hidden="true"
             >
@@ -341,7 +420,7 @@ export function SponsoredBreak() {
               <p className="text-[10px] font-semibold uppercase tracking-[0.16em]" style={{ color: sponsor.accent }}>
                 {sponsor.brand}
               </p>
-              <h2 id="sponsor-title" className="mt-0.5 text-xl font-semibold leading-tight text-white">
+              <h2 id="sponsor-title" className="mt-0.5 text-lg font-semibold leading-tight text-white sm:text-xl">
                 {sponsor.headline}
               </h2>
               <p className="mt-1.5 text-[12px] leading-relaxed text-slate-400">{sponsor.line}</p>
@@ -350,7 +429,7 @@ export function SponsoredBreak() {
         </div>
 
         {/* Reward + timer */}
-        <div className="border-t border-white/[0.06] px-5 py-4">
+        <div className="border-t border-white/[0.06] px-4 py-4 sm:px-5">
           <div className="flex items-center justify-between gap-3">
             <div className="min-w-0">
               <p className="text-[10px] uppercase tracking-[0.16em] text-slate-500">Your reward</p>
@@ -358,22 +437,24 @@ export function SponsoredBreak() {
                 {paid ? `+${formatCents(rewardCents)}` : claimedToday ? 'Claimed today' : 'Sponsored'}
               </p>
             </div>
-            <div className="text-right">
-              <p className="text-[10px] uppercase tracking-[0.16em] text-slate-500">Time left</p>
+            <div className="shrink-0 text-right">
+              <p className="text-[10px] uppercase tracking-[0.16em] text-slate-500">
+                {ready || phase === 'done' ? 'Status' : 'Time left'}
+              </p>
               <p className="num mt-0.5 text-lg font-semibold text-white">
                 {phase === 'done' ? 'Paid' : ready ? 'Ready' : `${left}s`}
               </p>
             </div>
           </div>
 
-          <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-white/[0.08]">
+          <div className="mt-3 h-2 overflow-hidden rounded-full bg-white/[0.08]">
             <div
-              className="h-full rounded-full bg-gradient-to-r from-mint-500 to-mint-300 transition-[width] duration-1000 ease-linear"
+              className="h-full rounded-full bg-gradient-to-r from-mint-500 to-mint-300 shadow-[0_0_12px_rgba(78,242,192,0.45)] transition-[width] duration-1000 ease-linear"
               style={{ width: `${phase === 'done' ? 100 : progress}%` }}
             />
           </div>
 
-          <p className="mt-2 flex items-center gap-1.5 text-[10px] text-slate-600">
+          <p className="mt-2 flex items-center gap-1.5 text-[10px] leading-relaxed text-slate-500">
             {paused && phase === 'watching' ? (
               <>
                 <EyeOff className="h-3 w-3 text-gold" /> Paused — keep this tab open and visible to earn.
@@ -392,12 +473,21 @@ export function SponsoredBreak() {
             </p>
           )}
 
-          <div className="mt-4 flex items-center gap-2">
+          <div className="mt-4 flex flex-col-reverse gap-2 sm:flex-row sm:items-center">
+            <Link
+              href={sponsor.href}
+              onClick={close}
+              className="btn-ghost btn-xl w-full justify-center px-4 text-[12px] sm:w-auto sm:shrink-0"
+            >
+              {sponsor.cta}
+            </Link>
             <button
               type="button"
               onClick={() => void claim()}
               disabled={!ready || phase === 'claiming' || phase === 'done'}
-              className={`flex-1 justify-center ${paid ? 'btn-primary' : 'btn-ghost'} btn-xl`}
+              className={`btn-xl w-full flex-1 justify-center ${
+                ready || phase === 'done' ? 'btn-primary' : 'btn-ghost text-mint-200'
+              }`}
             >
               {phase === 'done' ? (
                 <>
@@ -422,21 +512,16 @@ export function SponsoredBreak() {
                 </>
               )}
             </button>
-            <Link
-              href={sponsor.href}
-              onClick={close}
-              className="btn-ghost btn-xl shrink-0 justify-center px-4 text-[12px]"
-            >
-              {sponsor.cta}
-            </Link>
           </div>
 
-          <p className="mt-3 text-center text-[10px] leading-relaxed text-slate-600">
+          <p className="mt-3 text-center text-[10px] leading-relaxed text-slate-500">
             Ads keep Cashcade free. One rewarded break pays out per day.
           </p>
         </div>
       </div>
     </div>,
     document.body,
+        )}
+    </>
   );
 }

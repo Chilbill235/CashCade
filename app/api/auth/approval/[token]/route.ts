@@ -2,7 +2,7 @@ import { handler, ok, clientIp, userAgent, HttpError } from '@/lib/api';
 import { createSession, logAudit, setSessionCookie } from '@/lib/auth';
 import { cancelLoginApproval, claimLoginApproval, getApprovalByToken } from '@/lib/approvals';
 import { query } from '@/lib/db';
-import { recordDevice } from '@/lib/device';
+import { assertDeviceAllowed, recordDevice } from '@/lib/device';
 import { rateLimit } from '@/lib/rate-limit';
 import { getWalletSnapshot } from '@/lib/wallet';
 
@@ -53,6 +53,11 @@ export async function GET(req: Request, { params }: { params: Promise<{ token: s
         message: 'This approval was already used. Please sign in again.',
       });
     }
+
+    // The approval may have been created before this browser was blocked. The
+    // device gate runs again here so a queued approval cannot mint a session
+    // for a device that is now banned.
+    await assertDeviceAllowed(claimed.device);
 
     const session = await createSession(claimed.accountId, { ip, userAgent: ua, device: claimed.device });
     // The device was already checked at password time. Recording it here keeps

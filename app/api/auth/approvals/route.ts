@@ -71,6 +71,10 @@ export async function POST(req: Request) {
     ).catch(() => [] as { id: string }[]);
     if (cleared.length) await publish(account.id, 'notifications_read', { count: cleared.length });
 
+    // Other signed-in devices should drop the prompt right away instead of
+    // waiting for their 20-second poll to notice it was already decided here.
+    await publish(account.id, 'approval_resolved', { id: body.id, status: result.status });
+
     return ok({ ok: true, status: result.status });
   });
 }

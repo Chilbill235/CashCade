@@ -27,6 +27,10 @@ export type Account = {
   country: string | null;
   status: string;
   status_reason: string | null;
+  /** When a temporary ban/freeze lifts itself; null for permanent or active. */
+  status_until: string | null;
+  /** False for Google-created accounts until they choose a password. */
+  password_set: boolean;
   role: 'user' | 'mod' | 'owner';
   referral_code: string;
   referred_by: string | null;
@@ -44,7 +48,10 @@ export type Account = {
 
 export function accountSelect(alias = 'a'): string {
   return `${alias}.id, ${alias}.email, ${alias}.username, ${alias}.avatar_seed, ${alias}.country,
-    ${alias}.status, ${alias}.status_reason, ${alias}.role,
+    ${alias}.status, ${alias}.status_reason, ${alias}.status_until, ${alias}.role,
+    -- Read through the row's JSON so a database that has not run the latest
+    -- db:push still loads (the option is then absent and defaults to true).
+    coalesce(to_jsonb(${alias})->>'password_set', 'true')::boolean as password_set,
     ${alias}.referral_code, ${alias}.referred_by, ${alias}.referral_rewarded,
     ${alias}.balance_cents::float8 as balance_cents,
     ${alias}.lifetime_earned_cents::float8 as lifetime_earned_cents,
@@ -64,6 +71,8 @@ export function mapAccount(row: any): Account {
     country: row.country ?? null,
     status: row.status,
     status_reason: row.status_reason ?? null,
+    status_until: iso(row.status_until),
+    password_set: row.password_set !== false,
     role: (row.role ?? 'user') as Account['role'],
     referral_code: row.referral_code,
     referred_by: row.referred_by ?? null,
@@ -129,6 +138,8 @@ export async function createAccount(input: {
   country?: string | null;
   referral?: string | null;
   googleId?: string | null;
+  /** Google accounts start false; they set their own password later. */
+  passwordSet?: boolean;
 }) {
   const email = input.email.trim().toLowerCase();
   const username = input.username.trim();
@@ -146,8 +157,8 @@ export async function createAccount(input: {
     }
 
     const inserted = await client.query(
-      `insert into accounts (email, username, password_hash, country, referral_code, referred_by, avatar_seed, google_id)
-       values ($1, $2, $3, $4, $5, $6, $7, $8)
+      `insert into accounts (email, username, password_hash, country, referral_code, referred_by, avatar_seed, google_id, password_set)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, $9)
        returning id`,
       [
         email,
@@ -158,6 +169,7 @@ export async function createAccount(input: {
         referrerId,
         ['mint', 'plum', 'gold', 'coral'][Math.floor(Math.random() * 4)],
         input.googleId ?? null,
+        input.passwordSet ?? true,
       ],
     );
     const id = inserted.rows[0].id as string;
@@ -197,7 +209,7 @@ export async function createGoogleAccount(profile: { sub: string; email: string;
   for (let attempt = 0; used.has(username.toLowerCase()) && attempt < 8; attempt += 1) {
     username = `${seed.slice(0, 18)}${Math.floor(1000 + Math.random() * 9000)}`;
   }
-  return createAccount({ email, username, googleId: profile.sub });
+  return createAccount({ email, username, googleId: profile.sub, passwordSet: false });
 }
 
 export async function createSession(
@@ -288,22 +300,39 @@ export async function loginAccount(input: {
   userAgent: string;
   device?: DeviceInput | null;
 }): Promise<LoginResult> {
-  const row = await one<any>(`select id, password_hash, status from accounts where lower(email) = lower($1)`, [
-    input.email.trim(),
-  ]);
+  const row = await one<any>(
+    `select id, password_hash, google_id, password_set, status, status_until
+       from accounts where lower(email) = lower($1)`,
+    [input.email.trim()],
+  );
   const valid = row ? await bcrypt.compare(input.password, row.password_hash) : false;
   if (!row || !valid) {
     await logAudit(null, 'login_failed', { ip: input.ip, userAgent: input.userAgent, email: input.email });
+    // A Google sign-up has no password to guess: point them at the right button
+    // instead of "email or password is incorrect".
+    if (row?.google_id) {
+      throw new HttpError(
+        401,
+        row.password_set
+          ? 'That password did not match. This account also uses Google sign-in — try Continue with Google.'
+          : 'This account was created with Google and has no password yet. Use Continue with Google, then set a password from your dashboard.',
+        'google_account',
+      );
+    }
     throw new HttpError(401, 'Email or password is incorrect.', 'invalid_credentials');
   }
-  if (row.status === 'banned') {
+  const restrictionExpired =
+    row.status !== 'active' && row.status_until && new Date(row.status_until).getTime() <= Date.now();
+  if (row.status === 'banned' && !restrictionExpired) {
     await logAudit(row.id, 'login_blocked', { ip: input.ip, userAgent: input.userAgent, status: row.status });
+    const lift = row.status_until ? ` It lifts automatically on ${new Date(row.status_until).toISOString().slice(0, 16).replace('T', ' ')} UTC.` : '';
     throw new HttpError(
       403,
-      'This account is banned. Contact support if you believe this is a mistake.',
+      `This account is banned.${lift} Contact support if you believe this is a mistake.`,
       'account_banned',
     );
   }
+  if (restrictionExpired) await releaseExpiredRestriction(row.id);
 
   await assertDeviceAllowed(input.device);
   await assertNetworkAllowed(input.ip);
@@ -475,6 +504,14 @@ export const getSessionAccount = cache(async (): Promise<Account | null> => {
       where s.token_hash = $1
         and s.revoked_at is null
         and s.expires_at > now()
+        -- A blocked device must lose its session outright, not bounce between
+        -- "signed in" and "blocked" depending on which check runs first.
+        and not exists (
+          select 1 from device_bans b
+           where (b.expires_at is null or b.expires_at > now())
+             and ((s.device_id is not null and b.device_id = s.device_id)
+                  or (s.fingerprint is not null and b.fingerprint = s.fingerprint))
+        )
       limit 1`,
     [tokenHash],
   );
@@ -484,8 +521,36 @@ export const getSessionAccount = cache(async (): Promise<Account | null> => {
       where id = $1 and last_seen_at < now() - interval '3 minutes'`,
     [row.session_id],
   ).catch(() => undefined);
-  return mapAccount(row);
+
+  const account = mapAccount(row);
+  // A temporary ban or freeze lifts on its own. Normalising here means every
+  // page and API route sees the account as active the moment it expires, even
+  // if no cron ran.
+  if (
+    account.status !== 'active' &&
+    account.status_until &&
+    Date.parse(account.status_until) <= Date.now()
+  ) {
+    void releaseExpiredRestriction(account.id);
+    account.status = 'active';
+    account.status_reason = null;
+    account.status_until = null;
+  }
+  return account;
 });
+
+/**
+ * Lifts a ban or freeze whose `status_until` has passed. Fire-and-forget is
+ * fine for callers: the normalised read already treats the account as active.
+ */
+export async function releaseExpiredRestriction(accountId: string): Promise<void> {
+  await query(
+    `update accounts
+        set status = 'active', status_reason = null, status_until = null, updated_at = now()
+      where id = $1 and status <> 'active' and status_until is not null and status_until <= now()`,
+    [accountId],
+  ).catch((error) => console.warn('[auth] restriction expiry failed', error));
+}
 
 export async function requireAccount(): Promise<Account> {
   const account = await getSessionAccount();
@@ -587,13 +652,39 @@ export async function revokeCurrentSession(): Promise<{
   return { revoked, accountId, deviceId };
 }
 
+/**
+ * First password for a Google-created account. No current password exists, so
+ * this only works while the account has never set one — it cannot be used to
+ * overwrite a real password.
+ */
+export async function setInitialPassword(accountId: string, nextPassword: string) {
+  const row = await one<{ password_set: boolean }>(`select password_set from accounts where id = $1`, [accountId]);
+  if (!row) throw new HttpError(404, 'Account not found.', 'not_found');
+  if (row.password_set) {
+    throw new HttpError(
+      400,
+      'This account already has a password. Change it with your current password.',
+      'password_already_set',
+    );
+  }
+  const hash = await bcrypt.hash(nextPassword, 11);
+  await query(
+    `update accounts set password_hash = $2, password_set = true, updated_at = now()
+      where id = $1 and password_set = false`,
+    [accountId, hash],
+  );
+}
+
 export async function changePassword(accountId: string, currentPassword: string, nextPassword: string) {
   const row = await one<{ password_hash: string }>(`select password_hash from accounts where id = $1`, [accountId]);
   if (!row) throw new HttpError(404, 'Account not found.', 'not_found');
   const valid = await bcrypt.compare(currentPassword, row.password_hash);
   if (!valid) throw new HttpError(400, 'Your current password is incorrect.', 'bad_password');
   const hash = await bcrypt.hash(nextPassword, 11);
-  await query(`update accounts set password_hash = $2, updated_at = now() where id = $1`, [accountId, hash]);
+  await query(`update accounts set password_hash = $2, password_set = true, updated_at = now() where id = $1`, [
+    accountId,
+    hash,
+  ]);
   await query(`update sessions set revoked_at = now() where account_id = $1`, [accountId]);
   await notify({
     accountId,

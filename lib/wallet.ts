@@ -104,6 +104,7 @@ export function publicAccount(account: Account) {
     status: account.status,
     statusReason: account.status_reason,
     role: account.role,
+    passwordSet: account.password_set,
   };
 }
 

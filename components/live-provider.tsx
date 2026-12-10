@@ -213,6 +213,13 @@ export function LiveProvider({ initial, children }: { initial: WalletSnapshot; c
             return;
           }
 
+          if (payload.type === 'approval_resolved') {
+            // Another device approved or denied the request this tab is showing.
+            window.dispatchEvent(new CustomEvent('cashcade:approval-resolved'));
+            scheduleRefresh();
+            return;
+          }
+
           if (payload.type === 'admin_users_changed') {
             // Another moderator changed an account: the open console refetches
             // its user list instead of showing stale statuses.
@@ -328,6 +335,12 @@ export function LiveProvider({ initial, children }: { initial: WalletSnapshot; c
         });
         if (stopped) return;
         const json = await response.json().catch(() => ({}));
+        if (response.status === 401) {
+          // A device ban revokes the session, so this tab is signed out. Go to
+          // the sign-in screen instead of leaving a dead dashboard on screen.
+          if (!window.location.pathname.startsWith('/login')) window.location.assign('/login');
+          return;
+        }
         if (!response.ok) {
           const code = String(json?.code ?? '');
           if (code === 'vpn_blocked' || code === 'device_banned') {
@@ -473,13 +486,16 @@ export function LiveProvider({ initial, children }: { initial: WalletSnapshot; c
     [snapshot, tick, connected, lastEventAt, refresh, pushToast],
   );
 
+  // Toasts sit above every modal layer (sheet 70, palette 80, sponsored break
+  // 90, approval 95): a reward confirmation must not be hidden behind the ad
+  // overlay that produced it.
   return (
     <LiveContext.Provider value={value}>
       {children}
       <div
         role="status"
         aria-live="polite"
-        className="pointer-events-none fixed inset-x-3 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-[45] flex flex-col gap-2 sm:inset-x-auto sm:bottom-6 sm:right-6 sm:w-[22rem]"
+        className="pointer-events-none fixed inset-x-3 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-[120] flex flex-col gap-2 sm:inset-x-auto sm:bottom-6 sm:right-6 sm:w-[22rem]"
       >
         {toasts.map((toast) => {
           const Icon = toast.tone === 'success' ? CheckCircle2 : toast.tone === 'error' ? AlertTriangle : Info;
@@ -489,10 +505,12 @@ export function LiveProvider({ initial, children }: { initial: WalletSnapshot; c
               : toast.tone === 'error'
                 ? 'border-coral/30 text-coral'
                 : 'border-plum-500/30 text-plum-300';
+          // The card lets clicks through to the page; only its own controls
+          // capture them.
           return (
             <div
               key={toast.id}
-              className={`pointer-events-auto flex w-full animate-slide-in items-start gap-3 rounded-2xl border bg-ink-900/95 p-3.5 shadow-[0_24px_60px_-24px_rgba(0,0,0,0.95)] backdrop-blur-xl ${tone}`}
+              className={`flex w-full animate-slide-in items-start gap-3 rounded-2xl border bg-ink-900/95 p-3.5 shadow-[0_24px_60px_-24px_rgba(0,0,0,0.95)] backdrop-blur-xl ${tone}`}
             >
               <span className="mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-white/[0.06]">
                 <Icon className="h-4 w-4" />
@@ -501,7 +519,7 @@ export function LiveProvider({ initial, children }: { initial: WalletSnapshot; c
                 {toast.title && <p className="text-xs font-semibold leading-snug text-white">{toast.title}</p>}
                 <p className="mt-0.5 line-clamp-3 text-[11px] leading-relaxed text-slate-400">{toast.message}</p>
                 {toast.url && (
-                  <a href={toast.url} className="mt-1 inline-block text-[11px] font-medium text-mint-300 hover:underline">
+                  <a href={toast.url} className="pointer-events-auto mt-1 inline-block text-[11px] font-medium text-mint-300 hover:underline">
                     View →
                   </a>
                 )}
@@ -510,7 +528,7 @@ export function LiveProvider({ initial, children }: { initial: WalletSnapshot; c
                 type="button"
                 aria-label="Dismiss notification"
                 onClick={() => setToasts((prev) => prev.filter((item) => item.id !== toast.id))}
-                className="grid h-7 w-7 shrink-0 place-items-center rounded-lg text-slate-600 transition hover:bg-white/[0.06] hover:text-slate-300"
+                className="pointer-events-auto grid h-7 w-7 shrink-0 place-items-center rounded-lg text-slate-600 transition hover:bg-white/[0.06] hover:text-slate-300"
               >
                 <X className="h-3.5 w-3.5" />
               </button>

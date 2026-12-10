@@ -69,8 +69,10 @@ export function getClientDevice(): ClientDevice {
       return '';
     }
   })();
+  // Deliberately excludes the random localStorage id: this is the *hardware*
+  // signature, so clearing site storage changes the id but not this value, and
+  // a device ban stored against it still matches.
   const fingerprint = [
-    id,
     nav?.userAgent ?? '',
     nav?.platform ?? '',
     nav?.language ?? '',

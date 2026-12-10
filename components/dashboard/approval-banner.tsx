@@ -58,17 +58,22 @@ export function ApprovalBanner() {
     }
 
     const onApproval = () => void load();
+    // Another device already decided this request: refetch so the dialog or
+    // banner disappears here too.
+    const onResolved = () => void load();
     const onVisibility = () => {
       if (document.visibilityState === 'visible') void load();
     };
 
     void tick();
     window.addEventListener('cashcade:approval', onApproval);
+    window.addEventListener('cashcade:approval-resolved', onResolved);
     document.addEventListener('visibilitychange', onVisibility);
     return () => {
       active = false;
       clearTimeout(timer);
       window.removeEventListener('cashcade:approval', onApproval);
+      window.removeEventListener('cashcade:approval-resolved', onResolved);
       document.removeEventListener('visibilitychange', onVisibility);
     };
   }, [load]);
@@ -97,8 +102,12 @@ export function ApprovalBanner() {
   }, [modalOpen, newest?.id]);
 
   const resolved = (id: string) => {
-    setApprovals((prev) => prev.filter((item) => item.id !== id));
-    setDismissed((prev) => prev.filter((value) => value !== id));
+    // Let the approve/deny confirmation stay on screen for a beat; unmounting
+    // it instantly made a successful action look like nothing happened.
+    window.setTimeout(() => {
+      setApprovals((prev) => prev.filter((item) => item.id !== id));
+      setDismissed((prev) => (prev.includes(id) ? prev : [...prev, id]));
+    }, 1_600);
   };
 
   if (!approvals.length) return null;
@@ -110,12 +119,15 @@ export function ApprovalBanner() {
   const dialog =
     mounted && modalOpen && newest
       ? createPortal(
-          <div className="fixed inset-0 z-[95] flex items-end justify-center overflow-y-auto bg-ink-950/80 p-4 backdrop-blur-md sm:items-center">
+          // `mt-auto` keeps the phone sheet bottom-aligned, but collapses to 0
+          // when the card is taller than the screen, so the top of a tall card
+          // is never clipped above the scroll area.
+          <div className="fixed inset-0 z-[95] flex justify-center overflow-y-auto overscroll-contain bg-ink-950/80 px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-[max(1rem,env(safe-area-inset-top))] backdrop-blur-md sm:p-4">
             <div
               role="dialog"
               aria-modal="true"
               aria-labelledby="approval-title"
-              className="w-full max-w-md animate-pop-in rounded-[26px] border border-gold/25 bg-ink-900/95 p-5 text-center shadow-[0_50px_140px_-50px_rgba(0,0,0,0.95)] sm:p-6"
+              className="mt-auto w-full max-w-md animate-pop-in rounded-[26px] border border-gold/25 bg-ink-900/95 p-5 text-center shadow-[0_50px_140px_-50px_rgba(0,0,0,0.95)] sm:my-auto sm:p-6"
             >
               <div className="flex items-start justify-between">
                 <span className="relative grid h-12 w-12 place-items-center rounded-2xl bg-gold/10 text-gold">
@@ -126,7 +138,7 @@ export function ApprovalBanner() {
                   type="button"
                   onClick={() => setDismissed((prev) => [...prev, newest.id])}
                   aria-label="Remind me later"
-                  className="grid h-8 w-8 place-items-center rounded-lg text-slate-500 transition hover:bg-white/[0.06] hover:text-slate-300"
+                  className="grid h-9 w-9 place-items-center rounded-xl text-slate-400 transition hover:bg-white/[0.06] hover:text-slate-200 active:scale-95"
                 >
                   <X className="h-4 w-4" />
                 </button>

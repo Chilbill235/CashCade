@@ -7,6 +7,11 @@ import { HttpError } from './api';
  */
 export const GOOGLE_STATE_COOKIE = 'cashcade_google_state';
 export const GOOGLE_NEXT_COOKIE = 'cashcade_google_next';
+/**
+ * The browser's device id, handed over before the Google redirect so the
+ * callback can tell a known browser from a new one (and gate it accordingly).
+ */
+export const GOOGLE_DEVICE_COOKIE = 'cashcade_google_device';
 
 export function googleConfigured() {
   return Boolean(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET);

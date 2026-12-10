@@ -6,6 +6,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
   CheckCircle2,
+  Laptop,
   LifeBuoy,
   Loader2,
   Lock,
@@ -17,12 +18,16 @@ import {
 import { SuspendedActions } from '@/components/auth/suspended-actions';
 import { LiveTime } from '@/components/ui/live-time';
 import { playChime } from '@/lib/sound';
+import { formatDateTime } from '@/lib/format';
+import { clientDeviceLabel, getClientDevice } from '@/lib/device-client';
 
 type AccountView = {
   username: string;
   email: string;
   status: string;
   statusReason: string | null;
+  /** End of a temporary ban/freeze, so the page can say when it lifts. */
+  statusUntil?: string | null;
 };
 
 const BLOCK_REASONS: Record<string, string> = {
@@ -48,10 +53,17 @@ export function SuspendedView({
   const [checkedAt, setCheckedAt] = useState<string | null>(null);
   const [restored, setRestored] = useState<{ label: string; detail: string } | null>(null);
   const [checking, setChecking] = useState(false);
+  const [deviceInfo, setDeviceInfo] = useState<{ id: string; label: string } | null>(null);
   const statusRef = useRef(account.status);
   const restoredRef = useRef(false);
 
   statusRef.current = status;
+
+  // Client-only identity, read after mount so the server render stays stable.
+  useEffect(() => {
+    const device = getClientDevice();
+    setDeviceInfo({ id: device.id, label: clientDeviceLabel() });
+  }, []);
 
   const leave = useCallback(() => {
     // `replace` already fetches the dynamic dashboard layout. Calling
@@ -122,6 +134,25 @@ export function SuspendedView({
     };
   }, [blocked, markRestored]);
 
+  /** One gate for both the poll and the manual "check access" button. */
+  const checkAccess = useCallback(async () => {
+    setChecking(true);
+    // Same identity the dashboard sends, so the two gates can never disagree
+    // about whether this browser is blocked.
+    const device = getClientDevice();
+    const query = new URLSearchParams({ device: device.id, fingerprint: device.fingerprint });
+    const response = await fetch(`/api/device?${query.toString()}`, { cache: 'no-store' }).catch(() => null);
+    setChecking(false);
+    setCheckedAt(new Date().toISOString());
+    if (restoredRef.current) return;
+    if (response?.ok) {
+      markRestored('device');
+      return;
+    }
+    const body = await response?.json().catch(() => null);
+    if (body?.code && typeof body.code === 'string') setBlockCode(body.code);
+  }, [markRestored]);
+
   // Poll fallback for a dropped stream, and the only live path for device and
   // VPN blocks.
   useEffect(() => {
@@ -148,20 +179,9 @@ export function SuspendedView({
         }
       }
 
-      if (blocked) {
-        setChecking(true);
-        // Re-runs the same gate the earning routes use (IP ban, device ban,
-        // VPN/proxy). A 200 means access is allowed again.
-        const response = await fetch('/api/device', { cache: 'no-store' }).catch(() => null);
-        setChecking(false);
-        if (stopped || restoredRef.current) return;
-        if (response?.ok) {
-          markRestored('device');
-          return;
-        }
-        const body = await response?.json().catch(() => null);
-        if (body?.code && typeof body.code === 'string') setBlockCode(body.code);
-      }
+      // Re-runs the same gate the earning routes use (IP ban, device ban,
+      // VPN/proxy). A 200 means access is allowed again.
+      if (blocked) await checkAccess();
 
       if (!stopped) timer = setTimeout(tick, blocked ? 5_000 : 6_000);
     }
@@ -171,13 +191,23 @@ export function SuspendedView({
       stopped = true;
       clearTimeout(timer);
     };
-  }, [blockCode, blocked, markRestored]);
+  }, [blockCode, blocked, checkAccess, markRestored]);
 
   const banned = status === 'banned';
   const active = status === 'active';
+  const blockedDevice = blocked && blockCode === 'device_banned';
   const reasonText = blocked
     ? BLOCK_REASONS[blockCode] ?? BLOCK_REASONS.ip_banned
     : statusReason;
+  // The appeal carries the details a human needs to find the block, so the
+  // user does not have to describe their device id from memory.
+  const appealHref = blocked
+    ? `mailto:team@cashcade.gg?subject=${encodeURIComponent(
+        blockedDevice ? 'Device block appeal' : 'Access block appeal',
+      )}&body=${encodeURIComponent(
+        `Username: ${account.username}\nBlock: ${blockCode || 'unknown'}\nDevice: ${deviceInfo?.label ?? 'unknown'} (${deviceInfo?.id ?? 'no id'})\n\nWhat I was doing when this appeared:\n`,
+      )}`
+    : 'mailto:team@cashcade.gg?subject=Account%20appeal';
 
   if (restored) {
     return (
@@ -224,16 +254,26 @@ export function SuspendedView({
                 banned ? 'text-coral' : 'text-sky-300'
               }`}
             >
-              {active ? 'Restored' : blocked ? 'Access restricted' : banned ? 'Account banned' : 'Account frozen'}
+              {active
+                ? 'Restored'
+                : blocked
+                  ? 'Access restricted'
+                  : banned
+                    ? 'Account banned'
+                    : 'Account frozen'}
             </p>
             <h1 className="h-display text-xl font-semibold">
               {active
                 ? 'Your account is active'
-                : blocked
-                  ? 'Earning access is blocked'
-                  : banned
-                    ? 'Your account is banned'
-                    : 'Your account is frozen'}
+                : blockedDevice
+                  ? 'This device is blocked'
+                  : blocked
+                    ? blockCode === 'vpn_blocked'
+                      ? 'VPN or proxy detected'
+                      : 'This network is blocked'
+                    : banned
+                      ? 'Your account is banned'
+                      : 'Your account is frozen'}
             </h1>
           </div>
         </div>
@@ -241,7 +281,9 @@ export function SuspendedView({
         <div className="space-y-4 px-6 py-6">
           <p className="text-sm leading-relaxed text-slate-300">
             {blocked
-              ? `Signed in as ${account.username} (${account.email}). Offers and cashouts are blocked until the network or device issue is resolved.`
+              ? blockedDevice
+                ? `Signed in as ${account.username} (${account.email}). Offers, cashouts and sign-in are disabled for this browser — signing out and back in will not lift it.`
+                : `Signed in as ${account.username} (${account.email}). Offers and cashouts are blocked from this network until the issue is resolved.`
               : banned
                 ? `Signed in as ${account.username} (${account.email}). This account can no longer complete offers or request payouts.`
                 : active
@@ -257,7 +299,43 @@ export function SuspendedView({
             </p>
           </div>
 
-          <div className="flex items-center justify-between gap-3 rounded-xl border border-white/[0.07] bg-white/[0.02] px-4 py-2.5">
+          {!blocked && account.statusUntil && new Date(account.statusUntil) > new Date() && (
+            <div className="mt-2 rounded-xl border border-gold/25 bg-gold/[0.07] px-4 py-3 text-left">
+              <p className="label text-gold/80">Temporary restriction</p>
+              <p className="mt-1 text-sm text-white">
+                Lifts automatically on {formatDateTime(account.statusUntil)}. No action needed from you.
+              </p>
+            </div>
+          )}
+
+          {blocked && (
+            <dl className="divide-y divide-white/[0.06] rounded-xl border border-white/[0.07] bg-white/[0.02] text-[11px]" aria-label="Block details">
+              <div className="flex items-center justify-between gap-3 px-3.5 py-2.5">
+                <dt className="flex items-center gap-1.5 text-slate-500">
+                  <Laptop className="h-3 w-3" /> Device
+                </dt>
+                <dd className="text-right text-slate-200">{deviceInfo?.label ?? 'This browser'}</dd>
+              </div>
+              <div className="flex items-center justify-between gap-3 px-3.5 py-2.5">
+                <dt className="text-slate-500">Device id</dt>
+                <dd className="truncate text-right font-mono text-[10px] text-slate-400">
+                  {deviceInfo ? `${deviceInfo.id.slice(0, 8)}…${deviceInfo.id.slice(-4)}` : '—'}
+                </dd>
+              </div>
+              <div className="flex items-center justify-between gap-3 px-3.5 py-2.5">
+                <dt className="text-slate-500">Block type</dt>
+                <dd className="text-right text-slate-200">
+                  {blockedDevice
+                    ? 'Device ban'
+                    : blockCode === 'vpn_blocked'
+                      ? 'VPN / proxy'
+                      : 'Network ban'}
+                </dd>
+              </div>
+            </dl>
+          )}
+
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/[0.07] bg-white/[0.02] px-4 py-2.5">
             <span className="flex items-center gap-1.5 text-[11px] text-slate-500">
               <RefreshCw className={`h-3 w-3 ${checking ? 'animate-spin' : ''}`} />
               {checkedAt ? (
@@ -268,19 +346,34 @@ export function SuspendedView({
                 'Checking your status…'
               )}
             </span>
-            <span className={`h-1.5 w-1.5 rounded-full ${checkedAt ? 'bg-mint-400' : 'bg-slate-600'}`} />
+            {blocked ? (
+              <button
+                type="button"
+                onClick={() => void checkAccess()}
+                disabled={checking}
+                className="btn-ghost btn-sm justify-center"
+              >
+                <RefreshCw className={`h-3 w-3 ${checking ? 'animate-spin' : ''}`} />
+                {checking ? 'Checking…' : 'Check access'}
+              </button>
+            ) : (
+              <span className={`h-1.5 w-1.5 rounded-full ${checkedAt ? 'bg-mint-400' : 'bg-slate-600'}`} />
+            )}
           </div>
 
           <div className="rounded-xl border border-mint-400/20 bg-mint-400/[0.05] px-4 py-3">
             <p className="text-xs font-semibold text-mint-200">Think this is a mistake?</p>
             <p className="mt-1 text-xs leading-relaxed text-slate-400">
-              Send us your username and the date this happened. Bans are reviewed by a human — one account, one appeal.
+              {blocked
+                ? 'The appeal opens with your device id and block type already filled in. Blocks are reviewed by a human.'
+                : 'Send us your username and the date this happened. Bans are reviewed by a human — one account, one appeal.'}
             </p>
             <a
-              href="mailto:team@cashcade.gg?subject=Account%20appeal"
+              href={appealHref}
               className="mt-3 inline-flex items-center gap-1.5 text-xs font-semibold text-mint-300 hover:text-mint-200"
             >
-              <LifeBuoy className="h-3.5 w-3.5" /> Appeal at team@cashcade.gg
+              <LifeBuoy className="h-3.5 w-3.5" />
+              {blocked ? 'Appeal with these details' : 'Appeal at team@cashcade.gg'}
             </a>
           </div>
 
@@ -303,26 +396,67 @@ export function SuspendedView({
   );
 }
 
-export function SuspendedSignedOut() {
+export function SuspendedSignedOut({
+  state,
+  reason,
+}: {
+  state?: string | null;
+  reason?: string | null;
+}) {
+  const blocked = state === 'blocked';
+  const deviceBlocked = blocked && reason === 'device_banned';
+  const [device, setDevice] = useState<{ id: string; label: string } | null>(null);
+
+  useEffect(() => {
+    const current = getClientDevice();
+    setDevice({ id: current.id, label: clientDeviceLabel() });
+  }, []);
+
+  const appeal = `mailto:team@cashcade.gg?subject=${encodeURIComponent(
+    deviceBlocked ? 'Device block appeal' : 'Access block appeal',
+  )}&body=${encodeURIComponent(
+    `Block: ${reason ?? 'unknown'}\nDevice: ${device?.label ?? 'unknown'} (${device?.id ?? 'no id'})\n\nWhat I was doing when this appeared:\n`,
+  )}`;
+
   return (
     <div className="shell flex min-h-dvh max-w-lg flex-col justify-center py-16">
       <div className="card p-7 text-center">
-        <span className="mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-white/[0.04] text-slate-400">
-          <Lock className="h-5 w-5" />
+        <span
+          className={`mx-auto grid h-12 w-12 place-items-center rounded-2xl ${
+            blocked ? 'bg-coral/15 text-coral' : 'bg-white/[0.04] text-slate-400'
+          }`}
+        >
+          {blocked ? <ShieldAlert className="h-5 w-5" /> : <Lock className="h-5 w-5" />}
         </span>
-        <h1 className="h-display mt-4 text-2xl font-semibold">This account is unavailable</h1>
-        <p className="mt-2 text-sm text-slate-400">
-          Sign in to see your account status, or contact support if you think this is a mistake.
+        <h1 className="h-display mt-4 text-2xl font-semibold">
+          {deviceBlocked ? 'This device is blocked' : blocked ? 'Access is blocked' : 'This account is unavailable'}
+        </h1>
+        <p className="mt-2 text-sm leading-relaxed text-slate-400">
+          {deviceBlocked
+            ? 'Offers, cashouts and sign-in are disabled for this browser. Signing out and back in does not lift a device block.'
+            : blocked
+              ? 'This network or device is blocked for offer-policy reasons. Disconnecting a VPN can unlock it automatically.'
+              : 'Sign in to see your account status, or contact support if you think this is a mistake.'}
         </p>
+
+        {blocked && device && (
+          <div className="mt-4 rounded-xl border border-white/[0.07] bg-white/[0.02] px-4 py-3 text-left">
+            <p className="label">This browser</p>
+            <p className="mt-1 text-sm text-white">{device.label}</p>
+            <p className="mt-0.5 break-all font-mono text-[10px] text-slate-500">{device.id}</p>
+          </div>
+        )}
+
         <div className="mt-5 flex flex-col gap-2">
-          <Link href="/login" className="btn-primary justify-center py-2.5">
+          <Link href="/login" className={blocked ? 'btn-ghost justify-center py-2.5' : 'btn-primary justify-center py-2.5'}>
             Back to sign in
           </Link>
-          <a href="mailto:team@cashcade.gg" className="btn-ghost justify-center py-2.5">
-            <Mail className="h-4 w-4" /> Contact support
+          <a href={appeal} className="btn-ghost justify-center py-2.5">
+            <Mail className="h-4 w-4" /> {blocked ? 'Appeal this block' : 'Contact support'}
           </a>
         </div>
       </div>
+      <p className="mt-2 text-center text-[11px] text-slate-600">Cashcade Trust &amp; Safety</p>
     </div>
   );
 }

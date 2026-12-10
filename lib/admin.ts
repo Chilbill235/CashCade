@@ -45,6 +45,8 @@ export type AdminUser = {
   role: string;
   status: string;
   statusReason: string | null;
+  /** End of a temporary ban/freeze; null when permanent or active. */
+  statusUntil: string | null;
   balanceCents: number;
   lifetimeEarnedCents: number;
   xp: number;
@@ -134,8 +136,10 @@ export async function getAdminSummary(
     one<any>(`select
         (select count(*) from accounts)::int as accounts,
         (select count(*) from accounts where status = 'active')::int as active,
-        (select count(*) from accounts where status = 'banned')::int as banned,
-        (select count(*) from accounts where status = 'frozen')::int as frozen,
+        (select count(*) from accounts
+          where status = 'banned' and (status_until is null or status_until > now()))::int as banned,
+        (select count(*) from accounts
+          where status = 'frozen' and (status_until is null or status_until > now()))::int as frozen,
         (select count(*) from accounts where role = 'owner')::int as owners,
         (select count(*) from accounts where created_at >= date_trunc('day', now()))::int as signups_today,
         (select count(*) from offer_progress where status = 'completed' and completed_at >= date_trunc('day', now()))::int as offers_today,
@@ -147,7 +151,15 @@ export async function getAdminSummary(
         (select count(*) from device_bans where expires_at is null or expires_at > now())::int as device_bans,
         (select count(*) from offer_events where created_at >= now() - interval '24 hours')::int as offer_events`),
     query<any>(
-      `select a.id, a.email, a.username, a.role, a.status, a.status_reason,
+      `select a.id, a.email, a.username, a.role,
+              -- A temporary restriction that has run out reads as active here
+              -- too, so the console never shows a stale red badge.
+              case when a.status <> 'active' and a.status_until is not null and a.status_until <= now()
+                   then 'active' else a.status end as status,
+              case when a.status <> 'active' and a.status_until is not null and a.status_until <= now()
+                   then null else a.status_reason end as status_reason,
+              case when a.status <> 'active' and a.status_until is not null and a.status_until <= now()
+                   then null else a.status_until end as status_until,
               a.balance_cents::float8 as balance_cents,
               a.lifetime_earned_cents::float8 as lifetime_earned_cents,
               a.xp, a.created_at, a.last_login_at,
@@ -313,6 +325,7 @@ export async function getAdminSummary(
       role: row.role,
       status: row.status,
       statusReason: row.status_reason ?? null,
+      statusUntil: iso(row.status_until),
       balanceCents: Number(row.balance_cents ?? 0),
       lifetimeEarnedCents: Number(row.lifetime_earned_cents ?? 0),
       xp: Number(row.xp ?? 0),
@@ -375,7 +388,8 @@ export async function getAdminSummary(
 }
 
 export type AdminActionInput =
-  | { action: 'ban' | 'freeze' | 'unban' | 'unfreeze'; accountId: string; reason?: string }
+  | { action: 'ban' | 'freeze'; accountId: string; reason?: string; hours?: number }
+  | { action: 'unban' | 'unfreeze'; accountId: string; reason?: string }
   | { action: 'revoke_sessions'; accountId: string }
   | { action: 'credit'; accountId: string; amountCents: number; reason: string }
   | { action: 'set_role'; accountId: string; role: 'user' | 'mod' }
@@ -389,6 +403,12 @@ const STATUS_LABEL: Record<string, string> = {
   frozen: 'frozen',
   active: 'active',
 };
+
+/** "until 2026-12-12 08:00 UTC", or nothing for a permanent restriction. */
+function untilSuffix(until: Date | null): string {
+  if (!until) return '';
+  return ` until ${until.toISOString().slice(0, 16).replace('T', ' ')} UTC`;
+}
 
 /** Owner accounts are immutable from the moderation console. */
 function assertOwnerProtected(_admin: Account, target: { role: string }) {
@@ -453,23 +473,41 @@ export async function runAdminAction(admin: Account, input: AdminActionInput) {
       }
       const next = input.action === 'ban' ? 'banned' : input.action === 'freeze' ? 'frozen' : 'active';
       const reason = input.reason?.trim() || (next === 'active' ? null : 'Offer policy violation');
+      // A duration turns the restriction into a temporary one; the account
+      // lifts itself when it expires (see releaseExpiredRestriction).
+      const requestedHours = 'hours' in input ? Number(input.hours ?? 0) : 0;
+      const hours = next === 'active' ? 0 : Math.max(0, Math.trunc(requestedHours || 0));
+      const until = hours > 0 ? new Date(Date.now() + Math.min(hours, 24 * 365) * 3_600_000) : null;
 
       await query(
-        `update accounts set status = $2, status_reason = $3, status_until = null, updated_at = now() where id = $1`,
-        [target.id, next, reason],
+        `update accounts set status = $2, status_reason = $3, status_until = $4, updated_at = now() where id = $1`,
+        [target.id, next, reason, until],
       );
 
       if (next === 'banned') {
-        await banAccountDevices(target.id, admin.id, reason ?? 'Account ban');
-      } else if (next === 'active') {
+        // A ban must end every live session immediately, otherwise a banned tab
+        // keeps its cookie until expiry. Device bans are only created for a
+        // permanent ban: a temporary one would leave permanent device blocks
+        // behind after it lifts.
+        await query(`update sessions set revoked_at = now() where account_id = $1 and revoked_at is null`, [
+          target.id,
+        ]).catch(() => undefined);
+        if (!until) {
+          await banAccountDevices(target.id, admin.id, reason ?? 'Account ban');
+        }
+      } else if (input.action === 'unban') {
+        // Only an unban clears the hardware blocks a ban created. Unfreezing
+        // used to delete them too, which quietly let banned devices back in.
         await unbanAccountDevices(target.id);
       }
 
       // Push the status change before notifications so an open tab reacts even
       // if a notification write fails.
-      await publish(target.id, 'account_status', { status: next, reason });
+      await publish(target.id, 'account_status', { status: next, reason, until: until?.toISOString() ?? null });
       await publishStaffRefresh(`status:${input.action}`, target.id);
 
+      // Account-status notices bypass preferences: someone whose income on the
+      // site was just paused must not miss it because "offer updates" is off.
       if (next === 'active') {
         await notify({
           accountId: target.id,
@@ -478,30 +516,39 @@ export async function runAdminAction(admin: Account, input: AdminActionInput) {
           body: 'Your account is active again. Offers and cashouts are available.',
           url: '/dashboard',
           toastKey: 'account-status:active',
+          bypassPrefs: true,
         });
       } else if (next === 'frozen') {
         await notify({
           accountId: target.id,
           type: 'system',
-          title: 'Account frozen',
-          body: `Earning and cashouts are paused: ${reason}. Open your status page to appeal.`,
+          title: until ? 'Account frozen temporarily' : 'Account frozen',
+          body: `Earning and cashouts are paused: ${reason}. ${until ? `This lifts by itself${untilSuffix(until)}.` : 'Open your status page to appeal.'}`,
           url: '/suspended',
           priority: 'high',
           toastKey: 'account-status:frozen',
+          bypassPrefs: true,
         });
       } else if (next === 'banned') {
         await notify({
           accountId: target.id,
           type: 'system',
-          title: 'Account banned',
-          body: `Your account was banned: ${reason}. Open your status page for the appeal details.`,
+          title: until ? 'Account banned temporarily' : 'Account banned',
+          body: `Your account was banned: ${reason}.${until ? ` It lifts automatically${untilSuffix(until)}.` : ' Open your status page for the appeal details.'}`,
           url: '/suspended?state=banned',
           priority: 'high',
           toastKey: 'account-status:banned',
+          bypassPrefs: true,
         });
       }
 
-      await writeModAction({ admin, targetId: target.id, action: input.action, reason, meta: { status: next } });
+      await writeModAction({
+        admin,
+        targetId: target.id,
+        action: input.action,
+        reason,
+        meta: { status: next, statusUntil: until?.toISOString() ?? null },
+      });
       if (admin.role !== 'owner' && (input.action === 'ban' || input.action === 'freeze')) {
         await raiseOwnerAlert({
           kind: 'moderation',
@@ -568,6 +615,8 @@ export async function runAdminAction(admin: Account, input: AdminActionInput) {
         title: amount > 0 ? 'Balance adjustment' : 'Balance correction',
         body: `${amount > 0 ? '+' : '-'}$${(Math.abs(amount) / 100).toFixed(2)} · ${reason}`,
         url: '/dashboard/rewards',
+        // Money moving on the account is not a preference-gated update.
+        bypassPrefs: true,
       });
       await publish(target.id, 'wallet', { balanceCents: balance });
       await writeModAction({
@@ -604,6 +653,7 @@ export async function runAdminAction(admin: Account, input: AdminActionInput) {
         url: input.role === 'mod' ? '/dashboard/admin' : '/dashboard',
         priority: 'high',
         toastKey: `account-role:${input.role}`,
+        bypassPrefs: true,
       });
       await writeModAction({ admin, targetId: target.id, action: 'set_role', meta: { role: input.role } });
       return { ok: true, role: input.role };
@@ -669,6 +719,18 @@ export async function runAdminAction(admin: Account, input: AdminActionInput) {
            fingerprint = coalesce(excluded.fingerprint, device_bans.fingerprint),
            reason = excluded.reason, created_by = excluded.created_by, expires_at = excluded.expires_at`,
         [deviceId, fingerprint, reason, admin.id, expires],
+      );
+      // Kill the blocked browser's live session and push subscription now.
+      // Leaving the session alive made /login redirect straight into the
+      // dashboard, which then bounced between "banned" and "unbanned" screens.
+      await query(
+        `update sessions set revoked_at = now()
+          where revoked_at is null
+            and (device_id = $1 or ($2::text is not null and fingerprint = $2))`,
+        [deviceId, fingerprint],
+      ).catch((error) => console.warn('[admin] device session revoke failed', error));
+      await query(`delete from push_subscriptions where device_id = $1`, [deviceId]).catch(
+        () => undefined,
       );
       await writeModAction({
         admin,

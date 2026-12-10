@@ -15,7 +15,7 @@ export default async function SuspendedPage({
   const query = await searchParams;
   const blocked = query.state === 'blocked';
 
-  if (!account) return <SuspendedSignedOut />;
+  if (!account) return <SuspendedSignedOut state={query.state ?? null} reason={query.reason ?? null} />;
   if (account.status === 'active' && !blocked) redirect('/dashboard');
 
   return (
@@ -25,6 +25,7 @@ export default async function SuspendedPage({
         email: account.email,
         status: account.status,
         statusReason: account.status_reason,
+        statusUntil: account.status_until,
       }}
       state={query.state ?? null}
       reason={query.reason ?? null}

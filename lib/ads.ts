@@ -14,8 +14,11 @@ function envInt(name: string, fallback: number, min: number, max: number): numbe
 export const AD_BREAK_SECONDS = envInt('AD_BREAK_SECONDS', 30, 10, 120);
 /** Reward for one completed break. Resets once per UTC day. */
 export const AD_BREAK_REWARD_CENTS = envInt('AD_BREAK_REWARD_CENTS', 20, 1, 100);
-/** How often a signed-in dashboard offers a break. */
-export const AD_BREAK_INTERVAL_MS = 5 * 60_000;
+/**
+ * Minimum gap between rewarded break offers. The client only offers one while
+ * today's reward is unclaimed, so this is a floor rather than a fixed cadence.
+ */
+export const AD_BREAK_INTERVAL_MS = envInt('AD_BREAK_INTERVAL_MINUTES', 15, 5, 120) * 60_000;
 /**
  * A break only counts while the page keeps beating. If the tab is hidden or
  * closed the last beat goes stale and the claim is refused, so starting a break

@@ -25,6 +25,8 @@ export type WalletAccount = {
   statusReason: string | null;
   /** Live role, so a promotion/demotion updates navigation without a reload. */
   role: string;
+  /** False for Google sign-ups until they choose a password. */
+  passwordSet: boolean;
 };
 
 export type LevelInfo = {

@@ -320,6 +320,9 @@ alter table accounts add column if not exists status_reason text;
 alter table accounts add column if not exists status_until timestamptz;
 alter table accounts add column if not exists google_id text;
 create unique index if not exists accounts_google_id_key on accounts (google_id) where google_id is not null;
+-- Google-created accounts start without a password of their own; the dashboard
+-- prompts them to set one so they are not locked to a single sign-in method.
+alter table accounts add column if not exists password_set boolean not null default true;
 
 -- Every offer interaction is logged with the network it came from. Reports are
 -- built from this table: one IP touching many accounts is the fraud signal.

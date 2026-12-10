@@ -25,20 +25,24 @@ export function InstallPrompt() {
     const isIos = /iphone|ipad|ipod/i.test(window.navigator.userAgent);
     setIos(isIos);
 
+    // Delay both prompts so the first screenful is not covered by cards that
+    // stack with the tour, the push prompt and sponsored break offers.
+    let promptTimer: ReturnType<typeof setTimeout> | null = null;
     function onPrompt(e: Event) {
       e.preventDefault();
       setEvent(e as InstallEvent);
-      setVisible(true);
+      promptTimer = setTimeout(() => setVisible(true), 15_000);
     }
     window.addEventListener('beforeinstallprompt', onPrompt);
 
     const timer = setTimeout(() => {
       if (isIos) setVisible(true);
-    }, 6000);
+    }, 20_000);
 
     return () => {
       window.removeEventListener('beforeinstallprompt', onPrompt);
       clearTimeout(timer);
+      if (promptTimer) clearTimeout(promptTimer);
     };
   }, []);
 

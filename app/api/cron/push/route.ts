@@ -86,7 +86,10 @@ export async function GET(req: Request) {
             (select count(*) from offer_progress p where p.account_id = a.id and p.completed_at >= date_trunc('day', now()))::float8 as today_offers,
             (select count(*) from daily_checkins d where d.account_id = a.id and d.checkin_date = current_date)::float8 as today_checkin
        from accounts a
-      where a.status = 'active'
+      where (a.status = 'active'
+             -- A temporary ban that has run out counts as active even before
+             -- the account's next read releases it.
+             or (a.status_until is not null and a.status_until <= now()))
         and exists (select 1 from push_subscriptions ps where ps.account_id = a.id)
       order by a.last_reward_at nulls first
       limit 200`,

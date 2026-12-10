@@ -37,7 +37,9 @@ export function PushPrompt({ configured }: { configured: boolean }) {
     } catch {
       /* storage unavailable */
     }
-    const timer = window.setTimeout(() => setVisible(true), 4_000);
+    // Late enough that it does not stack on top of the tour, install card or
+    // an ad break right after the page settles.
+    const timer = window.setTimeout(() => setVisible(true), 12_000);
     return () => window.clearTimeout(timer);
   }, [configured]);
 
