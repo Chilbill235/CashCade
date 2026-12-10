@@ -5,18 +5,48 @@ import type { Offer } from './offers/catalog';
 
 /**
  * Curated, embeddable videos. A random one is assigned to each watch session so
- * the task cannot be completed by pre-loading a single known clip.
+ * the task cannot be completed by pre-loading a single known clip, and the clip
+ * this account watched last is skipped so consecutive sessions never repeat.
  */
 // Every clip must be comfortably longer than the required watch time — a
 // shorter clip could never satisfy the 30s threshold because replaying from
-// the start never advances the anti-seek position high-water mark.
-export const VIDEO_LIBRARY = [
+// the start never advances the anti-seek position high-water mark. All ids are
+// verified: they resolve and allow embedding (a blocked embed would freeze the
+// watch clock on a player that never plays).
+export type VideoClip = { id: string; title: string; channel: string };
+
+export const VIDEO_LIBRARY: readonly VideoClip[] = [
   { id: 'aqz-KE-bpKQ', title: 'Big Buck Bunny', channel: 'Blender Foundation' },
-  { id: 'M7lc1UVf-VE', title: 'YouTube IFrame API demo', channel: 'Google Developers' },
+  { id: 'YE7VzlLtp-4', title: 'Big Buck Bunny', channel: 'Blender' },
+  { id: 'eRsGyueVLvQ', title: 'Sintel', channel: 'Blender Foundation' },
+  { id: 'R6MlUcmOul8', title: 'Tears of Steel', channel: 'Blender' },
+  { id: 'WhWc3b3KhnY', title: 'Spring', channel: 'Blender Studio' },
+  { id: 'mN0zPOpADL4', title: 'Agent 327: Operation Barbershop', channel: 'Blender Studio' },
+  { id: '_cMxraX_5RE', title: 'Sprite Fright', channel: 'Blender Studio' },
+  { id: 'UXqq0ZvbOnk', title: 'Charge', channel: 'Blender Studio' },
+  { id: 'Y-rmzh0PI3c', title: 'Cosmos Laundromat', channel: 'Blender' },
   { id: 'LXb3EKWsInQ', title: 'Costa Rica in 4K', channel: 'Jacob + Katie Schwarz' },
   { id: 'dQw4w9WgXcQ', title: 'Never Gonna Give You Up', channel: 'Rick Astley' },
   { id: '9bZkp7q19f0', title: 'Gangnam Style', channel: 'officialpsy' },
-] as const;
+  { id: 'kJQP7kiw5Fk', title: 'Despacito', channel: 'Luis Fonsi' },
+  { id: 'JGwWNGJdvx8', title: 'Shape of You', channel: 'Ed Sheeran' },
+  { id: 'RgKAFK5djSk', title: 'See You Again', channel: 'Wiz Khalifa' },
+  { id: 'OPf0YbXqDm0', title: 'Uptown Funk', channel: 'Mark Ronson' },
+  { id: 'fRh_vgS2dFE', title: 'Sorry', channel: 'Justin Bieber' },
+  { id: 'CevxZvSJLk8', title: 'Roar', channel: 'Katy Perry' },
+  { id: '09R8_2nJtjg', title: 'Sugar', channel: 'Maroon 5' },
+  { id: 'hT_nvWreIhg', title: 'Counting Stars', channel: 'OneRepublic' },
+  { id: '60ItHLz5WEA', title: 'Faded', channel: 'Alan Walker' },
+  { id: '7wtfhZwyrcc', title: 'Believer', channel: 'Imagine Dragons' },
+  { id: 'pRpeEdMmmQ0', title: 'Waka Waka', channel: 'Shakira' },
+  { id: 'YQHsXMglC9A', title: 'Hello', channel: 'Adele' },
+  { id: '4NRXx6U8ABQ', title: 'Blinding Lights', channel: 'The Weeknd' },
+  { id: 'Zi_XLOBDo_Y', title: 'Billie Jean', channel: 'Michael Jackson' },
+  { id: 'btPJPFnesV4', title: 'Eye of the Tiger', channel: 'Survivor' },
+  { id: '1w7OgIMMRc4', title: "Sweet Child O' Mine", channel: "Guns N' Roses" },
+  { id: 'fJ9rUzIMcZQ', title: 'Bohemian Rhapsody', channel: 'Queen' },
+  { id: 'djV11Xbc914', title: 'Take On Me', channel: 'a-ha' },
+];
 
 export async function createVideoSession(input: {
   accountId: string;
@@ -24,7 +54,15 @@ export async function createVideoSession(input: {
   ip?: string | null;
   userAgent?: string | null;
 }) {
-  const video = VIDEO_LIBRARY[Math.floor(Math.random() * VIDEO_LIBRARY.length)];
+  // Never serve the same clip twice in a row for one account: with 30 clips a
+  // pure random pick still repeated the previous video often enough to notice.
+  const lastWatched = await one<{ video_id: string }>(
+    `select video_id from video_sessions where account_id = $1 order by created_at desc limit 1`,
+    [input.accountId],
+  ).catch(() => null);
+  const candidates = VIDEO_LIBRARY.filter((clip) => clip.id !== lastWatched?.video_id);
+  const pool = candidates.length ? candidates : VIDEO_LIBRARY;
+  const video = pool[Math.floor(Math.random() * pool.length)];
   const requiredSeconds = Math.max(10, input.offer.videoSeconds ?? 30);
   const token = randomToken(24);
   const rows = await query<{ id: string }>(

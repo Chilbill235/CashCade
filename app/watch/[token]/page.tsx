@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { AlertTriangle, ArrowLeft, CheckCircle2, Clock, ShieldCheck } from 'lucide-react';
 import { requireEarningPage } from '@/lib/earning-guard';
-import { getVideoSessionByToken } from '@/lib/video';
+import { getVideoSessionByToken, VIDEO_LIBRARY } from '@/lib/video';
 import { findOffer } from '@/lib/offers/catalog';
 import { VideoWatch } from '@/components/video-watch';
 import { LiveProvider } from '@/components/live-provider';
@@ -36,6 +36,7 @@ export default async function WatchPage({ params }: { params: Promise<{ token: s
   }
 
   const offer = findOffer(String(session.offer_id));
+  const clip = VIDEO_LIBRARY.find((video) => video.id === String(session.video_id));
   const required = Number(session.required_seconds ?? 30);
   const watched = Number(session.watched_seconds ?? 0);
   const snapshot = await getWalletSnapshot(account.id);
@@ -82,7 +83,7 @@ export default async function WatchPage({ params }: { params: Promise<{ token: s
             token={token}
             videoId={String(session.video_id)}
             title={String(session.video_title)}
-            channel="YouTube"
+            channel={clip?.channel ?? 'YouTube'}
             requiredSeconds={required}
             initialWatched={watched}
             payoutCents={offer?.payoutCents ?? 0}

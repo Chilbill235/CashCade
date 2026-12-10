@@ -204,6 +204,9 @@ export default function SettingsPage() {
 
   async function changePassword(event: React.FormEvent) {
     event.preventDefault();
+    // A Google-created account has no password to confirm yet, so the first one
+    // is set without a current-password field (same route, same DB write).
+    const firstPassword = !snapshot.account.passwordSet;
     if (passwords.next.length < 8) {
       toast('New password must be at least 8 characters.', 'error');
       return;
@@ -217,11 +220,22 @@ export default function SettingsPage() {
       const response = await fetch('/api/auth/password', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ currentPassword: passwords.current, nextPassword: passwords.next }),
+        body: JSON.stringify(
+          firstPassword
+            ? { nextPassword: passwords.next }
+            : { currentPassword: passwords.current, nextPassword: passwords.next },
+        ),
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) {
         toast(data?.error ?? 'Could not change your password.', 'error');
+        return;
+      }
+      setPasswords({ current: '', next: '', confirm: '' });
+      if (firstPassword) {
+        // First password does not revoke sessions, so stay signed in here.
+        toast('Password saved — you can sign in with your email now.', 'success', 'Account secured');
+        await refresh();
         return;
       }
       toast('Password changed. Sign in again with the new one.', 'success');
@@ -667,27 +681,33 @@ export default function SettingsPage() {
           <div className="card p-5">
             <div className="flex items-center gap-2">
               <KeyRound className="h-4 w-4 text-mint-300" />
-              <p className="text-sm font-semibold text-white">Change password</p>
+              <p className="text-sm font-semibold text-white">
+                {snapshot.account.passwordSet ? 'Change password' : 'Create a password'}
+              </p>
             </div>
-            <p className="mt-1 text-[11px] text-slate-500">
-              Changing your password revokes every active session, including this one.
+            <p className="mt-1 text-[11px] leading-relaxed text-slate-500">
+              {snapshot.account.passwordSet
+                ? 'Changing your password revokes every active session, including this one.'
+                : 'You signed up with Google, so there is no password yet. Add one to sign in with your email too — Google sign-in keeps working.'}
             </p>
 
             <form onSubmit={changePassword} className="mt-4 space-y-3">
-              <div>
-                <label className="label" htmlFor="current">
-                  Current password
-                </label>
-                <input
-                  id="current"
-                  type="password"
-                  className="input mt-1.5"
-                  value={passwords.current}
-                  onChange={(event) => setPasswords((prev) => ({ ...prev, current: event.target.value }))}
-                  autoComplete="current-password"
-                  required
-                />
-              </div>
+              {snapshot.account.passwordSet && (
+                <div>
+                  <label className="label" htmlFor="current">
+                    Current password
+                  </label>
+                  <input
+                    id="current"
+                    type="password"
+                    className="input mt-1.5"
+                    value={passwords.current}
+                    onChange={(event) => setPasswords((prev) => ({ ...prev, current: event.target.value }))}
+                    autoComplete="current-password"
+                    required
+                  />
+                </div>
+              )}
               <div>
                 <label className="label" htmlFor="next">
                   New password
@@ -719,7 +739,7 @@ export default function SettingsPage() {
               </div>
               <button type="submit" disabled={passwordBusy} className="btn-primary btn-sm">
                 {passwordBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <ShieldCheck className="h-3.5 w-3.5" />}
-                Update password
+                {snapshot.account.passwordSet ? 'Update password' : 'Save password'}
               </button>
             </form>
           </div>
