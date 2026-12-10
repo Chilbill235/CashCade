@@ -162,6 +162,7 @@ export default function SecurityPage() {
       <PageHeader
         eyebrow="Protection"
         title="Security center"
+        icon={<ShieldCheck className="h-5 w-5" />}
         subtitle="Device history, login attempts, data export and account closure — all in one place."
       />
 

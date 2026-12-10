@@ -130,6 +130,7 @@ export default function AppsPage() {
       <PageHeader
         eyebrow="Tracking"
         title="App tracking"
+        icon={<Smartphone className="h-5 w-5" />}
         badge={
           <Badge tone={standalone ? 'mint' : 'slate'}>
             <Radio className="h-3 w-3" />

@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { Activity, Loader2, Radio, Sparkles } from 'lucide-react';
 import { useLive } from '@/components/live-provider';
-import { Badge, Empty, PageHeader } from '@/components/ui';
+import { Badge, Empty, PageHeader, Segmented } from '@/components/ui';
 import { formatCents } from '@/lib/format';
 import { LiveTime } from '@/components/ui/live-time';
 
@@ -86,6 +86,7 @@ export default function ActivityPage() {
       <PageHeader
         eyebrow="Event stream"
         title="Activity"
+        icon={<Radio className="h-5 w-5" />}
         subtitle="Every event the system emitted for your account, newest first. Updates stream in live."
         badge={
           <Badge tone={connected ? 'mint' : 'slate'}>
@@ -95,25 +96,21 @@ export default function ActivityPage() {
         }
       />
 
-      <div className="tab-row">
-        {FILTERS.map((item) => (
-          <button
-            key={item.id}
-            type="button"
-            onClick={() => setFilter(item.id)}
-            className={`shrink-0 rounded-full px-3.5 py-2 text-[11px] font-medium transition ${
-              filter === item.id ? 'bg-mint-400 text-ink-950' : 'border border-white/10 bg-white/[0.03] text-slate-400 hover:text-white'
-            }`}
-          >
-            {item.label}
-          </button>
-        ))}
-      </div>
+      <Segmented
+        ariaLabel="Filter activity"
+        value={filter}
+        onChange={setFilter}
+        items={FILTERS.map((item) => ({ id: item.id, label: item.label }))}
+        className="sm:w-fit"
+      />
 
       <div className="card overflow-hidden">
-        <div className="flex items-center justify-between border-b border-white/[0.06] px-5 py-4">
-          <p className="text-sm font-semibold text-white">Event stream</p>
-          <span className="text-[10px] text-slate-600">{visible.length} events</span>
+        <div className="card-head">
+          <div>
+            <p className="card-title">Event stream</p>
+            <p className="card-sub">Newest first · pruned after 48 hours</p>
+          </div>
+          <span className="pill border-white/10 bg-white/[0.04] text-slate-400">{visible.length} events</span>
         </div>
 
         {events === null ? (

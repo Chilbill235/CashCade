@@ -90,31 +90,96 @@ export function PageHeader({
   subtitle,
   badge,
   actions,
+  icon,
 }: {
   eyebrow?: string;
   title: string;
   subtitle?: string;
   badge?: React.ReactNode;
   actions?: React.ReactNode;
+  icon?: React.ReactNode;
 }) {
   return (
-    <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-      <div className="min-w-0">
-        <div className="flex flex-wrap items-center gap-2">
-          {eyebrow && <p className="label">{eyebrow}</p>}
-          {badge}
+    <header className="animate-fade-up">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+        <div className="flex min-w-0 items-start gap-3">
+          {icon && (
+            <span className="mt-0.5 grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-white/[0.08] bg-gradient-to-br from-mint-400/[0.16] to-plum-500/[0.12] text-mint-300 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.08)] sm:h-11 sm:w-11">
+              {icon}
+            </span>
+          )}
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              {eyebrow && (
+                <span className="flex items-center gap-1.5">
+                  <span className="h-1 w-1 rounded-full bg-mint-400" aria-hidden="true" />
+                  <p className="label text-slate-400">{eyebrow}</p>
+                </span>
+              )}
+              {badge}
+            </div>
+            <h1 className="h-display mt-1 text-[1.6rem] font-semibold leading-[1.15] tracking-tight sm:text-3xl">{title}</h1>
+            {subtitle && <p className="mt-1.5 max-w-2xl text-[13px] leading-relaxed text-slate-500 sm:text-sm">{subtitle}</p>}
+          </div>
         </div>
-        <h1 className="h-display mt-1 text-2xl font-semibold tracking-tight sm:text-3xl">{title}</h1>
-        {subtitle && <p className="mt-1 max-w-2xl text-sm leading-relaxed text-slate-500">{subtitle}</p>}
+        {/* Actions stretch across the phone width, then collapse to inline on
+            larger screens so the primary action is never a tiny tap target. */}
+        {actions && (
+          <div className="flex w-full flex-wrap gap-2 sm:w-auto sm:justify-end [&>*]:grow [&>*]:whitespace-nowrap sm:[&>*]:grow-0">
+            {actions}
+          </div>
+        )}
       </div>
-      {/* Actions stretch across the phone width, then collapse to inline on
-          larger screens so the primary action is never a tiny tap target. */}
-      {actions && (
-        <div className="flex w-full flex-wrap gap-2 sm:w-auto sm:justify-end [&>*]:grow [&>*]:whitespace-nowrap sm:[&>*]:grow-0">
-          {actions}
-        </div>
-      )}
     </header>
+  );
+}
+
+/**
+ * Segmented control for page tabs. Renders the same markup everywhere so the
+ * active pill, hover and phone height are identical on the offer wall, inbox,
+ * settings and owner console.
+ */
+export function Segmented<T extends string>({
+  items,
+  value,
+  onChange,
+  className = '',
+  ariaLabel,
+}: {
+  items: Array<{ id: T; label: string; icon?: React.ReactNode; count?: number }>;
+  value: T;
+  onChange: (id: T) => void;
+  className?: string;
+  ariaLabel?: string;
+}) {
+  return (
+    <div role="tablist" aria-label={ariaLabel} className={`segmented ${className}`}>
+      {items.map((item) => {
+        const active = item.id === value;
+        return (
+          <button
+            key={item.id}
+            type="button"
+            role="tab"
+            aria-selected={active}
+            onClick={() => onChange(item.id)}
+            className="segmented-item"
+          >
+            {item.icon}
+            {item.label}
+            {item.count != null && item.count > 0 && (
+              <span
+                className={`grid h-4 min-w-4 place-items-center rounded-full px-1 text-[9px] font-bold ${
+                  active ? 'bg-ink-950/15 text-ink-950' : 'bg-white/[0.08] text-slate-300'
+                }`}
+              >
+                {item.count > 99 ? '99+' : item.count}
+              </span>
+            )}
+          </button>
+        );
+      })}
+    </div>
   );
 }
 
@@ -231,17 +296,34 @@ export function StatCard({
   icon?: React.ReactNode;
   tone?: 'mint' | 'plum' | 'gold';
 }) {
-  const accent = tone === 'plum' ? 'text-plum-300 bg-plum-500/10' : tone === 'gold' ? 'text-gold bg-gold/10' : 'text-mint-300 bg-mint-400/10';
+  const accent =
+    tone === 'plum'
+      ? 'border-plum-500/25 bg-plum-500/15 text-plum-300'
+      : tone === 'gold'
+        ? 'border-gold/25 bg-gold/15 text-gold'
+        : 'border-mint-400/25 bg-mint-400/15 text-mint-300';
+  const glow =
+    tone === 'plum' ? 'bg-plum-500/15' : tone === 'gold' ? 'bg-gold/15' : 'bg-mint-400/15';
   return (
-    <div className="card p-3.5 sm:p-4">
-      <div className="flex items-start justify-between gap-2">
+    <div className="card group relative overflow-hidden p-3.5 transition duration-200 hover:-translate-y-0.5 hover:border-white/[0.16] sm:p-4">
+      <span
+        aria-hidden="true"
+        className={`pointer-events-none absolute -right-8 -top-10 h-20 w-20 rounded-full opacity-0 blur-2xl transition duration-300 group-hover:opacity-100 ${glow}`}
+      />
+      <div className="relative flex items-start justify-between gap-2">
         {/* Wraps instead of ellipsizing: two short words must stay readable in
             a half-width mobile card. */}
         <p className="label min-w-0 leading-tight">{label}</p>
-        {icon && <span className={`grid h-7 w-7 shrink-0 place-items-center rounded-lg ${accent}`}>{icon}</span>}
+        {icon && (
+          <span className={`grid h-7 w-7 shrink-0 place-items-center rounded-lg border ${accent}`}>{icon}</span>
+        )}
       </div>
-      <p className="num mt-1.5 text-xl font-semibold leading-tight text-white sm:mt-2 sm:text-2xl">{value}</p>
-      {hint && <p className="mt-0.5 line-clamp-2 text-[10px] leading-snug text-slate-600 sm:text-[11px]">{hint}</p>}
+      <p className="num relative mt-1.5 text-[1.35rem] font-semibold leading-tight text-white sm:mt-2 sm:text-2xl">
+        {value}
+      </p>
+      {hint && (
+        <p className="relative mt-0.5 line-clamp-2 text-[10px] leading-snug text-slate-600 sm:text-[11px]">{hint}</p>
+      )}
     </div>
   );
 }

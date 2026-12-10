@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowRight, Bookmark, BookmarkCheck, Check, Filter, Loader2, Lock, Search, SlidersHorizontal } from 'lucide-react';
 import { useLive } from '@/components/live-provider';
-import { Badge, Empty } from '@/components/ui';
+import { Badge, Empty, Segmented } from '@/components/ui';
 import { CATEGORY_FILTERS, CATEGORY_LABEL, DIFFICULTY_TONE, type OfferSummary } from '@/lib/offer-ui';
 import { formatCents } from '@/lib/format';
 import { DailyReset } from '@/components/ui/live-time';
@@ -149,22 +149,13 @@ export function OffersBrowser() {
           </div>
         </div>
 
-        <div className="no-scrollbar -mx-1 mt-3 flex snap-x gap-1.5 overflow-x-auto px-1 pb-1 sm:flex-wrap sm:overflow-visible sm:pb-0">
-          {CATEGORY_FILTERS.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => setCategory(item.id)}
-              className={`shrink-0 snap-start rounded-full px-3 py-1.5 text-[11px] font-medium transition active:scale-95 ${
-                category === item.id
-                  ? 'bg-mint-400 text-ink-950'
-                  : 'border border-white/10 bg-white/[0.03] text-slate-400 hover:text-white'
-              }`}
-            >
-              {item.label}
-            </button>
-          ))}
-        </div>
+        <Segmented
+          ariaLabel="Offer categories"
+          value={category}
+          onChange={setCategory}
+          items={CATEGORY_FILTERS.map((item) => ({ id: item.id, label: item.label }))}
+          className="mt-3 border-0 bg-transparent p-0"
+        />
       </div>
 
       <div className="flex items-center justify-between text-xs text-slate-500">
@@ -213,8 +204,11 @@ export function OffersBrowser() {
               <div
                 key={offer.slug}
                 data-tour={cardIndex === 0 ? 'offer-card' : undefined}
-                className="card card-hover group relative flex flex-col overflow-hidden p-5"
+                className="card card-hover group relative flex flex-col overflow-hidden p-4 sm:p-5"
               >
+                {offer.hot && (
+                  <span className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-coral/60 to-transparent" aria-hidden="true" />
+                )}
                 <div className="flex items-start justify-between">
                   <span
                     className="grid h-11 w-11 place-items-center rounded-xl text-lg"

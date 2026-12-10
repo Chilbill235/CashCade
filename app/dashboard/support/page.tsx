@@ -94,6 +94,7 @@ export default function SupportPage() {
       <PageHeader
         eyebrow="Help center"
         title="Support"
+        icon={<LifeBuoy className="h-5 w-5" />}
         subtitle="Payout questions, rejected offers or account issues — open a ticket and it lands in the queue with your account context."
         badge={
           <Badge tone="mint">

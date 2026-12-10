@@ -83,12 +83,36 @@
     @apply mx-auto w-full max-w-6xl px-5 sm:px-8;
   }
 
+  /* One card recipe for every panel in the app: a hairline top highlight, a
+     very shallow vertical gradient and a border that reads at 2% brightness.
+     The single inset line is what makes the dark panels feel built rather than
+     flat without adding a shadow per card. */
   .card {
-    @apply rounded-2xl border border-white/[0.07] bg-white/[0.025];
+    @apply rounded-2xl border border-white/[0.08];
+    background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.04), rgba(255, 255, 255, 0.014));
+    box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.045);
   }
 
   .card-hover {
-    @apply transition duration-200 hover:-translate-y-0.5 hover:border-white/[0.16] hover:bg-white/[0.045];
+    @apply transition duration-200 hover:-translate-y-0.5 hover:border-white/[0.18];
+  }
+
+  .card-hover:hover {
+    background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.07), rgba(255, 255, 255, 0.025));
+  }
+
+  /* Standard header strip inside a card. Pages that stack a title and a hint
+     above a list use this so the divider and padding never drift page to page. */
+  .card-head {
+    @apply flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-white/[0.06] px-4 py-3.5 sm:px-5;
+  }
+
+  .card-title {
+    @apply text-sm font-semibold text-white;
+  }
+
+  .card-sub {
+    @apply mt-0.5 text-[11px] leading-relaxed text-slate-500;
   }
 
   /* On a phone there is no hover, so the same cards need a touch answer: a
@@ -138,7 +162,8 @@
 
   .btn-primary {
     @apply inline-flex select-none items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition duration-150 disabled:cursor-not-allowed disabled:opacity-50;
-    @apply bg-mint-400 text-ink-950 shadow-[0_14px_44px_-16px_rgba(78,242,192,0.75)] hover:bg-mint-300 active:translate-y-px;
+    @apply text-ink-950 shadow-[0_14px_44px_-18px_rgba(78,242,192,0.8)] hover:brightness-105 active:translate-y-px;
+    background-image: linear-gradient(180deg, #7df8d3, #4ef2c0 55%, #34dfa9);
     position: relative;
     overflow: hidden;
     isolation: isolate;
@@ -239,7 +264,12 @@
   }
 
   .input {
-    @apply w-full rounded-xl border border-white/10 bg-ink-900/80 px-3.5 py-2.5 text-sm text-white outline-none transition placeholder:text-slate-500 focus:border-mint-400/60 focus:ring-2 focus:ring-mint-400/20;
+    @apply w-full rounded-xl border border-white/10 bg-ink-900/80 px-3.5 py-2.5 text-sm text-white outline-none transition placeholder:text-slate-500 focus:border-mint-400/60 focus:bg-ink-900 focus:ring-2 focus:ring-mint-400/20;
+    box-shadow: inset 0 1px 2px 0 rgba(0, 0, 0, 0.35);
+  }
+
+  .input:focus {
+    box-shadow: inset 0 1px 2px 0 rgba(0, 0, 0, 0.2), 0 0 0 3px rgba(78, 242, 192, 0.08);
   }
 
   /* Taller auth field with room for a leading icon and a trailing action. */
@@ -290,6 +320,19 @@
     @apply w-[78vw] shrink-0 snap-start sm:w-auto;
   }
 
+  /* Quick-action tile: icon chip, label, optional hint. Grid-friendly on
+     phones, narrower on desktop. */
+  .quick-tile {
+    @apply flex flex-col gap-2 rounded-2xl border border-white/[0.07] bg-white/[0.025] p-3 text-left transition duration-150 hover:border-mint-400/25 hover:bg-white/[0.045];
+  }
+
+  @media (hover: none) {
+    .quick-tile:active {
+      transform: scale(0.975);
+      border-color: rgba(78, 242, 192, 0.3);
+    }
+  }
+
   .label {
     @apply text-[11px] font-semibold uppercase tracking-[0.16em] text-slate-500;
   }
@@ -332,14 +375,91 @@
     mask-image: radial-gradient(ellipse at center, black 20%, transparent 75%);
   }
 
-  /* 32px rows keep the whole rail (up to 15 links, 4 group labels, the level
+  /* 34px rows keep the whole rail (up to 15 links, 4 group labels, the level
      card and the account row) inside a 768px-tall laptop viewport. */
   .nav-link {
-    @apply flex min-h-8 items-center gap-2.5 rounded-lg px-3 py-2 text-[13px] font-medium leading-tight text-slate-400 transition hover:bg-white/[0.05] hover:text-white;
+    @apply relative flex min-h-[2.125rem] items-center gap-2.5 rounded-xl px-3 py-2 text-[13px] font-medium leading-tight text-slate-400 transition duration-150 hover:bg-white/[0.05] hover:text-white;
   }
 
   .nav-link-active {
-    @apply bg-mint-400/[0.12] text-mint-300;
+    @apply bg-gradient-to-r from-mint-400/[0.16] to-mint-400/[0.03] text-mint-300;
+    box-shadow: inset 0 0 0 1px rgba(78, 242, 192, 0.14);
+  }
+
+  /* A 2px rail marker on the active row: the sidebar answers "where am I" at a
+     glance even when the mint text is low on a dim screen. */
+  .nav-link-active::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: 50%;
+    height: 1rem;
+    width: 2px;
+    transform: translateY(-50%);
+    border-radius: 999px;
+    background: #4ef2c0;
+    box-shadow: 0 0 10px 1px rgba(78, 242, 192, 0.6);
+  }
+
+  /* Segmented tab control used by every tabbed page (activity filters, inbox,
+     settings, owner console). One swipeable row on phones, an inline pill set
+     on desktop, with the active pill travelling between tabs. */
+  .segmented {
+    @apply flex gap-1 overflow-x-auto rounded-2xl border border-white/[0.07] bg-white/[0.025] p-1 no-scrollbar;
+    scroll-padding-inline: 0.25rem;
+  }
+
+  .segmented-item {
+    @apply inline-flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-3.5 py-2 text-[11px] font-semibold text-slate-400 transition duration-150 hover:bg-white/[0.05] hover:text-white;
+  }
+
+  .segmented-item[aria-selected='true'],
+  .segmented-item-active {
+    @apply text-ink-950;
+    background-image: linear-gradient(180deg, #7df8d3, #4ef2c0);
+    box-shadow: 0 8px 22px -12px rgba(78, 242, 192, 0.9);
+  }
+
+  .segmented-item[aria-selected='true']:hover,
+  .segmented-item-active:hover {
+    color: #04050a;
+    background-image: linear-gradient(180deg, #8efad9, #5af5c7);
+  }
+
+  @media (max-width: 640px) {
+    .segmented-item {
+      min-height: 2.375rem;
+      padding-inline: 0.85rem;
+    }
+  }
+
+  /* Soft corner light for hero panels. Positioned by the caller. */
+  .corner-glow {
+    @apply pointer-events-none absolute rounded-full blur-3xl;
+    background: radial-gradient(circle, rgba(78, 242, 192, 0.22), transparent 68%);
+  }
+
+  /* Hairline gradient rule used under page headers and inside heroes. */
+  .hairline {
+    height: 1px;
+    background: linear-gradient(90deg, rgba(78, 242, 192, 0.35), rgba(139, 92, 246, 0.25), transparent);
+  }
+
+  /* Section entrance: children fade up in reading order, 45ms apart. Pure CSS,
+     so it costs nothing and respects prefers-reduced-motion above. */
+  .stagger > * {
+    @apply animate-row-in;
+  }
+
+  .stagger > *:nth-child(2) { animation-delay: 45ms; }
+  .stagger > *:nth-child(3) { animation-delay: 90ms; }
+  .stagger > *:nth-child(4) { animation-delay: 135ms; }
+  .stagger > *:nth-child(5) { animation-delay: 180ms; }
+  .stagger > *:nth-child(6) { animation-delay: 225ms; }
+
+  /* Bottom-sheet grab handle. */
+  .sheet-handle {
+    @apply mx-auto h-1 w-10 rounded-full bg-white/15;
   }
 
   .shimmer {

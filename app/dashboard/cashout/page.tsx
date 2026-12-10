@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { Banknote } from 'lucide-react';
 import { CashoutForm } from '@/components/cashout/cashout-form';
 import { Badge, PageHeader } from '@/components/ui';
 import { requireEarningPage } from '@/lib/earning-guard';
@@ -13,6 +14,7 @@ export default async function CashoutPage() {
       <PageHeader
         eyebrow="Payouts"
         title="Cash out"
+        icon={<Banknote className="h-5 w-5" />}
         badge={<Badge tone={owner ? 'gold' : 'mint'}>{owner ? 'no minimum' : 'crypto only'}</Badge>}
         subtitle={
           owner

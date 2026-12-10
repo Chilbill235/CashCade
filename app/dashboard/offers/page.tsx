@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { Gift } from 'lucide-react';
 import { OffersBrowser } from '@/components/offers/offers-browser';
 import { PageHeader } from '@/components/ui';
 import { requireEarningPage } from '@/lib/earning-guard';
@@ -13,6 +14,7 @@ export default async function OffersPage() {
       <PageHeader
         eyebrow="Earn"
         title="Offer wall"
+        icon={<Gift className="h-5 w-5" />}
         subtitle="Every offer is verified server-side. Answers never leave the server until you submit, and credits are idempotent so you cannot be double-charged or double-paid."
       />
       <OffersBrowser />

@@ -60,6 +60,7 @@ export default function RewardsPage() {
       <PageHeader
         eyebrow="Balance"
         title="Rewards"
+        icon={<Coins className="h-5 w-5" />}
         subtitle="Every credit, bonus and cashout is written to an append-only ledger with a running balance."
         actions={
           <Link href="/dashboard/cashout" className="btn-primary btn-sm justify-center">
@@ -140,7 +141,7 @@ export default function RewardsPage() {
 
       <div className="grid gap-4 grid-cols-1 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
         <div className="card overflow-hidden">
-          <div className="border-b border-white/[0.06] px-5 py-4">
+          <div className="card-head">
             <SectionTitle title="Ledger" subtitle="Newest first · immutable entries" />
           </div>
 

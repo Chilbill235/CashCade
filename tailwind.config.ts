@@ -154,6 +154,16 @@ const config: Config = {
           '0%': { transform: 'translateX(-100%)' },
           '100%': { transform: 'translateX(320%)' },
         },
+        // Route-level entrance used by app/dashboard/template.tsx. Short and
+        // horizontal-free so it feels like the page settled, not slid.
+        'page-in': {
+          '0%': { opacity: '0', transform: 'translateY(8px)' },
+          '100%': { opacity: '1', transform: 'translateY(0)' },
+        },
+        'row-in': {
+          '0%': { opacity: '0', transform: 'translateY(4px)' },
+          '100%': { opacity: '1', transform: 'translateY(0)' },
+        },
       },
       animation: {
         'fade-up': 'fade-up 0.5s cubic-bezier(0.22,1,0.36,1) both',
@@ -178,6 +188,10 @@ const config: Config = {
         blink: 'blink 1.6s ease-in-out infinite',
         tick: 'tick 0.34s cubic-bezier(0.22,1,0.36,1) both',
         'bar-indeterminate': 'bar-indeterminate 1.5s ease-in-out infinite',
+        'page-in': 'page-in 0.28s cubic-bezier(0.22,1,0.36,1) both',
+        // `backwards`, not `both`: filling forward would keep the final
+        // transform on the element and cancel the :active press scale.
+        'row-in': 'row-in 0.22s cubic-bezier(0.22,1,0.36,1) backwards',
       },
     },
   },

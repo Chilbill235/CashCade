@@ -42,6 +42,7 @@ export default function WithdrawalsPage() {
       <PageHeader
         eyebrow="Payouts"
         title="Withdrawals"
+        icon={<Banknote className="h-5 w-5" />}
         badge={
           <span className="pill border-white/10 bg-white/[0.04] text-slate-400">
             <span className={`h-1.5 w-1.5 rounded-full ${connected ? 'animate-pulse bg-mint-400' : 'bg-slate-600'}`} />
@@ -87,10 +88,10 @@ export default function WithdrawalsPage() {
       </div>
 
       <div className="card overflow-hidden">
-        <div className="flex items-center justify-between border-b border-white/[0.06] px-5 py-4">
+        <div className="card-head">
           <div>
-            <p className="text-sm font-semibold text-white">Payout history</p>
-            <p className="text-[11px] text-slate-500">Newest first · auto-refreshes over the live stream</p>
+            <p className="card-title">Payout history</p>
+            <p className="card-sub">Newest first · auto-refreshes over the live stream</p>
           </div>
           <Progress value={withdrawals?.length ? 100 : 0} className="hidden w-32 sm:block" />
         </div>

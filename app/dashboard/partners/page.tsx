@@ -50,6 +50,7 @@ export default function PartnersPage() {
       <PageHeader
         eyebrow="Integrations"
         title="Partners & tracking"
+        icon={<Webhook className="h-5 w-5" />}
         subtitle="Every credit in Cashcade can also arrive from a server-to-server postback. Signatures are HMAC-SHA256 and credits are idempotent per transaction id."
       />
 

@@ -123,6 +123,7 @@ export default function QuestsPage() {
       <PageHeader
         eyebrow="Streaks · missions · badges"
         title="Quests"
+        icon={<Target className="h-5 w-5" />}
         badge={
           <Badge tone="gold">
             <Flame className="h-3 w-3" />

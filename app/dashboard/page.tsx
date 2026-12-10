@@ -13,6 +13,8 @@ import {
   Sparkles,
   Target,
   TrendingUp,
+  Trophy,
+  Users,
 } from 'lucide-react';
 import { useLive } from '@/components/live-provider';
 import { EarningsChart } from '@/components/charts/earnings-chart';
@@ -60,22 +62,19 @@ export default function DashboardOverview() {
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="h-display text-2xl font-semibold sm:text-3xl">
-            {snapshot.lifetimeEarnedCents > 0 ? 'Welcome back' : 'Welcome to Cashcade'}, {snapshot.account.username}
+        <div className="min-w-0">
+          <p className="flex items-center gap-1.5">
+            <span className={`h-1.5 w-1.5 rounded-full ${connected ? 'animate-pulse bg-mint-400' : 'bg-slate-600'}`} />
+            <span className="label text-slate-400">{connected ? 'Live account' : 'Reconnecting'}</span>
+          </p>
+          <h1 className="h-display mt-1.5 text-[1.6rem] font-semibold leading-tight tracking-tight sm:text-3xl">
+            {snapshot.lifetimeEarnedCents > 0 ? 'Welcome back' : 'Welcome to Cashcade'},{' '}
+            <span className="text-gradient">{snapshot.account.username}</span>
           </h1>
-          {/* The live pill sits with the summary line so it never dangles under
-              a wrapped greeting on a narrow phone. */}
-          <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1.5">
-            <span className="pill shrink-0 whitespace-nowrap border-white/10 bg-white/[0.04] text-slate-400">
-              <span className={`h-1.5 w-1.5 rounded-full ${connected ? 'animate-pulse bg-mint-400' : 'bg-slate-600'}`} />
-              {connected ? 'live' : 'reconnecting'}
-            </span>
-            <p className="text-sm text-slate-500">
-              {snapshot.stats.offersAvailable} offers available · {snapshot.stats.pendingWithdrawals} payout
-              {snapshot.stats.pendingWithdrawals === 1 ? '' : 's'} in flight
-            </p>
-          </div>
+          <p className="mt-1 text-[13px] text-slate-500 sm:text-sm">
+            {snapshot.stats.offersAvailable} offers available · {snapshot.stats.pendingWithdrawals} payout
+            {snapshot.stats.pendingWithdrawals === 1 ? '' : 's'} in flight
+          </p>
         </div>
         <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto">
           <Link href="/dashboard/offers" className="btn-ghost btn-sm justify-center">
@@ -91,19 +90,35 @@ export default function DashboardOverview() {
 
       <OnboardingChecklist />
 
-      <div className="grid gap-4 grid-cols-1 lg:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]">
-        <div data-tour="balance" className="card relative overflow-hidden p-6">
-          <div className="pointer-events-none absolute -right-16 -top-24 h-64 w-64 animate-aurora rounded-full bg-mint-400/10 blur-3xl" />
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]">
+        {/* Balance hero: the number first, the unlock progress second, and the
+            supporting totals in a divided strip so the card reads in one pass
+            on a phone instead of stacking four separate cards. */}
+        <section data-tour="balance" aria-label="Balance" className="card relative overflow-hidden p-5 sm:p-6">
+          <span aria-hidden="true" className="corner-glow -right-24 -top-32 h-64 w-64" />
+          <span
+            aria-hidden="true"
+            className="corner-glow -bottom-36 -left-24 h-60 w-60"
+            style={{ background: 'radial-gradient(circle, rgba(139,92,246,0.22), transparent 68%)' }}
+          />
           <div className="relative">
-            <div className="flex items-start justify-between">
-              <div>
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="min-w-0">
                 <p className="label">Available balance</p>
-                <p className="num mt-2 text-4xl font-semibold text-white sm:text-5xl">{formatCents(balance)}</p>
-                <p className="mt-1.5 text-xs text-slate-500">
+                <p className="num mt-1.5 text-[2.6rem] font-semibold leading-none tracking-tight text-white sm:text-5xl">
+                  {formatCents(balance)}
+                </p>
+                <p className="mt-2 text-[11px] text-slate-500 sm:text-xs">
                   {formatCents(snapshot.lifetimeEarnedCents)} earned all-time · {formatCents(snapshot.totalCashedOutCents)} cashed out
                 </p>
               </div>
-              <span className={`pill ${ready ? 'border-mint-400/30 bg-mint-400/10 text-mint-300' : 'border-white/10 bg-white/[0.04] text-slate-400'}`}>
+              <span
+                className={`pill ${
+                  ready
+                    ? 'border-mint-400/30 bg-mint-400/10 text-mint-300'
+                    : 'border-white/10 bg-white/[0.04] text-slate-400'
+                }`}
+              >
                 <Target className="h-3 w-3" />
                 {ready
                   ? 'cashout ready'
@@ -113,9 +128,9 @@ export default function DashboardOverview() {
               </span>
             </div>
 
-            <div className="mt-6">
-              <div className="flex items-center justify-between text-[11px]">
-                <span className="text-slate-400">
+            <div className="mt-5 rounded-2xl border border-white/[0.06] bg-ink-950/35 p-3.5">
+              <div className="flex items-center justify-between gap-2 text-[11px]">
+                <span className="min-w-0 truncate text-slate-400">
                   {rule.ownerBypass
                     ? 'No minimum · owner account'
                     : rule.firstCashout
@@ -123,16 +138,14 @@ export default function DashboardOverview() {
                       : '5% earnings minimum'}{' '}
                   {!rule.ownerBypass && `· ${formatCents(rule.minCents)}`}
                 </span>
-                <span className="num text-slate-500">{progress}%</span>
+                <span className="num shrink-0 font-semibold text-mint-300">{progress}%</span>
               </div>
               <Progress value={progress} className="mt-2 h-2" />
-              <p className="mt-2 text-[11px] leading-relaxed text-slate-600">{rule.detail}</p>
+              <p className="mt-2 line-clamp-2 text-[10px] leading-relaxed text-slate-600 sm:text-[11px]">{rule.detail}</p>
             </div>
 
-            {/* Mobile: one full-width primary action, then two balanced
-                secondary actions side by side. Desktop keeps the inline row. */}
-            <div className="mt-6 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
-              <Link href="/dashboard/cashout" className="btn-primary btn-sm col-span-2 justify-center sm:col-span-1">
+            <div className="mt-5 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
+              <Link href="/dashboard/cashout" className="btn-primary btn-sm col-span-2 justify-center py-2.5 sm:col-span-1">
                 <Banknote className="h-3.5 w-3.5" />
                 {ready ? 'Withdraw in crypto' : 'Preview cashout'}
                 <ArrowRight className="h-3.5 w-3.5" />
@@ -146,10 +159,23 @@ export default function DashboardOverview() {
                 Track payouts
               </Link>
             </div>
-          </div>
-        </div>
 
-        <div className="card p-6">
+            <dl className="mt-5 grid grid-cols-3 divide-x divide-white/[0.06] border-t border-white/[0.06] pt-4">
+              {[
+                ['Today', formatCents(snapshot.stats.todayCents)],
+                ['This week', formatCents(snapshot.stats.weekCents)],
+                ['Completed', String(snapshot.stats.offersCompleted)],
+              ].map(([label, value]) => (
+                <div key={label} className="min-w-0 px-3 first:pl-0 last:pr-0">
+                  <dt className="truncate text-[10px] uppercase tracking-[0.1em] text-slate-600">{label}</dt>
+                  <dd className="num mt-1 truncate text-sm font-semibold text-white sm:text-base">{value}</dd>
+                </div>
+              ))}
+            </dl>
+          </div>
+        </section>
+
+        <section aria-label="Level and streak" className="card relative overflow-hidden p-5">
           <div className="flex items-center justify-between">
             <p className="label">Level {level.level}</p>
             <Badge tone="plum">
@@ -157,34 +183,61 @@ export default function DashboardOverview() {
               {level.title}
             </Badge>
           </div>
-          <p className="num mt-3 text-3xl font-semibold text-white">{level.xp.toLocaleString()} XP</p>
-          <p className="mt-1 text-xs text-slate-500">
-            {level.nextXp ? `${level.xpToNext} XP to ${level.nextTitle}` : 'Top tier reached'}
+          <p className="num mt-2.5 text-3xl font-semibold leading-none text-white">{level.xp.toLocaleString()} XP</p>
+          <p className="mt-1.5 text-[11px] text-slate-500">
+            {level.nextXp ? `${level.xpToNext.toLocaleString()} XP to ${level.nextTitle}` : 'Top tier reached'}
           </p>
           <Progress value={level.progress} tone="plum" className="mt-3 h-2" />
 
-          <div className="mt-5 grid grid-cols-2 gap-3">
-            <div className="rounded-xl border border-white/[0.06] bg-white/[0.02] px-3 py-2.5">
+          <div className="mt-4 grid grid-cols-2 gap-2.5">
+            <div className="rounded-xl border border-white/[0.06] bg-white/[0.025] px-3 py-2.5">
               <p className="flex items-center gap-1.5 text-[10px] uppercase tracking-[0.12em] text-slate-500">
                 <Flame className="h-3 w-3 text-gold" /> Streak
               </p>
-              <p className="num mt-1 text-lg font-semibold text-white">{snapshot.account.streakDays}d</p>
+              <p className="num mt-1 text-lg font-semibold leading-none text-white">{snapshot.account.streakDays}d</p>
             </div>
-            <div className="rounded-xl border border-white/[0.06] bg-white/[0.02] px-3 py-2.5">
+            <div className="rounded-xl border border-white/[0.06] bg-white/[0.025] px-3 py-2.5">
               <p className="flex items-center gap-1.5 text-[10px] uppercase tracking-[0.12em] text-slate-500">
-                <Radio className="h-3 w-3 text-mint-300" /> Offers live
+                <Radio className="h-3 w-3 text-mint-300" /> Live offers
               </p>
-              <p className="num mt-1 text-lg font-semibold text-white">{snapshot.stats.offersAvailable}</p>
+              <p className="num mt-1 text-lg font-semibold leading-none text-white">{snapshot.stats.offersAvailable}</p>
             </div>
           </div>
 
           <p className="mt-4 text-[11px] leading-relaxed text-slate-500">
             <span className="text-slate-300">{level.perk}.</span> Levels unlock from XP earned on every credit.
           </p>
-        </div>
+          <Link
+            href="/dashboard/rewards"
+            className="mt-3 inline-flex items-center gap-1 text-[11px] font-semibold text-mint-300 hover:underline"
+          >
+            View tier ladder <ArrowRight className="h-3 w-3" />
+          </Link>
+        </section>
       </div>
 
-      <div className="grid gap-3 grid-cols-2 sm:gap-4 xl:grid-cols-4">
+      {/* Quick actions: four thumb-sized routes to the things a member does most
+          often, so the phone home screen does not require the More sheet. */}
+      <section aria-label="Quick actions" className="stagger grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+        {[
+          { href: '/dashboard/offers', label: 'Earn now', hint: 'Offer wall', icon: Gift, tone: 'text-mint-300 bg-mint-400/12' },
+          { href: '/dashboard/quests', label: 'Daily bonus', hint: snapshot.stats.dailyAvailable ? 'Ready to claim' : 'Claimed today', icon: Sparkles, tone: 'text-gold bg-gold/12' },
+          { href: '/dashboard/leaderboard', label: 'Leaderboard', hint: 'Top earners', icon: Trophy, tone: 'text-plum-300 bg-plum-500/15' },
+          { href: '/dashboard/rewards', label: 'Invite friends', hint: 'Earn $0.50', icon: Users, tone: 'text-sky-300 bg-sky-400/12' },
+        ].map((action) => (
+          <Link key={action.href} href={action.href} className="quick-tile press">
+            <span className={`grid h-8 w-8 place-items-center rounded-lg ${action.tone}`}>
+              <action.icon className="h-4 w-4" />
+            </span>
+            <span className="min-w-0">
+              <span className="block truncate text-xs font-semibold text-white">{action.label}</span>
+              <span className="block truncate text-[10px] text-slate-500">{action.hint}</span>
+            </span>
+          </Link>
+        ))}
+      </section>
+
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
         <StatCard
           label="Today"
           value={formatCents(snapshot.stats.todayCents)}
@@ -215,20 +268,20 @@ export default function DashboardOverview() {
 
       <WeeklyGoal />
 
-      <div className="grid gap-4 grid-cols-1 lg:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]">
-        <div className="card p-6">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]">
+        <div className="card p-4 sm:p-6">
           <EarningsChart data={snapshot.series} />
         </div>
 
-        <div className="card flex flex-col p-6">
-          <div className="flex items-center justify-between">
-            <p className="label">Recent activity</p>
-            <Link href="/dashboard/notifications" className="text-[11px] text-mint-300 hover:underline">
+        <div className="card flex flex-col overflow-hidden">
+          <div className="card-head">
+            <p className="card-title">Recent activity</p>
+            <Link href="/dashboard/notifications" className="text-[11px] font-medium text-mint-300 hover:underline">
               View all
             </Link>
           </div>
 
-          <div className="mt-4 flex-1 space-y-3">
+          <div className="flex-1 space-y-1 p-3">
             {snapshot.notifications.length === 0 ? (
               <Empty
                 icon={<Sparkles className="h-5 w-5" />}
@@ -237,9 +290,12 @@ export default function DashboardOverview() {
               />
             ) : (
               snapshot.notifications.slice(0, 5).map((notification) => (
-                <div key={notification.id} className="flex gap-3">
+                <div
+                  key={notification.id}
+                  className="flex gap-3 rounded-xl px-2 py-2 transition hover:bg-white/[0.03]"
+                >
                   <span
-                    className={`mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-lg text-[11px] font-semibold ${
+                    className={`mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-lg text-[11px] font-semibold ${
                       notification.type === 'cashout'
                         ? 'bg-mint-400/15 text-mint-300'
                         : notification.type === 'offer'
@@ -251,7 +307,7 @@ export default function DashboardOverview() {
                   >
                     {notification.icon ?? notification.type.slice(0, 1).toUpperCase()}
                   </span>
-                  <div className="min-w-0">
+                  <div className="min-w-0 flex-1">
                     <p className="truncate text-xs font-medium text-white">{notification.title}</p>
                     <p className="mt-0.5 line-clamp-2 text-[11px] leading-relaxed text-slate-500">{notification.body}</p>
                     <p suppressHydrationWarning className="mt-1 text-[10px] text-slate-600">
@@ -263,11 +319,11 @@ export default function DashboardOverview() {
             )}
           </div>
 
-          <div className="mt-4 border-t border-white/[0.06] pt-4">
+          <div className="border-t border-white/[0.06] px-4 py-3">
             <div className="flex items-center justify-between text-[11px] text-slate-500">
               <span className="flex items-center gap-1.5">
-                <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-mint-400" />
-                Stream connected
+                <span className={`h-1.5 w-1.5 rounded-full ${connected ? 'animate-pulse bg-mint-400' : 'bg-slate-600'}`} />
+                {connected ? 'Stream connected' : 'Reconnecting'}
               </span>
               <span className="font-mono text-[10px] text-slate-600">SSE · 1.8s</span>
             </div>
@@ -275,23 +331,23 @@ export default function DashboardOverview() {
         </div>
       </div>
 
-      <div data-tour="quick-offers">
-        <div className="flex items-end justify-between">
+      <section data-tour="quick-offers" aria-label="Highest paying offers">
+        <div className="flex items-end justify-between gap-3">
           <div>
             <h2 className="h-display text-lg font-semibold">Highest paying right now</h2>
-            <p className="mt-1 text-sm text-slate-500">Verified offers with the best payout per minute.</p>
+            <p className="mt-1 text-[13px] text-slate-500">Verified offers with the best payout per minute.</p>
           </div>
-          <Link href="/dashboard/offers" className="text-xs text-mint-300 hover:underline">
+          <Link href="/dashboard/offers" className="shrink-0 text-xs font-medium text-mint-300 hover:underline">
             See all offers
           </Link>
         </div>
 
-        <div className="mt-4 grid gap-3 md:grid-cols-3">
+        <div className="stagger mt-4 grid gap-3 md:grid-cols-3">
           {quick.map((offer) => (
             <Link
               key={offer.slug}
               href={`/dashboard/offers/${offer.slug}`}
-              className="card card-hover group flex flex-col p-4"
+              className="card card-hover group flex flex-col overflow-hidden p-4"
             >
               <div className="flex items-start justify-between">
                 <span
@@ -304,11 +360,11 @@ export default function DashboardOverview() {
               </div>
               <p className="mt-3 text-sm font-medium text-white">{offer.title}</p>
               <p className="mt-1 line-clamp-2 text-[11px] leading-relaxed text-slate-500">{offer.tagline}</p>
-              <div className="mt-3 flex items-center justify-between text-[11px] text-slate-600">
+              <div className="mt-auto flex items-center justify-between pt-3 text-[11px] text-slate-600">
                 <span>
                   {offer.brand} · {offer.minutes} min
                 </span>
-                <span className="text-mint-300 opacity-0 transition group-hover:opacity-100">Start →</span>
+                <span className="text-mint-300 transition group-hover:translate-x-0.5">Start →</span>
               </div>
             </Link>
           ))}
@@ -318,7 +374,7 @@ export default function DashboardOverview() {
             </div>
           )}
         </div>
-      </div>
+      </section>
 
       <PushToggle configured={snapshot.providers.push} />
     </div>

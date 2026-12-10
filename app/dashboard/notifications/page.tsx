@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Bell, BellRing, CheckCheck, CheckCircle2, Loader2, Send, Settings2, Smartphone, Sparkles, Trash2, XCircle } from 'lucide-react';
 import { useLive } from '@/components/live-provider';
-import { Badge, Empty, PageHeader } from '@/components/ui';
+import { Badge, Empty, PageHeader, Segmented } from '@/components/ui';
 import { NotificationRow } from '@/components/dashboard/notification-row';
 import { PushToggle } from '@/components/push-toggle';
 import { formatDate } from '@/lib/format';
@@ -152,6 +152,7 @@ export default function NotificationsPage() {
       <PageHeader
         eyebrow="Inbox"
         title="Notifications"
+        icon={<Bell className="h-5 w-5" />}
         badge={<Badge tone={snapshot.stats.unread > 0 ? 'mint' : 'slate'}>{snapshot.stats.unread} unread</Badge>}
         subtitle="Offer credits, payout stages and security alerts — in-app, plus browser push when enabled."
         actions={
@@ -180,22 +181,22 @@ export default function NotificationsPage() {
 
       <div className="grid gap-4 grid-cols-1 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
         <div className="card overflow-hidden">
-          <div className="flex items-center gap-1.5 border-b border-white/[0.06] px-4 py-3">
-            {FILTERS.map((item) => (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => setFilter(item.id)}
-                className={`rounded-full px-3 py-1.5 text-[11px] font-medium transition ${
-                  filter === item.id
-                    ? 'bg-mint-400 text-ink-950'
-                    : 'text-slate-400 hover:bg-white/[0.05] hover:text-white'
-                }`}
-              >
-                {item.label}
-              </button>
-            ))}
-            <span className="ml-auto text-[10px] text-slate-600">{(notifications ?? []).length} total</span>
+          <div className="card-head">
+            <Segmented
+              ariaLabel="Filter notifications"
+              value={filter}
+              onChange={setFilter}
+              items={FILTERS.map((item) => ({
+                id: item.id,
+                label: item.label,
+                count:
+                  item.id === 'unread'
+                    ? (notifications ?? []).filter((row) => !row.readAt).length
+                    : undefined,
+              }))}
+              className="min-w-0 flex-1 border-0 bg-transparent p-0"
+            />
+            <span className="shrink-0 text-[10px] text-slate-600">{(notifications ?? []).length} total</span>
           </div>
 
           {notifications === null ? (

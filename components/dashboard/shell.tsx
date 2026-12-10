@@ -18,6 +18,7 @@ import {
   Gift,
   History,
   LayoutDashboard,
+  LayoutGrid,
   LogOut,
   Search,
   Settings,
@@ -33,7 +34,7 @@ import { InstallPrompt } from '@/components/install-prompt';
 import { ApprovalBanner } from '@/components/dashboard/approval-banner';
 import { PwaTracker } from '@/components/pwa-tracker';
 import { FirstOfferTour } from '@/components/tour/first-offer-tour';
-import { NAV_GROUPS, OWNER_NAV, canAccessAdmin, isNavActive, navGroupsFor } from '@/components/dashboard/nav-items';
+import { ALL_NAV, NAV_GROUPS, OWNER_NAV, canAccessAdmin, isNavActive, navGroupsFor } from '@/components/dashboard/nav-items';
 import { formatCents, formatDateTime } from '@/lib/format';
 
 const MOBILE = [
@@ -112,6 +113,13 @@ export function DashboardShell({
   const liveStatus = snapshot.account.status || account.status;
   const liveReason = snapshot.account.statusReason ?? account.statusReason;
   const frozen = liveStatus === 'frozen';
+  // The mobile app bar names the section you are in instead of repeating the
+  // logo. Longest match wins so /dashboard/withdrawals/123 still reads
+  // "Withdrawals".
+  const currentLabel =
+    [...ALL_NAV]
+      .sort((a, b) => b.href.length - a.href.length)
+      .find((item) => isNavActive(pathname, item.href, item.exact))?.label ?? 'Dashboard';
   const badgeFor = (badge?: 'unread' | 'pending' | 'daily' | 'owner-alerts') => {
     if (badge === 'owner-alerts' && snapshot.adminUnread > 0) {
       return snapshot.adminUnread > 99 ? '99+' : snapshot.adminUnread;
@@ -136,12 +144,13 @@ export function DashboardShell({
           off the bottom of a short laptop screen. */}
       <aside className="sticky top-0 z-40 hidden h-dvh w-[17rem] shrink-0 flex-col self-start border-r border-white/[0.06] bg-ink-900/70 px-3.5 py-4 lg:flex">
         <Link href="/dashboard" className="flex shrink-0 items-center gap-2.5 px-2">
-          <span className="grid h-9 w-9 place-items-center rounded-xl bg-mint-400 font-display text-lg font-bold text-ink-950 shadow-glow">
+          <span className="relative grid h-9 w-9 place-items-center overflow-hidden rounded-xl bg-gradient-to-br from-mint-300 to-mint-500 font-display text-lg font-bold text-ink-950 shadow-glow">
             C
+            <span className="pointer-events-none absolute inset-0 bg-gradient-to-b from-white/40 to-transparent opacity-50" aria-hidden="true" />
           </span>
           <span className="h-display text-lg font-semibold">Cashcade</span>
-          <span className="ml-auto flex items-center gap-1 text-[10px] text-slate-500">
-            <span className={`h-1.5 w-1.5 rounded-full ${connected ? 'bg-mint-400' : 'bg-slate-600'}`} />
+          <span className="ml-auto flex items-center gap-1 rounded-full border border-white/[0.07] bg-white/[0.03] px-1.5 py-1 text-[9px] font-medium text-slate-500">
+            <span className={`h-1.5 w-1.5 rounded-full ${connected ? 'animate-pulse bg-mint-400' : 'bg-slate-600'}`} />
             {connected ? 'live' : 'sync'}
           </span>
         </Link>
@@ -149,7 +158,7 @@ export function DashboardShell({
         <button
           type="button"
           onClick={() => setPaletteOpen(true)}
-          className="mt-3.5 flex shrink-0 items-center gap-2 rounded-xl border border-white/[0.08] bg-white/[0.02] px-3 py-2 text-left text-[11px] text-slate-500 transition hover:border-white/20 hover:text-slate-300"
+          className="mt-3.5 flex shrink-0 items-center gap-2 rounded-xl border border-white/[0.07] bg-white/[0.025] px-3 py-2 text-left text-[11px] text-slate-500 transition hover:border-mint-400/30 hover:bg-white/[0.04] hover:text-slate-300"
         >
           <Search className="h-3.5 w-3.5" />
           Search or jump to…
@@ -159,7 +168,10 @@ export function DashboardShell({
         <nav className="mt-3 min-h-0 flex-1 space-y-3.5 overflow-y-auto overscroll-contain pb-1">
           {sidebarGroups.map((group) => (
             <div key={group.label}>
-              <p className="px-3 pb-1 text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-600">{group.label}</p>
+              <p className="flex items-center gap-2 px-3 pb-1 text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-600">
+                {group.label}
+                <span className="h-px flex-1 bg-gradient-to-r from-white/[0.07] to-transparent" aria-hidden="true" />
+              </p>
               <div className="space-y-0.5">
                 {group.items.map((item) => {
                   const active = isNavActive(pathname, item.href, item.exact);
@@ -169,9 +181,9 @@ export function DashboardShell({
                       key={item.href}
                       href={item.href}
                       aria-current={active ? 'page' : undefined}
-                      className={`nav-link ${active ? 'nav-link-active' : ''}`}
+                      className={`nav-link group ${active ? 'nav-link-active' : ''}`}
                     >
-                      <item.icon className={`h-4 w-4 shrink-0 ${active ? 'text-mint-300' : 'text-slate-500'}`} />
+                      <item.icon className={`h-4 w-4 shrink-0 transition ${active ? 'text-mint-300' : 'text-slate-500 group-hover:text-slate-300'}`} />
                       <span className="truncate">{item.label}</span>
                       {badge != null && (
                         <span
@@ -194,11 +206,12 @@ export function DashboardShell({
             17rem rail without wrapping or squeezing the nav. */}
         <Link
           href="/dashboard/rewards"
-          className="mt-1 block shrink-0 rounded-2xl border border-white/[0.07] bg-gradient-to-br from-mint-400/[0.09] to-plum-500/[0.09] p-3 transition hover:border-mint-400/30"
+          className="group mt-1 block shrink-0 overflow-hidden rounded-2xl border border-white/[0.08] bg-gradient-to-br from-mint-400/[0.11] via-transparent to-plum-500/[0.12] p-3 transition hover:border-mint-400/30"
         >
           <div className="flex items-center gap-2.5">
-            <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-mint-400/15 text-mint-300">
+            <span className="relative grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-mint-400/15 text-mint-300">
               <Zap className="h-4 w-4" />
+              <span className="absolute -right-0.5 -top-0.5 h-1.5 w-1.5 animate-pulse rounded-full bg-mint-400" aria-hidden="true" />
             </span>
             <div className="min-w-0 flex-1">
               <p className="truncate text-xs font-semibold leading-tight text-white">
@@ -208,7 +221,7 @@ export function DashboardShell({
                 {level.nextXp ? `${level.xpToNext.toLocaleString()} XP to ${level.nextTitle}` : 'Max tier · priority payouts'}
               </p>
             </div>
-            <span className="num shrink-0 text-[11px] font-semibold text-mint-300">{level.progress}%</span>
+            <span className="num shrink-0 rounded-md bg-ink-950/40 px-1.5 py-0.5 text-[10px] font-semibold text-mint-300">{level.progress}%</span>
           </div>
           <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-white/[0.08]">
             <div
@@ -218,7 +231,7 @@ export function DashboardShell({
           </div>
         </Link>
 
-        <div className="mt-2 flex shrink-0 items-center gap-2.5 rounded-xl border border-white/[0.06] bg-white/[0.02] px-3 py-2.5">
+        <div className="mt-2 flex shrink-0 items-center gap-2.5 rounded-xl border border-white/[0.06] bg-white/[0.025] px-3 py-2.5">
           <span
             className={`grid h-8 w-8 shrink-0 place-items-center rounded-lg font-display text-sm font-semibold ${
               isOwner ? 'bg-gold/20 text-gold' : 'bg-plum-500/20 text-plum-200'
@@ -243,34 +256,51 @@ export function DashboardShell({
         {/* No backdrop-filter here: a blur on a sticky bar is the usual cause of
             jumpy headers while scrolling on phones. */}
         <header className="sticky top-0 z-50 shrink-0 border-b border-white/[0.06] bg-ink-950/95 pt-[env(safe-area-inset-top)]">
-          <div className="flex h-14 items-center gap-2 px-4 sm:h-16 sm:px-6">
-            <Link href="/dashboard" className="flex items-center gap-2 lg:hidden">
-              <span className="grid h-8 w-8 place-items-center rounded-lg bg-mint-400 font-display text-sm font-bold text-ink-950">
+          <div className="flex h-14 items-center gap-3 px-4 sm:h-16 sm:px-6">
+            {/* Phones get an app bar that names the current section. The logo
+                alone told you nothing once you were three taps deep. */}
+            <Link href="/dashboard" className="flex min-w-0 items-center gap-2.5 lg:hidden">
+              <span className="grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-mint-300 to-mint-500 font-display text-sm font-bold text-ink-950">
                 C
               </span>
+              <span className="min-w-0">
+                <span className="block truncate text-[9px] font-semibold uppercase tracking-[0.16em] text-slate-600">
+                  Cashcade
+                </span>
+                <span className="block truncate text-[13px] font-semibold leading-tight text-white">{currentLabel}</span>
+              </span>
             </Link>
-
-            <button
-              type="button"
-              onClick={() => setPaletteOpen(true)}
-              className="grid h-9 w-9 place-items-center rounded-xl border border-white/10 bg-white/[0.03] text-slate-400 transition hover:text-white sm:hidden"
-              aria-label="Search"
-            >
-              <Search className="h-4 w-4" />
-            </button>
 
             <div className="hidden items-center gap-2 lg:flex">
               <span className="label">Available</span>
               <span className="num text-lg font-semibold text-white">{formatCents(snapshot.balanceCents)}</span>
               <span className={`h-1.5 w-1.5 rounded-full ${connected ? 'animate-pulse bg-mint-400' : 'bg-slate-600'}`} />
+              <span className="ml-1 h-4 w-px bg-white/[0.08]" aria-hidden="true" />
+              <button
+                type="button"
+                onClick={() => setPaletteOpen(true)}
+                className="ml-1 flex items-center gap-1.5 rounded-lg border border-white/[0.07] bg-white/[0.025] px-2 py-1 text-[10px] text-slate-500 transition hover:border-white/20 hover:text-slate-300"
+              >
+                <Search className="h-3 w-3" />
+                Jump to
+                <kbd className="kbd">⌘K</kbd>
+              </button>
             </div>
 
             <div className="ml-auto flex items-center gap-2">
-              {/* Balance stays one tap from cashout on phones, where the sidebar
-                  (and its balance) is hidden. */}
+              <button
+                type="button"
+                onClick={() => setPaletteOpen(true)}
+                className="grid h-9 w-9 place-items-center rounded-xl border border-white/[0.08] bg-white/[0.03] text-slate-400 transition hover:text-white sm:hidden"
+                aria-label="Search offers and pages"
+              >
+                <Search className="h-4 w-4" />
+              </button>
+              {/* On phones the balance lives one tap away under Cashout in the
+                  tab bar; keeping it here as well crowded the app bar. */}
               <Link
                 href="/dashboard/cashout"
-                className="flex items-center gap-1 rounded-full border border-mint-400/25 bg-mint-400/10 px-2.5 py-1.5 transition active:scale-95 lg:hidden"
+                className="hidden items-center gap-1 rounded-full border border-mint-400/25 bg-mint-400/10 px-2.5 py-1.5 transition active:scale-95 sm:flex lg:hidden"
                 aria-label={`Balance ${formatCents(snapshot.balanceCents)} — cash out`}
               >
                 <span className="num text-xs font-semibold text-mint-300">{formatCents(snapshot.balanceCents)}</span>
@@ -279,7 +309,7 @@ export function DashboardShell({
               {adminAccess && (
                 <Link
                   href="/dashboard/admin"
-                  className="flex items-center gap-1.5 rounded-xl border border-gold/25 bg-gold/10 px-2.5 py-2 text-[11px] font-semibold text-gold transition hover:bg-gold/20"
+                  className="hidden items-center gap-1.5 rounded-xl border border-gold/25 bg-gold/10 px-2.5 py-2 text-[11px] font-semibold text-gold transition hover:bg-gold/20 sm:flex"
                   aria-label="Owner console"
                 >
                   <Crown className="h-3.5 w-3.5" />
@@ -293,7 +323,7 @@ export function DashboardShell({
               )}
               <Link
                 href="/dashboard/cashout"
-                className="hidden items-center gap-1.5 rounded-xl bg-mint-400/15 px-3 py-2 text-xs font-semibold text-mint-300 transition hover:bg-mint-400/25 sm:flex"
+                className="hidden items-center gap-1.5 rounded-xl bg-mint-400/15 px-3 py-2 text-xs font-semibold text-mint-300 transition hover:bg-mint-400/25 lg:flex"
               >
                 Cash out
                 <ArrowUpRight className="h-3.5 w-3.5" />
@@ -405,8 +435,14 @@ export function DashboardShell({
       {/* Solid background instead of a blur: this bar is mobile-only, and a
           full-width backdrop-filter is one of the most expensive things a phone
           can be asked to repaint on every scroll. */}
-      <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-white/[0.06] bg-ink-950/95 pb-[env(safe-area-inset-bottom)] lg:hidden">
-        <div className="grid grid-cols-5">
+      {/* Bottom tab bar: an active tab gets a filled pill behind the icon, the
+          way native tab bars read, instead of a hairline that is invisible on
+          an OLED phone in daylight. */}
+      <nav
+        aria-label="Primary"
+        className="fixed inset-x-0 bottom-0 z-40 border-t border-white/[0.07] bg-ink-950/95 pb-[env(safe-area-inset-bottom)] shadow-[0_-18px_40px_-30px_rgba(0,0,0,0.9)] lg:hidden"
+      >
+        <div className="grid grid-cols-5 px-1.5 pt-1.5">
           {MOBILE.map((item) => {
             const active = isNavActive(pathname, item.href, item.exact);
             return (
@@ -414,15 +450,21 @@ export function DashboardShell({
                 key={item.href}
                 href={item.href}
                 aria-current={active ? 'page' : undefined}
-                className={`press relative flex min-h-[3.5rem] flex-col items-center justify-center gap-1 text-[10px] font-medium transition ${
+                className={`press relative flex min-h-[3.25rem] flex-col items-center justify-center gap-1 rounded-xl text-[10px] font-medium transition ${
                   active ? 'text-mint-300' : 'text-slate-500'
                 }`}
               >
-                {active && (
-                  <span className="absolute inset-x-4 top-0 h-0.5 animate-glow rounded-full bg-mint-400" aria-hidden="true" />
-                )}
-                <item.icon className={`h-[18px] w-[18px] transition-transform ${active ? 'scale-110' : ''}`} />
+                <span
+                  className={`grid h-7 w-12 place-items-center rounded-full transition ${
+                    active ? 'bg-mint-400/15' : 'bg-transparent'
+                  }`}
+                >
+                  <item.icon className={`h-[18px] w-[18px] transition-transform ${active ? 'scale-105' : ''}`} />
+                </span>
                 {item.label}
+                {badgeFor(item.href === '/dashboard/withdrawals' ? 'pending' : undefined) && !active && (
+                  <span className="absolute right-[calc(50%-1rem)] top-1 h-1.5 w-1.5 rounded-full bg-mint-400" aria-hidden="true" />
+                )}
               </Link>
             );
           })}
@@ -431,14 +473,10 @@ export function DashboardShell({
             onClick={() => setMoreOpen(true)}
             aria-label="More sections"
             aria-expanded={moreOpen}
-            className={`relative flex min-h-[3.5rem] flex-col items-center justify-center gap-1 text-[10px] font-medium transition active:scale-95 ${
-              moreOpen ? 'text-mint-300' : 'text-slate-500'
-            }`}
+            className="press relative flex min-h-[3.25rem] flex-col items-center justify-center gap-1 rounded-xl text-[10px] font-medium text-slate-500"
           >
-            <span className="flex items-center gap-[3px]">
-              <span className="h-1 w-1 rounded-full bg-current" />
-              <span className="h-1 w-1 rounded-full bg-current" />
-              <span className="h-1 w-1 rounded-full bg-current" />
+            <span className="grid h-7 w-12 place-items-center rounded-full">
+              <LayoutGrid className="h-[18px] w-[18px]" />
             </span>
             More
           </button>
@@ -448,13 +486,28 @@ export function DashboardShell({
       {moreOpen && (
         <div className="fixed inset-0 z-50 lg:hidden" role="dialog" aria-modal="true" aria-label="All sections">
           <button type="button" className="absolute inset-0 bg-ink-950/70 backdrop-blur-sm" onClick={() => setMoreOpen(false)} aria-label="Close" />
-          <div className="absolute inset-x-0 bottom-0 max-h-[85dvh] animate-sheet-up overflow-y-auto rounded-t-3xl border-t border-white/10 bg-ink-900 px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3">
-            <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-white/15" />
-            <div className="flex items-center justify-between">
-              <p className="h-display text-sm font-semibold">All sections</p>
-              <button type="button" onClick={() => setMoreOpen(false)} className="grid h-8 w-8 place-items-center rounded-lg border border-white/10 text-slate-400" aria-label="Close menu">
-                <X className="h-4 w-4" />
-              </button>
+          <div className="absolute inset-x-0 bottom-0 max-h-[88dvh] animate-sheet-up overflow-y-auto overscroll-contain rounded-t-3xl border-t border-white/10 bg-ink-900 px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 shadow-[0_-30px_80px_-30px_rgba(0,0,0,1)]">
+            <div className="sheet-handle mb-3" />
+            <div className="flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <p className="h-display text-base font-semibold">All sections</p>
+                <p className="text-[10px] text-slate-500">Signed in as {account.username}</p>
+              </div>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMoreOpen(false);
+                    setPaletteOpen(true);
+                  }}
+                  className="flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.03] px-2.5 py-2 text-[11px] font-medium text-slate-300"
+                >
+                  <Search className="h-3.5 w-3.5" /> Search
+                </button>
+                <button type="button" onClick={() => setMoreOpen(false)} className="grid h-8 w-8 place-items-center rounded-lg border border-white/10 text-slate-400" aria-label="Close menu">
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
             </div>
 
             {/* The rail (and its level card) is desktop-only, so phones get the
@@ -485,28 +538,48 @@ export function DashboardShell({
               </p>
             </Link>
 
-            <div className="mt-3 grid grid-cols-2 gap-2">
-              {groups.flatMap((group) => group.items).map((item) => {
-                const active = isNavActive(pathname, item.href, item.exact);
-                return (
-                  <Link
-                    key={item.href}
-                    href={item.href}
-                    onClick={() => setMoreOpen(false)}
-                    aria-current={active ? 'page' : undefined}
-                    className={`flex items-center gap-2.5 rounded-xl border px-3 py-3 text-xs transition ${
-                      active ? 'border-mint-400/40 bg-mint-400/10 text-mint-300' : 'border-white/[0.07] bg-white/[0.02] text-slate-300'
-                    }`}
-                  >
-                    <item.icon className="h-4 w-4" />
-                    <span className="truncate">{item.label}</span>
-                    <ChevronRight className="ml-auto h-3.5 w-3.5 text-slate-600" />
-                  </Link>
-                );
-              })}
-            </div>
+            {groups.map((group) => (
+              <section key={group.label} className="mt-4">
+                <p className="mb-1.5 flex items-center gap-2 px-1 text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-600">
+                  {group.label}
+                  <span className="h-px flex-1 bg-gradient-to-r from-white/[0.07] to-transparent" aria-hidden="true" />
+                </p>
+                <div className="grid grid-cols-2 gap-2">
+                  {group.items.map((item) => {
+                    const active = isNavActive(pathname, item.href, item.exact);
+                    const badge = badgeFor(item.badge);
+                    return (
+                      <Link
+                        key={item.href}
+                        href={item.href}
+                        onClick={() => setMoreOpen(false)}
+                        aria-current={active ? 'page' : undefined}
+                        className={`flex min-h-[3rem] items-center gap-2.5 rounded-xl border px-3 py-3 text-xs font-medium transition ${
+                          active
+                            ? 'border-mint-400/40 bg-gradient-to-r from-mint-400/[0.14] to-transparent text-mint-300'
+                            : 'border-white/[0.07] bg-white/[0.025] text-slate-300 active:scale-[0.98]'
+                        }`}
+                      >
+                        <item.icon className={`h-4 w-4 shrink-0 ${active ? 'text-mint-300' : 'text-slate-500'}`} />
+                        <span className="truncate">{item.label}</span>
+                        {badge != null && (
+                          <span
+                            className={`ml-auto grid min-w-4 place-items-center rounded-full px-1 text-[9px] font-bold ${
+                              badge === '•' ? 'h-1.5 min-w-1.5 bg-mint-400' : 'h-4 bg-mint-400 text-ink-950'
+                            }`}
+                          >
+                            {badge === '•' ? '' : badge}
+                          </span>
+                        )}
+                        {badge == null && <ChevronRight className="ml-auto h-3.5 w-3.5 shrink-0 text-slate-600" />}
+                      </Link>
+                    );
+                  })}
+                </div>
+              </section>
+            ))}
 
-            <div className="mt-3 grid grid-cols-2 gap-2">
+            <div className="mt-4 grid grid-cols-2 gap-2">
               <Link href="/dashboard/cashout" onClick={() => setMoreOpen(false)} className="btn-primary justify-center py-3 text-xs">
                 Cash out {formatCents(snapshot.balanceCents)}
               </Link>

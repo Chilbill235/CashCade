@@ -19,7 +19,7 @@ import {
 } from 'lucide-react';
 import { useLive } from '@/components/live-provider';
 import { ApprovalActions } from '@/components/auth/approval-actions';
-import { Badge, CopyField, PageHeader } from '@/components/ui';
+import { Badge, CopyField, PageHeader, Segmented } from '@/components/ui';
 import { PushToggle } from '@/components/push-toggle';
 import { formatCents, formatDateTime } from '@/lib/format';
 import { isSoundMuted, setSoundMuted } from '@/lib/sound';
@@ -322,29 +322,23 @@ export default function SettingsPage() {
 
       {/* One swipeable row on phones instead of tabs wrapping onto a second
           line with a lone tab under them. */}
-      <div className="-mx-4 flex gap-1.5 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:px-0 sm:pb-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-        {TABS.map((item) => (
-          <button
-            key={item.id}
-            type="button"
-            onClick={() => setTab(item.id)}
-            className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-3.5 py-2 text-[11px] font-medium transition ${
-              tab === item.id
-                ? 'bg-mint-400 text-ink-950'
-                : 'border border-white/10 bg-white/[0.03] text-slate-400 hover:text-white'
-            }`}
-          >
-            <item.icon className="h-3.5 w-3.5" />
-            {item.label}
-          </button>
-        ))}
-      </div>
+      <Segmented
+        ariaLabel="Settings sections"
+        value={tab}
+        onChange={setTab}
+        items={TABS.map((item) => ({
+          id: item.id,
+          label: item.label,
+          icon: <item.icon className="h-3.5 w-3.5" />,
+        }))}
+        className="sm:w-fit"
+      />
 
       {tab === 'profile' && (
         <div className="grid gap-4 grid-cols-1 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
           <div className="card p-5">
-            <p className="text-sm font-semibold text-white">Public profile</p>
-            <p className="mt-1 text-[11px] text-slate-500">Your username appears on your dashboard and referral links.</p>
+            <p className="card-title">Public profile</p>
+            <p className="card-sub">Your username appears on your dashboard and referral links.</p>
 
             <div className="mt-4 space-y-4">
               <div>

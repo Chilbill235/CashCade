@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { Apple, Check, Download, Monitor, Share, Smartphone } from 'lucide-react';
+import { Segmented } from '@/components/ui';
 
 type Platform = 'ios' | 'android' | 'desktop';
 
@@ -60,23 +61,17 @@ export function InstallGuide() {
           notifications while the app is closed.
         </p>
 
-        <div className="tab-row mt-4">
-          {TABS.map((tab) => (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => setPlatform(tab.id)}
-              className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-3.5 py-2 text-[11px] font-medium transition ${
-                platform === tab.id
-                  ? 'bg-mint-400 text-ink-950'
-                  : 'border border-white/10 bg-white/[0.03] text-slate-400 hover:text-white'
-              }`}
-            >
-              <tab.icon className="h-3.5 w-3.5" />
-              {tab.label}
-            </button>
-          ))}
-        </div>
+        <Segmented
+          ariaLabel="Install platform"
+          value={platform}
+          onChange={setPlatform}
+          items={TABS.map((tab) => ({
+            id: tab.id,
+            label: tab.label,
+            icon: <tab.icon className="h-3.5 w-3.5" />,
+          }))}
+          className="mt-4"
+        />
 
         <ol className="mt-4 space-y-3">
           {STEPS[platform].map((step, index) => (
