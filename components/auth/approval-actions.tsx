@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useState } from 'react';
 import { Check, Loader2, ShieldX } from 'lucide-react';
 
@@ -22,18 +23,28 @@ export function ApprovalActions({
   const [busy, setBusy] = useState<Decision | null>(null);
   const [result, setResult] = useState<'approved' | 'denied' | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // A 401 means this browser is signed out, which the generic "expired" copy
+  // hides. Keep the two outcomes separate.
+  const [needsSignIn, setNeedsSignIn] = useState(false);
 
   async function resolve(decision: Decision) {
     setBusy(decision);
     setError(null);
+    setNeedsSignIn(false);
     try {
       const response = await fetch('/api/auth/approvals', {
         method: 'POST',
+        credentials: 'same-origin',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ id: approvalId, decision }),
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) {
+        if (response.status === 401) {
+          setNeedsSignIn(true);
+          setError('Sign in on this device to approve the request.');
+          return;
+        }
         setError(data?.error ?? 'This request can no longer be confirmed.');
         return;
       }
@@ -97,7 +108,21 @@ export function ApprovalActions({
         {busy === 'deny' ? <Loader2 className="h-4 w-4 animate-spin" /> : <ShieldX className="h-4 w-4" />}
         Deny
       </button>
-      {error && <p className="text-center text-[11px] text-coral" role="alert">{error}</p>}
+      {error && (
+        <div role="alert" className="text-center">
+          <p className="text-[11px] text-coral">{error}</p>
+          {needsSignIn && (
+            <Link
+              href={`/login?next=${encodeURIComponent(
+                typeof window === 'undefined' ? '/dashboard/security' : window.location.pathname + window.location.search,
+              )}`}
+              className="mt-1 inline-block text-[11px] font-semibold text-mint-300 hover:text-mint-200"
+            >
+              Sign in to approve →
+            </Link>
+          )}
+        </div>
+      )}
     </div>
   );
 }

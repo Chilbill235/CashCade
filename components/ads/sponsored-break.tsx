@@ -11,10 +11,13 @@ import { formatCents } from '@/lib/format';
 /** How long a break must be watched, mirroring the server's requirement. */
 const REQUIRED_SECONDS = 30;
 /** Fallback gap between offers; the server's configured interval wins. */
-const DEFAULT_INTERVAL_MS = 15 * 60_000;
+const DEFAULT_INTERVAL_MS = 25 * 60_000;
 /** Earliest the close button appears (the reward still needs all 30 seconds). */
 const CLOSE_AFTER_SECONDS = 5;
 const STORAGE_KEY = 'cashcade:ad-break:next';
+const OFFER_COUNT_KEY = 'cashcade:ad-break:offers';
+/** A session sees at most this many cards, so ignoring them actually stops them. */
+const MAX_OFFERS_PER_SESSION = 2;
 
 /**
  * Screens that never get an interstitial: payout steps, the owner console, a
@@ -103,6 +106,22 @@ function writeNextAt(at: number) {
     window.sessionStorage.setItem(STORAGE_KEY, String(at));
   } catch {
     /* private mode: the break simply won't be remembered */
+  }
+}
+
+function offersShown(): number {
+  try {
+    return Number(window.sessionStorage.getItem(OFFER_COUNT_KEY) ?? 0) || 0;
+  } catch {
+    return 0;
+  }
+}
+
+function bumpOffersShown() {
+  try {
+    window.sessionStorage.setItem(OFFER_COUNT_KEY, String(offersShown() + 1));
+  } catch {
+    /* private mode */
   }
 }
 
@@ -221,8 +240,15 @@ export function SponsoredBreak() {
     if (!readNextAt()) writeNextAt(Date.now() + intervalMs);
     const timer = window.setInterval(() => {
       if (document.visibilityState !== 'visible' || openRef.current) return;
+      // Two cards per session is enough. After that the reward stays available
+      // in the rewards page instead of the same card returning every 15 minutes.
+      if (offersShown() >= MAX_OFFERS_PER_SESSION) return;
       const nextAt = readNextAt();
-      if (nextAt && Date.now() >= nextAt) setOfferVisible(true);
+      if (nextAt && Date.now() >= nextAt) {
+        bumpOffersShown();
+        writeNextAt(Date.now() + intervalMs);
+        setOfferVisible(true);
+      }
     }, 5_000);
     return () => window.clearInterval(timer);
   }, [adsEnabled, availableCents, excluded, intervalMs]);

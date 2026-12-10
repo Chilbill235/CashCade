@@ -377,7 +377,7 @@ export function AdminConsole({
       // Update in place so the switch flips immediately; router.refresh() does
       // not re-run the state initialiser in this client component.
       setData((prev) => ({ ...prev, stats: { ...prev.stats, adsEnabled: next } }));
-      setNotice(next ? 'Sponsored breaks resumed site-wide.' : 'Sponsored breaks paused site-wide.');
+              setNotice(next ? 'Ads resumed site-wide.' : 'Ads paused site-wide.');
       router.refresh();
     } catch {
       setError('Network error — the switch was not changed.');

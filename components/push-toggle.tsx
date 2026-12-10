@@ -88,18 +88,45 @@ export function PushToggle({ configured }: { configured: boolean }) {
     }
   }
 
-  async function sendTest() {
+  async function sendTest(kind: 'offer' | 'approval' = 'offer') {
     setBusy(true);
     try {
-      const response = await fetch('/api/push/test', { method: 'POST' });
+      const response = await fetch('/api/push/test', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ kind }),
+      });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) {
         setMessage(data?.error ?? 'Could not send test notification.');
         toast(data?.error ?? 'Could not send test notification.', 'error');
-      } else {
-        setMessage(`Delivered to ${data.delivered} device${data.delivered === 1 ? '' : 's'}.`);
-        toast('Test push sent.', 'success');
+        return;
       }
+      const delivered = Number(data.delivered ?? 0);
+      const failed = Number(data.failed ?? 0);
+      if (!delivered) {
+        // Say *why* nothing arrived instead of "Delivered to 0 devices".
+        const reason =
+          data.skipped === 'unconfigured'
+            ? 'Push is not configured on the server (VAPID keys).'
+            : data.skipped === 'no_subscriptions'
+              ? 'No device is registered for push yet — enable it above first.'
+              : data.skipped === 'filtered'
+                ? 'This notification was filtered out for every device.'
+                : failed
+                  ? `${failed} subscription${failed === 1 ? '' : 's'} failed at the push service.`
+                  : 'No device received the test notification.';
+        setMessage(reason);
+        toast(reason, 'error');
+        return;
+      }
+      setMessage(
+        `Delivered to ${delivered} device${delivered === 1 ? '' : 's'}${failed ? ` · ${failed} failed` : ''}.`,
+      );
+      toast(kind === 'approval' ? 'Test approval push sent.' : 'Test push sent.', 'success');
+    } catch {
+      setMessage('Network error while sending the test notification.');
+      toast('Network error while sending the test notification.', 'error');
     } finally {
       setBusy(false);
     }
@@ -163,9 +190,19 @@ export function PushToggle({ configured }: { configured: boolean }) {
           {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
           {enabled ? 'Disable on this device' : 'Enable push'}
         </button>
-        <button type="button" onClick={sendTest} disabled={busy || !enabled} className="btn-ghost btn-sm">
+        <button type="button" onClick={() => void sendTest('offer')} disabled={busy || !enabled} className="btn-ghost btn-sm">
           <Send className="h-3.5 w-3.5" />
           Send test
+        </button>
+        <button
+          type="button"
+          onClick={() => void sendTest('approval')}
+          disabled={busy || !enabled || iosGate}
+          className="btn-ghost btn-sm"
+          title="Sends a real Approve/Deny prompt to this device"
+        >
+          <ShieldAlert className="h-3.5 w-3.5" />
+          Test approval
         </button>
       </div>
 

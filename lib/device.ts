@@ -149,8 +149,8 @@ export async function lookupIpIntel(ip: string, force = false): Promise<IpIntel 
 export async function assertDeviceAllowed(input?: DeviceInput | null): Promise<void> {
   const device = normalizeDevice(input);
   if (!device.id && !device.fingerprint) return;
-  const row = await one(
-    `select 1 from device_bans
+  const row = await one<{ expires_at: string | Date | null }>(
+    `select expires_at from device_bans
       where (expires_at is null or expires_at > now())
         and (($1::text is not null and device_id = $1) or ($2::text is not null and fingerprint = $2))
       limit 1`,
@@ -161,6 +161,8 @@ export async function assertDeviceAllowed(input?: DeviceInput | null): Promise<v
       403,
       'This device is blocked for offer-policy violations. Contact support if you believe this is a mistake.',
       'device_banned',
+      // Shown on the blocked page as "lifts automatically on …" when temporary.
+      { expiresAt: row.expires_at ? new Date(row.expires_at).toISOString() : null },
     );
   }
 }

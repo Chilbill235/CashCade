@@ -61,6 +61,10 @@ export function PushPrompt({ configured }: { configured: boolean }) {
         setVisible(false);
         await refresh();
       }
+    } catch (error) {
+      // A rejected permission prompt or a service-worker install failure must
+      // produce a message, not an unhandled rejection and a silent no-op.
+      toast(error instanceof Error ? error.message : 'Could not enable push on this device.', 'error');
     } finally {
       setBusy(false);
     }

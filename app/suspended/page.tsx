@@ -26,6 +26,7 @@ export default async function SuspendedPage({
         status: account.status,
         statusReason: account.status_reason,
         statusUntil: account.status_until,
+        
       }}
       state={query.state ?? null}
       reason={query.reason ?? null}

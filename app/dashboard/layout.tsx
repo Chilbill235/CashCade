@@ -24,6 +24,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
           role: account.role,
           status: account.status,
           statusReason: account.status_reason,
+          statusUntil: account.status_until,
         }}
       >
         {children}

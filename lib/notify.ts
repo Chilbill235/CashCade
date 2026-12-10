@@ -174,6 +174,8 @@ export async function notify(input: NotifyInput): Promise<string | null> {
       [input.accountId],
     ).catch(() => null);
     const badgeCount = Number(unreadRow?.count ?? 0);
+    // Push is a second channel: a failing push service must never fail the
+    // cashout, offer credit or login that triggered this notification.
     await sendPushToAccount(
       input.accountId,
       {
@@ -193,7 +195,10 @@ export async function notify(input: NotifyInput): Promise<string | null> {
           ],
       },
       { priority: isUrgent ? 'high' : 'normal', excludeDeviceId: input.excludeDeviceId ?? null },
-    );
+    ).catch((error) => {
+      console.warn('[notify] push delivery failed', error);
+      return null;
+    });
   }
 
   return row.id;

@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { getClientDevice } from '@/lib/device-client';
+import { formatDateTime } from '@/lib/format';
 import { SignInLock, type SignInLockStatus } from '@/components/auth/signin-lock';
 import {
   AlertTriangle,
@@ -88,6 +89,9 @@ export function AuthForm({
   // A blocked device/network gets a link to the full explanation instead of
   // only a red line of text.
   const [blockedCode, setBlockedCode] = useState<string | null>(null);
+  // A device ban removes the session, so the form itself has to warn about it —
+  // otherwise the user only finds out after typing a correct password.
+  const [deviceBlock, setDeviceBlock] = useState<{ code: string; expiresAt: string | null } | null>(null);
   const [showPassword, setShowPassword] = useState(false);
   const [approval, setApproval] = useState<{
     token: string;
@@ -299,6 +303,25 @@ export function AuthForm({
 
   const isSignup = mode === 'signup';
 
+  useEffect(() => {
+    let active = true;
+    const device = getClientDevice();
+    const params = new URLSearchParams({ device: device.id, fingerprint: device.fingerprint });
+    fetch(`/api/device/status?${params.toString()}`, { cache: 'no-store' })
+      .then((response) => (response.ok ? response.json() : null))
+      .then((data) => {
+        if (!active || !data?.blocked) return;
+        setDeviceBlock({
+          code: String(data.code ?? 'device_banned'),
+          expiresAt: typeof data.expiresAt === 'string' ? data.expiresAt : null,
+        });
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, []);
+
   return (
     <div className="rounded-[26px] border border-white/[0.08] bg-ink-900/70 p-4 shadow-[0_36px_100px_-50px_rgba(0,0,0,0.95)] backdrop-blur-xl sm:p-5">
       <div className="flex rounded-2xl border border-white/[0.08] bg-ink-950/60 p-1" role="tablist" aria-label="Account access">
@@ -321,6 +344,25 @@ export function AuthForm({
           </Link>
         ))}
       </div>
+
+      {deviceBlock && (
+        <div className="mt-3 rounded-2xl border border-coral/25 bg-coral/[0.07] px-3.5 py-2.5">
+          <p className="flex items-center gap-1.5 text-[12px] font-semibold text-coral">
+            <AlertTriangle className="h-3.5 w-3.5 shrink-0" /> This browser is blocked
+          </p>
+          <p className="mt-1 text-[11px] leading-relaxed text-slate-400">
+            Signing in from this device will not restore access
+            {deviceBlock.expiresAt ? ` before ${formatDateTime(deviceBlock.expiresAt)}` : ''}. Blocks are
+            about the device, so a different browser here is blocked too.
+          </p>
+          <Link
+            href={`/suspended?state=blocked&reason=${encodeURIComponent(deviceBlock.code)}`}
+            className="mt-1.5 inline-flex items-center gap-1 text-[11px] font-semibold text-coral hover:text-coral/80"
+          >
+            See details and appeal <ArrowRight className="h-3 w-3" />
+          </Link>
+        </div>
+      )}
 
       <div className="mt-4">
         {googleEnabled ? (

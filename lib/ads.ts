@@ -16,9 +16,10 @@ export const AD_BREAK_SECONDS = envInt('AD_BREAK_SECONDS', 30, 10, 120);
 export const AD_BREAK_REWARD_CENTS = envInt('AD_BREAK_REWARD_CENTS', 20, 1, 100);
 /**
  * Minimum gap between rewarded break offers. The client only offers one while
- * today's reward is unclaimed, so this is a floor rather than a fixed cadence.
+ * today's reward is unclaimed and caps a session at two cards, so this is a
+ * floor rather than a fixed cadence — ads should never feel like a paywall.
  */
-export const AD_BREAK_INTERVAL_MS = envInt('AD_BREAK_INTERVAL_MINUTES', 15, 5, 120) * 60_000;
+export const AD_BREAK_INTERVAL_MS = envInt('AD_BREAK_INTERVAL_MINUTES', 25, 10, 180) * 60_000;
 /**
  * A break only counts while the page keeps beating. If the tab is hidden or
  * closed the last beat goes stale and the claim is refused, so starting a break

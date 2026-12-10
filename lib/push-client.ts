@@ -11,6 +11,15 @@ export function urlBase64ToUint8Array(base64String: string): Uint8Array {
   return output;
 }
 
+/** ArrayBuffer key → the same base64url string the server/env uses. */
+function keyToBase64Url(key: ArrayBuffer | null | undefined): string {
+  if (!key) return '';
+  const bytes = new Uint8Array(key);
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += 1) binary += String.fromCharCode(bytes[i]);
+  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
 export function pushSupported(): boolean {
   return (
     typeof window !== 'undefined' &&
@@ -20,47 +29,127 @@ export function pushSupported(): boolean {
   );
 }
 
+/**
+ * Silent repair for an already-granted browser: verifies the subscription was
+ * created with the VAPID key this deployment uses (a rotated key makes every
+ * send fail with 401/403), re-subscribes if not, and re-registers it so a
+ * missing device id is backfilled. Safe to call on every page load.
+ */
+export async function syncPushSubscription(): Promise<void> {
+  const key = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY;
+  if (!key || !pushSupported() || Notification.permission !== 'granted') return;
+  try {
+    const registration = await navigator.serviceWorker.getRegistration(SW_PATH);
+    if (!registration) {
+      // Permission exists but the worker is gone (storage cleared, update).
+      await navigator.serviceWorker.register(SW_PATH, { scope: '/' });
+    }
+    const active = await navigator.serviceWorker.getRegistration(SW_PATH);
+    if (!active) return;
+
+    let subscription = await active.pushManager.getSubscription();
+    if (subscription) {
+      const current = keyToBase64Url(subscription.options.applicationServerKey);
+      if (current && current !== key.replace(/=+$/, '')) {
+        await subscription.unsubscribe().catch(() => undefined);
+        subscription = null;
+      }
+    }
+    subscription ??= await active.pushManager.subscribe({
+      userVisibleOnly: true,
+      applicationServerKey: urlBase64ToUint8Array(key) as unknown as BufferSource,
+    });
+
+    const device = getClientDevice();
+    await fetch('/api/push/subscribe', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        ...subscription.toJSON(),
+        deviceId: device.id || undefined,
+        deviceLabel: clientDeviceLabel(),
+        platform: device.platform || undefined,
+      }),
+    });
+  } catch {
+    /* the toggle in settings reports real errors; this path retries next visit */
+  }
+}
+
 export async function enablePush(): Promise<{ ok: boolean; message: string }> {
   const key = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY;
   if (!key) return { ok: false, message: 'Push is not configured on this deployment (missing VAPID public key).' };
   if (!pushSupported()) return { ok: false, message: 'This browser does not support web push.' };
 
-  const permission = await Notification.requestPermission();
-  if (permission !== 'granted') {
-    return { ok: false, message: 'Notification permission was denied. Enable it in your browser settings.' };
+  try {
+    const permission = await Notification.requestPermission();
+    if (permission !== 'granted') {
+      return { ok: false, message: 'Notification permission was denied. Enable it in your browser settings.' };
+    }
+
+    const registration = await navigator.serviceWorker.register(SW_PATH, { scope: '/' });
+    await navigator.serviceWorker.ready;
+
+    let existing = await registration.pushManager.getSubscription();
+    // Rotating the VAPID key pair (or moving to a new deployment) leaves the old
+    // subscription signed with a key the server can no longer use, and every
+    // send then fails with 401/403. Re-subscribe instead of reusing it.
+    if (existing) {
+      const current = keyToBase64Url(existing.options.applicationServerKey);
+      const expected = key.replace(/=+$/, '');
+      if (current && current !== expected) {
+        await existing.unsubscribe().catch(() => undefined);
+        existing = null;
+      }
+    }
+
+    const subscription =
+      existing ??
+      (await registration.pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: urlBase64ToUint8Array(key) as unknown as BufferSource,
+      }));
+
+    const device = getClientDevice();
+    const response = await fetch('/api/push/subscribe', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        ...subscription.toJSON(),
+        deviceId: device.id || undefined,
+        deviceLabel: clientDeviceLabel(),
+        platform: device.platform || undefined,
+      }),
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      if (response.status === 401) {
+        return { ok: false, message: 'Your session expired. Sign in again, then enable push.' };
+      }
+      return { ok: false, message: data?.error ?? 'Could not register this device for push.' };
+    }
+    return {
+      ok: true,
+      message: data.delivered
+        ? 'Push enabled — a welcome notification is on its way.'
+        : 'Push enabled for this device.',
+    };
+  } catch (error) {
+    // Permission prompts, service-worker install and the push service can all
+    // reject (private mode, blocked notifications, offline). Say which failed
+    // instead of leaving the button spinning with no explanation.
+    const name = error instanceof Error ? error.name : '';
+    if (name === 'NotAllowedError') {
+      return { ok: false, message: 'This browser blocked notifications. Allow them for this site and retry.' };
+    }
+    if (name === 'AbortError' || name === 'InvalidStateError') {
+      return { ok: false, message: 'The push service could not be reached. Check your connection and retry.' };
+    }
+    return {
+      ok: false,
+      message: error instanceof Error ? error.message : 'Push registration failed on this device.',
+    };
   }
-
-  const registration = await navigator.serviceWorker.register(SW_PATH);
-  await navigator.serviceWorker.ready;
-
-  const existing = await registration.pushManager.getSubscription();
-  const subscription =
-    existing ??
-    (await registration.pushManager.subscribe({
-      userVisibleOnly: true,
-      applicationServerKey: urlBase64ToUint8Array(key) as unknown as BufferSource,
-    }));
-
-  const response = await fetch('/api/push/subscribe', {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({
-      ...subscription.toJSON(),
-      deviceId: getClientDevice().id || undefined,
-      deviceLabel: clientDeviceLabel(),
-      platform: getClientDevice().platform || undefined,
-    }),
-  });
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok) {
-    return { ok: false, message: data?.error ?? 'Could not register this device for push.' };
-  }
-  return {
-    ok: true,
-    message: data.delivered
-      ? 'Push enabled — a welcome notification is on its way.'
-      : 'Push enabled for this device.',
-  };
 }
 
 export async function disablePush(): Promise<{ ok: boolean; message: string }> {

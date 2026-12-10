@@ -375,9 +375,19 @@ export function CashoutForm() {
         {accountFrozen && (
           <div
             role="status"
-            className="border-b border-sky-400/20 bg-sky-400/[0.07] px-5 py-3 text-[11px] leading-relaxed text-sky-200"
+            className="space-y-1 border-b border-sky-400/20 bg-sky-400/[0.07] px-5 py-3 text-[11px] leading-relaxed text-sky-200"
           >
-            Your account is frozen, so withdrawals are paused. This banner clears by itself when the freeze is lifted.
+            <p className="font-semibold">Withdrawals paused — account frozen</p>
+            <p className="text-sky-200/80">
+              {snapshot.account.statusReason ||
+                'Cashouts are paused while we review your account. The banner clears automatically when the freeze lifts.'}
+            </p>
+            <Link
+              href="/suspended?state=frozen"
+              className="inline-flex items-center gap-1 font-semibold text-mint-300 underline-offset-2 hover:underline"
+            >
+              View status and appeal
+            </Link>
           </div>
         )}
 

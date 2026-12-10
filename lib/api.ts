@@ -56,6 +56,11 @@ export async function handler(fn: () => Promise<Response>): Promise<Response> {
 export function assertSameOrigin(req: Request) {
   const origin = req.headers.get('origin');
   if (!origin) return;
+  // A service worker (notification Approve/Deny) and some installed-app
+  // webviews omit Origin but still carry the browser-set Sec-Fetch-Site header.
+  // That header cannot be forged by a page, so it is a safe same-origin proof
+  // for the buttons that act on a push without an open tab.
+  if (req.headers.get('sec-fetch-site') === 'same-origin') return;
   const host = req.headers.get('host');
   const allowed = new Set(
     [process.env.APP_URL?.replace(/\/$/, ''), host ? `https://${host}` : null, host ? `http://${host}` : null].filter(

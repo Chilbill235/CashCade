@@ -195,6 +195,8 @@ REQUIRED for the scheduled jobs
 
 OPTIONAL — sponsored ad breaks
   AD_BREAK_SECONDS             Watch time before a break pays. Default 30 (10-120).
+  AD_BREAK_INTERVAL_MINUTES    Minimum gap between break offers. Default 25 (10-180).
+                               The client also caps a session at two offers.
   AD_BREAK_REWARD_CENTS        Cents per rewarded break. Default 20 (1-100), once/day.
   AD_REVENUE_PER_BREAK_CENTS   Estimated cents one ad impression earns. Default 1.
                                Only drives the owner's net figure; set it from your

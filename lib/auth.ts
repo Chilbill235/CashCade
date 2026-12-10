@@ -434,7 +434,12 @@ export async function loginAccount(input: {
           excludeDeviceId: device.id,
           excludeUserAgent: input.userAgent.slice(0, 400),
         },
-      );
+      ).catch((error) => {
+        // A push outage must not turn the approval request into a failed login:
+        // the live banner still reaches any open dashboard.
+        console.warn('[auth] approval push failed', error);
+        return null;
+      });
 
       return {
         approvalRequired: true,

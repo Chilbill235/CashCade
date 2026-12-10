@@ -24,7 +24,14 @@ export type PushPayload = {
   badgeCount?: number;
 };
 
-export type PushResult = { delivered: number; failed: number };
+export type PushResult = {
+  delivered: number;
+  failed: number;
+  /** Why nothing was attempted, so the UI can say something useful. */
+  skipped?: 'unconfigured' | 'no_subscriptions' | 'filtered';
+  /** Subscriptions that matched this notification before delivery. */
+  targeted?: number;
+};
 
 type SubRow = {
   endpoint: string;
@@ -59,12 +66,19 @@ export function pushConfigured(): boolean {
 function ensureVapid(): boolean {
   if (!pushConfigured()) return false;
   if (!vapidConfigured) {
-    webpush.setVapidDetails(
-      process.env.VAPID_SUBJECT || 'mailto:hello@cashcade.gg',
-      process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY!,
-      process.env.VAPID_PRIVATE_KEY!,
-    );
-    vapidConfigured = true;
+    try {
+      webpush.setVapidDetails(
+        process.env.VAPID_SUBJECT || 'mailto:hello@cashcade.gg',
+        process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY!,
+        process.env.VAPID_PRIVATE_KEY!,
+      );
+      vapidConfigured = true;
+    } catch (error) {
+      // A malformed or mismatched key pair must never throw inside a login or
+      // a cashout: push is an extra channel, not a reason to fail the request.
+      console.error('[push] VAPID configuration is invalid; delivery disabled', error);
+      return false;
+    }
   }
   return true;
 }
@@ -228,7 +242,7 @@ export async function sendPushToAccount(
   payload: PushPayload,
   options: { priority?: 'normal' | 'high'; skipLog?: boolean } & PushTargeting = {},
 ): Promise<PushResult> {
-  if (!ensureVapid()) return { delivered: 0, failed: 0 };
+  if (!ensureVapid()) return { delivered: 0, failed: 0, skipped: 'unconfigured' };
 
   let subs: SubRow[] = [];
   try {
@@ -238,9 +252,9 @@ export async function sendPushToAccount(
     );
   } catch (error) {
     console.warn('[push] subscription lookup failed', error);
-    return { delivered: 0, failed: 0 };
+    return { delivered: 0, failed: 0, skipped: 'no_subscriptions' };
   }
-  if (!subs.length) return { delivered: 0, failed: 0 };
+  if (!subs.length) return { delivered: 0, failed: 0, skipped: 'no_subscriptions' };
 
   // Targeting: the browser that is signing in must never receive its own
   // approval prompt (that is the bug this guards against), and when we know
@@ -259,7 +273,10 @@ export async function sendPushToAccount(
     // so an older row without a device id never swallows the prompt.
     if (matched.length) targets = matched;
   }
-  if (!targets.length) return { delivered: 0, failed: 0 };
+  if (!targets.length) {
+    console.warn('[push] every subscription was filtered out for this notification');
+    return { delivered: 0, failed: 0, skipped: 'filtered' };
+  }
 
   const target = payload.url ?? '/dashboard';
   const body = JSON.stringify({
@@ -309,7 +326,7 @@ export async function sendPushToAccount(
     }),
   );
 
-  return { delivered, failed };
+  return { delivered, failed, targeted: targets.length };
 }
 
 export async function sendPushToAll(payload: PushPayload): Promise<PushResult> {

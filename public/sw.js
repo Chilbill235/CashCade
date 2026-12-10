@@ -5,7 +5,7 @@
  * host and an unguarded importScripts failure fails the whole worker install —
  * which used to take push, approvals and the offline shell down with it.
  */
-const VERSION = 'cashcade-v8';
+const VERSION = 'cashcade-v9';
 const SHELL = ['/offline', '/icon.svg', '/manifest.webmanifest'];
 
 // The ad worker reads these the moment it is imported, so they are set up front,
@@ -235,6 +235,12 @@ async function focusOrOpen(raw) {
 async function confirmApproval(data, decision) {
   const approved = decision === 'approve';
   let ok = false;
+  // Approve/Deny without an id cannot do anything; send the user to the page
+  // instead of reporting a fake failure.
+  if (!data.approvalId) {
+    await focusOrOpen(data.url || '/dashboard/security');
+    return;
+  }
   if (data.approvalId) {
     try {
       const response = await fetch('/api/auth/approvals', {
@@ -255,6 +261,12 @@ async function confirmApproval(data, decision) {
     } catch (error) {
       /* badge unsupported */
     }
+    // Open dashboards should drop the prompt now even if the live stream is
+    // disconnected — the decision already happened here.
+    const clients = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    for (const client of clients) {
+      client.postMessage({ type: 'APPROVAL_RESOLVED', approvalId: data.approvalId, decision });
+    }
   }
 
   const doneTarget = absoluteUrl(ok ? '/dashboard/security' : data.url || '/dashboard/security');
@@ -266,7 +278,7 @@ async function confirmApproval(data, decision) {
           ? approved
             ? 'The other device is unlocking now and will finish signing in on its own.'
             : 'The other device stays signed out. Nothing was shared with it.'
-          : 'This request needs a signed-in session. Tap to open it.',
+          : 'Sign in to Cashcade on this device, then tap the notification again to approve or deny.',
         icon: absoluteUrl('/icons/icon-192.png'),
         badge: absoluteUrl('/icons/icon-192.png'),
         tag: 'sign-in-approval-result',

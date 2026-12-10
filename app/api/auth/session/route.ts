@@ -20,6 +20,8 @@ export async function GET() {
         memberSince: account.created_at,
         status: account.status,
         statusReason: account.status_reason,
+        // Lets the suspended page count down a temporary ban/freeze live.
+        statusUntil: account.status_until,
         role: account.role,
       },
     });

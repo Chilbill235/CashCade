@@ -3,6 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { getClientDevice } from '@/lib/device-client';
+import { syncPushSubscription } from '@/lib/push-client';
 import { playChime } from '@/lib/sound';
 import { AlertTriangle, CheckCircle2, Info, X } from 'lucide-react';
 import type { WalletSnapshot } from '@/lib/types';
@@ -172,10 +173,10 @@ export function LiveProvider({ initial, children }: { initial: WalletSnapshot; c
             }
             if (status === 'frozen') {
               pushToast(
-                'Earning and cashouts are paused while we review your account.',
+                statusReason || 'Earning and cashouts are paused while we review your account.',
                 'error',
                 'Account frozen',
-                undefined,
+                '/suspended?state=frozen',
                 'account-status:frozen',
               );
             } else if (status === 'active') {
@@ -426,6 +427,32 @@ export function LiveProvider({ initial, children }: { initial: WalletSnapshot; c
     };
   }, []);
 
+  // The service worker can decide an approval from a notification while this
+  // tab is open. Bridge its message into the same window event the SSE path
+  // uses, and pull a newer worker build once per session so push/approval fixes
+  // reach existing installs without waiting for the browser's own update check.
+  useEffect(() => {
+    if (!('serviceWorker' in navigator)) return;
+    const onMessage = (event: MessageEvent) => {
+      if (event.data?.type === 'APPROVAL_RESOLVED') {
+        window.dispatchEvent(new CustomEvent('cashcade:approval-resolved'));
+      }
+    };
+    navigator.serviceWorker.addEventListener('message', onMessage);
+    try {
+      if (!window.sessionStorage.getItem('cashcade:sw-update')) {
+        window.sessionStorage.setItem('cashcade:sw-update', '1');
+        navigator.serviceWorker
+          .getRegistration()
+          .then((registration) => registration?.update())
+          .catch(() => undefined);
+      }
+    } catch {
+      /* storage unavailable: the browser still updates on its own schedule */
+    }
+    return () => navigator.serviceWorker.removeEventListener('message', onMessage);
+  }, []);
+
   useEffect(() => {
     const unread = snapshot.stats.unread;
     const nav = navigator as Navigator & { setAppBadge?: (n: number) => Promise<void>; clearAppBadge?: () => Promise<void> };
@@ -451,14 +478,9 @@ export function LiveProvider({ initial, children }: { initial: WalletSnapshot; c
       try {
         if (window.sessionStorage.getItem('cashcade:push-identity')) return;
         window.sessionStorage.setItem('cashcade:push-identity', '1');
-        const registration = await navigator.serviceWorker.getRegistration('/sw.js');
-        const subscription = await registration?.pushManager.getSubscription();
-        if (!subscription || cancelled) return;
-        await fetch('/api/push/subscribe', {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ ...subscription.toJSON(), deviceId: getClientDevice().id || undefined }),
-        }).catch(() => undefined);
+        // Also repairs a subscription created with an older VAPID key, which
+        // otherwise keeps reporting "push on" while every send is rejected.
+        await syncPushSubscription();
       } catch {
         /* the next session retries */
       }

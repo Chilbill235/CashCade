@@ -34,7 +34,7 @@ import { ApprovalBanner } from '@/components/dashboard/approval-banner';
 import { PwaTracker } from '@/components/pwa-tracker';
 import { FirstOfferTour } from '@/components/tour/first-offer-tour';
 import { NAV_GROUPS, OWNER_NAV, canAccessAdmin, isNavActive, navGroupsFor } from '@/components/dashboard/nav-items';
-import { formatCents } from '@/lib/format';
+import { formatCents, formatDateTime } from '@/lib/format';
 
 const MOBILE = [
   { href: '/dashboard', label: 'Home', icon: LayoutDashboard, exact: true },
@@ -55,6 +55,7 @@ export function DashboardShell({
     role: string;
     status: string;
     statusReason: string | null;
+    statusUntil?: string | null;
   };
   children: React.ReactNode;
 }) {
@@ -360,19 +361,35 @@ export function DashboardShell({
           <SetPasswordPrompt />
           <PushPrompt configured={snapshot.providers.push} />
           {frozen && (
-            <div className="mb-5 flex flex-col gap-2 rounded-2xl border border-sky-400/25 bg-sky-400/[0.07] px-4 py-3 sm:flex-row sm:items-center">
-              <span className="flex items-center gap-2 text-sm font-semibold text-sky-200">
-                <Snowflake className="h-4 w-4 shrink-0" /> Account frozen
-              </span>
-              <p className="text-xs leading-relaxed text-slate-400 sm:ml-auto sm:text-right">
+            <div className="mb-5 rounded-2xl border border-sky-400/25 bg-sky-400/[0.07] px-4 py-3.5">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="flex items-center gap-2 text-sm font-semibold text-sky-200">
+                  <Snowflake className="h-4 w-4 shrink-0" /> Account frozen
+                </span>
+                <span className="rounded-full bg-sky-400/10 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-sky-200/90 ring-1 ring-sky-400/20">
+                  Earning paused
+                </span>
+                <Link
+                  href="/suspended?state=frozen"
+                  className="ml-auto inline-flex items-center gap-1 text-[11px] font-semibold text-sky-200 underline-offset-2 hover:underline"
+                >
+                  View status <ArrowUpRight className="h-3 w-3" />
+                </Link>
+              </div>
+              <p className="mt-1.5 text-xs leading-relaxed text-slate-400">
                 {liveReason || 'Earning and cashouts are paused while we review your account.'}
               </p>
-              <Link
-                href="/suspended"
-                className="shrink-0 text-[11px] font-semibold text-sky-200 underline-offset-2 hover:underline"
+              {account.statusUntil && new Date(account.statusUntil) > new Date() && (
+                <p className="mt-1 text-[11px] text-sky-200/80">
+                  Lifts automatically on {formatDateTime(account.statusUntil)}.
+                </p>
+              )}
+              <a
+                href="mailto:team@cashcade.gg?subject=Frozen%20account"
+                className="mt-1.5 inline-block text-[11px] font-semibold text-mint-300 underline-offset-2 hover:underline"
               >
-                View status
-              </Link>
+                Appeal this freeze
+              </a>
             </div>
           )}
           {children}
@@ -500,7 +517,9 @@ export function DashboardShell({
 
       {/* Ad revenue scripts stay off the payout screens (click-activated zones),
           while the watched break is paused there by its own route guard. */}
-      {!pathname.startsWith('/dashboard/cashout') && !pathname.startsWith('/dashboard/withdrawals') && <AdScripts />}
+      {!pathname.startsWith('/dashboard/cashout') &&
+        !pathname.startsWith('/dashboard/withdrawals') &&
+        !pathname.startsWith('/dashboard/admin') && <AdScripts />}
       <SponsoredBreak />
     </div>
   );
