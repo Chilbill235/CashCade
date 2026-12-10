@@ -250,10 +250,16 @@ function AdMonetization({
 
 function Stat({ label, value, hint, tone = 'text-white' }: { label: string; value: string; hint?: string; tone?: string }) {
   return (
-    <div className="card p-3.5">
-      <p className="label">{label}</p>
-      <p className={`num mt-1.5 text-xl font-semibold ${tone}`}>{value}</p>
-      {hint && <p className="mt-0.5 text-[10px] text-slate-600">{hint}</p>}
+    <div className="group relative overflow-hidden rounded-2xl border border-white/[0.07] bg-gradient-to-br from-white/[0.05] to-white/[0.015] p-3.5 transition duration-300 hover:-translate-y-0.5 hover:border-white/[0.16] active:translate-y-0 sm:p-4">
+      {/* Soft corner light instead of a border glow: it reads as depth on a
+          phone without adding another painted shadow layer. */}
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute -right-8 -top-8 h-20 w-20 rounded-full bg-white/[0.04] blur-2xl transition group-hover:bg-white/[0.07]"
+      />
+      <p className="label relative leading-tight">{label}</p>
+      <p className={`num relative mt-2 text-2xl font-semibold leading-none tracking-tight ${tone}`}>{value}</p>
+      {hint && <p className="relative mt-2 line-clamp-2 text-[10px] leading-snug text-slate-600">{hint}</p>}
     </div>
   );
 }
@@ -276,6 +282,7 @@ export function AdminConsole({
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [dialog, setDialog] = useState<Dialog | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
   const [reason, setReason] = useState('');
   const [banHours, setBanHours] = useState('');
   const [amount, setAmount] = useState('');
@@ -527,6 +534,20 @@ export function AdminConsole({
     };
   }, [busy, dialog]);
 
+  // Confirmations clear themselves; errors stay a little longer because they
+  // usually need a second look. Both can still be dismissed by hand.
+  useEffect(() => {
+    if (!notice) return;
+    const timer = window.setTimeout(() => setNotice(null), 5000);
+    return () => window.clearTimeout(timer);
+  }, [notice]);
+
+  useEffect(() => {
+    if (!error || dialog) return;
+    const timer = window.setTimeout(() => setError(null), 9000);
+    return () => window.clearTimeout(timer);
+  }, [error, dialog]);
+
   async function submitDialog() {
     if (!dialog) return;
     let ok = false;
@@ -575,72 +596,98 @@ export function AdminConsole({
 
   const busyFor = (key: string) => busy === key;
 
+  function refreshConsole() {
+    setRefreshing(true);
+    router.refresh();
+    window.setTimeout(() => setRefreshing(false), 900);
+  }
+
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <p className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.18em] text-gold">
-            <Crown className="h-3 w-3" /> Owner console
-          </p>
-          <h1 className="h-display mt-1 text-2xl font-semibold sm:text-3xl">Trust &amp; safety</h1>
-          <p className="mt-1 max-w-xl text-sm text-slate-500">
-            Accounts, offer fraud, IP bans and balance tools. Every action is written to the mod log.
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={() => router.refresh()}
-          className="btn-ghost btn-sm"
-          aria-label="Refresh console data"
-        >
-          <RefreshCw className="h-3.5 w-3.5" /> Refresh
-        </button>
-      </div>
-
-      <div className="tab-row" role="tablist" aria-label="Owner console sections">
-        {tabs.map((tab) => (
-          <Link
-            key={tab.key}
-            href={tab.href}
-            role="tab"
-            aria-selected={section === tab.key}
-            className={`flex shrink-0 items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition ${
-              section === tab.key
-                ? 'border-gold/40 bg-gold/10 text-gold'
-                : 'border-white/[0.07] bg-white/[0.02] text-slate-400 hover:text-white'
-            }`}
+      <header className="relative overflow-hidden rounded-3xl border border-gold/20 bg-gradient-to-br from-gold/[0.10] via-ink-900/30 to-plum-500/[0.10] p-4 animate-rise sm:p-5">
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute -right-12 -top-20 h-48 w-48 rounded-full bg-gold/[0.12] blur-3xl"
+        />
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute -bottom-24 left-1/3 h-40 w-40 rounded-full bg-plum-500/[0.16] blur-3xl"
+        />
+        <div className="relative flex flex-wrap items-start justify-between gap-3">
+          <div className="min-w-0">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-gold/25 bg-gold/10 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.18em] text-gold">
+              <Crown className="h-3 w-3" /> Owner console
+            </span>
+            <h1 className="h-display mt-2.5 text-2xl font-semibold sm:text-3xl">Trust &amp; safety</h1>
+            <p className="mt-1 max-w-xl text-[13px] leading-relaxed text-slate-400">
+              Accounts, offer fraud, IP bans and balance tools. Every action is written to the mod log.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={refreshConsole}
+            disabled={refreshing}
+            className="press inline-flex min-h-9 items-center gap-2 rounded-xl border border-white/10 bg-white/[0.05] px-3 text-[11px] font-semibold text-slate-200 backdrop-blur-sm transition hover:border-white/25 hover:bg-white/[0.08] sm:text-xs"
+            aria-label="Refresh console data"
           >
-            <tab.icon className="h-3.5 w-3.5" />
-            {tab.label}
-            {tab.key === 'alerts' && data.alertCount.unread > 0 && (
-              <span className="grid min-w-4 place-items-center rounded-full bg-gold px-1 text-[9px] font-bold text-ink-950">
-                {data.alertCount.unread > 99 ? '99+' : data.alertCount.unread}
-              </span>
-            )}
-          </Link>
-        ))}
+            <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin' : ''}`} />
+            {refreshing ? 'Refreshing' : 'Refresh'}
+          </button>
+        </div>
+      </header>
+
+      {/* Swipeable segmented control: one row on a phone instead of six pills
+          wrapping onto three lines. */}
+      <div className="-mx-4 overflow-x-auto px-4 no-scrollbar sm:mx-0 sm:px-0">
+        <div
+          className="flex w-max gap-1.5 rounded-2xl border border-white/[0.06] bg-ink-900/60 p-1 backdrop-blur-sm"
+          role="tablist"
+          aria-label="Owner console sections"
+        >
+          {tabs.map((tab) => {
+            const active = section === tab.key;
+            return (
+              <Link
+                key={tab.key}
+                href={tab.href}
+                role="tab"
+                aria-selected={active}
+                className={`press relative flex shrink-0 items-center gap-1.5 rounded-xl px-3 py-2 text-[11.5px] font-semibold transition-all duration-200 ${
+                  active
+                    ? 'bg-gold/15 text-gold shadow-[inset_0_1px_0_0_rgba(255,255,255,0.06),0_10px_30px_-16px_rgba(250,204,21,0.75)] ring-1 ring-inset ring-gold/35'
+                    : 'text-slate-400 hover:bg-white/[0.05] hover:text-white'
+                }`}
+              >
+                <tab.icon className={`h-3.5 w-3.5 transition ${active ? 'text-gold' : 'text-slate-500'}`} />
+                {tab.label}
+                {tab.key === 'alerts' && data.alertCount.unread > 0 && (
+                  <span className="grid min-w-4 place-items-center rounded-full bg-gold px-1 text-[9px] font-bold text-ink-950">
+                    {data.alertCount.unread > 99 ? '99+' : data.alertCount.unread}
+                  </span>
+                )}
+              </Link>
+            );
+          })}
+        </div>
       </div>
 
-      {/* One flash card at a time, with a dismiss affordance. The bare one-line
-          bar this replaced pushed the whole console down and could not be
-          removed without another action. */}
+      {/* Compact flash bars: one line of text with a tinted icon, so a
+          confirmation no longer takes a third of a phone screen. They dismiss
+          themselves; the X is only there for impatience. */}
       {error && !dialog && (
         <div
           role="alert"
-          className="flex animate-slide-in items-start gap-3 rounded-2xl border border-coral/30 bg-gradient-to-r from-coral/[0.12] to-coral/[0.03] px-4 py-3"
+          className="flex animate-rise items-center gap-2.5 rounded-2xl border border-coral/30 bg-gradient-to-r from-coral/[0.14] to-coral/[0.03] px-3 py-2.5"
         >
-          <span className="mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-coral/15 text-coral">
-            <AlertTriangle className="h-4 w-4" />
+          <span className="grid h-6 w-6 shrink-0 place-items-center rounded-lg bg-coral/15 text-coral">
+            <AlertTriangle className="h-3.5 w-3.5" />
           </span>
-          <div className="min-w-0 flex-1">
-            <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-coral/80">Action failed</p>
-            <p className="mt-0.5 break-words text-sm leading-relaxed text-coral">{error}</p>
-          </div>
+          <p className="min-w-0 flex-1 break-words text-[12.5px] leading-relaxed text-coral">{error}</p>
           <button
             type="button"
             onClick={() => setError(null)}
             aria-label="Dismiss error"
-            className="grid h-7 w-7 shrink-0 place-items-center rounded-lg text-coral/60 transition hover:bg-coral/10 hover:text-coral"
+            className="press grid h-7 w-7 shrink-0 place-items-center rounded-lg text-coral/60 transition hover:bg-coral/10 hover:text-coral"
           >
             <X className="h-3.5 w-3.5" />
           </button>
@@ -649,20 +696,17 @@ export function AdminConsole({
       {notice && (
         <div
           role="status"
-          className="flex animate-slide-in items-start gap-3 rounded-2xl border border-mint-400/25 bg-gradient-to-r from-mint-400/[0.12] to-mint-400/[0.03] px-4 py-3"
+          className="flex animate-rise items-center gap-2.5 rounded-2xl border border-mint-400/25 bg-gradient-to-r from-mint-400/[0.14] to-mint-400/[0.03] px-3 py-2.5"
         >
-          <span className="mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-mint-400/15 text-mint-300">
-            <Check className="h-4 w-4" />
+          <span className="grid h-6 w-6 shrink-0 place-items-center rounded-lg bg-mint-400/15 text-mint-300">
+            <Check className="h-3.5 w-3.5" />
           </span>
-          <div className="min-w-0 flex-1">
-            <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-mint-300/70">Done</p>
-            <p className="mt-0.5 break-words text-sm leading-relaxed text-mint-200">{notice}</p>
-          </div>
+          <p className="min-w-0 flex-1 break-words text-[12.5px] leading-relaxed text-mint-100">{notice}</p>
           <button
             type="button"
             onClick={() => setNotice(null)}
             aria-label="Dismiss confirmation"
-            className="grid h-7 w-7 shrink-0 place-items-center rounded-lg text-mint-300/60 transition hover:bg-mint-400/10 hover:text-mint-300"
+            className="press grid h-7 w-7 shrink-0 place-items-center rounded-lg text-mint-300/60 transition hover:bg-mint-400/10 hover:text-mint-300"
           >
             <X className="h-3.5 w-3.5" />
           </button>
@@ -675,13 +719,16 @@ export function AdminConsole({
         <div className="space-y-4">
           {canManageRoles && (
             <div className="card overflow-hidden">
-              <div className="flex flex-wrap items-center gap-2 border-b border-white/[0.06] px-4 py-3">
-                <p className="flex items-center gap-2 text-sm font-semibold text-white">
-                  <BellRing className="h-4 w-4 text-gold" /> Owner alerts
-                  {data.alertCount.unread > 0 && (
-                    <span className="pill border-gold/30 bg-gold/10 text-gold">{data.alertCount.unread} new</span>
-                  )}
-                </p>
+              <div className="flex flex-wrap items-center gap-2 border-b border-white/[0.06] px-4 py-3.5">
+                <span className="grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-gold/10 text-gold">
+                  <BellRing className="h-4 w-4" />
+                </span>
+                <p className="text-sm font-semibold text-white">Owner alerts</p>
+                {data.alertCount.unread > 0 ? (
+                  <span className="pill border-gold/30 bg-gold/10 text-gold">{data.alertCount.unread} new</span>
+                ) : (
+                  <span className="pill border-white/10 bg-white/[0.04] text-slate-500">all read</span>
+                )}
                 <div className="ml-auto flex items-center gap-3">
                   {data.alertCount.unread > 0 && (
                     <button
@@ -707,9 +754,15 @@ export function AdminConsole({
                 </div>
               </div>
               {data.alerts.length === 0 ? (
-                <p className="px-4 py-6 text-sm text-slate-500">
-                  No alerts yet. Signups, cashout requests, payout failures and shared-network flags land here.
-                </p>
+                <div className="flex flex-col items-center gap-2 px-4 py-8 text-center">
+                  <span className="grid h-10 w-10 place-items-center rounded-2xl border border-dashed border-white/15 bg-white/[0.02] text-slate-500">
+                    <BellOff className="h-4 w-4" />
+                  </span>
+                  <p className="text-xs font-medium text-slate-300">No alerts yet</p>
+                  <p className="max-w-xs text-[11px] leading-relaxed text-slate-600">
+                    Signups, cashout requests, payout failures and shared-network flags land here.
+                  </p>
+                </div>
               ) : (
                 <div className="divide-y divide-white/[0.05]">
                   {data.alerts.slice(0, 4).map((alert) => (
@@ -720,7 +773,7 @@ export function AdminConsole({
             </div>
           )}
 
-          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 sm:gap-3">
             <Stat label="Accounts" value={String(stats.accounts)} hint={`${stats.active} active`} />
             <Stat label="Paid today" value={formatCents(stats.paidTodayCents)} hint={`${stats.offersToday} offers`} />
             <Stat

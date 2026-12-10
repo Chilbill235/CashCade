@@ -91,6 +91,16 @@
     @apply transition duration-200 hover:-translate-y-0.5 hover:border-white/[0.16] hover:bg-white/[0.045];
   }
 
+  /* On a phone there is no hover, so the same cards need a touch answer: a
+     brief press-in instead of a lifted card that never lifts. */
+  @media (hover: none) {
+    .card-hover:active {
+      transform: scale(0.992);
+      border-color: rgba(255, 255, 255, 0.16);
+      background-color: rgba(255, 255, 255, 0.05);
+    }
+  }
+
   /* Mobile-only perf + ergonomics: big CSS blurs and fixed backgrounds are the
      two things that make a long dark page feel sticky on phones. */
   @media (max-width: 767px) {
@@ -176,8 +186,56 @@
     @apply min-h-9 px-3 py-1.5 text-xs;
   }
 
+  /* Thumb-sized secondary buttons on phones: 36px is below the comfortable
+     tap target, 42px is not, and it costs one line of vertical space. */
+  @media (max-width: 640px) {
+    .btn-sm {
+      min-height: 2.625rem;
+    }
+  }
+
   .tab-row {
     @apply flex gap-1.5 overflow-x-auto pb-1 no-scrollbar;
+    scroll-padding-inline: 1rem;
+    scroll-snap-type: x proximity;
+  }
+
+  .tab-row > * {
+    scroll-snap-align: start;
+  }
+
+  /* Tap feedback for phones only. Desktop hover states stay untouched, and the
+     scale is small enough that it reads as "pressed", not "moving". */
+  .press {
+    @apply transition duration-150;
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
+  }
+
+  @media (hover: none) {
+    .press:active {
+      transform: scale(0.965);
+      filter: brightness(1.07);
+    }
+
+    /* Site-wide press feedback. Every primary/ghost button gets the same quick
+       settle, so tapping feels the same on every page instead of only where a
+       page remembered to add it. */
+    .btn,
+    .btn-ghost,
+    .btn-violet {
+      transition-duration: 120ms;
+    }
+
+    .btn:active,
+    .btn-ghost:active,
+    .btn-violet:active {
+      transform: scale(0.97);
+    }
+
+    .btn-primary:active {
+      transform: translateY(1px) scale(0.98);
+    }
   }
 
   .input {
@@ -325,6 +383,6 @@
   }
 
   .admin-action {
-    @apply inline-flex flex-1 select-none flex-col items-center justify-center gap-0.5 rounded-xl border border-white/10 bg-white/[0.03] px-1 py-1.5 text-[9px] font-semibold leading-tight text-slate-200 transition duration-150 hover:border-white/20 hover:bg-white/[0.07] disabled:cursor-not-allowed disabled:opacity-50 sm:flex-none sm:flex-row sm:gap-1.5 sm:px-3 sm:py-1.5 sm:text-xs;
+    @apply inline-flex flex-1 select-none flex-col items-center justify-center gap-0.5 rounded-xl border border-white/10 bg-white/[0.03] px-1 py-1.5 text-[9px] font-semibold leading-tight text-slate-200 transition duration-150 hover:border-white/20 hover:bg-white/[0.07] active:scale-[0.96] active:bg-white/[0.09] disabled:cursor-not-allowed disabled:opacity-50 sm:flex-none sm:flex-row sm:gap-1.5 sm:px-3 sm:py-1.5 sm:text-xs;
   }
 }

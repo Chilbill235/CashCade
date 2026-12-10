@@ -414,7 +414,7 @@ export function DashboardShell({
                 key={item.href}
                 href={item.href}
                 aria-current={active ? 'page' : undefined}
-                className={`relative flex min-h-[3.5rem] flex-col items-center justify-center gap-1 text-[10px] font-medium transition active:scale-95 ${
+                className={`press relative flex min-h-[3.5rem] flex-col items-center justify-center gap-1 text-[10px] font-medium transition ${
                   active ? 'text-mint-300' : 'text-slate-500'
                 }`}
               >
