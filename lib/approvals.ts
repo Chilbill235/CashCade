@@ -174,6 +174,30 @@ export async function loginApprovalContext(accountId: string, ip: string): Promi
   };
 }
 
+/**
+ * Kills older pending prompts from the same browser. Repeated sign-in attempts
+ * from one device used to stack several pending approvals, so approving one
+ * still left the others sitting on the dashboard after the sign-in had already
+ * completed.
+ */
+async function cancelSiblingApprovals(input: {
+  accountId: string;
+  ip: string;
+  userAgent: string;
+  exceptId?: string | null;
+}): Promise<void> {
+  await query(
+    `update login_approvals
+        set status = 'cancelled', resolved_at = now()
+      where account_id = $1
+        and status = 'pending'
+        and coalesce(ip, '') = coalesce($2, '')
+        and coalesce(user_agent, '') = coalesce($3, '')
+        and ($4::uuid is null or id <> $4::uuid)`,
+    [input.accountId, input.ip, input.userAgent.slice(0, 400), input.exceptId ?? null],
+  ).catch(() => undefined);
+}
+
 export async function createLoginApproval(input: {
   accountId: string;
   ip: string;
@@ -181,6 +205,9 @@ export async function createLoginApproval(input: {
   label: string;
   device?: DeviceInput | null;
 }): Promise<{ id: string; token: string; expiresAt: Date }> {
+  // One live request per browser: a retry replaces the previous prompt instead
+  // of adding another one.
+  await cancelSiblingApprovals({ accountId: input.accountId, ip: input.ip, userAgent: input.userAgent });
   const token = randomToken(32);
   const expiresAt = new Date(Date.now() + APPROVAL_TTL_SECONDS * 1000);
   const rows = await query<{ id: string }>(
@@ -241,7 +268,12 @@ export async function listPendingApprovals(accountId: string): Promise<ApprovalV
   const rows = await query<any>(
     `select id, device_label, ip, status, created_at, expires_at, resolved_at
        from login_approvals
-      where account_id = $1 and status = 'pending' and expires_at > now()
+      where account_id = $1
+        and status = 'pending'
+        and expires_at > now()
+        -- Once the waiting device exchanged its token for a session the prompt
+        -- has been used; it must never be offered again.
+        and claimed_at is null
       order by created_at desc
       limit 10`,
     [accountId],
@@ -259,13 +291,23 @@ export async function resolveLoginApproval(input: {
   | { ok: false; reason: 'not_found' | 'expired' | 'resolved'; status?: string }
 > {
   const status = input.decision === 'approve' ? 'approved' : 'denied';
-  const rows = await query<{ id: string }>(
+  const rows = await query<{ id: string; ip: string | null; user_agent: string | null }>(
     `update login_approvals
         set status = $3, resolved_at = now(), resolved_by_session = $4
       where id = $1 and account_id = $2 and status = 'pending' and expires_at > now()
-      returning id`,
+      returning id, ip, user_agent`,
     [input.id, input.accountId, status, input.sessionId],
   );
+  if (rows.length) {
+    // The decision is made for this browser, so any other prompt it queued is a
+    // dead request — deciding one used to leave the rest on screen.
+    await cancelSiblingApprovals({
+      accountId: input.accountId,
+      ip: rows[0].ip ?? '',
+      userAgent: rows[0].user_agent ?? '',
+      exceptId: rows[0].id,
+    });
+  }
   if (!rows.length) {
     const existing = await one<{ status: string }>(
       `select status from login_approvals where id = $1 and account_id = $2`,

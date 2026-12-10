@@ -4,7 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { useRouter } from 'next/navigation';
 import { getClientDevice } from '@/lib/device-client';
 import { syncPushSubscription } from '@/lib/push-client';
-import { playChime } from '@/lib/sound';
+import { cueForTone, playChime, type SoundCue } from '@/lib/sound';
 import { AlertTriangle, CheckCircle2, Info, X } from 'lucide-react';
 import type { WalletSnapshot } from '@/lib/types';
 
@@ -88,10 +88,12 @@ export function LiveProvider({ initial, children }: { initial: WalletSnapshot; c
   // from an initial "everything is fine" snapshot.
   const accountStatusRef = useRef(initial.account.status);
 
-  const pushToast = useCallback((message: string, tone: Tone = 'info', title?: string, url?: string, toastKey?: string, fromServer = false) => {
-    // Server events only become toasts while this tab is the active, focused
-    // page. Otherwise the server sends a push notification instead.
-    if (fromServer && !(document.visibilityState === 'visible' && document.hasFocus())) return;
+  const pushToast = useCallback((message: string, tone: Tone = 'info', title?: string, url?: string, toastKey?: string, fromServer = false, sound?: SoundCue | null) => {
+    // Server events become toasts while this tab is on screen. Focus is not
+    // required: an installed app that is visible but not focused still has the
+    // user's eyes on it, and the service worker uses the same rule before it
+    // decides not to show a system notification.
+    if (fromServer && document.visibilityState !== 'visible') return;
     if (toastKey) {
       const now = Date.now();
       const last = recentToastKeys.current.get(toastKey);
@@ -103,6 +105,11 @@ export function LiveProvider({ initial, children }: { initial: WalletSnapshot; c
         }
       }
     }
+    // Every toast that survives the dedupe check gets a short synthesized cue.
+    // Hidden tabs are already skipped inside playChime, and the browser blocks
+    // audio until the first gesture, so this can never be a surprise blast.
+    const cue = sound === null ? null : sound ?? cueForTone(tone);
+    if (cue) playChime(cue);
     const id = ++toastSeed;
     setToasts((prev) => [...prev.slice(-2), { id, message, tone, title, url }]);
     setTimeout(() => setToasts((prev) => prev.filter((toast) => toast.id !== id)), tone === 'error' ? 8000 : 6000);
@@ -215,6 +222,19 @@ export function LiveProvider({ initial, children }: { initial: WalletSnapshot; c
           if (payload.type === 'notification') {
             // The notification stream is the single source of live toasts. Offer and
             // payout events below only refresh, so one action never toasts twice.
+            // The cue matches the kind of news: a credit sparkles, a payout has
+            // its own warm chime, a security prompt is the urgent double-beep.
+            const kind = String(body.type ?? '');
+            const cue: SoundCue =
+              kind === 'offer'
+                ? 'reward'
+                : kind === 'cashout'
+                  ? 'cashout'
+                  : kind === 'bonus'
+                    ? 'reward'
+                    : kind === 'login'
+                      ? 'alert'
+                      : 'message';
             pushToast(
               String(body.body ?? 'New activity on your account.'),
               'info',
@@ -222,6 +242,7 @@ export function LiveProvider({ initial, children }: { initial: WalletSnapshot; c
               typeof body.url === 'string' ? body.url : undefined,
               typeof body.toastKey === 'string' ? body.toastKey : `notification:${body.id ?? payload.id}`,
               true,
+              cue,
             );
             // A sign-in request must reach the approval banner immediately, not
             // on its next 20s poll.
@@ -253,7 +274,6 @@ export function LiveProvider({ initial, children }: { initial: WalletSnapshot; c
               accountStatusRef.current = status;
               if (previous && previous !== 'active') {
                 // A freeze or ban was lifted while this tab was open.
-                playChime('restored');
                 pushToast(
                   previous === 'banned'
                     ? "You're unbanned — offers and cashouts are back."
@@ -262,6 +282,8 @@ export function LiveProvider({ initial, children }: { initial: WalletSnapshot; c
                   'Account restored',
                   undefined,
                   'account-status:active',
+                  false,
+                  'restored',
                 );
               } else {
                 pushToast(
@@ -285,7 +307,13 @@ export function LiveProvider({ initial, children }: { initial: WalletSnapshot; c
 
           if (payload.type === 'approval_resolved') {
             // Another device approved or denied the request this tab is showing.
-            window.dispatchEvent(new CustomEvent('cashcade:approval-resolved'));
+            // The id travels with the event so the prompt is removed instantly
+            // instead of after the banner's next poll.
+            window.dispatchEvent(
+              new CustomEvent('cashcade:approval-resolved', {
+                detail: { id: typeof body.id === 'string' ? body.id : null },
+              }),
+            );
             scheduleRefresh();
             return;
           }
@@ -313,6 +341,9 @@ export function LiveProvider({ initial, children }: { initial: WalletSnapshot; c
           }
 
           if (payload.type === 'owner_alert' || payload.type === 'owner_alerts_cleared') {
+            // The owner console is a second desk: a new alert should be audible
+            // even when the tab is showing the user dashboard.
+            if (payload.type === 'owner_alert') playChime('alert');
             window.dispatchEvent(new CustomEvent('cashcade:owner-alert'));
             scheduleRefresh();
             return;
@@ -606,6 +637,17 @@ export function LiveProvider({ initial, children }: { initial: WalletSnapshot; c
   useEffect(() => {
     void refreshAds();
   }, [refreshAds]);
+
+  // Tell the service worker which notification channel is allowed. With ads
+  // off, the Monetag ad worker's own pushes must never render — the app's own
+  // toast/push path is the only one left. The flag is also persisted so a cold
+  // worker start still knows the answer.
+  useEffect(() => {
+    if (!ads || !('serviceWorker' in navigator)) return;
+    navigator.serviceWorker.ready
+      .then((registration) => registration.active?.postMessage({ type: 'SET_ADS_ALLOWED', allowed: ads.allowed }))
+      .catch(() => undefined);
+  }, [ads?.allowed]);
 
   const value = useMemo<LiveContextValue>(
     () => ({ snapshot, tick, connected, lastEventAt, ads, refresh, refreshAds, toast: pushToast }),

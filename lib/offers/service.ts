@@ -17,6 +17,23 @@ export { findOffer };
 
 const STREAK_BONUSES: Record<number, number> = { 3: 50, 7: 150, 14: 300, 30: 750 };
 
+/**
+ * Is this offer already credited today? Answered by Postgres so the gate uses
+ * the same day boundary as `completed_at` — comparing `toDateString()` in Node
+ * used the server's local timezone and disagreed with the database for part of
+ * every day, which let a daily offer be watched twice.
+ */
+async function completedToday(accountId: string, offerSlug: string): Promise<boolean> {
+  const row = await one<{ ok: boolean }>(
+    `select exists(
+       select 1 from offer_progress
+        where account_id = $1 and offer_id = $2 and status = 'completed' and completed_at >= current_date
+     ) as ok`,
+    [accountId, offerSlug],
+  ).catch(() => null);
+  return Boolean(row?.ok);
+}
+
 export type SubmissionResult = {
   payoutCents: number;
   balanceCents: number;
@@ -58,6 +75,16 @@ export async function startOffer(
   const offer = findOffer(offerSlug);
   if (!offer) throw new HttpError(404, 'Offer not found.', 'offer_not_found');
 
+  // Checked before any session is created, so a daily offer that is already
+  // credited today never reaches the task or the video watch screen at all.
+  if (offer.repeatable === 'daily' && (await completedToday(account.id, offer.slug))) {
+    throw new HttpError(
+      429,
+      'This daily offer is already credited today. It resets at midnight UTC.',
+      'daily_locked',
+    );
+  }
+
   const existing = await one<any>(
     `select id, status, completed_at from offer_progress
       where account_id = $1 and offer_id = $2 and external_txn_id is null`,
@@ -65,16 +92,8 @@ export async function startOffer(
   );
 
   if (existing) {
-    if (existing.status === 'completed') {
-      const completedToday = existing.completed_at
-        ? new Date(existing.completed_at).toDateString() === new Date().toDateString()
-        : false;
-      if (!offer.repeatable) {
-        throw new HttpError(409, 'You have already completed this offer.', 'already_completed');
-      }
-      if (offer.repeatable === 'daily' && completedToday) {
-        throw new HttpError(429, 'This daily offer resets in a few hours. Come back tomorrow.', 'daily_locked');
-      }
+    if (existing.status === 'completed' && !offer.repeatable) {
+      throw new HttpError(409, 'You have already completed this offer.', 'already_completed');
     }
     await query(
       `update offer_progress set status = 'started', started_at = now(), source = $2, payout_cents = $3 where id = $1`,
@@ -136,7 +155,8 @@ export async function startOffer(
     });
     return {
       startedAt: new Date().toISOString(),
-      payoutCents: offer.payoutCents,
+      // The session's own payout: the clip length is randomised per start.
+      payoutCents: session.payoutCents,
       watchUrl: session.watchUrl,
       requiredSeconds: session.requiredSeconds,
       video: session.video,
@@ -156,6 +176,12 @@ export async function submitOffer(input: {
   userAgent: string;
   /** A signed partner postback can confirm before the UI timer would allow. */
   authoritative?: boolean;
+  /**
+   * Server-side payout for this completion (used by variable-length video
+   * watches). Never taken from the client — the watch route computes it from the
+   * stored session length.
+   */
+  payoutCents?: number;
 }): Promise<SubmissionResult> {
   // Every credit path (web, video, partner postback, SDK) funnels through here,
   // so this is the last line of defence against paying a banned/frozen account.
@@ -184,13 +210,16 @@ export async function submitOffer(input: {
   if (progress.status === 'completed' && !offer.repeatable) {
     throw new HttpError(409, 'You have already been credited for this offer.', 'already_completed');
   }
-  if (
-    offer.repeatable === 'daily' &&
-    progress.completed_at &&
-    new Date(progress.completed_at).toDateString() === new Date().toDateString()
-  ) {
+  if (offer.repeatable === 'daily' && (await completedToday(input.account.id, offer.slug))) {
     throw new HttpError(429, 'This daily offer is already credited today.', 'daily_locked');
   }
+
+  // A variable-length video watch pays for the length that was assigned to its
+  // session; every other offer pays its catalog amount.
+  const payoutCents =
+    Number.isFinite(input.payoutCents) && Number(input.payoutCents) > 0
+      ? Math.max(1, Math.min(100_000, Math.round(Number(input.payoutCents))))
+      : offer.payoutCents;
 
   // A partner postback completes an offer in its own row, so the whole offer
   // history has to be checked here too — otherwise the client path could pay a
@@ -202,17 +231,8 @@ export async function submitOffer(input: {
       limit 1`,
     [input.account.id, offer.slug],
   );
-  if (completedAnywhere) {
-    if (!offer.repeatable) {
-      throw new HttpError(409, 'You already completed this offer.', 'already_completed');
-    }
-    if (
-      offer.repeatable === 'daily' &&
-      completedAnywhere.completed_at &&
-      new Date(completedAnywhere.completed_at).toDateString() === new Date().toDateString()
-    ) {
-      throw new HttpError(429, 'This daily offer is already credited today.', 'daily_locked');
-    }
+  if (completedAnywhere && !offer.repeatable) {
+    throw new HttpError(409, 'You already completed this offer.', 'already_completed');
   }
 
   // Timing is measured by Postgres from the stored start time, so a modified
@@ -265,7 +285,7 @@ export async function submitOffer(input: {
         returning id`,
       [
         progress.id,
-        offer.payoutCents,
+        payoutCents,
         JSON.stringify({ answers: input.answers, elapsedMs: trustedElapsedMs, clientElapsedMs: input.elapsedMs, device }),
       ],
     );
@@ -276,7 +296,7 @@ export async function submitOffer(input: {
     const balance = await creditAccount(
       client,
       input.account.id,
-      offer.payoutCents,
+      payoutCents,
       'earning',
       `${offer.title} · ${offer.brand}`,
       offer.slug,
@@ -323,7 +343,7 @@ export async function submitOffer(input: {
   await notify({
     accountId: input.account.id,
     type: 'offer',
-    title: `+${formatCents(offer.payoutCents + outcome.streakBonus)} credited`,
+    title: `+${formatCents(payoutCents + outcome.streakBonus)} credited`,
     body:
       outcome.streakBonus > 0
         ? `${offer.title} approved, plus a ${outcome.streak}-day streak bonus of ${formatCents(outcome.streakBonus)}.`
@@ -340,7 +360,7 @@ export async function submitOffer(input: {
     kind: sameNetworkAccounts > 0 ? 'fraud_flag' : 'complete',
     ip: input.ip,
     userAgent: input.userAgent,
-    meta: { payoutCents: offer.payoutCents, sameNetworkAccounts },
+    meta: { payoutCents, sameNetworkAccounts },
   });
   if (sameNetworkAccounts > 0) {
     // Shared connections are common (families, campuses), so this raises the
@@ -362,14 +382,14 @@ export async function submitOffer(input: {
   await publish(input.account.id, 'offer_completed', {
     slug: offer.slug,
     title: offer.title,
-    payoutCents: offer.payoutCents,
+    payoutCents,
     balanceCents: outcome.balance,
     streakDays: outcome.streak,
   });
   await syncAchievements(input.account.id);
 
   return {
-    payoutCents: offer.payoutCents,
+    payoutCents,
     balanceCents: outcome.balance,
     streakDays: outcome.streak,
     streakBonusCents: outcome.streakBonus,

@@ -5,8 +5,64 @@
  * host and an unguarded importScripts failure fails the whole worker install —
  * which used to take push, approvals and the offline shell down with it.
  */
-const VERSION = 'cashcade-v9';
+const VERSION = 'cashcade-v10';
 const SHELL = ['/offline', '/icon.svg', '/manifest.webmanifest'];
+
+// Ad notifications are gated by the same switch the site uses. The flag lives in
+// its own cache (never cleared by a version bump) so a cold worker start still
+// knows whether the Monetag ad worker may show anything.
+const FLAGS_CACHE = 'cashcade-flags';
+const ADS_FLAG_URL = '/__flags/ads-allowed';
+/** null until we have read the persisted flag. */
+let adsAllowed = null;
+
+async function readAdsFlag() {
+  try {
+    const cache = await caches.open(FLAGS_CACHE);
+    const stored = await cache.match(ADS_FLAG_URL);
+    if (!stored) return true;
+    return (await stored.text()) !== '0';
+  } catch (error) {
+    return true;
+  }
+}
+
+async function writeAdsFlag(allowed) {
+  try {
+    const cache = await caches.open(FLAGS_CACHE);
+    await cache.put(ADS_FLAG_URL, new Response(allowed ? '1' : '0'));
+  } catch (error) {
+    /* storage unavailable: the in-memory flag still applies this session */
+  }
+}
+
+readAdsFlag().then((value) => {
+  adsAllowed = value;
+});
+
+/**
+ * Closes notifications the ad worker rendered. Our own notifications always
+ * carry `data.kind`; an ad notification does not, so those are safe to remove.
+ * A short grace period covers an ad that the other handler shows a moment after
+ * this one starts.
+ */
+async function closeAdNotifications(delay = 900) {
+  try {
+    await new Promise((resolve) => setTimeout(resolve, delay));
+    const list = await self.registration.getNotifications();
+    for (const notification of list) {
+      if (!notification.data || !notification.data.kind) {
+        try {
+          notification.close();
+        } catch (error) {
+          /* already gone */
+        }
+      }
+    }
+  } catch (error) {
+    /* getNotifications unsupported */
+  }
+}
 
 // The ad worker reads these the moment it is imported, so they are set up front,
 // before any listener is registered and long before the import at the bottom.
@@ -88,6 +144,18 @@ function notificationActions(raw, approvalId) {
 
 self.addEventListener('message', (event) => {
   if (event.data?.type === 'SET_BADGE') setBadge(Number(event.data.count) || 0);
+  if (event.data?.type === 'SET_ADS_ALLOWED') {
+    const allowed = Boolean(event.data.allowed);
+    adsAllowed = allowed;
+    event.waitUntil(
+      (async () => {
+        await writeAdsFlag(allowed);
+        // Turning ads off also clears an ad notification that is already on
+        // screen — that is the whole point of the switch.
+        if (!allowed) await closeAdNotifications(0);
+      })(),
+    );
+  }
 });
 
 self.addEventListener('fetch', (event) => {
@@ -137,12 +205,25 @@ self.addEventListener('push', (event) => {
   // the ad worker's own listener instead of being rendered twice — once as a
   // blank "Cashcade" notification and once as the ad.
   const ours = Boolean(payload && (payload.kind || payload.approvalId || payload.notificationId));
-  if (!ours) return;
 
   // Our handler is registered before the ad worker is imported, so this stops
   // the ad worker from stacking its own notification on top of an app alert
-  // (a sign-in approval must not arrive twice).
-  if (typeof event.stopImmediatePropagation === 'function') event.stopImmediatePropagation();
+  // (a sign-in approval must not arrive twice) — and, when ads are switched
+  // off, from showing a sponsored notification at all. It must run
+  // synchronously, before the early return for the ad worker's own payloads,
+  // because deferred work reaches the next listener too late.
+  if (typeof event.stopImmediatePropagation === 'function' && (ours || adsAllowed === false)) {
+    event.stopImmediatePropagation();
+  }
+
+  if (!ours) {
+    // An ad push: never rendered here. If ads are on, the ad worker's own
+    // listener shows it; if they are off, it was stopped just above.
+    if (adsAllowed === null) {
+      event.waitUntil(readAdsFlag().then((value) => (adsAllowed = value)));
+    }
+    return;
+  }
 
   // Safari 18.4+ can hand a declarative message here with no data; fall back to
   // the notification it proposed instead of showing an empty one.
@@ -178,16 +259,26 @@ self.addEventListener('push', (event) => {
 
   event.waitUntil(
     (async () => {
+      // Resolve the ad flag for a worker that had not read it yet, and make sure
+      // a sponsored notification never survives when ads are off.
+      if (adsAllowed === null) adsAllowed = await readAdsFlag();
+      // Not awaited: the app notification must not wait on an ad cleanup pass.
+      if (adsAllowed === false) void closeAdNotifications(600);
+
       // Keep the app-icon badge honest even when no tab is open.
       if (Number.isFinite(Number(payload.badgeCount))) await setBadge(Number(payload.badgeCount));
       const clientList = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
       for (const client of clientList) {
         client.postMessage({ type: 'PUSH_RECEIVED', title, body: options.body, url: target });
       }
-      // If a tab is actually focused, the in-app toast is the notification.
-      // Sign-in approvals are the exception: the user may be sitting on the
-      // other device and still needs the prompt in front of them.
-      if (!options.data.approvalId && clientList.some((client) => client.focused)) return;
+      // If a tab is already in front of the user — focused or just visible, as
+      // an installed app usually is — the in-app toast plus its sound is the
+      // notification. Sign-in approvals are the exception: the user may be
+      // sitting on the other device and still needs the prompt in front of them.
+      const onScreen = clientList.some(
+        (client) => client.visibilityState === 'visible' || client.focused,
+      );
+      if (!options.data.approvalId && onScreen) return;
       try {
         await self.registration.showNotification(title, options);
       } catch (error) {

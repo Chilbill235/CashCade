@@ -2,12 +2,14 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { AlertTriangle, ArrowLeft, CheckCircle2, Clock, ShieldCheck } from 'lucide-react';
 import { requireEarningPage } from '@/lib/earning-guard';
-import { getVideoSessionByToken, VIDEO_LIBRARY } from '@/lib/video';
+import { one } from '@/lib/db';
+import { getVideoSessionByToken, VIDEO_LIBRARY, videoRewardCents } from '@/lib/video';
 import { findOffer } from '@/lib/offers/catalog';
 import { VideoWatch } from '@/components/video-watch';
 import { LiveProvider } from '@/components/live-provider';
 import { getWalletSnapshot } from '@/lib/wallet';
 import { formatCents } from '@/lib/format';
+import { LiveTime } from '@/components/ui/live-time';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Tracked watch', robots: { index: false, follow: false } };
@@ -39,6 +41,51 @@ export default async function WatchPage({ params }: { params: Promise<{ token: s
   const clip = VIDEO_LIBRARY.find((video) => video.id === String(session.video_id));
   const required = Number(session.required_seconds ?? 30);
   const watched = Number(session.watched_seconds ?? 0);
+
+  // The daily offer is credited once a day: a second tracked link from earlier
+  // today must not open the player, because nothing could be paid for it. The
+  // check uses the database day, the same boundary the credit uses.
+  const creditedToday =
+    offer?.repeatable === 'daily'
+      ? await one<{ credited: boolean }>(
+          `select exists(
+             select 1 from offer_progress
+              where account_id = $1 and offer_id = $2 and status = 'completed' and completed_at >= current_date
+           ) as credited`,
+          [account.id, String(session.offer_id)],
+        ).catch(() => null)
+      : null;
+
+  if (creditedToday) {
+    const resetsAt = new Date();
+    resetsAt.setUTCHours(24, 0, 0, 0);
+    return (
+      <Shell>
+        <div className="card glow-ring p-6 text-center">
+          <span className="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-mint-400/15 text-mint-300">
+            <CheckCircle2 className="h-7 w-7" />
+          </span>
+          <h1 className="h-display mt-4 text-xl font-semibold">Already credited today</h1>
+          <p className="mt-2 text-xs leading-relaxed text-slate-500">
+            {offer?.title ?? 'This daily offer'} has already been paid on this account today. Watching again would not
+            credit anything, so the player is closed.
+          </p>
+          <p className="mt-3 inline-flex items-center gap-1.5 rounded-full border border-gold/25 bg-gold/[0.08] px-3 py-1 text-[11px] text-gold">
+            <Clock className="h-3 w-3" /> Resets <LiveTime iso={resetsAt.toISOString()} />
+          </p>
+          <div className="mt-5 flex flex-col gap-2 sm:flex-row sm:justify-center">
+            <Link href="/dashboard/offers" className="btn-primary px-5 py-2.5">
+              More offers
+            </Link>
+            <Link href="/dashboard" className="btn-ghost px-5 py-2.5">
+              Dashboard
+            </Link>
+          </div>
+        </div>
+      </Shell>
+    );
+  }
+
   const snapshot = await getWalletSnapshot(account.id);
 
   if (session.completed_at || session.status === 'completed') {
@@ -48,8 +95,7 @@ export default async function WatchPage({ params }: { params: Promise<{ token: s
           <CheckCircle2 className="mx-auto h-6 w-6 text-mint-300" />
           <h1 className="h-display mt-3 text-xl font-semibold">This watch is already credited</h1>
           <p className="mt-2 text-xs text-slate-500">
-            {session.video_title} · {required}s verified
-            {offer ? ` · ${formatCents(offer.payoutCents)} paid` : ''}.
+            {session.video_title} · {required}s verified · {formatCents(videoRewardCents(required))} paid.
           </p>
           <div className="mt-5 flex flex-col gap-2 sm:flex-row sm:justify-center">
             <Link href="/dashboard/rewards" className="btn-primary px-5 py-2.5">
@@ -86,7 +132,7 @@ export default async function WatchPage({ params }: { params: Promise<{ token: s
             channel={clip?.channel ?? 'YouTube'}
             requiredSeconds={required}
             initialWatched={watched}
-            payoutCents={offer?.payoutCents ?? 0}
+            payoutCents={videoRewardCents(required)}
           />
         </div>
       </Shell>

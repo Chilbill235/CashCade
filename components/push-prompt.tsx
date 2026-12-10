@@ -73,7 +73,7 @@ export function PushPrompt({ configured }: { configured: boolean }) {
   if (!visible) return null;
 
   return (
-    <div className="mb-5 flex flex-col gap-3 rounded-2xl border border-mint-400/25 bg-mint-400/[0.07] px-4 py-3 sm:flex-row sm:items-center">
+    <div className="flex flex-col gap-3 rounded-2xl border border-mint-400/25 bg-mint-400/[0.07] px-4 py-3 sm:flex-row sm:items-center">
       <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-mint-400/15 text-mint-300">
         <BellRing className="h-4 w-4" />
       </span>

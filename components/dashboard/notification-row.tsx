@@ -128,8 +128,10 @@ export function NotificationRow({
       </div>
 
       {/* Sign-in approvals are actionable in place — the push button may not
-          exist on this device (iOS renders no action buttons at all). */}
-      {notification.approvalId && (
+          exist on this device (iOS renders no action buttons at all). A read
+          approval has already been decided, so its buttons are not offered
+          again. */}
+      {notification.approvalId && !notification.readAt && (
         <div className={`px-4 pb-3 ${compact ? 'pl-[3.5rem]' : 'pl-[3.75rem]'}`}>
           <ApprovalActions approvalId={notification.approvalId} compact onResolved={() => onChanged?.()} />
         </div>

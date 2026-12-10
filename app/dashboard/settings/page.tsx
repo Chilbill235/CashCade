@@ -22,6 +22,7 @@ import { ApprovalActions } from '@/components/auth/approval-actions';
 import { Badge, CopyField, PageHeader } from '@/components/ui';
 import { PushToggle } from '@/components/push-toggle';
 import { formatCents, formatDateTime } from '@/lib/format';
+import { isSoundMuted, setSoundMuted } from '@/lib/sound';
 import { LiveTime } from '@/components/ui/live-time';
 import { TIERS } from '@/lib/levels';
 
@@ -116,11 +117,13 @@ export default function SettingsPage() {
   const [saving, setSaving] = useState(false);
   const [passwords, setPasswords] = useState({ current: '', next: '', confirm: '' });
   const [passwordBusy, setPasswordBusy] = useState(false);
+  const [soundsOn, setSoundsOn] = useState(true);
   const [copied, setCopied] = useState(false);
   const [origin, setOrigin] = useState('');
 
   useEffect(() => {
     setOrigin(window.location.origin);
+    setSoundsOn(!isSoundMuted());
   }, []);
 
   useEffect(() => {
@@ -475,6 +478,15 @@ export default function SettingsPage() {
                   onChange={(value) => void updatePref('sponsoredAds', value)}
                   label="Sponsored breaks"
                   description="Occasional sponsored breaks and on-page ad scripts. Switch it off to browse with no break cards and no third-party ads — the sponsored daily reward is disabled too."
+                />
+                <Toggle
+                  checked={soundsOn}
+                  onChange={(value) => {
+                    setSoundMuted(!value);
+                    setSoundsOn(value);
+                  }}
+                  label="Notification sounds"
+                  description="Short cues for offer credits, payout updates, security prompts and owner alerts. Silent when the tab is in the background."
                 />
                 <div className="flex items-center justify-between gap-3 rounded-xl border border-white/[0.07] bg-white/[0.02] px-3 py-2.5">
                   <p className="text-[11px] leading-relaxed text-slate-500">

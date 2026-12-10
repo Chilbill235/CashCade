@@ -356,10 +356,16 @@ export function DashboardShell({
         </header>
 
         <main id="dashboard-main" className="mx-auto w-full max-w-6xl px-4 pb-28 pt-5 sm:px-6 sm:pt-6 lg:pb-12">
-          <InstallPrompt />
-          <ApprovalBanner />
+          {/* One spaced stack instead of four cards each carrying its own
+              bottom margin: the top of the dashboard stays even whether one
+              prompt shows or three do. Required overlays (password, sign-in
+              approval) render above this stack. */}
+          <div className="mb-5 space-y-3 empty:mb-0">
+            <InstallPrompt />
+            <ApprovalBanner />
+            <PushPrompt configured={snapshot.providers.push} />
+          </div>
           <SetPasswordPrompt />
-          <PushPrompt configured={snapshot.providers.push} />
           {frozen && (
             <div className="mb-5 rounded-2xl border border-sky-400/25 bg-sky-400/[0.07] px-4 py-3.5">
               <div className="flex flex-wrap items-center gap-2">

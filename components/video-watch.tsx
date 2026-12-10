@@ -14,6 +14,7 @@ import {
   Timer,
 } from 'lucide-react';
 import { formatCents } from '@/lib/format';
+import { playChime } from '@/lib/sound';
 
 type Result = {
   payoutCents: number;
@@ -225,26 +226,33 @@ export function VideoWatch({
     return () => clearTimeout(timer);
   }, [playerReady]);
 
-  // Fast heartbeats keep the server count close to the player; the display is
-  // interpolated between them so the counter moves every 200ms rather than in
-  // visible 2s jumps.
+  // The server is the source of truth; between beats the counter is advanced
+  // from the player's own clock so it moves every 100ms instead of stepping once
+  // per second. Clamped by both the last server count and the time since it
+  // arrived, so a stalled player cannot inflate the number.
   useEffect(() => {
     if (!playing || result) {
       setDisplayWatched(Math.min(watched, required));
       return;
     }
-    const timer = setInterval(() => {
-      const estimate = baseWatchedRef.current + (Date.now() - lastBeatAtRef.current) / 1000;
+    const tick = () => {
+      const sinceBeat = (Date.now() - lastBeatAtRef.current) / 1000;
+      const estimate = baseWatchedRef.current + Math.max(0, sinceBeat);
       setDisplayWatched(Math.min(required, Math.max(watched, estimate)));
-    }, 200);
+    };
+    tick();
+    const timer = setInterval(tick, 100);
     return () => clearInterval(timer);
   }, [playing, result, watched, required]);
 
+  // One beat a second keeps the authoritative count within a tick of the player,
+  // which is what makes the credit land the instant the clip reaches its target
+  // instead of up to two seconds later.
   useEffect(() => {
     if (!playing || result) return;
     const timer = setInterval(() => {
       if (document.visibilityState === 'visible') void heartbeat(true);
-    }, 2000);
+    }, 1000);
     return () => clearInterval(timer);
   }, [playing, result, heartbeat]);
 
@@ -266,6 +274,12 @@ export function VideoWatch({
     document.addEventListener('visibilitychange', onVisibility);
     return () => document.removeEventListener('visibilitychange', onVisibility);
   }, [heartbeat]);
+
+  // A verified watch is the moment the money lands: give it the reward cue on
+  // the page that produced it, even if notifications are switched off.
+  useEffect(() => {
+    if (result) playChime('reward');
+  }, [result]);
 
   const percent = Math.min(100, Math.round((displayWatched / Math.max(1, required)) * 100));
 
@@ -350,15 +364,27 @@ export function VideoWatch({
               )}
             </span>
             <span className="num shrink-0 text-slate-300" aria-live="polite">
-              {Math.min(displayWatched, required).toFixed(1)}s / {required}s
+              {Math.min(displayWatched, required).toFixed(1)}s
+              <span className="text-slate-600"> / {required}s</span>
+              <span className="ml-2 text-[10px] font-semibold text-mint-300">{percent}%</span>
             </span>
           </div>
           <div className="h-2 overflow-hidden rounded-full bg-white/[0.08]">
             <div
-              className="h-full rounded-full bg-gradient-to-r from-mint-500 to-mint-300 transition-[width] duration-200"
+              className="h-full rounded-full bg-gradient-to-r from-mint-500 to-mint-300 transition-[width] duration-150 ease-linear"
               style={{ width: `${percent}%` }}
             />
           </div>
+          <p className="flex items-center justify-between text-[10px] text-slate-600">
+            <span>
+              {playing
+                ? `${Math.max(0, required - displayWatched).toFixed(0)}s left · counting live`
+                : playerReady
+                  ? 'Paused — the clock is stopped'
+                  : 'Starting the verified clock…'}
+            </span>
+            <span>server clock · {required}s required</span>
+          </p>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="flex items-start gap-1.5 text-[10px] leading-relaxed text-slate-600">
               <ShieldCheck className="mt-0.5 h-3 w-3 shrink-0" />

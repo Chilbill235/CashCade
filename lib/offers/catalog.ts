@@ -395,22 +395,30 @@ export const OFFERS: Offer[] = [
   },
   {
     slug: 'watch-and-earn-video',
-    title: 'Watch a video · 30 seconds',
+    title: 'Watch a video',
     brand: 'Cashcade Video',
     glyph: '▶',
     accent: '#FF0033',
     category: 'daily',
-    payoutCents: 60,
-    minutes: 1,
+    // A representative payout; the actual credit scales with the assigned clip
+    // length (20s → $0.60, 90s → $2.40).
+    payoutCents: 120,
+    minutes: 2,
     difficulty: 'Easy',
-    tagline: 'A random YouTube video, 30 seconds watched, instant credit.',
+    tagline: 'A random clip, 20–90 seconds watched — longer clips pay more.',
     description:
-      'Cashcade picks a random video and opens its own tracked watch page. Playback is measured by the YouTube player and verified server-side; pausing, hiding the tab or seeking stops the clock.',
-    requirements: ['Watch 30 seconds of the assigned video', 'Keep the tab visible while it plays', 'No seeking or muting the tracker'],
+      'Cashcade picks a random video and opens its own tracked watch page. The watch requirement is randomly 20, 30, 45, 60 or 90 seconds, and the credit scales with it (3¢ per second). Playback is measured by the YouTube player and verified server-side; pausing, hiding the tab or seeking stops the clock.',
+    requirements: [
+      'Watch the assigned clip for its full required time',
+      'Keep the tab visible while it plays',
+      'No seeking — the timer restarts from zero',
+    ],
     platform: 'Any',
     repeatable: 'daily',
     kind: 'video',
-    videoSeconds: 30,
+    // Floor only: each session is randomly assigned 20–90 seconds and pays 3¢
+    // per second, so `payoutCents` above is a representative amount.
+    videoSeconds: 20,
     steps: [],
   },
 ];

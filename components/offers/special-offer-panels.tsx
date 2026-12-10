@@ -414,6 +414,9 @@ export function VideoOfferPanel({ offer }: { offer: PublicOffer }) {
       window.location.href = data.watchUrl as string;
     } catch {
       setError('Network error — the watch session was not created.');
+    } finally {
+      // Without this a "already credited today" refusal left the button stuck on
+      // "Creating watch session…" forever.
       setBusy(false);
     }
   }
@@ -426,19 +429,22 @@ export function VideoOfferPanel({ offer }: { offer: PublicOffer }) {
             <PlayCircle className="h-4 w-4" />
           </span>
           <div>
-            <p className="text-xs font-semibold text-white">Random video · {offer.videoSeconds ?? 30}s</p>
+            <p className="text-xs font-semibold text-white">Random video · 20–90s</p>
             <p className="text-[10px] text-slate-500">Tracked on Cashcade’s own watch page</p>
           </div>
-          <span className="num ml-auto text-sm font-semibold text-mint-300">{formatCents(offer.payoutCents)}</span>
+          <span className="num ml-auto text-sm font-semibold text-mint-300">
+            {formatCents(60)}–{formatCents(270)}
+          </span>
         </div>
       </div>
 
       <ul className="mt-4 space-y-2 text-[11px] leading-relaxed text-slate-400">
         {[
           'We assign a random embeddable YouTube video and open /watch/<token>.',
+          'Each session asks for 20, 30, 45, 60 or 90 seconds — 3¢ per second, so longer clips pay more.',
           'The player reports position; the server counts only forward, visible playback.',
           'Pausing, seeking, hiding the tab or backgrounding pauses the clock.',
-          `At ${offer.videoSeconds ?? 30}s watched and ${offer.videoSeconds ?? 30}s elapsed, the credit fires automatically.`,
+          'The credit fires the instant the required seconds are reached.',
         ].map((line) => (
           <li key={line} className="flex items-start gap-2">
             <ShieldCheck className="mt-0.5 h-3 w-3 shrink-0 text-mint-400/80" />
@@ -455,7 +461,7 @@ export function VideoOfferPanel({ offer }: { offer: PublicOffer }) {
 
       <button type="button" onClick={start} disabled={busy} className="btn-primary mt-4 w-full py-3">
         {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <PlayCircle className="h-4 w-4" />}
-        {busy ? 'Creating watch session…' : `Start watched video · +${formatCents(offer.payoutCents)}`}
+        {busy ? 'Creating watch session…' : 'Start watched video'}
       </button>
       <p className="mt-3 text-center text-[10px] text-slate-600">
         One credit per day · the watch page opens on this site

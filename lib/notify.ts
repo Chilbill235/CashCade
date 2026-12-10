@@ -1,5 +1,6 @@
 import { one, query } from './db';
 import { publish } from './realtime';
+import { isAccountOnPage } from './presence';
 import { pushConfigured, sendPushToAccount, withinQuietHours, type PushAction } from './push';
 
 export type NotificationType = 'login' | 'cashout' | 'offer' | 'bonus' | 'system' | 'marketing';
@@ -161,12 +162,17 @@ export async function notify(input: NotifyInput): Promise<string | null> {
 
   const isUrgent = input.priority === 'high';
   const quiet = withinQuietHours(prefs) && !isUrgent;
+  // Someone with the app or site open in front of them already gets the live
+  // toast (with its sound). A system notification on top of that is noise, so
+  // routine pushes are skipped while a visible, focused tab is beating. Urgent
+  // ones — payout failures, security prompts — still go out.
+  const onPage = isUrgent ? false : await isAccountOnPage(input.accountId).catch(() => false);
 
   // Push is decided per device by the service worker, which skips showing a
   // notification when *that* browser has a focused tab. Suppressing server-side
   // on "any tab of the account is focused" silently stopped delivery to every
   // other device, so a phone never buzzed while a laptop had the site open.
-  if (input.push !== false && prefs.push_enabled && pushConfigured() && !quiet) {
+  if (input.push !== false && prefs.push_enabled && pushConfigured() && !quiet && !onPage) {
     // The unread count travels with the push so the app icon badge is correct
     // even when the app is closed (the open-app path updates it live anyway).
     const unreadRow = await one<{ count: number }>(

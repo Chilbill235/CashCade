@@ -4,8 +4,11 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import {
+  AlertTriangle,
   Ban,
+  BellOff,
   BellRing,
+  Check,
   CheckCheck,
   Crown,
   Flag,
@@ -60,6 +63,23 @@ const SEVERITY_TONE: Record<string, string> = {
   warning: 'bg-gold text-gold',
   critical: 'bg-coral text-coral',
 };
+
+/** Icon chip per alert severity, so a row is scannable before it is read. */
+const SEVERITY_CHIP: Record<string, string> = {
+  info: 'border-sky-400/25 bg-sky-400/10 text-sky-300',
+  success: 'border-mint-400/25 bg-mint-400/10 text-mint-300',
+  warning: 'border-gold/25 bg-gold/10 text-gold',
+  critical: 'border-coral/30 bg-coral/10 text-coral',
+};
+
+function alertIcon(kind: string) {
+  if (/payout|cashout|withdraw|money|balance/.test(kind)) return Wallet;
+  if (/signup|account|user|join/.test(kind)) return UserCheck;
+  if (/ip|fraud|network|report/.test(kind)) return Flag;
+  if (/ban|device|block/.test(kind)) return Ban;
+  if (/mod|role|owner/.test(kind)) return ShieldHalf;
+  return BellRing;
+}
 
 const STATUS_TONE: Record<string, string> = {
   active: 'border-mint-400/25 bg-mint-400/10 text-mint-300',
@@ -601,15 +621,51 @@ export function AdminConsole({
         ))}
       </div>
 
+      {/* One flash card at a time, with a dismiss affordance. The bare one-line
+          bar this replaced pushed the whole console down and could not be
+          removed without another action. */}
       {error && !dialog && (
-        <div role="alert" className="flex items-start gap-2 rounded-xl border border-coral/30 bg-coral/10 px-4 py-3 text-sm text-coral">
-          <X className="mt-0.5 h-4 w-4 shrink-0" />
-          <span className="min-w-0 break-words">{error}</span>
+        <div
+          role="alert"
+          className="flex animate-slide-in items-start gap-3 rounded-2xl border border-coral/30 bg-gradient-to-r from-coral/[0.12] to-coral/[0.03] px-4 py-3"
+        >
+          <span className="mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-coral/15 text-coral">
+            <AlertTriangle className="h-4 w-4" />
+          </span>
+          <div className="min-w-0 flex-1">
+            <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-coral/80">Action failed</p>
+            <p className="mt-0.5 break-words text-sm leading-relaxed text-coral">{error}</p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setError(null)}
+            aria-label="Dismiss error"
+            className="grid h-7 w-7 shrink-0 place-items-center rounded-lg text-coral/60 transition hover:bg-coral/10 hover:text-coral"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
         </div>
       )}
       {notice && (
-        <div role="status" className="rounded-xl border border-mint-400/25 bg-mint-400/[0.07] px-4 py-3 text-sm text-mint-300">
-          {notice}
+        <div
+          role="status"
+          className="flex animate-slide-in items-start gap-3 rounded-2xl border border-mint-400/25 bg-gradient-to-r from-mint-400/[0.12] to-mint-400/[0.03] px-4 py-3"
+        >
+          <span className="mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-mint-400/15 text-mint-300">
+            <Check className="h-4 w-4" />
+          </span>
+          <div className="min-w-0 flex-1">
+            <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-mint-300/70">Done</p>
+            <p className="mt-0.5 break-words text-sm leading-relaxed text-mint-200">{notice}</p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setNotice(null)}
+            aria-label="Dismiss confirmation"
+            className="grid h-7 w-7 shrink-0 place-items-center rounded-lg text-mint-300/60 transition hover:bg-mint-400/10 hover:text-mint-300"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
         </div>
       )}
 
@@ -752,14 +808,26 @@ export function AdminConsole({
       )}
 
       {section === 'alerts' && canManageRoles && (
-        <div className="space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="text-sm text-slate-500">
-              Signups, cashout requests, payout failures, shared-network flags and moderator actions. Newest first.
-            </p>
-            <div className="flex items-center gap-2">
+        <div className="card overflow-hidden">
+          <div className="flex flex-wrap items-start justify-between gap-3 border-b border-white/[0.06] px-4 py-4">
+            <div className="flex min-w-0 items-start gap-3">
+              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-gold/10 text-gold">
+                <BellRing className="h-4 w-4" />
+              </span>
+              <div className="min-w-0">
+                <p className="text-sm font-semibold text-white">Owner alerts</p>
+                <p className="mt-0.5 max-w-lg text-[11px] leading-relaxed text-slate-500">
+                  Signups, cashout requests, payout failures, shared-network flags and moderator actions — live, newest
+                  first.
+                </p>
+              </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="pill border-gold/25 bg-gold/10 text-gold">
+                {data.alertCount.unread} unread
+              </span>
               <span className="pill border-white/10 bg-white/[0.04] text-slate-400">
-                {data.alertCount.unread} unread · {data.alertCount.total} total
+                {data.alertCount.total} total
               </span>
               <button
                 type="button"
@@ -781,22 +849,27 @@ export function AdminConsole({
             </div>
           </div>
 
-          <div className="card overflow-hidden">
-            {data.alerts.length === 0 ? (
-              <div className="px-4 py-12 text-center">
-                <p className="text-sm font-medium text-white">No owner alerts yet</p>
-                <p className="mx-auto mt-1 max-w-sm text-xs leading-relaxed text-slate-500">
-                  Every new signup, cashout request, failed payout and cross-account IP flag will appear here automatically.
-                </p>
-              </div>
-            ) : (
-              <div className="divide-y divide-white/[0.05]">
-                {data.alerts.map((alert) => (
-                  <AlertRow key={alert.id} alert={alert} showKind />
-                ))}
-              </div>
-            )}
-          </div>
+          {data.alerts.length === 0 ? (
+            <div className="px-5 py-14 text-center">
+              <span className="mx-auto grid h-12 w-12 place-items-center rounded-2xl border border-dashed border-white/15 bg-white/[0.02] text-slate-500">
+                <BellOff className="h-5 w-5" />
+              </span>
+              <p className="mt-3 text-sm font-medium text-white">No owner alerts yet</p>
+              <p className="mx-auto mt-1 max-w-sm text-xs leading-relaxed text-slate-500">
+                Every new signup, cashout request, failed payout and cross-account IP flag will appear here
+                automatically.
+              </p>
+              <Link href="/dashboard/admin" className="btn-ghost btn-sm mt-4">
+                Back to overview
+              </Link>
+            </div>
+          ) : (
+            <div className="divide-y divide-white/[0.05]">
+              {data.alerts.map((alert) => (
+                <AlertRow key={alert.id} alert={alert} showKind onRead={() => void markAlertsRead([alert.id])} />
+              ))}
+            </div>
+          )}
         </div>
       )}
 
@@ -1352,27 +1425,76 @@ export function AdminConsole({
   );
 }
 
-function AlertRow({ alert, showKind = false }: { alert: OwnerAlert; showKind?: boolean }) {
+function AlertRow({
+  alert,
+  showKind = false,
+  onRead,
+}: {
+  alert: OwnerAlert;
+  showKind?: boolean;
+  onRead?: () => void;
+}) {
   const unread = !alert.readAt;
+  const Icon = alertIcon(alert.kind);
   const body = (
-    <div className={`flex items-start gap-3 px-4 py-3 transition ${unread ? 'bg-white/[0.015]' : ''} ${alert.url ? 'hover:bg-white/[0.03]' : ''}`}>
-      <span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${SEVERITY_TONE[alert.severity] ?? 'bg-slate-500'} ${unread ? '' : 'opacity-35'}`} />
+    <div className={`flex min-w-0 flex-1 items-start gap-3 px-4 py-3.5 ${unread ? 'bg-gold/[0.025]' : ''}`}>
+      <span
+        className={`mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-xl border ${
+          SEVERITY_CHIP[alert.severity] ?? 'border-white/10 bg-white/[0.04] text-slate-400'
+        } ${unread ? '' : 'opacity-60'}`}
+      >
+        <Icon className="h-3.5 w-3.5" />
+      </span>
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-1.5">
           <p className={`truncate text-xs font-semibold ${unread ? 'text-white' : 'text-slate-400'}`}>{alert.title}</p>
           {showKind && (
-            <span className="rounded-md bg-white/[0.04] px-1.5 py-0.5 font-mono text-[9px] uppercase tracking-wide text-slate-500">
+            <span className="rounded-md border border-white/[0.06] bg-white/[0.03] px-1.5 py-0.5 font-mono text-[9px] uppercase tracking-wide text-slate-500">
               {alert.kind.replace(/_/g, ' ')}
             </span>
           )}
-          {unread && <span className="ml-auto text-[9px] font-bold uppercase tracking-wide text-gold">new</span>}
+          {unread && (
+            <span className="ml-auto flex items-center gap-1 text-[9px] font-bold uppercase tracking-wide text-gold">
+              <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-gold" />
+              new
+            </span>
+          )}
         </div>
-        <p className={`mt-0.5 break-words text-[11px] leading-relaxed ${unread ? 'text-slate-400' : 'text-slate-600'}`}>{alert.body}</p>
-        <p className="mt-0.5 text-[10px] text-slate-600"><LiveTime iso={alert.createdAt} /></p>
+        <p className={`mt-1 break-words text-[11px] leading-relaxed ${unread ? 'text-slate-400' : 'text-slate-600'}`}>
+          {alert.body}
+        </p>
+        <p className="mt-1 flex items-center gap-1.5 text-[10px] text-slate-600">
+          <span className={`h-1.5 w-1.5 rounded-full ${SEVERITY_TONE[alert.severity] ?? 'bg-slate-500'}`} />
+          <LiveTime iso={alert.createdAt} />
+        </p>
       </div>
     </div>
   );
-  return alert.url ? <Link href={alert.url} className="block">{body}</Link> : body;
+
+  return (
+    <div className="flex items-stretch transition hover:bg-white/[0.025]">
+      {alert.url ? (
+        <Link href={alert.url} className="min-w-0 flex-1">
+          {body}
+        </Link>
+      ) : (
+        <div className="min-w-0 flex-1">{body}</div>
+      )}
+      {onRead && unread && (
+        <div className="flex items-center pr-3">
+          <button
+            type="button"
+            onClick={onRead}
+            aria-label={`Mark ${alert.title} as read`}
+            title="Mark read"
+            className="grid h-8 w-8 place-items-center rounded-lg border border-white/10 bg-white/[0.03] text-slate-500 transition hover:border-mint-400/40 hover:text-mint-300"
+          >
+            <Check className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      )}
+    </div>
+  );
 }
 
 /** Permanent / 24h / 7d / 30d quick picks shared by every restriction dialog. */

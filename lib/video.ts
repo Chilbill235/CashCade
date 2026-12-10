@@ -48,6 +48,38 @@ export const VIDEO_LIBRARY: readonly VideoClip[] = [
   { id: 'djV11Xbc914', title: 'Take On Me', channel: 'a-ha' },
 ];
 
+/**
+ * Watch lengths a session can be assigned. Longer clips pay more, so the daily
+ * video offer is not always the same 30 seconds for the same 60 cents.
+ */
+const LENGTH_WEIGHTS: Array<{ seconds: number; weight: number }> = [
+  { seconds: 20, weight: 2 },
+  { seconds: 30, weight: 3 },
+  { seconds: 45, weight: 3 },
+  { seconds: 60, weight: 2 },
+  { seconds: 90, weight: 1 },
+];
+
+export function randomVideoSeconds(): number {
+  const total = LENGTH_WEIGHTS.reduce((sum, item) => sum + item.weight, 0);
+  let roll = Math.random() * total;
+  for (const item of LENGTH_WEIGHTS) {
+    roll -= item.weight;
+    if (roll <= 0) return item.seconds;
+  }
+  return 30;
+}
+
+/**
+ * Payout for a tracked watch. Three cents per second, so 20s pays $0.60 and
+ * 90s pays $2.40. Deterministic from the *server-stored* required length, so a
+ * client cannot inflate it by editing a request.
+ */
+export function videoRewardCents(requiredSeconds: number): number {
+  const seconds = Math.max(10, Math.min(300, Math.round(Number(requiredSeconds) || 30)));
+  return Math.max(30, Math.min(300, seconds * 3));
+}
+
 export async function createVideoSession(input: {
   accountId: string;
   offer: Offer;
@@ -63,7 +95,9 @@ export async function createVideoSession(input: {
   const candidates = VIDEO_LIBRARY.filter((clip) => clip.id !== lastWatched?.video_id);
   const pool = candidates.length ? candidates : VIDEO_LIBRARY;
   const video = pool[Math.floor(Math.random() * pool.length)];
-  const requiredSeconds = Math.max(10, input.offer.videoSeconds ?? 30);
+  // The offer's configured seconds are the floor; the session can ask for more
+  // and pays proportionally more for it.
+  const requiredSeconds = Math.max(10, input.offer.videoSeconds ?? 30, randomVideoSeconds());
   const token = randomToken(24);
   const rows = await query<{ id: string }>(
     `insert into video_sessions (account_id, offer_id, token_hash, video_id, video_title, required_seconds, ip, user_agent)
@@ -85,6 +119,7 @@ export async function createVideoSession(input: {
     token,
     watchUrl: `${appBaseUrl()}/watch/${token}`,
     requiredSeconds,
+    payoutCents: videoRewardCents(requiredSeconds),
     video: { id: video.id, title: video.title, channel: video.channel },
   };
 }

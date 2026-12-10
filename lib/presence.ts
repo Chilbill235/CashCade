@@ -9,9 +9,10 @@ export type PresenceInput = {
 };
 
 /**
- * A tab is considered "on the page" when it is both visible and focused and
- * has beaten within the freshness window. A stale tab (crashed, laptop closed)
- * must not silence push forever.
+ * A tab counts as "on the page" when it is visible and has beaten within the
+ * freshness window. Visibility is the same test the in-app toast and the
+ * service worker use, so a notification is never both toasted and pushed. A
+ * stale tab (crashed, laptop closed) must not silence push forever.
  */
 export const PRESENCE_FRESH_SECONDS = 75;
 
@@ -34,7 +35,6 @@ export async function isAccountOnPage(accountId: string): Promise<boolean> {
        select 1 from account_presence
         where account_id = $1
           and visible
-          and focused
           and last_seen_at > now() - ($2::int * interval '1 second')
      ) as on_page`,
     [accountId, PRESENCE_FRESH_SECONDS],

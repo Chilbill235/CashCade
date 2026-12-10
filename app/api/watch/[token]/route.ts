@@ -9,6 +9,7 @@ import {
   getVideoSessionByToken,
   recordVideoHeartbeat,
   releaseVideoSession,
+  videoRewardCents,
 } from '@/lib/video';
 import { findOffer } from '@/lib/offers/catalog';
 import { submitOffer } from '@/lib/offers/service';
@@ -31,7 +32,9 @@ export async function POST(req: Request, { params }: { params: Promise<{ token: 
     await assertIpAllowed(ip);
     await assertSessionDeviceAllowed(account.id);
     await assertNetworkAllowed(ip);
-    await rateLimit(`watch:${account.id}`, 300, 300);
+    // One heartbeat per second is the normal cadence now, so the ceiling has to
+    // sit above 1/s to leave room for retries and the first beat after play.
+    await rateLimit(`watch:${account.id}`, 900, 300);
 
     const { token } = await params;
     const session = await getVideoSessionByToken(token);
@@ -70,6 +73,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ token: 
         elapsedMs: Math.max(progress.wallSeconds, progress.requiredSeconds) * 1000,
         ip,
         userAgent: userAgent(req),
+        // Computed from the length stored on the session, never from the client.
+        payoutCents: videoRewardCents(Number(session.required_seconds)),
       });
       await finishVideoSession(claimed.id);
       const snapshot = await getWalletSnapshot(account.id);

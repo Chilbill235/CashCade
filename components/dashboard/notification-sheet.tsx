@@ -191,7 +191,9 @@ export function NotificationSheet({
           </button>
         </div>
 
-        {notification.approvalId && (
+        {/* Already decided (the resolve marks the inbox copy read) — do not
+            offer a second Approve on a used request. */}
+        {notification.approvalId && !notification.readAt && (
           <div className="mt-3 grid grid-cols-2 gap-2">
             <button
               type="button"

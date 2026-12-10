@@ -453,6 +453,18 @@ export async function loginAccount(input: {
   }
 
   const session = await createSession(row.id, { ip: input.ip, userAgent: input.userAgent, device: input.device });
+  // This browser is signed in now, so any approval prompt it left behind is
+  // stale. Left alone, those prompts kept offering Approve/Deny for a sign-in
+  // that had already completed.
+  await query(
+    `update login_approvals
+        set status = 'cancelled', resolved_at = now()
+      where account_id = $1
+        and status = 'pending'
+        and coalesce(ip, '') = coalesce($2, '')
+        and coalesce(user_agent, '') = coalesce($3, '')`,
+    [row.id, input.ip, input.userAgent.slice(0, 400)],
+  ).catch(() => undefined);
   await recordDevice(row.id, input.device, {
     ip: input.ip,
     userAgent: input.userAgent,

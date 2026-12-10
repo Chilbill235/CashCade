@@ -58,9 +58,13 @@ export function ApprovalBanner() {
     }
 
     const onApproval = () => void load();
-    // Another device already decided this request: refetch so the dialog or
-    // banner disappears here too.
-    const onResolved = () => void load();
+    // Another device already decided this request: drop it here on the spot (the
+    // event carries the id) and refetch so nothing decided lingers.
+    const onResolved = (event: Event) => {
+      const id = (event as CustomEvent<{ id?: string }>).detail?.id;
+      if (id) setApprovals((prev) => prev.filter((item) => item.id !== id));
+      void load();
+    };
     const onVisibility = () => {
       if (document.visibilityState === 'visible') void load();
     };
@@ -102,13 +106,23 @@ export function ApprovalBanner() {
   }, [modalOpen, newest?.id]);
 
   const resolved = (id: string) => {
-    // Let the approve/deny confirmation stay on screen for a beat; unmounting
-    // it instantly made a successful action look like nothing happened.
-    window.setTimeout(() => {
-      setApprovals((prev) => prev.filter((item) => item.id !== id));
-      setDismissed((prev) => (prev.includes(id) ? prev : [...prev, id]));
-    }, 1_600);
+    // The decision is already stored server-side, so the prompt goes away now
+    // instead of lingering until the next 20s poll (which is what made a decided
+    // request look like it was still waiting). The approval sheet keeps its own
+    // confirmation, so nothing "disappears" without feedback.
+    setApprovals((prev) => prev.filter((item) => item.id !== id));
+    setDismissed((prev) => (prev.includes(id) ? prev : [...prev, id]));
+    window.setTimeout(() => void load(), 1_200);
   };
+
+  // An expired request can never be approved; take it off the screen on its own
+  // rather than leaving a dead Approve button up for the poll interval.
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      setApprovals((prev) => prev.filter((item) => Date.parse(item.expiresAt) > Date.now()));
+    }, 5_000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   if (!approvals.length) return null;
 
@@ -217,7 +231,7 @@ export function ApprovalBanner() {
     <>
       {dialog}
       {newest && (
-        <div className="mb-5 flex flex-col gap-3 rounded-2xl border border-gold/25 bg-gold/[0.07] px-4 py-3 sm:flex-row sm:items-center">
+        <div className="flex flex-col gap-3 rounded-2xl border border-gold/25 bg-gold/[0.07] px-4 py-3 sm:flex-row sm:items-center">
           <div className="flex items-start gap-2">
             <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-gold" />
             <div className="min-w-0">

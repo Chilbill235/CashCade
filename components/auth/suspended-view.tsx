@@ -218,6 +218,27 @@ export function SuspendedView({
   /** One gate for both the poll and the manual "check access" button. */
   const checkAccess = useCallback(async () => {
     setChecking(true);
+    // Account status first. A frozen or banned account is not "unblocked" just
+    // because the device/network gate passes — that check used to win and show
+    // the restore card to accounts that were still restricted.
+    const session = await fetch('/api/auth/session', { cache: 'no-store' }).catch(() => null);
+    if (session?.ok) {
+      const data = await session.json().catch(() => null);
+      if (data?.authenticated) {
+        const next = String(data.account?.status ?? '');
+        if (next && next !== 'active') {
+          setStatus(next);
+          setStatusReason(data.account?.statusReason ?? null);
+          setStatusUntil(
+            typeof data.account?.statusUntil === 'string' ? data.account.statusUntil : null,
+          );
+          setCheckedAt(new Date().toISOString());
+          setChecking(false);
+          return;
+        }
+      }
+    }
+
     // Same identity the dashboard sends, so the two gates can never disagree
     // about whether this browser is blocked.
     const device = getClientDevice();
@@ -227,7 +248,8 @@ export function SuspendedView({
     setCheckedAt(new Date().toISOString());
     if (restoredRef.current) return;
     if (response?.ok) {
-      markRestored('device');
+      // The gate passed and the account is active: this is a real restore.
+      markRestored(statusRef.current === 'active' ? 'device' : 'account');
       return;
     }
     const body = await response?.json().catch(() => null);
@@ -677,9 +699,22 @@ export function SuspendedSignedOut({
       : ['Hi Cashcade team,', '', 'I need help with my account:', ''].join('\n'),
   }).toString()}`;
 
-  function recheck() {
+  async function recheck() {
     setChecking(true);
-    window.location.reload();
+    // Ask the status route instead of reloading: a reload kept whichever answer
+    // the URL implied, and the route used to only look at device bans, so an
+    // IP or VPN block was reported as "not blocked".
+    const current = getClientDevice();
+    const params = new URLSearchParams({ device: current.id, fingerprint: current.fingerprint });
+    const response = await fetch(`/api/device/status?${params.toString()}`, { cache: 'no-store' }).catch(() => null);
+    const data = response?.ok ? await response.json().catch(() => null) : null;
+    setChecking(false);
+    if (!data) return;
+    setLive({
+      blocked: Boolean(data.blocked),
+      code: String(data.code ?? 'ip_banned'),
+      expiresAt: typeof data.expiresAt === 'string' ? data.expiresAt : null,
+    });
   }
 
   return (

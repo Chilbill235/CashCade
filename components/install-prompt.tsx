@@ -61,7 +61,7 @@ export function InstallPrompt() {
   if (!visible) return null;
 
   return (
-    <div className="card mb-4 flex items-start gap-3 border-mint-400/20 bg-gradient-to-r from-mint-400/[0.08] to-plum-500/[0.06] p-4">
+    <div className="card flex items-start gap-3 border-mint-400/20 bg-gradient-to-r from-mint-400/[0.08] to-plum-500/[0.06] p-4">
       <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-mint-400/15 text-mint-300">
         <Download className="h-4 w-4" />
       </span>
