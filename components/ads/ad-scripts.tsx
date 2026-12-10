@@ -1,14 +1,17 @@
 'use client';
 
 import { useEffect } from 'react';
+import { useLive } from '@/components/live-provider';
 
 /**
  * Monetag zones from the ad dashboard. Loaded after hydration and guarded by
  * id, so React's double-mount in strict mode cannot inject the same zone twice.
  *
- * The tags are left in place on unmount: these networks expect a persistent
- * collector for the page lifetime, and re-injecting them per navigation would
- * stack duplicate collectors.
+ * The tags are removed again the moment sponsored ads are switched off — either
+ * by the owner's kill switch or by this account's own preference — so turning
+ * ads off takes effect without a reload. Turning them back on injects fresh
+ * tags. Removing a tag stops new loads; timers the network already started
+ * cannot be recalled.
  */
 const ZONES = ['322827', '258926'];
 const SRC = 'https://quge5.com/88/tag.min.js';
@@ -29,29 +32,32 @@ function inject() {
   }
 }
 
+function remove() {
+  for (const zone of ZONES) {
+    document.getElementById(`monetag-zone-${zone}`)?.remove();
+  }
+}
+
 export function AdScripts() {
+  const { ads } = useLive();
+  const allowed = ads?.allowed ?? false;
+
   useEffect(() => {
+    // Off means off: nothing new is scheduled and any tag already in the page is
+    // taken out now.
+    if (!allowed) {
+      remove();
+      return;
+    }
     let cancelled = false;
-    let timer: number | undefined;
-
-    // The same switch as the sponsored break: the owner's pause and the user's
-    // own ad preference both stop these network collectors, so turning ads off
-    // in settings actually means fewer ads, not just fewer break cards.
-    fetch('/api/ads', { cache: 'no-store' })
-      .then((response) => (response.ok ? response.json() : null))
-      .then((data) => {
-        if (cancelled || !data?.allowed) return;
-        timer = window.setTimeout(() => {
-          if (!cancelled) inject();
-        }, START_DELAY_MS);
-      })
-      .catch(() => undefined);
-
+    const timer = window.setTimeout(() => {
+      if (!cancelled) inject();
+    }, START_DELAY_MS);
     return () => {
       cancelled = true;
-      if (timer) window.clearTimeout(timer);
+      window.clearTimeout(timer);
     };
-  }, []);
+  }, [allowed]);
 
   return null;
 }

@@ -25,7 +25,10 @@ export async function GET() {
     ]);
     // `allowed` is the single answer the client needs: the owner switch AND the
     // user's own preference must both be on.
-    return ok({ adBreak, enabled, allowed: enabled && prefs.sponsored_ads !== false });
+    return ok(
+      { adBreak, enabled, allowed: enabled && prefs.sponsored_ads !== false },
+      { headers: { 'cache-control': 'no-store' } },
+    );
   });
 }
 

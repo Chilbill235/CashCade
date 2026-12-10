@@ -139,7 +139,7 @@ function bumpOffersShown() {
  */
 export function SponsoredBreak() {
   const pathname = usePathname();
-  const { toast, refresh } = useLive();
+  const { toast, refresh, ads, refreshAds } = useLive();
   const [mounted, setMounted] = useState(false);
   const [open, setOpen] = useState(false);
   const [phase, setPhase] = useState<Phase>('idle');
@@ -151,36 +151,25 @@ export function SponsoredBreak() {
   const [required, setRequired] = useState(REQUIRED_SECONDS);
   const [paused, setPaused] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [adsEnabled, setAdsEnabled] = useState(true);
   const [intervalMs, setIntervalMs] = useState(DEFAULT_INTERVAL_MS);
   const [availableCents, setAvailableCents] = useState(0);
   const [offerVisible, setOfferVisible] = useState(false);
   const openRef = useRef(false);
   const excluded = EXCLUDED.some((path) => pathname.startsWith(path));
+  // The resolved switch from the provider: owner setting AND this account's
+  // preference. Unknown until the first `/api/ads` answer arrives.
+  const allowed = ads?.allowed ?? false;
 
   useEffect(() => setMounted(true), []);
 
-  // `/api/ads` answers both switches at once: the owner's site-wide pause and
-  // the user's own preference. Reading it once per mount is enough — either one
-  // being off stops the five-minute cadence from the next page load.
+  // The switches arrive live from the provider. Reading them once per mount was
+  // why turning ads off in Settings only took effect after a page reload.
   useEffect(() => {
-    let active = true;
-    fetch('/api/ads', { cache: 'no-store' })
-      .then((response) => (response.ok ? response.json() : null))
-      .then((data) => {
-        if (!active || !data) return;
-        setAdsEnabled(Boolean(data.allowed));
-        setAvailableCents(Number(data.adBreak?.rewardCents ?? 0));
-        const interval = Number(data.adBreak?.intervalMs ?? 0);
-        const gap = Number.isFinite(interval) && interval >= 60_000 ? interval : DEFAULT_INTERVAL_MS;
-        setIntervalMs(gap);
-        if (!readNextAt()) writeNextAt(Date.now() + gap);
-      })
-      .catch(() => undefined);
-    return () => {
-      active = false;
-    };
-  }, []);
+    if (!ads) return;
+    const interval = Number(ads.adBreak?.intervalMs ?? 0);
+    setIntervalMs(Number.isFinite(interval) && interval >= 60_000 ? interval : DEFAULT_INTERVAL_MS);
+    setAvailableCents(ads.allowed ? Number(ads.adBreak?.rewardCents ?? 0) : 0);
+  }, [ads]);
 
   const close = useCallback(() => {
     openRef.current = false;
@@ -198,6 +187,23 @@ export function SponsoredBreak() {
     setOfferVisible(false);
     writeNextAt(Date.now() + intervalMs);
   }, [intervalMs]);
+
+  // Turning ads off lands here immediately: a waiting card disappears and an
+  // open break closes, with no reload and no need to reopen the app. Flipping
+  // them back on makes the offer eligible right away instead of waiting out the
+  // gap that was written while they were off.
+  const adsWereAllowed = useRef<boolean | null>(null);
+  useEffect(() => {
+    if (!ads) return;
+    const previous = adsWereAllowed.current;
+    adsWereAllowed.current = ads.allowed;
+    if (!ads.allowed) {
+      setOfferVisible(false);
+      if (openRef.current) close();
+      return;
+    }
+    if (previous === false) writeNextAt(Date.now() - 1);
+  }, [ads, close]);
 
   const openBreak = useCallback(async () => {
     if (openRef.current) return;
@@ -236,7 +242,7 @@ export function SponsoredBreak() {
   // Scheduling: once the interval has passed and the reward is still unclaimed,
   // surface a non-blocking corner card. Nothing opens by itself.
   useEffect(() => {
-    if (excluded || !adsEnabled || availableCents <= 0) return;
+    if (excluded || !allowed || availableCents <= 0) return;
     if (!readNextAt()) writeNextAt(Date.now() + intervalMs);
     const timer = window.setInterval(() => {
       if (document.visibilityState !== 'visible' || openRef.current) return;
@@ -251,7 +257,7 @@ export function SponsoredBreak() {
       }
     }, 5_000);
     return () => window.clearInterval(timer);
-  }, [adsEnabled, availableCents, excluded, intervalMs]);
+  }, [allowed, availableCents, excluded, intervalMs]);
 
   // Count only visible time: a hidden tab pauses the break instead of banking it.
   useEffect(() => {
@@ -328,6 +334,9 @@ export function SponsoredBreak() {
         setOfferVisible(false);
         toast(`${formatCents(cents)} added — thanks for watching.`, 'success', 'Sponsored break');
         void refresh();
+        // Re-read the resolved ad state so the card does not offer a second
+        // reward the server would refuse today.
+        void refreshAds();
       }
       window.setTimeout(close, 1_600);
     } catch (err) {
@@ -358,7 +367,7 @@ export function SponsoredBreak() {
   return (
     <>
       {/* Non-blocking offer: a small corner card, never a full-screen takeover. */}
-      {offerVisible && !open && adsEnabled && availableCents > 0 && (
+      {offerVisible && !open && allowed && availableCents > 0 && (
         <div className="fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom))] right-3 z-[60] w-[min(20rem,calc(100vw-1.5rem))] animate-pop-in rounded-2xl border border-mint-400/25 bg-ink-900/95 p-3 shadow-[0_24px_60px_-24px_rgba(0,0,0,0.95)] ring-1 ring-black/40 sm:bottom-6 sm:right-6">
           <div className="flex items-start gap-2.5">
             <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-mint-400/15 text-mint-300">

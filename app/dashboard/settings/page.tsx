@@ -105,7 +105,7 @@ function Toggle({
 
 export default function SettingsPage() {
   const router = useRouter();
-  const { snapshot, refresh, toast } = useLive();
+  const { snapshot, refresh, refreshAds, toast } = useLive();
   const [tab, setTab] = useState<Tab>('profile');
   const [prefs, setPrefs] = useState<Prefs | null>(null);
   const [account, setAccount] = useState({ username: snapshot.account.username, country: snapshot.account.country ?? '' });
@@ -177,6 +177,9 @@ export default function SettingsPage() {
       return;
     }
     await refresh();
+    // The sponsored-break switch drives live ad surfaces; pull the resolved
+    // state so they change on this tab instantly instead of on the next event.
+    if (key === 'sponsoredAds') void refreshAds();
   }
 
   async function saveProfile() {

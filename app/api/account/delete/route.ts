@@ -1,7 +1,7 @@
 import bcrypt from 'bcryptjs';
 import { z } from 'zod';
 import { handler, ok, readJson, assertSameOrigin, HttpError, clientIp, userAgent } from '@/lib/api';
-import { requireAccount, logAudit, revokeCurrentSession } from '@/lib/auth';
+import { requireAccount, logAudit, revokeCurrentSession, deleteSessions } from '@/lib/auth';
 import { one, query } from '@/lib/db';
 import { rateLimit } from '@/lib/rate-limit';
 
@@ -37,7 +37,12 @@ export async function POST(req: Request) {
     }
 
     await query(`update accounts set status = 'closed', updated_at = now() where id = $1`, [account.id]);
-    await query(`update sessions set revoked_at = now() where account_id = $1`, [account.id]);
+    // Every session row is deleted (not flagged) so the closed account leaves no
+    // live-looking session behind in Neon, and no device keeps its push channel.
+    await deleteSessions(account.id);
+    await query(`delete from push_subscriptions where account_id = $1`, [account.id]).catch(
+      () => undefined,
+    );
     await logAudit(account.id, 'account_closed', {
       ip: clientIp(req),
       userAgent: userAgent(req),

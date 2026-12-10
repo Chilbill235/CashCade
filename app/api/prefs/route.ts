@@ -65,7 +65,7 @@ export async function PATCH(req: Request) {
         [account.id, value],
       );
     }
-    await publish(account.id, 'prefs_updated', {});
+    await publish(account.id, 'prefs_updated', { changed: Object.keys(body) });
     return ok({ ok: true });
   });
 }

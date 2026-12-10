@@ -27,10 +27,14 @@ const client = new pg.Client({ connectionString });
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 async function deliver(accountId, cursor) {
-  // Same query the SSE route runs on every loop.
+  // Same query the SSE route runs on every loop, including site-wide events
+  // (account_id is null), which every stream must receive.
   return (
     await client.query(
-      `select id::float8 as id, type, payload from events where account_id = $1 and id > $2 order by id asc limit 30`,
+      `select id::float8 as id, type, payload
+         from events
+        where (account_id = $1 or account_id is null) and id > $2
+        order by id asc limit 30`,
       [accountId, cursor],
     )
   ).rows;
@@ -50,7 +54,10 @@ try {
 
   const cursor = Number(
     (
-      await client.query(`select coalesce(max(id), 0)::float8 as id from events where account_id = $1`, [owner])
+      await client.query(
+        `select coalesce(max(id), 0)::float8 as id from events where account_id = $1 or account_id is null`,
+        [owner],
+      )
     ).rows[0].id,
   );
 
@@ -66,10 +73,10 @@ try {
   console.log('PASS account_status event delivered after the cursor');
 
   const advanced = Number(delivered[0].id);
-  const replay = await client.query(`select count(*)::int as n from events where account_id = $1 and id > $2`, [
-    owner,
-    advanced,
-  ]);
+  const replay = await client.query(
+    `select count(*)::int as n from events where (account_id = $1 or account_id is null) and id > $2`,
+    [owner, advanced],
+  );
   assert.equal(replay.rows[0].n, 0, 'advancing the cursor must not replay the event');
   console.log('PASS cursor advance does not replay');
 
@@ -95,6 +102,22 @@ try {
   assert.equal(afterAdvance.length, 1, 'the next event after the cursor must be delivered');
   assert.equal(afterAdvance[0].type, 'account_role');
   console.log('PASS stream resumes with new events after the cursor');
+
+  // The owner's ad kill switch is published with no account id; it must reach
+  // every stream, including an account that did not publish it.
+  const beforeGlobal = Number(afterAdvance[0].id);
+  await client.query(
+    `insert into events (account_id, type, payload) values (null, 'ads_updated', '{"enabled":false}'::jsonb)`,
+  );
+  const globalForOwner = await deliver(owner, beforeGlobal);
+  assert.equal(globalForOwner.length, 1, 'a site-wide event must reach the owner stream');
+  assert.equal(globalForOwner[0].type, 'ads_updated');
+  if (other) {
+    const globalForOther = await deliver(other, beforeGlobal);
+    assert.equal(globalForOther.length, 1, 'a site-wide event must reach other accounts too');
+    assert.equal(globalForOther[0].type, 'ads_updated');
+  }
+  console.log('PASS site-wide events reach every account stream');
 
   console.log('All live event checks passed.');
 } catch (error) {

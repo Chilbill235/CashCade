@@ -25,10 +25,12 @@ export async function publish(accountId: string | null, type: string, payload: R
 }
 
 export async function eventsSince(accountId: string, afterId: number, limit = 30): Promise<LiveEvent[]> {
+  // Account-less rows are site-wide broadcasts (the owner's ad kill switch), so
+  // every signed-in stream must see them as well as its own events.
   const rows = await query<any>(
     `select id::float8 as id, type, payload, created_at
        from events
-      where account_id = $1 and id > $2
+      where (account_id = $1 or account_id is null) and id > $2
       order by id asc
       limit $3`,
     [accountId, afterId, limit],
@@ -43,7 +45,7 @@ export async function eventsSince(accountId: string, afterId: number, limit = 30
 
 export async function latestEventId(accountId: string): Promise<number> {
   const row = await one<{ id: number | null }>(
-    `select max(id)::float8 as id from events where account_id = $1`,
+    `select max(id)::float8 as id from events where account_id = $1 or account_id is null`,
     [accountId],
   );
   return Number(row?.id ?? 0);

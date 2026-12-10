@@ -11,12 +11,30 @@ import type { WalletSnapshot } from '@/lib/types';
 type Tone = 'success' | 'error' | 'info';
 type Toast = { id: number; title?: string; message: string; tone: Tone; url?: string };
 
+/**
+ * Both ad switches, resolved server-side: `allowed` is the owner's site-wide
+ * setting AND this account's own preference. Every ad surface reads it from
+ * here so turning ads off (or back on) applies live, in every open tab.
+ */
+export type LiveAds = {
+  allowed: boolean;
+  enabled: boolean;
+  adBreak: {
+    requiredSeconds: number;
+    rewardCents: number;
+    claimedToday: boolean;
+    intervalMs: number;
+  } | null;
+};
+
 type LiveContextValue = {
   snapshot: WalletSnapshot;
   tick: number;
   connected: boolean;
   lastEventAt: string | null;
+  ads: LiveAds | null;
   refresh: () => Promise<void>;
+  refreshAds: () => Promise<void>;
   toast: (message: string, tone?: Tone, title?: string, url?: string, toastKey?: string) => void;
 };
 
@@ -59,6 +77,12 @@ export function LiveProvider({ initial, children }: { initial: WalletSnapshot; c
   const [toasts, setToasts] = useState<Toast[]>([]);
   const refreshTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const inFlight = useRef(false);
+  // A refresh requested while one is still running used to be dropped, so an
+  // event that arrived mid-fetch was never reflected. Queue it instead.
+  const refreshQueued = useRef(false);
+  const [ads, setAds] = useState<LiveAds | null>(null);
+  const adsInFlight = useRef(false);
+  const adsQueued = useRef(false);
   const recentToastKeys = useRef(new Map<string, number>());
   // Remembers the last account state so a restore can be announced differently
   // from an initial "everything is fine" snapshot.
@@ -84,8 +108,11 @@ export function LiveProvider({ initial, children }: { initial: WalletSnapshot; c
     setTimeout(() => setToasts((prev) => prev.filter((toast) => toast.id !== id)), tone === 'error' ? 8000 : 6000);
   }, []);
 
-  const refresh = useCallback(async () => {
-    if (inFlight.current) return;
+  const refresh = useCallback(async function run(): Promise<void> {
+    if (inFlight.current) {
+      refreshQueued.current = true;
+      return;
+    }
     inFlight.current = true;
     try {
       const response = await fetch('/api/wallet', { cache: 'no-store' });
@@ -98,6 +125,48 @@ export function LiveProvider({ initial, children }: { initial: WalletSnapshot; c
       /* offline */
     } finally {
       inFlight.current = false;
+      if (refreshQueued.current) {
+        refreshQueued.current = false;
+        void run();
+      }
+    }
+  }, []);
+
+  /**
+   * Ad state is shared through the context so the break card, an already-open
+   * break and the page ad scripts all follow the owner switch and this
+   * account's own preference live, without a reload.
+   */
+  const refreshAds = useCallback(async function run(): Promise<void> {
+    if (adsInFlight.current) {
+      adsQueued.current = true;
+      return;
+    }
+    adsInFlight.current = true;
+    try {
+      const response = await fetch('/api/ads', { cache: 'no-store' });
+      if (!response.ok) {
+        setAds({ allowed: false, enabled: false, adBreak: null });
+        return;
+      }
+      const data = (await response.json()) as {
+        allowed?: boolean;
+        enabled?: boolean;
+        adBreak?: LiveAds['adBreak'];
+      };
+      setAds({
+        allowed: Boolean(data.allowed),
+        enabled: Boolean(data.enabled),
+        adBreak: data.adBreak ?? null,
+      });
+    } catch {
+      /* offline: keep the last known ad state */
+    } finally {
+      adsInFlight.current = false;
+      if (adsQueued.current) {
+        adsQueued.current = false;
+        void run();
+      }
     }
   }, []);
 
@@ -221,6 +290,20 @@ export function LiveProvider({ initial, children }: { initial: WalletSnapshot; c
             return;
           }
 
+          if (payload.type === 'ads_updated' || payload.type === 'prefs_updated') {
+            // The owner's kill switch (a site-wide event) or this account's own
+            // preference changed somewhere. Apply it on the spot.
+            void refreshAds();
+            if (payload.type === 'prefs_updated') scheduleRefresh();
+            return;
+          }
+
+          if (payload.type === 'sessions_revoked') {
+            // This browser may be one of the sessions that was just deleted.
+            window.dispatchEvent(new CustomEvent('cashcade:sessions-changed'));
+            return;
+          }
+
           if (payload.type === 'admin_users_changed') {
             // Another moderator changed an account: the open console refetches
             // its user list instead of showing stale statuses.
@@ -283,7 +366,7 @@ export function LiveProvider({ initial, children }: { initial: WalletSnapshot; c
       document.removeEventListener('visibilitychange', onVisible);
       if (refreshTimer.current) clearTimeout(refreshTimer.current);
     };
-  }, [goSuspended, pushToast, refresh, router, scheduleRefresh]);
+  }, [goSuspended, pushToast, refresh, refreshAds, router, scheduleRefresh]);
 
   // Cheap fallback watchdog for a dropped event stream: status changes must
   // still kick a banned/frozen or demoted session without a manual reload.
@@ -295,7 +378,17 @@ export function LiveProvider({ initial, children }: { initial: WalletSnapshot; c
         const response = await fetch('/api/auth/session', { cache: 'no-store' });
         if (!response.ok) return;
         const data = await response.json().catch(() => null);
-        if (stopped || !data?.authenticated || !data.account) return;
+        if (stopped) return;
+        if (!data?.authenticated) {
+          // Signed out somewhere else — logout, session revoke, ban or expiry.
+          // The cookie is already dead, so this shell can only show stale data
+          // and failing requests. Leave it now instead of on the next click.
+          if (window.location.pathname.startsWith('/dashboard') || window.location.pathname.startsWith('/watch')) {
+            window.location.replace('/login');
+          }
+          return;
+        }
+        if (!data.account) return;
         const status = String(data.account.status ?? '');
         if (status === 'banned') {
           goSuspended('?state=banned');
@@ -315,9 +408,14 @@ export function LiveProvider({ initial, children }: { initial: WalletSnapshot; c
       }
     };
     const timer = setInterval(check, 12_000);
+    // A revoke in another tab publishes `sessions_revoked`; re-check on the spot
+    // instead of waiting up to 12s on a cookie that is already gone.
+    const onSessions = () => void check();
+    window.addEventListener('cashcade:sessions-changed', onSessions);
     return () => {
       stopped = true;
       clearInterval(timer);
+      window.removeEventListener('cashcade:sessions-changed', onSessions);
     };
   }, [goSuspended, scheduleRefresh, snapshot.account.status]);
 
@@ -503,9 +601,15 @@ export function LiveProvider({ initial, children }: { initial: WalletSnapshot; c
     return () => navigator.serviceWorker.removeEventListener('message', handler);
   }, [refresh]);
 
+  // Load the ad switches once; `ads_updated` and `prefs_updated` keep them in
+  // sync from then on.
+  useEffect(() => {
+    void refreshAds();
+  }, [refreshAds]);
+
   const value = useMemo<LiveContextValue>(
-    () => ({ snapshot, tick, connected, lastEventAt, refresh, toast: pushToast }),
-    [snapshot, tick, connected, lastEventAt, refresh, pushToast],
+    () => ({ snapshot, tick, connected, lastEventAt, ads, refresh, refreshAds, toast: pushToast }),
+    [snapshot, tick, connected, lastEventAt, ads, refresh, refreshAds, pushToast],
   );
 
   // Toasts sit above every modal layer (sheet 70, palette 80, sponsored break

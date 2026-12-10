@@ -607,6 +607,43 @@ export async function requireOwner(): Promise<Account> {
 }
 
 /**
+ * Deletes session rows outright instead of flagging `revoked_at`.
+ *
+ * A flagged row still sits in Neon and keeps a device listed as a session, which
+ * is why "revoke" looked like it did nothing. Everything tied to each deleted
+ * session — its device's push subscriptions — is removed in the same call, so a
+ * signed-out browser stops receiving offers, payout alerts and sign-in prompts.
+ * Pending sign-in approvals that pointed at the session are handled by the
+ * `on delete set null` foreign key.
+ *
+ * Pass `exceptTokenHash` to sign out every other device, or `sessionId` to end
+ * one specific session.
+ */
+export async function deleteSessions(
+  accountId: string,
+  options: { exceptTokenHash?: string | null; sessionId?: string | null } = {},
+): Promise<{ deleted: number; deviceIds: string[] }> {
+  const rows = await query<{ device_id: string | null }>(
+    `delete from sessions
+      where account_id = $1
+        and ($2::text is null or token_hash <> $2)
+        and ($3::uuid is null or id = $3)
+      returning device_id`,
+    [accountId, options.exceptTokenHash ?? null, options.sessionId ?? null],
+  );
+  const deviceIds = Array.from(
+    new Set(rows.map((row) => row.device_id).filter((id): id is string => Boolean(id))),
+  );
+  if (deviceIds.length) {
+    await query(
+      `delete from push_subscriptions where account_id = $1 and device_id = any($2::text[])`,
+      [accountId, deviceIds],
+    ).catch(() => undefined);
+  }
+  return { deleted: rows.length, deviceIds };
+}
+
+/**
  * Ends this browser's session for real: the row is deleted from Postgres (not
  * just flagged), the device's push subscription is dropped so a signed-out
  * browser stops receiving offers, payout alerts and sign-in approvals, and the
@@ -690,7 +727,7 @@ export async function changePassword(accountId: string, currentPassword: string,
     accountId,
     hash,
   ]);
-  await query(`update sessions set revoked_at = now() where account_id = $1`, [accountId]);
+  await deleteSessions(accountId);
   await notify({
     accountId,
     type: 'login',

@@ -3,7 +3,7 @@ import { HttpError } from './api';
 import type { Account } from './auth';
 import { creditAccount } from './wallet';
 import { notify } from './notify';
-import { logAudit } from './auth';
+import { deleteSessions, logAudit } from './auth';
 import { clearIpBanCache } from './moderation';
 import { publish } from './realtime';
 import { banAccountDevices, unbanAccountDevices } from './device';
@@ -486,12 +486,11 @@ export async function runAdminAction(admin: Account, input: AdminActionInput) {
 
       if (next === 'banned') {
         // A ban must end every live session immediately, otherwise a banned tab
-        // keeps its cookie until expiry. Device bans are only created for a
-        // permanent ban: a temporary one would leave permanent device blocks
-        // behind after it lifts.
-        await query(`update sessions set revoked_at = now() where account_id = $1 and revoked_at is null`, [
-          target.id,
-        ]).catch(() => undefined);
+        // keeps its cookie until expiry. The rows are deleted so nothing live is
+        // left in Neon; the account_status event below moves an open tab to the
+        // suspended screen. Device bans are only created for a permanent ban: a
+        // temporary one would leave permanent device blocks behind after it lifts.
+        await deleteSessions(target.id).catch(() => undefined);
         if (!until) {
           await banAccountDevices(target.id, admin.id, reason ?? 'Account ban');
         }
@@ -565,18 +564,17 @@ export async function runAdminAction(admin: Account, input: AdminActionInput) {
     case 'revoke_sessions': {
       const target = await requireTargetAccount(input.accountId);
       assertOwnerProtected(admin, target);
-      const rows = await query<{ id: string }>(
-        `update sessions set revoked_at = now()
-          where account_id = $1 and revoked_at is null returning id`,
-        [target.id],
-      );
+      const removed = await deleteSessions(target.id);
+      if (removed.deleted > 0) {
+        await publish(target.id, 'sessions_revoked', { deleted: removed.deleted, by: 'admin' });
+      }
       await writeModAction({
         admin,
         targetId: target.id,
         action: 'revoke_sessions',
-        meta: { revoked: rows.length },
+        meta: { revoked: removed.deleted },
       });
-      return { ok: true, revoked: rows.length };
+      return { ok: true, revoked: removed.deleted };
     }
 
     case 'credit': {
@@ -723,12 +721,20 @@ export async function runAdminAction(admin: Account, input: AdminActionInput) {
       // Kill the blocked browser's live session and push subscription now.
       // Leaving the session alive made /login redirect straight into the
       // dashboard, which then bounced between "banned" and "unbanned" screens.
-      await query(
-        `update sessions set revoked_at = now()
-          where revoked_at is null
-            and (device_id = $1 or ($2::text is not null and fingerprint = $2))`,
+      // Delete the blocked browser's sessions outright and tell the open tab, so
+      // the block lands immediately and no live-looking row is left in Neon.
+      const killed = await query<{ account_id: string }>(
+        `delete from sessions
+          where device_id = $1 or ($2::text is not null and fingerprint = $2)
+          returning account_id`,
         [deviceId, fingerprint],
-      ).catch((error) => console.warn('[admin] device session revoke failed', error));
+      ).catch((error) => {
+        console.warn('[admin] device session delete failed', error);
+        return [] as Array<{ account_id: string }>;
+      });
+      for (const accountId of new Set(killed.map((row) => row.account_id))) {
+        await publish(accountId, 'sessions_revoked', { deleted: 1, device: true });
+      }
       await query(`delete from push_subscriptions where device_id = $1`, [deviceId]).catch(
         () => undefined,
       );

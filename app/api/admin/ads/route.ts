@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { handler, ok, readJson, assertSameOrigin, clientIp, userAgent } from '@/lib/api';
 import { logAudit, requireOwner } from '@/lib/auth';
 import { getAdsSettings, updateAdsSettings } from '@/lib/settings';
+import { publish } from '@/lib/realtime';
 
 export const dynamic = 'force-dynamic';
 
@@ -34,6 +35,11 @@ export async function POST(req: Request) {
     const owner = await requireOwner();
     const patch = schema.parse(await readJson(req));
     const next = await updateAdsSettings(patch);
+    if (patch.enabled !== undefined) {
+      // Account-less event: every open dashboard drops or restores its ad
+      // surfaces immediately instead of waiting for a reload.
+      await publish(null, 'ads_updated', { enabled: next.enabled });
+    }
     await logAudit(owner.id, 'ads_settings_updated', {
       ip: clientIp(req),
       userAgent: userAgent(req),
