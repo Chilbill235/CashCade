@@ -21,8 +21,18 @@ export function appBaseUrl() {
   return (process.env.APP_URL || 'http://localhost:3000').replace(/\/$/, '');
 }
 
+/**
+ * Where the Google OAuth round trip happens. Defaults to APP_URL; set AUTH_URL
+ * when sign-in lives on its own host (e.g. https://auth.cashcade.gg) while the
+ * dashboard stays on the main domain. The redirect URI in Google Cloud must
+ * match this exactly.
+ */
+export function authBaseUrl() {
+  return (process.env.AUTH_URL || appBaseUrl()).replace(/\/$/, '');
+}
+
 export function googleRedirectUri() {
-  return `${appBaseUrl()}/api/auth/google/callback`;
+  return `${authBaseUrl()}/api/auth/google/callback`;
 }
 
 export function googleAuthUrl(state: string) {

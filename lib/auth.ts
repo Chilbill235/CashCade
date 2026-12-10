@@ -252,6 +252,21 @@ export async function createSession(
   return { token, sessionId: rows[0].id, expiresAt };
 }
 
+/**
+ * Optional shared parent domain for auth cookies, e.g. `.cashcade.gg`.
+ *
+ * A dedicated sign-in host (auth.cashcade.gg) can only hand a session to the
+ * main site when the cookie is scoped to the parent domain. Browsers refuse a
+ * shared domain for public suffixes, so this works on a real domain only — not
+ * on `*.vercel.app`, which is on the public suffix list.
+ */
+export function sessionCookieDomain(): string | undefined {
+  const raw = (process.env.SESSION_COOKIE_DOMAIN ?? '').trim();
+  if (!raw) return undefined;
+  if (!raw.includes('.')) return undefined;
+  return raw.startsWith('.') ? raw : `.${raw}`;
+}
+
 export async function setSessionCookie(token: string, expiresAt: Date) {
   const store = await cookies();
   store.set({
@@ -261,6 +276,7 @@ export async function setSessionCookie(token: string, expiresAt: Date) {
     sameSite: 'lax',
     secure: process.env.NODE_ENV === 'production',
     path: '/',
+    domain: sessionCookieDomain(),
     expires: expiresAt,
   });
 }
@@ -274,6 +290,7 @@ export async function clearSessionCookie() {
     sameSite: 'lax',
     secure: process.env.NODE_ENV === 'production',
     path: '/',
+    domain: sessionCookieDomain(),
     // Both forms are set: some browsers and proxies honour Expires but ignore
     // maxAge, and an uncleared cookie is a session that never ends.
     maxAge: 0,

@@ -1,5 +1,5 @@
 import webpush from 'web-push';
-import { createHash } from 'node:crypto';
+import { createECDH, createHash } from 'node:crypto';
 import { query } from './db';
 
 export type PushAction = { action: string; title: string };
@@ -58,17 +58,90 @@ export type PushTargeting = {
 };
 
 let vapidConfigured = false;
+let keyPairState: 'ok' | 'mismatch' | 'invalid' | null = null;
+
+function decodeBase64Url(value: string): Buffer {
+  return Buffer.from(value.replace(/-/g, '+').replace(/_/g, '/'), 'base64');
+}
+
+function encodeBase64Url(buffer: Buffer): string {
+  return buffer.toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+/**
+ * The public key that belongs to VAPID_PRIVATE_KEY. Push services sign-check
+ * this against the subscription's key, so a mismatch rejects every send with
+ * 400/401/403 — the "[push] delivery failed 400" loop in the logs. Checking it
+ * here turns that into one clear message instead of an unreadable wall.
+ */
+function derivedPublicKey(): string | null {
+  const priv = (process.env.VAPID_PRIVATE_KEY ?? '').trim();
+  if (!priv) return null;
+  try {
+    const ecdh = createECDH('prime256v1');
+    ecdh.setPrivateKey(decodeBase64Url(priv));
+    return encodeBase64Url(ecdh.getPublicKey());
+  } catch {
+    return null;
+  }
+}
+
+/** A bare email is not a valid VAPID subject; Apple rejects the JWT for it. */
+export function vapidSubject(): string {
+  const raw = (process.env.VAPID_SUBJECT ?? '').trim();
+  if (/^(mailto:[^@\s]+@[^@\s]+$|https:\/\/)/i.test(raw)) return raw;
+  if (/^[^@:\s]+@[^@\s]+$/.test(raw)) return `mailto:${raw}`;
+  return 'mailto:hello@cashcade.gg';
+}
+
+function keyPairStatus(): 'ok' | 'mismatch' | 'invalid' | 'unknown' {
+  const pub = (process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY ?? '').trim();
+  const priv = (process.env.VAPID_PRIVATE_KEY ?? '').trim();
+  if (!pub || !priv) return 'unknown';
+  if (keyPairState) return keyPairState;
+  const derived = derivedPublicKey();
+  if (!derived) {
+    keyPairState = 'invalid';
+    return keyPairState;
+  }
+  keyPairState = derived === pub.replace(/=+$/, '') ? 'ok' : 'mismatch';
+  return keyPairState;
+}
 
 export function pushConfigured(): boolean {
-  return Boolean(process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY && process.env.VAPID_PRIVATE_KEY);
+  if (!process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY || !process.env.VAPID_PRIVATE_KEY) return false;
+  // A key pair that does not match can never deliver; report it as unconfigured
+  // so the UI does not promise notifications the browser will reject.
+  const state = keyPairStatus();
+  return state !== 'mismatch' && state !== 'invalid';
+}
+
+/** Exposed by /api/health so a bad deployment is visible without reading logs. */
+export function pushDiagnostics() {
+  return {
+    configured: pushConfigured(),
+    keyPair: keyPairStatus(),
+    // Deliberately a boolean: /api/health is public and must not print the
+    // support address configured in VAPID_SUBJECT.
+    subjectValid: /^(mailto:\S+@\S+|https:\/\/\S+)$/i.test((process.env.VAPID_SUBJECT ?? '').trim()),
+  };
 }
 
 function ensureVapid(): boolean {
-  if (!pushConfigured()) return false;
+  if (!pushConfigured()) {
+    if (keyPairStatus() === 'mismatch') {
+      console.error(
+        '[push] VAPID key pair mismatch: VAPID_PRIVATE_KEY does not match NEXT_PUBLIC_VAPID_PUBLIC_KEY. Every send would be rejected. Run `npm run vapid` and set BOTH values (the public one must be present at build time), then redeploy.',
+      );
+    } else if (keyPairStatus() === 'invalid') {
+      console.error('[push] VAPID_PRIVATE_KEY is not a valid P-256 private key; delivery disabled.');
+    }
+    return false;
+  }
   if (!vapidConfigured) {
     try {
       webpush.setVapidDetails(
-        process.env.VAPID_SUBJECT || 'mailto:hello@cashcade.gg',
+        vapidSubject(),
         process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY!,
         process.env.VAPID_PRIVATE_KEY!,
       );
@@ -317,10 +390,33 @@ export async function sendPushToAccount(
           await query(`delete from push_subscriptions where endpoint = $1`, [sub.endpoint]).catch(() => undefined);
           if (!options.skipLog) await logDelivery(accountId, sub.endpoint, payload, 'expired', result.status);
         } else {
+          // A rejected VAPID JWT (BadJwtToken / Unauthorized / MismatchSenderId)
+          // means this subscription can never receive anything again. Drop it
+          // instead of failing the same way on every notification, and record
+          // the provider's own reason so the next incident is diagnosable.
+          const unusable =
+            result.status === 401 ||
+            result.status === 403 ||
+            (result.status === 400 &&
+              /BadJwtToken|VapidPkHashMismatch|MismatchSenderId|Unauthorized|BadWebPushRequest/i.test(
+                String(result.message ?? ''),
+              ));
+          if (unusable) {
+            await query(`delete from push_subscriptions where endpoint = $1`, [sub.endpoint]).catch(() => undefined);
+            if (!options.skipLog) {
+              await logDelivery(accountId, sub.endpoint, payload, 'expired', result.status, result.message);
+            }
+            console.warn(
+              `[push] dropped unusable subscription (${result.status || 'no status'}): ${String(result.message ?? '').slice(0, 200)}`,
+            );
+            return;
+          }
           if (!options.skipLog) {
             await logDelivery(accountId, sub.endpoint, payload, 'failed', result.status, result.message);
           }
-          console.warn('[push] delivery failed', result.status || result.message);
+          console.warn(
+            `[push] delivery failed ${result.status || ''} ${String(result.message ?? '').slice(0, 200)}`.trim(),
+          );
         }
       }
     }),

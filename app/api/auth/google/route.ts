@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { cookies } from 'next/headers';
 import { NextResponse, type NextRequest } from 'next/server';
+import { sessionCookieDomain } from '@/lib/auth';
 import {
   GOOGLE_DEVICE_COOKIE,
   GOOGLE_NEXT_COOKIE,
@@ -26,9 +27,12 @@ export async function GET(req: NextRequest) {
   const fingerprint = (req.nextUrl.searchParams.get('fingerprint') ?? '').trim().slice(0, 500);
   const store = await cookies();
   const secure = process.env.NODE_ENV === 'production';
+  // Same domain as the session cookie: when the OAuth hop runs on an auth
+  // subdomain, the callback on the main domain still has to read this state.
+  const domain = sessionCookieDomain();
 
-  store.set({ name: GOOGLE_STATE_COOKIE, value: state, httpOnly: true, sameSite: 'lax', secure, path: '/', maxAge: 600 });
-  store.set({ name: GOOGLE_NEXT_COOKIE, value: next, httpOnly: true, sameSite: 'lax', secure, path: '/', maxAge: 600 });
+  store.set({ name: GOOGLE_STATE_COOKIE, value: state, httpOnly: true, sameSite: 'lax', secure, path: '/', domain, maxAge: 600 });
+  store.set({ name: GOOGLE_NEXT_COOKIE, value: next, httpOnly: true, sameSite: 'lax', secure, path: '/', domain, maxAge: 600 });
   if (deviceId) {
     store.set({
       name: GOOGLE_DEVICE_COOKIE,
@@ -37,6 +41,7 @@ export async function GET(req: NextRequest) {
       sameSite: 'lax',
       secure,
       path: '/',
+      domain,
       maxAge: 600,
     });
   }

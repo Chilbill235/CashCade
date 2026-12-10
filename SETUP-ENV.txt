@@ -314,8 +314,72 @@ Do these in the NOWPayments dashboard (account.nowpayments.io):
 --------------------------------
    1. npm run vapid
    2. Copy the output into NEXT_PUBLIC_VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY.
-   3. Set VAPID_SUBJECT=mailto:you@yourdomain.com.
+      BOTH, from the SAME run. Mixing a public key from one run with a private
+      key from another is the cause of every "[push] delivery failed 400":
+      the push service rejects the VAPID JWT, and it happens on every send.
+   3. Set VAPID_SUBJECT=mailto:you@yourdomain.com (a bare email is normalized).
    4. Rebuild/redeploy (the public key is inlined at build time).
+
+   Health check for this specific failure:
+     https://YOUR_DOMAIN/api/health  ->  providers.pushKeyPair
+       "ok"        keys match, push can deliver
+       "mismatch"  private key does not belong to the public key: fix both
+                   values on Vercel from ONE `npm run vapid` output, redeploy,
+                   then open the site once so browsers re-subscribe
+       "unknown"   one of the two keys is missing
+   A subscription that the provider has rejected for a bad key is now deleted
+   automatically, and the real reason is written to push_deliveries.error.
+
+
+6b. SIGN-IN ON ITS OWN SUBDOMAIN (auth.yourdomain.com)
+-------------------------------------------------------
+Yes, this is supported, and it is the same pattern sites like
+`auth.example.com` use: one deployment answers on both hosts, and the session
+cookie is scoped to the parent domain so signing in on the auth host signs you
+into the main site.
+
+IMPORTANT LIMITATION: this does NOT work on `*.vercel.app`. Browsers treat
+vercel.app as a public suffix, so a cookie for `.vercel.app` is rejected and a
+cookie set by `auth.cash-cade.vercel.app` is not sent to
+`cash-cade.vercel.app`. You need a real domain (e.g. cashcade.gg) with a
+subdomain. On vercel.app, keep everything on the single project URL.
+
+Setup on a real domain:
+  1. Vercel -> Project -> Settings -> Domains: add BOTH
+       yourdomain.com            (main site)
+       auth.yourdomain.com       (same project)
+     Vercel prints the DNS records; add them at your registrar:
+       A     @      76.76.21.21
+       CNAME auth   cname.vercel-dns.com
+  2. Environment variables (Production + Preview), then REDEPLOY:
+       APP_URL               https://yourdomain.com
+       AUTH_URL              https://auth.yourdomain.com
+       SESSION_COOKIE_DOMAIN .yourdomain.com
+     AUTH_URL only changes where the Google round trip happens and which host
+     `/login` links may be built from; the dashboard stays on APP_URL.
+  3. Google Cloud -> Credentials -> your OAuth client -> Authorized redirect
+     URIs. Add the auth host EXACTLY as configured:
+       https://auth.yourdomain.com/api/auth/google/callback
+       https://yourdomain.com/api/auth/google/callback
+     (Keep the apex one until you are sure nothing links to it.)
+  4. Optional: make auth.yourdomain.com the sign-in entry point. Add a
+     redirect on the main domain's /login in vercel.json, or link to it from
+     the marketing pages. Sign-in then happens at:
+       https://auth.yourdomain.com/login
+  5. Verify:
+       - sign in on auth.yourdomain.com, then open yourdomain.com/dashboard:
+         you should already be signed in
+       - https://yourdomain.com/api/health still reports ok:true
+       - signing out on either host clears both (the cookie is shared)
+
+Security notes:
+  - SESSION_COOKIE_DOMAIN must start with a dot and must be the parent of BOTH
+    hosts (.yourdomain.com). Never set it to a public suffix such as .com or
+    .vercel.app.
+  - Set it in Production only if Preview uses the same domain shape; otherwise
+    previews keep host-only cookies (the default when the variable is unset).
+  - The cookie stays httpOnly + sameSite=lax + secure in production; scoping it
+    to the parent domain does not expose it to other domains.
 
 
 7. VERIFY EVERYTHING
@@ -402,6 +466,22 @@ Do these in the NOWPayments dashboard (account.nowpayments.io):
 
   Cron endpoints return 401
       CRON_SECRET is missing or different from the Vercel env value.
+
+  "[push] delivery failed 400" repeating on every sign-in
+      Three lines per login = one per subscribed device, all rejected for the
+      same reason: the VAPID key pair. NEXT_PUBLIC_VAPID_PUBLIC_KEY is baked in
+      at build time and VAPID_PRIVATE_KEY is read at runtime, so editing one on
+      Vercel without the other (or copying keys from two different
+      `npm run vapid` runs) makes every send fail. Check
+      https://YOUR_DOMAIN/api/health -> providers.pushKeyPair. If it says
+      "mismatch", run `npm run vapid` once, set BOTH values to that output,
+      redeploy, then visit the site so each browser re-subscribes. Rejected
+      subscriptions are now removed automatically instead of failing forever.
+
+  Sign-in on auth.yourdomain.com does not carry to yourdomain.com
+      SESSION_COOKIE_DOMAIN is missing or not the shared parent
+      (.yourdomain.com), or the deployment is on *.vercel.app — browsers reject
+      cookies scoped to vercel.app. See section 6b.
 
 
 9. APP INSTALL TRACKING (make the App Store offers verify)

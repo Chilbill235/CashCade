@@ -1,6 +1,6 @@
 import { query } from '@/lib/db';
 import { paymentsConfigured, demoPayoutsEnabled } from '@/lib/nowpayments';
-import { pushConfigured } from '@/lib/push';
+import { pushConfigured, pushDiagnostics } from '@/lib/push';
 
 export const dynamic = 'force-dynamic';
 
@@ -26,6 +26,9 @@ export async function GET() {
         nowpayments: paymentsConfigured(),
         demoPayouts: demoPayoutsEnabled(),
         push: pushConfigured(),
+        // keyPair: 'mismatch' explains every "[push] delivery failed 400/401"
+        // in the logs without needing to read them.
+        pushKeyPair: pushDiagnostics().keyPair,
       },
       time: new Date().toISOString(),
     },
