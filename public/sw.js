@@ -1,76 +1,13 @@
 /* Cashcade service worker: closed-browser push, deep links, badge, offline shell.
  *
- * It also loads the 5gvci/Monetag ad worker. That load is optional: it is
- * imported last and guarded, because ad blockers and flaky networks block that
- * host and an unguarded importScripts failure fails the whole worker install —
- * which used to take push, approvals and the offline shell down with it.
+ * No third-party ad worker is imported here any more. That worker registered its
+ * own push listener, so sponsored "notifications" and click/pop ads kept
+ * arriving even after the app was closed and even with sponsored breaks turned
+ * off in settings. Every notification this worker shows is now one of our own
+ * pushes, and the app's rewarded break is in-app only.
  */
-const VERSION = 'cashcade-v11';
+const VERSION = 'cashcade-v12';
 const SHELL = ['/offline', '/icon.svg', '/manifest.webmanifest'];
-
-// Ad notifications are gated by the same switch the site uses. The flag lives in
-// its own cache (never cleared by a version bump) so a cold worker start still
-// knows whether the Monetag ad worker may show anything.
-const FLAGS_CACHE = 'cashcade-flags';
-const ADS_FLAG_URL = '/__flags/ads-allowed';
-/** null until we have read the persisted flag. */
-let adsAllowed = null;
-
-async function readAdsFlag() {
-  try {
-    const cache = await caches.open(FLAGS_CACHE);
-    const stored = await cache.match(ADS_FLAG_URL);
-    if (!stored) return true;
-    return (await stored.text()) !== '0';
-  } catch (error) {
-    return true;
-  }
-}
-
-async function writeAdsFlag(allowed) {
-  try {
-    const cache = await caches.open(FLAGS_CACHE);
-    await cache.put(ADS_FLAG_URL, new Response(allowed ? '1' : '0'));
-  } catch (error) {
-    /* storage unavailable: the in-memory flag still applies this session */
-  }
-}
-
-readAdsFlag().then((value) => {
-  adsAllowed = value;
-});
-
-/**
- * Closes notifications the ad worker rendered. Our own notifications always
- * carry `data.kind`; an ad notification does not, so those are safe to remove.
- * A short grace period covers an ad that the other handler shows a moment after
- * this one starts.
- */
-async function closeAdNotifications(delay = 900) {
-  try {
-    await new Promise((resolve) => setTimeout(resolve, delay));
-    const list = await self.registration.getNotifications();
-    for (const notification of list) {
-      if (!notification.data || !notification.data.kind) {
-        try {
-          notification.close();
-        } catch (error) {
-          /* already gone */
-        }
-      }
-    }
-  } catch (error) {
-    /* getNotifications unsupported */
-  }
-}
-
-// The ad worker reads these the moment it is imported, so they are set up front,
-// before any listener is registered and long before the import at the bottom.
-self.options = {
-  domain: '5gvci.com',
-  zoneId: 11275968,
-};
-self.lary = '';
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -86,11 +23,8 @@ self.addEventListener('activate', (event) => {
   event.waitUntil(
     (async () => {
       const keys = await caches.keys();
-      // Keep the flags cache: deleting it reset "sponsored ads off" back to on
-      // after every worker update, which is exactly when ads reappeared.
-      await Promise.all(
-        keys.filter((key) => key !== VERSION && key !== FLAGS_CACHE).map((key) => caches.delete(key)),
-      );
+      // Also clears the old ad-flag cache from previous versions.
+      await Promise.all(keys.filter((key) => key !== VERSION).map((key) => caches.delete(key)));
       await self.clients.claim();
     })(),
   );
@@ -148,18 +82,6 @@ function notificationActions(raw, approvalId) {
 
 self.addEventListener('message', (event) => {
   if (event.data?.type === 'SET_BADGE') setBadge(Number(event.data.count) || 0);
-  if (event.data?.type === 'SET_ADS_ALLOWED') {
-    const allowed = Boolean(event.data.allowed);
-    adsAllowed = allowed;
-    event.waitUntil(
-      (async () => {
-        await writeAdsFlag(allowed);
-        // Turning ads off also clears an ad notification that is already on
-        // screen — that is the whole point of the switch.
-        if (!allowed) await closeAdNotifications(0);
-      })(),
-    );
-  }
 });
 
 self.addEventListener('fetch', (event) => {
@@ -212,29 +134,10 @@ self.addEventListener('push', (event) => {
   }
 
   // Every Cashcade push carries `kind`; approvals also carry approvalId and
-  // notificationId. Anything else is the ad worker's payload, so it is left to
-  // the ad worker's own listener instead of being rendered twice — once as a
-  // blank "Cashcade" notification and once as the ad.
+  // notificationId. Anything else is not ours (a stray or third-party payload)
+  // and is dropped, so it can never raise a "Cashcade" banner.
   const ours = Boolean(payload && (payload.kind || payload.approvalId || payload.notificationId));
-
-  // Our handler is registered before the ad worker is imported, so this stops
-  // the ad worker from stacking its own notification on top of an app alert
-  // (a sign-in approval must not arrive twice) — and, when ads are switched
-  // off, from showing a sponsored notification at all. It must run
-  // synchronously, before the early return for the ad worker's own payloads,
-  // because deferred work reaches the next listener too late.
-  if (typeof event.stopImmediatePropagation === 'function' && (ours || adsAllowed === false)) {
-    event.stopImmediatePropagation();
-  }
-
-  if (!ours) {
-    // An ad push: never rendered here. If ads are on, the ad worker's own
-    // listener shows it; if they are off, it was stopped just above.
-    if (adsAllowed === null) {
-      event.waitUntil(readAdsFlag().then((value) => (adsAllowed = value)));
-    }
-    return;
-  }
+  if (!ours) return;
 
   // Safari 18.4+ can hand a declarative message here with no data; fall back to
   // the notification it proposed instead of showing an empty one.
@@ -270,12 +173,6 @@ self.addEventListener('push', (event) => {
 
   event.waitUntil(
     (async () => {
-      // Resolve the ad flag for a worker that had not read it yet, and make sure
-      // a sponsored notification never survives when ads are off.
-      if (adsAllowed === null) adsAllowed = await readAdsFlag();
-      // Not awaited: the app notification must not wait on an ad cleanup pass.
-      if (adsAllowed === false) void closeAdNotifications(600);
-
       // Keep the app-icon badge honest even when no tab is open.
       if (Number.isFinite(Number(payload.badgeCount))) await setBadge(Number(payload.badgeCount));
       const clientList = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
@@ -479,14 +376,3 @@ self.addEventListener('pushsubscriptionchange', (event) => {
     })(),
   );
 });
-
-// Imported last on purpose. Everything this app needs is already registered
-// above, so a blocked host (ad blockers and some mobile networks block
-// 5gvci.com) or an offline device can no longer fail the install and kill push,
-// sign-in approvals and the offline shell. When the ad worker does load, it
-// runs alongside these handlers.
-try {
-  importScripts('https://5gvci.com/act/files/service-worker.min.js?r=sw');
-} catch (error) {
-  /* ad worker unavailable — app push is unaffected */
-}

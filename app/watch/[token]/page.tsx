@@ -8,7 +8,7 @@ import { findOffer } from '@/lib/offers/catalog';
 import { VideoWatch } from '@/components/video-watch';
 import { LiveProvider } from '@/components/live-provider';
 import { getWalletSnapshot } from '@/lib/wallet';
-import { formatCents } from '@/lib/format';
+import { formatCents, formatDateTime } from '@/lib/format';
 import { LiveTime } from '@/components/ui/live-time';
 
 export const dynamic = 'force-dynamic';
@@ -45,7 +45,7 @@ export default async function WatchPage({ params }: { params: Promise<{ token: s
   // The daily offer is credited once a day: a second tracked link from earlier
   // today must not open the player, because nothing could be paid for it. The
   // check uses the database day, the same boundary the credit uses.
-  const creditedToday =
+  const creditedTodayRow =
     offer?.repeatable === 'daily'
       ? await one<{ credited: boolean }>(
           `select exists(
@@ -55,6 +55,10 @@ export default async function WatchPage({ params }: { params: Promise<{ token: s
           [account.id, String(session.offer_id)],
         ).catch(() => null)
       : null;
+
+  // `one()` returns the ROW, not the boolean. Testing the row was always truthy,
+  // so every daily video showed "already credited today" even for a first watch.
+  const creditedToday = creditedTodayRow?.credited === true;
 
   if (creditedToday) {
     const resetsAt = new Date();
@@ -70,8 +74,10 @@ export default async function WatchPage({ params }: { params: Promise<{ token: s
             {offer?.title ?? 'This daily offer'} has already been paid on this account today. Watching again would not
             credit anything, so the player is closed.
           </p>
-          <p className="mt-3 inline-flex items-center gap-1.5 rounded-full border border-gold/25 bg-gold/[0.08] px-3 py-1 text-[11px] text-gold">
-            <Clock className="h-3 w-3" /> Resets <LiveTime iso={resetsAt.toISOString()} />
+          <p className="mt-3 inline-flex flex-wrap items-center justify-center gap-1.5 rounded-full border border-gold/25 bg-gold/[0.08] px-3 py-1 text-[11px] text-gold">
+            <Clock className="h-3 w-3 shrink-0" />
+            <span>Next watch unlocks {formatDateTime(resetsAt.toISOString())}</span>
+            <span className="text-gold/60">(<LiveTime iso={resetsAt.toISOString()} />)</span>
           </p>
           <div className="mt-5 flex flex-col gap-2 sm:flex-row sm:justify-center">
             <Link href="/dashboard/offers" className="btn-primary px-5 py-2.5">
@@ -144,7 +150,7 @@ function Shell({ children }: { children: React.ReactNode }) {
   return (
     <div className="relative min-h-dvh overflow-hidden">
       <div className="pointer-events-none absolute inset-x-0 top-0 h-[420px] grid-lines opacity-25" />
-      <div className="relative mx-auto w-full max-w-3xl px-4 py-6 sm:px-6">
+      <div className="relative mx-auto w-full max-w-3xl px-4 pt-[max(1.25rem,env(safe-area-inset-top))] pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:px-6 sm:py-6">
         <Link href="/dashboard" className="flex items-center gap-2.5">
           <span className="grid h-9 w-9 place-items-center rounded-xl bg-mint-400 font-display text-lg font-bold text-ink-950">
             C
@@ -154,7 +160,7 @@ function Shell({ children }: { children: React.ReactNode }) {
             <Clock className="h-3 w-3" /> watch verification
           </span>
         </Link>
-        <div className="mt-8">{children}</div>
+        <div className="mt-5 sm:mt-8">{children}</div>
       </div>
     </div>
   );

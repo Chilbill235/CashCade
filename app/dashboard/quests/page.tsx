@@ -184,14 +184,16 @@ export default function QuestsPage() {
                             <Check className="h-2.5 w-2.5" />
                           </span>
                         )}
-                        {day === 7 && !claimed && <span className="absolute inset-x-0 -bottom-2 text-[9px] text-gold">bonus</span>}
+                        {day === 7 && !claimed && (
+                          <span className="mt-0.5 block text-[8px] font-semibold uppercase tracking-wide text-gold">bonus</span>
+                        )}
                       </div>
                     );
                   })}
                 </div>
 
                 <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
-                  <div>
+                  <div className="min-w-0 flex-1">
                     <p className="text-[11px] text-slate-500">
                       {daily.claimedToday
                         ? `Claimed today. Tomorrow pays ${formatCents(daily.cycle[daily.cycleDay % 7])}.`
@@ -205,7 +207,7 @@ export default function QuestsPage() {
                     type="button"
                     onClick={claimDaily}
                     disabled={daily.claimedToday || claiming === 'daily'}
-                    className={daily.claimedToday ? 'btn-ghost btn-sm' : 'btn-primary btn-sm'}
+                    className={`${daily.claimedToday ? 'btn-ghost btn-sm' : 'btn-primary btn-sm'} w-full justify-center sm:w-auto`}
                   >
                     {claiming === 'daily' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />}
                     {daily.claimedToday ? 'Claimed today' : `Claim ${formatCents(daily.rewardCents)}`}

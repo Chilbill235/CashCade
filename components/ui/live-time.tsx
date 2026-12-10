@@ -72,8 +72,11 @@ export function DailyReset({ prefix = 'resets in', className }: { prefix?: strin
   const hours = Math.floor(remaining / 3_600);
   const minutes = Math.floor((remaining % 3_600) / 60);
   const seconds = remaining % 60;
+  // The reset is midnight UTC, which is rarely midnight where the user is.
+  // Spell the local clock time out on hover so "6h 12m" is not a mystery.
+  const localTime = next.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
   return (
-    <span className={className} suppressHydrationWarning>
+    <span className={className} suppressHydrationWarning title={`Resets at ${localTime} your time (midnight UTC)`}>
       {prefix} {hours}h {two(minutes)}m {two(seconds)}s
     </span>
   );

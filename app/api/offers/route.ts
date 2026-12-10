@@ -3,6 +3,7 @@ import { requireAccount } from '@/lib/auth';
 import { OFFERS } from '@/lib/offers/catalog';
 import { getOfferProgress } from '@/lib/offers/service';
 import { query } from '@/lib/db';
+import { videoRewardCents } from '@/lib/video';
 
 export const dynamic = 'force-dynamic';
 
@@ -15,14 +16,18 @@ export async function GET() {
     ]);
     const byOffer = new Map(progress.map((row) => [row.offerId, row]));
     const saved = new Set(savedRows.map((row) => row.offer_id));
-    const today = new Date().toDateString();
 
     return ok({
       offers: OFFERS.map((offer) => {
         const record = byOffer.get(offer.slug) ?? null;
-        const completedToday = record?.completedAt
-          ? new Date(record.completedAt).toDateString() === today
-          : false;
+        const completedToday = Boolean(record?.completedToday);
+        // Video offers pick a random clip length, so the card shows the real
+        // range instead of a single number the user may never be paid.
+        const variablePayout = offer.kind === 'video';
+        const minSeconds = Math.max(20, offer.videoSeconds ?? 20);
+        const maxSeconds = Math.max(minSeconds, 90);
+        const minPayoutCents = variablePayout ? videoRewardCents(minSeconds) : offer.payoutCents;
+        const maxPayoutCents = variablePayout ? videoRewardCents(maxSeconds) : offer.payoutCents;
         return {
           slug: offer.slug,
           title: offer.title,
@@ -31,6 +36,9 @@ export async function GET() {
           accent: offer.accent,
           category: offer.category,
           payoutCents: offer.payoutCents,
+          minPayoutCents,
+          maxPayoutCents,
+          variablePayout,
           minutes: offer.minutes,
           difficulty: offer.difficulty,
           tagline: offer.tagline,

@@ -223,6 +223,10 @@ export function OfferDetail({ slug }: { slug: string }) {
   }
 
   const alreadyCompleted = progress?.status === 'completed' && !offer.repeatable;
+  // A video session assigns 20–90 seconds at 3¢/second, so a single number in
+  // the header would be wrong for almost every watch.
+  const payoutLabel =
+    offer.kind === 'video' ? `${formatCents(60)}–${formatCents(270)}` : formatCents(offer.payoutCents);
 
   return (
     <div className="space-y-5">
@@ -230,15 +234,15 @@ export function OfferDetail({ slug }: { slug: string }) {
         <ArrowLeft className="h-3.5 w-3.5" /> Offer wall
       </Link>
 
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="flex items-start gap-4">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
+        <div className="flex min-w-0 items-start gap-3 sm:gap-4">
           <span
-            className="grid h-14 w-14 shrink-0 place-items-center rounded-2xl text-2xl"
+            className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl text-xl sm:h-14 sm:w-14 sm:text-2xl"
             style={{ background: `${offer.accent}1f`, color: offer.accent }}
           >
             {offer.glyph}
           </span>
-          <div>
+          <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-1.5">
               <Badge tone="slate">{CATEGORY_LABEL[offer.category] ?? offer.category}</Badge>
               <Badge tone={DIFFICULTY_TONE[offer.difficulty] ?? 'slate'}>{offer.difficulty}</Badge>
@@ -246,16 +250,23 @@ export function OfferDetail({ slug }: { slug: string }) {
               {offer.premium && <Badge tone="gold">Premium</Badge>}
               {alreadyCompleted && <Badge tone="mint">Credited</Badge>}
             </div>
-            <h1 className="h-display mt-2 text-2xl font-semibold sm:text-3xl">{offer.title}</h1>
-            <p className="mt-1 text-sm text-slate-500">
+            <h1 className="h-display mt-1.5 text-xl font-semibold leading-tight sm:mt-2 sm:text-3xl">{offer.title}</h1>
+            <p className="mt-1 truncate text-[12px] text-slate-500 sm:text-sm">
               {offer.brand} · {offer.minutes} min · {offer.platform}
             </p>
           </div>
         </div>
-        <div className="text-right">
+
+        {/* The payout sits in its own bordered row on phones instead of being
+            squeezed beside the title, so the amount never truncates. */}
+        <div className="flex items-center justify-between gap-3 rounded-2xl border border-white/[0.07] bg-white/[0.025] px-3.5 py-2.5 sm:block sm:rounded-none sm:border-0 sm:bg-transparent sm:p-0 sm:text-right">
           <p className="label">Payout</p>
-          <p className="num text-3xl font-semibold text-mint-300">{formatCents(offer.payoutCents)}</p>
-          <p className="text-[11px] text-slate-600">+{Math.round(offer.payoutCents / 10)} XP</p>
+          <div className="text-right">
+            <p className="num text-2xl font-semibold leading-none text-mint-300 sm:text-3xl">{payoutLabel}</p>
+            <p className="mt-1 text-[10px] text-slate-600 sm:text-[11px]">
+              {offer.kind === 'video' ? '3¢ per second watched' : `+${Math.round(offer.payoutCents / 10)} XP`}
+            </p>
+          </div>
         </div>
       </div>
 
@@ -317,7 +328,7 @@ export function OfferDetail({ slug }: { slug: string }) {
           </div>
         </div>
 
-        <div data-tour="offer-start" className="card sticky top-20 h-fit overflow-hidden">
+        <div data-tour="offer-start" className="card h-fit overflow-hidden lg:sticky lg:top-20">
           <div className="flex items-center justify-between border-b border-white/[0.06] px-5 py-3.5">
             <div className="flex items-center gap-2">
               <Sparkles className="h-4 w-4 text-mint-300" />

@@ -148,6 +148,21 @@ export default function SettingsPage() {
     };
   }, []);
 
+  // The owner console or another tab can flip these switches. Adopt what the
+  // server stored instead of keeping a stale toggle on screen until a reload.
+  useEffect(() => {
+    const reload = () => {
+      fetch('/api/prefs', { cache: 'no-store' })
+        .then((response) => (response.ok ? response.json() : null))
+        .then((data) => {
+          if (data?.prefs) setPrefs((prev) => (prev ? { ...prev, ...data.prefs } : prev));
+        })
+        .catch(() => undefined);
+    };
+    window.addEventListener('cashcade:prefs-changed', reload);
+    return () => window.removeEventListener('cashcade:prefs-changed', reload);
+  }, []);
+
   useEffect(() => {
     // The security tab shows the same device list as the sessions tab.
     if (tab !== 'sessions' && tab !== 'security') return;

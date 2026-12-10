@@ -51,6 +51,10 @@ export type OfferSummary = {
   accent: string;
   category: string;
   payoutCents: number;
+  /** Present for variable-length video offers (3¢ per watched second). */
+  minPayoutCents?: number;
+  maxPayoutCents?: number;
+  variablePayout?: boolean;
   minutes: number;
   difficulty: string;
   tagline: string;

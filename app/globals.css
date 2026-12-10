@@ -486,22 +486,6 @@
 
   /* Compact admin row actions: stacked icon + label on phones so a full set
      of moderation buttons stays on one line, inline on larger screens. */
-  /* Third-party ad widgets (Monetag in-page push, vignettes, banners) inject
-     their own fixed containers with huge z-indexes. They were landing on top of
-     the app header and the install/push cards at the top of the page, which is
-     what made an installed app look broken. Keep them above the page but below
-     the header and every app overlay. */
-  [id^='monetag'],
-  [class*='monetag'],
-  [id*='monetag-'],
-  [class*='inpage-push'],
-  [id^='admaven'],
-  iframe[src*='monetag'],
-  iframe[src*='quge5'],
-  iframe[src*='5gvci'] {
-    z-index: 30 !important;
-  }
-
   .admin-action {
     @apply inline-flex flex-1 select-none flex-col items-center justify-center gap-0.5 rounded-xl border border-white/10 bg-white/[0.03] px-1 py-1.5 text-[9px] font-semibold leading-tight text-slate-200 transition duration-150 hover:border-white/20 hover:bg-white/[0.07] active:scale-[0.96] active:bg-white/[0.09] disabled:cursor-not-allowed disabled:opacity-50 sm:flex-none sm:flex-row sm:gap-1.5 sm:px-3 sm:py-1.5 sm:text-xs;
   }

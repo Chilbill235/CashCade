@@ -5,8 +5,36 @@ import { useEffect, useState } from 'react';
 import { Download, Share, X } from 'lucide-react';
 
 type InstallEvent = Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome: string }> };
+type RelatedApp = { platform: string; id?: string; url?: string };
 
 const DISMISS_KEY = 'cashcade.install.dismissed';
+/** Set once this browser has ever run the app standalone (or the OS says so). */
+const INSTALLED_KEY = 'cashcade.install.installed';
+
+/**
+ * Installed detection has to cover four different signals, because none of them
+ * is available everywhere:
+ *   display-mode    — Chrome/Edge/Android/desktop, the most reliable one
+ *   navigator.standalone — iOS Safari home-screen apps
+ *   getInstalledRelatedApps — Chrome on Android, even when opened in a tab
+ *   the persisted flag — Safari gives no API at all, so once the app has been
+ *                        launched standalone in this profile it stays installed
+ */
+function isStandaloneNow(): boolean {
+  if (typeof window === 'undefined') return false;
+  if (window.matchMedia('(display-mode: standalone)').matches) return true;
+  if (window.matchMedia('(display-mode: window-controls-overlay)').matches) return true;
+  return (window.navigator as Navigator & { standalone?: boolean }).standalone === true;
+}
+
+function knownInstalled(): boolean {
+  if (isStandaloneNow()) return true;
+  try {
+    return localStorage.getItem(INSTALLED_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
 
 export function InstallPrompt() {
   const [event, setEvent] = useState<InstallEvent | null>(null);
@@ -15,39 +43,96 @@ export function InstallPrompt() {
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
-    if (localStorage.getItem(DISMISS_KEY) === '1') return;
+    let dismissed = false;
+    try {
+      dismissed = localStorage.getItem(DISMISS_KEY) === '1';
+    } catch {
+      dismissed = false;
+    }
+    // Already installed: nothing to install, so never render the card. The old
+    // check only ran the display-mode test, which is false in a normal browser
+    // tab on a device that installed the app — that is why it kept appearing.
+    // Running standalone also persists the flag, which is the only signal Safari
+    // gives us later, when the installed app is opened beside a browser tab.
+    if (isStandaloneNow()) {
+      try {
+        localStorage.setItem(INSTALLED_KEY, '1');
+      } catch {
+        /* private mode */
+      }
+      setVisible(false);
+      return;
+    }
+    if (dismissed || knownInstalled()) {
+      if (knownInstalled()) setVisible(false);
+      return;
+    }
 
-    const standalone =
-      window.matchMedia('(display-mode: standalone)').matches ||
-      (window.navigator as unknown as { standalone?: boolean }).standalone === true;
-    if (standalone) return;
+    function markInstalled() {
+      try {
+        localStorage.setItem(INSTALLED_KEY, '1');
+      } catch {
+        /* private mode: the in-memory hide below still runs */
+      }
+      setVisible(false);
+    }
 
     const isIos = /iphone|ipad|ipod/i.test(window.navigator.userAgent);
     setIos(isIos);
 
-    // Delay both prompts so the first screenful is not covered by cards that
-    // stack with the tour, the push prompt and sponsored break offers.
+    // Install finished in another tab or from the browser's own menu.
+    window.addEventListener('appinstalled', markInstalled);
+
+    // Chrome Android can report an installed web app even when this page is a
+    // browser tab, where beforeinstallprompt never fires and display-mode is
+    // still "browser".
+    const nav = window.navigator as Navigator & { getInstalledRelatedApps?: () => Promise<RelatedApp[]> };
+    nav
+      .getInstalledRelatedApps?.()
+      .then((apps) => {
+        if (apps && apps.length > 0) markInstalled();
+      })
+      .catch(() => undefined);
+
+    // Launching the installed app later (or moving between windows) flips this.
+    const standaloneQuery = window.matchMedia('(display-mode: standalone)');
+    const onDisplayChange = (query: MediaQueryListEvent) => {
+      if (query.matches) markInstalled();
+    };
+    standaloneQuery.addEventListener?.('change', onDisplayChange);
+
     let promptTimer: ReturnType<typeof setTimeout> | null = null;
     function onPrompt(e: Event) {
       e.preventDefault();
+      if (knownInstalled()) return;
       setEvent(e as InstallEvent);
-      promptTimer = setTimeout(() => setVisible(true), 15_000);
+      // Delay so the first screenful is not covered by cards that stack with the
+      // tour, the push prompt and sponsored break offers.
+      promptTimer = setTimeout(() => {
+        if (!knownInstalled()) setVisible(true);
+      }, 15_000);
     }
     window.addEventListener('beforeinstallprompt', onPrompt);
 
     const timer = setTimeout(() => {
-      if (isIos) setVisible(true);
+      if (isIos && !knownInstalled()) setVisible(true);
     }, 20_000);
 
     return () => {
       window.removeEventListener('beforeinstallprompt', onPrompt);
+      window.removeEventListener('appinstalled', markInstalled);
+      standaloneQuery.removeEventListener?.('change', onDisplayChange);
       clearTimeout(timer);
       if (promptTimer) clearTimeout(promptTimer);
     };
   }, []);
 
   function dismiss() {
-    localStorage.setItem(DISMISS_KEY, '1');
+    try {
+      localStorage.setItem(DISMISS_KEY, '1');
+    } catch {
+      /* private mode */
+    }
     setVisible(false);
   }
 
@@ -55,7 +140,14 @@ export function InstallPrompt() {
     if (!event) return;
     await event.prompt();
     const choice = await event.userChoice;
-    if (choice.outcome === 'accepted') setVisible(false);
+    if (choice.outcome === 'accepted') {
+      try {
+        localStorage.setItem(INSTALLED_KEY, '1');
+      } catch {
+        /* private mode */
+      }
+      setVisible(false);
+    }
   }
 
   if (!visible) return null;

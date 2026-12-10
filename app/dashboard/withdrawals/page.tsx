@@ -119,7 +119,7 @@ export default function WithdrawalsPage() {
               <Link
                 key={withdrawal.id}
                 href={`/dashboard/withdrawals/${withdrawal.id}`}
-                className="flex min-h-[4.25rem] items-center gap-3 px-4 py-4 transition hover:bg-white/[0.025] sm:px-5"
+                className="flex min-h-[4.25rem] items-center gap-3 px-4 py-3.5 transition hover:bg-white/[0.025] sm:px-5 sm:py-4"
               >
                 <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-white/[0.04] text-sm text-slate-300">
                   {currencyIconPath(withdrawal.currency) ? (
@@ -133,25 +133,29 @@ export default function WithdrawalsPage() {
                   )}
                 </span>
                 <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                     <p className="num text-sm font-semibold text-white">{formatCents(withdrawal.amountCents)}</p>
-                    <span className="text-[11px] text-slate-500">
+                    <span className="truncate text-[11px] text-slate-500">
                       {withdrawal.ticker} · {withdrawal.network}
                     </span>
                     {withdrawal.demo && <Badge tone="gold">demo</Badge>}
                     {withdrawal.status === 'failed' && <span className="text-[10px] font-semibold text-mint-300">refunded</span>}
                   </div>
-                  <p className="mt-0.5 text-[10px] text-slate-600">
+                  <p className="mt-0.5 truncate text-[10px] text-slate-600">
                     #{withdrawal.shortId} · <LiveTime iso={withdrawal.createdAt} />
                     {withdrawal.txHash ? ` · ${withdrawal.txHash.slice(0, 12)}…` : ''}
                   </p>
                 </div>
-                <StatusPill status={withdrawal.status} />
-                {withdrawal.explorerUrl ? (
-                  <ExternalLink className="h-3.5 w-3.5 shrink-0 text-slate-600" />
-                ) : (
-                  <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-slate-600" />
-                )}
+                {/* Status keeps its own column so the amount and network never
+                    get squeezed into two lines on a 320px phone. */}
+                <div className="flex shrink-0 items-center gap-1.5">
+                  <StatusPill status={withdrawal.status} />
+                  {withdrawal.explorerUrl ? (
+                    <ExternalLink className="hidden h-3.5 w-3.5 shrink-0 text-slate-600 sm:block" />
+                  ) : (
+                    <ArrowUpRight className="hidden h-3.5 w-3.5 shrink-0 text-slate-600 sm:block" />
+                  )}
+                </div>
               </Link>
             ))}
           </div>

@@ -332,13 +332,13 @@ export default function DashboardOverview() {
       </div>
 
       <section data-tour="quick-offers" aria-label="Highest paying offers">
-        <div className="flex items-end justify-between gap-3">
+        <div className="flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
           <div>
             <h2 className="h-display text-lg font-semibold">Highest paying right now</h2>
             <p className="mt-1 text-[13px] text-slate-500">Verified offers with the best payout per minute.</p>
           </div>
           <Link href="/dashboard/offers" className="shrink-0 text-xs font-medium text-mint-300 hover:underline">
-            See all offers
+            See all offers →
           </Link>
         </div>
 

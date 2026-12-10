@@ -172,7 +172,9 @@ export default function AppsPage() {
               </div>
               <div className="rounded-xl border border-white/[0.06] bg-white/[0.02] px-2 py-2.5">
                 <p className="text-[9px] uppercase tracking-[0.12em] text-slate-600">Last open</p>
-                <p className="num mt-0.5 text-xs font-semibold text-white">{lastOpen ? <LiveTime iso={lastOpen} /> : '—'}</p>
+                <p className="num mt-0.5 truncate text-xs font-semibold text-white">
+                  {lastOpen ? <LiveTime iso={lastOpen} /> : '—'}
+                </p>
               </div>
             </div>
 

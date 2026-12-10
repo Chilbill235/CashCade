@@ -12,6 +12,7 @@ import {
   videoRewardCents,
 } from '@/lib/video';
 import { findOffer } from '@/lib/offers/catalog';
+import { one } from '@/lib/db';
 import { submitOffer } from '@/lib/offers/service';
 import { getWalletSnapshot } from '@/lib/wallet';
 import { rateLimit } from '@/lib/rate-limit';
@@ -47,6 +48,27 @@ export async function POST(req: Request, { params }: { params: Promise<{ token: 
     if (!progress) throw new HttpError(404, 'Watch session not found.', 'session_not_found');
 
     if (progress.completed) {
+      // A crash between the atomic claim and the credit leaves the session in
+      // `completing` with nothing paid, and the page would then say "already
+      // credited" forever. Long enough after the claim to be abandoned: either
+      // close it out if the payout did land, or release it so this same player
+      // can finish the watch. A live claim is only a second old, so skip those.
+      const claimedAt = session.completed_at ? new Date(session.completed_at).getTime() : 0;
+      if (session.status === 'completing' && Date.now() - claimedAt > 30_000) {
+        const paid = await one<{ paid: boolean }>(
+          `select exists(
+             select 1 from offer_progress
+              where account_id = $1 and offer_id = $2 and status = 'completed' and completed_at >= current_date
+           ) as paid`,
+          [account.id, String(session.offer_id)],
+        ).catch(() => null);
+        if (paid?.paid) {
+          await finishVideoSession(session.id);
+          return ok({ progress, completed: true });
+        }
+        await releaseVideoSession(session.id);
+        return ok({ progress: { ...progress, completed: false }, retry: true });
+      }
       return ok({ progress, completed: true });
     }
 

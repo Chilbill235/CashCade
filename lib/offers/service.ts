@@ -571,7 +571,8 @@ export async function awardPostback(input: {
 
 export async function getOfferProgress(accountId: string) {
   const rows = await query<any>(
-    `select offer_id, status, started_at, completed_at, payout_cents::float8 as payout_cents
+    `select offer_id, status, started_at, completed_at, payout_cents::float8 as payout_cents,
+            (status = 'completed' and completed_at >= current_date) as completed_today
        from offer_progress where account_id = $1`,
     [accountId],
   );
@@ -581,5 +582,9 @@ export async function getOfferProgress(accountId: string) {
     startedAt: new Date(row.started_at).toISOString(),
     completedAt: row.completed_at ? new Date(row.completed_at).toISOString() : null,
     payoutCents: Number(row.payout_cents ?? 0),
+    // Decided by Postgres, the same clock the credit uses. The offers API used
+    // to compare `toDateString()` in Node, which disagreed with the database
+    // around midnight and left daily cards locked or unlocked at the wrong time.
+    completedToday: Boolean(row.completed_today),
   }));
 }

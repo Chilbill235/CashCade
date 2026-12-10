@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { signOutToLogin } from '@/lib/logout-client';
-import { AdScripts } from '@/components/ads/ad-scripts';
+
 import { SponsoredBreak } from '@/components/ads/sponsored-break';
 import { PushPrompt } from '@/components/push-prompt';
 import { SetPasswordPrompt } from '@/components/dashboard/set-password-prompt';
@@ -215,7 +215,7 @@ export function DashboardShell({
           aria-label="Search or jump to"
           title={collapsed ? 'Search (⌘K)' : undefined}
           className={`mt-3.5 flex shrink-0 items-center rounded-xl border border-white/[0.07] bg-white/[0.025] text-left text-[11px] text-slate-500 transition hover:border-mint-400/30 hover:bg-white/[0.04] hover:text-slate-300 ${
-            collapsed ? 'justify-center px-0 py-2.5' : 'gap-2 px-3 py-2'
+            collapsed ? 'mx-auto h-9 w-9 justify-center' : 'gap-2 px-3 py-2'
           }`}
         >
           <Search className="h-3.5 w-3.5 shrink-0" />
@@ -227,7 +227,7 @@ export function DashboardShell({
           )}
         </button>
 
-        <nav className="mt-3 min-h-0 flex-1 space-y-3.5 overflow-y-auto overscroll-contain pb-1">
+        <nav className="no-scrollbar mt-3 min-h-0 flex-1 space-y-3.5 overflow-y-auto overscroll-contain pb-1">
           {sidebarGroups.map((group) => (
             <div key={group.label}>
               {collapsed ? (
@@ -337,8 +337,10 @@ export function DashboardShell({
         </Link>
 
         <div
-          className={`mt-2 flex shrink-0 items-center rounded-xl border border-white/[0.06] bg-white/[0.025] ${
-            collapsed ? 'flex-col gap-1.5 px-1 py-2' : 'gap-2.5 px-3 py-2.5'
+          className={`flex shrink-0 items-center ${
+            collapsed
+              ? 'mt-1.5 flex-col gap-1.5 rounded-xl border border-white/[0.06] bg-white/[0.025] px-1 py-2'
+              : 'mt-2 gap-2.5 rounded-xl border border-white/[0.06] bg-white/[0.025] px-3 py-2.5'
           }`}
         >
           <Link
@@ -714,11 +716,8 @@ export function DashboardShell({
       <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />
       <FirstOfferTour accountId={account.id} />
 
-      {/* Ad revenue scripts stay off the payout screens (click-activated zones),
-          while the watched break is paused there by its own route guard. */}
-      {!pathname.startsWith('/dashboard/cashout') &&
-        !pathname.startsWith('/dashboard/withdrawals') &&
-        !pathname.startsWith('/dashboard/admin') && <AdScripts />}
+      {/* Rewarded break only — no third-party ad scripts are loaded anywhere.
+          The component pauses itself on payout routes. */}
       <SponsoredBreak />
     </div>
   );

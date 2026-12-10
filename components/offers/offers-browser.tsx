@@ -19,6 +19,9 @@ export function OffersBrowser() {
   const [sort, setSort] = useState<Sort>('payout');
   const [hideDone, setHideDone] = useState(false);
   const [savedOnly, setSavedOnly] = useState(false);
+  // Phones get a compact toolbar: the full filter stack used to eat ~190px of
+  // a 640px screen and stay stuck there while scrolling.
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const filtersReady = useRef(false);
 
   // Filters live in the URL so a shared link, a refresh or the back button all
@@ -99,7 +102,11 @@ export function OffersBrowser() {
     }
   }
 
-  const totalValue = filtered.reduce((sum, offer) => sum + offer.payoutCents, 0);
+  const totalValue = filtered.reduce(
+    (sum, offer) => sum + (offer.variablePayout ? (offer.maxPayoutCents ?? offer.payoutCents) : offer.payoutCents),
+    0,
+  );
+  const activeFilters = Number(hideDone) + Number(savedOnly) + Number(sort !== 'payout');
 
   return (
     <div className="space-y-5">
@@ -107,17 +114,37 @@ export function OffersBrowser() {
         data-tour="offers-toolbar"
         className="sticky top-[calc(env(safe-area-inset-top)+3.5rem)] z-20 rounded-2xl border border-white/[0.07] bg-ink-900/95 p-3.5 shadow-card sm:top-[calc(env(safe-area-inset-top)+4rem)] sm:p-4 lg:static lg:bg-white/[0.025] lg:shadow-none lg:backdrop-blur-none"
       >
-        <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
-          <div className="relative flex-1">
-            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
-            <input
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              placeholder="Search offers, brands or tasks…"
-              className="input pl-10"
-            />
+        <div className="flex flex-col gap-2.5 lg:flex-row lg:items-center lg:gap-3">
+          <div className="flex gap-2 lg:flex-1">
+            <div className="relative min-w-0 flex-1">
+              <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
+              <input
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                placeholder="Search offers or brands…"
+                className="input pl-10"
+              />
+            </div>
+            <button
+              type="button"
+              onClick={() => setFiltersOpen((value) => !value)}
+              aria-expanded={filtersOpen}
+              className={`btn-ghost btn-sm shrink-0 sm:hidden ${
+                filtersOpen || activeFilters ? 'border-mint-400/30 text-mint-300' : ''
+              }`}
+            >
+              <SlidersHorizontal className="h-3.5 w-3.5" />
+              Filters
+              {activeFilters > 0 && (
+                <span className="grid h-4 min-w-4 place-items-center rounded-full bg-mint-400 px-1 text-[9px] font-bold text-ink-950">
+                  {activeFilters}
+                </span>
+              )}
+            </button>
           </div>
-          <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
+          <div
+            className={`${filtersOpen ? 'grid' : 'hidden'} grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center`}
+          >
             <div className="relative col-span-2 sm:col-span-1">
               <SlidersHorizontal className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
               <select
@@ -209,61 +236,82 @@ export function OffersBrowser() {
                 {offer.hot && (
                   <span className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-coral/60 to-transparent" aria-hidden="true" />
                 )}
-                <div className="flex items-start justify-between">
+                {/* Icon and save button share a row; badges and the payout
+                    each own a full-width line. That keeps the title from
+                    fighting the price in a 320px column, which is what made
+                    offer cards look ragged on phones. */}
+                <div className="flex items-start justify-between gap-2">
                   <span
-                    className="grid h-11 w-11 place-items-center rounded-xl text-lg"
+                    className="grid h-10 w-10 place-items-center rounded-xl text-base sm:h-11 sm:w-11 sm:text-lg"
                     style={{ background: `${offer.accent}1f`, color: offer.accent }}
                   >
                     {offer.glyph}
                   </span>
-                  <div className="flex flex-col items-end gap-1.5">
-                    <span className="num text-lg font-semibold text-mint-300">{formatCents(offer.payoutCents)}</span>
-                    <span className="text-[10px] text-slate-600">
-                      {Math.round(offer.payoutCents / Math.max(1, offer.minutes))}¢/min
-                    </span>
-                  </div>
-                </div>
-
-                <div className="mt-3 flex flex-wrap items-center gap-1.5">
-                  <Badge tone="slate">{CATEGORY_LABEL[offer.category] ?? offer.category}</Badge>
-                  <Badge tone={DIFFICULTY_TONE[offer.difficulty] ?? 'slate'}>{offer.difficulty}</Badge>
-                  {offer.repeatable && <Badge tone="blue">Daily</Badge>}
-                  {offer.premium && <Badge tone="gold">Premium</Badge>}
-                  {offer.hot && <Badge tone="coral">Hot</Badge>}
                   <button
                     type="button"
                     onClick={() => void toggleSaved(offer)}
                     aria-label={offer.saved ? 'Remove from saved offers' : 'Save offer'}
-                    className={`ml-auto grid h-7 w-7 place-items-center rounded-lg border transition ${
+                    className={`grid h-8 w-8 shrink-0 place-items-center rounded-lg border transition ${
                       offer.saved
                         ? 'border-gold/40 bg-gold/10 text-gold'
                         : 'border-white/10 text-slate-500 hover:text-gold'
                     }`}
                   >
-                    {offer.saved ? <BookmarkCheck className="h-3.5 w-3.5" /> : <Bookmark className="h-3.5 w-3.5" />}
+                    {offer.saved ? <BookmarkCheck className="h-4 w-4" /> : <Bookmark className="h-4 w-4" />}
                   </button>
                 </div>
 
-                <h3 className="h-display mt-3 text-base font-semibold leading-snug">{offer.title}</h3>
-                <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-slate-500">{offer.tagline}</p>
+                <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+                  <Badge tone="slate">{CATEGORY_LABEL[offer.category] ?? offer.category}</Badge>
+                  <Badge tone={DIFFICULTY_TONE[offer.difficulty] ?? 'slate'}>{offer.difficulty}</Badge>
+                  {offer.repeatable && <Badge tone="blue">Daily</Badge>}
+                  {offer.premium && <Badge tone="gold">Premium</Badge>}
+                  {offer.hot && <Badge tone="coral">Hot</Badge>}
+                </div>
 
-                <div className="mt-auto flex flex-col gap-2 pt-4 sm:flex-row sm:items-center sm:justify-between">
-                  <span className="truncate text-[11px] text-slate-600">
-                    {offer.brand} · {offer.minutes} min · {offer.platform}
-                  </span>
+                <h3 className="h-display mt-2.5 line-clamp-2 text-[15px] font-semibold leading-snug">{offer.title}</h3>
+                <p className="mt-1 line-clamp-2 text-[11px] leading-relaxed text-slate-500">{offer.tagline}</p>
+
+                <div className="mt-auto flex items-end justify-between gap-3 pt-3.5">
+                  <div className="min-w-0">
+                    <p className="num text-[19px] font-semibold leading-none text-mint-300">
+                      {offer.variablePayout
+                        ? `${formatCents(offer.minPayoutCents ?? offer.payoutCents)}–${formatCents(
+                            offer.maxPayoutCents ?? offer.payoutCents,
+                          )}`
+                        : formatCents(offer.payoutCents)}
+                    </p>
+                    <p className="mt-1.5 truncate text-[10px] text-slate-600">
+                      {offer.brand} ·{' '}
+                      {offer.variablePayout
+                        ? `${Math.round((offer.minPayoutCents ?? 60) / 3)}–${Math.round(
+                            (offer.maxPayoutCents ?? 270) / 3,
+                          )}s watch`
+                        : `${offer.minutes} min`}{' '}
+                      · {offer.platform}
+                    </p>
+                  </div>
+                  {!offer.variablePayout && (
+                    <span className="shrink-0 rounded-lg border border-white/[0.07] bg-white/[0.03] px-1.5 py-1 text-[10px] font-medium text-slate-500">
+                      {Math.round(offer.payoutCents / Math.max(1, offer.minutes))}¢/min
+                    </span>
+                  )}
+                </div>
+
+                <div className="mt-3">
                   {completed ? (
-                    <span className="flex items-center gap-1 text-[11px] font-medium text-mint-300">
+                    <span className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-mint-400/20 bg-mint-400/[0.07] py-2.5 text-[11px] font-semibold text-mint-300">
                       <Check className="h-3.5 w-3.5" /> Credited
                     </span>
                   ) : locked ? (
-                    <span className="flex flex-wrap items-center gap-1 text-[11px] font-medium text-slate-500">
-                      <Lock className="h-3.5 w-3.5" />
-                      <DailyReset prefix="Resets in" />
+                    <span className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-white/[0.08] bg-white/[0.025] py-2.5 text-[11px] font-medium text-slate-500">
+                      <Lock className="h-3.5 w-3.5 shrink-0" />
+                      <DailyReset prefix="Unlocks in" />
                     </span>
                   ) : (
                     <Link
                       href={`/dashboard/offers/${offer.slug}`}
-                      className="btn-primary btn-sm w-full justify-center sm:w-auto"
+                      className="btn-primary btn-sm w-full justify-center"
                     >
                       Start offer
                       <ArrowRight className="h-3.5 w-3.5 transition group-hover:translate-x-0.5" />

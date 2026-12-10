@@ -424,15 +424,15 @@ export function VideoOfferPanel({ offer }: { offer: PublicOffer }) {
   return (
     <div>
       <div className="rounded-xl border border-white/[0.07] bg-white/[0.02] p-3">
-        <div className="flex items-center gap-2">
-          <span className="grid h-9 w-9 place-items-center rounded-xl bg-coral/15 text-coral">
+        <div className="flex items-start gap-2">
+          <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-coral/15 text-coral">
             <PlayCircle className="h-4 w-4" />
           </span>
-          <div>
+          <div className="min-w-0 flex-1">
             <p className="text-xs font-semibold text-white">Random video · 20–90s</p>
-            <p className="text-[10px] text-slate-500">Tracked on Cashcade’s own watch page</p>
+            <p className="text-[10px] leading-snug text-slate-500">Tracked on Cashcade’s own watch page</p>
           </div>
-          <span className="num ml-auto text-sm font-semibold text-mint-300">
+          <span className="num shrink-0 text-right text-xs font-semibold leading-tight text-mint-300 sm:text-sm">
             {formatCents(60)}–{formatCents(270)}
           </span>
         </div>

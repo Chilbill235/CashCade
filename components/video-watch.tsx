@@ -170,7 +170,17 @@ export function VideoWatch({
           origin: window.location.origin,
         },
         events: {
-          onReady: () => setPlayerReady(true),
+          onReady: () => {
+            setPlayerReady(true);
+            setPlayerError(false);
+          },
+          // Codes 2/5/100/101/150 all mean the clip itself will not play. Say so
+          // instead of letting the user sit on a player that never starts the
+          // clock, and give them a way out of this session.
+          onError: () => {
+            setPlayerError(true);
+            setPlaying(false);
+          },
           onStateChange: (event: { data: number }) => {
             if (event.data === 1) {
               setPlaying(true);
@@ -323,18 +333,23 @@ export function VideoWatch({
 
         <div className="relative aspect-video bg-ink-950">
           <div ref={mountRef} className="h-full w-full" />
-          {!playerReady && (
-            <div className="absolute inset-0 grid place-items-center bg-ink-950 px-6 text-center">
+          {(!playerReady || playerError) && (
+            <div className="absolute inset-0 grid place-items-center bg-ink-950 px-5 text-center">
               {playerError ? (
                 <div>
-                  <p className="text-xs font-medium text-white">The video embed did not load</p>
+                  <p className="text-xs font-medium text-white">This clip will not play here</p>
                   <p className="mt-1 text-[10px] leading-relaxed text-slate-500">
-                    An extension, tracker blocker or network rule may be blocking YouTube. Allow the player and reload to
-                    resume this tracked session.
+                    A blocker, extension or regional restriction may be stopping the player. Reload to retry this session,
+                    or open another video offer — nothing has been credited yet.
                   </p>
-                  <button type="button" onClick={() => window.location.reload()} className="btn-ghost btn-sm mt-3">
-                    Reload player
-                  </button>
+                  <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:justify-center">
+                    <button type="button" onClick={() => window.location.reload()} className="btn-ghost btn-sm justify-center">
+                      Reload player
+                    </button>
+                    <Link href="/dashboard/offers/watch-and-earn-video" className="btn-primary btn-sm justify-center">
+                      Another clip
+                    </Link>
+                  </div>
                 </div>
               ) : (
                 <span className="flex items-center gap-2 text-xs text-slate-500">

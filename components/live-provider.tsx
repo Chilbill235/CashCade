@@ -330,9 +330,15 @@ export function LiveProvider({ initial, children }: { initial: WalletSnapshot; c
 
           if (payload.type === 'ads_updated' || payload.type === 'prefs_updated') {
             // The owner's kill switch (a site-wide event) or this account's own
-            // preference changed somewhere. Apply it on the spot.
+            // preference changed somewhere. Apply it on the spot, and tell any
+            // screen holding its own copy of the switches (settings) to reload.
             void refreshAds();
-            if (payload.type === 'prefs_updated') scheduleRefresh();
+            if (payload.type === 'prefs_updated') {
+              scheduleRefresh();
+              window.dispatchEvent(new CustomEvent('cashcade:prefs-changed'));
+            } else {
+              window.dispatchEvent(new CustomEvent('cashcade:ads-changed'));
+            }
             return;
           }
 
@@ -393,10 +399,16 @@ export function LiveProvider({ initial, children }: { initial: WalletSnapshot; c
       if (document.visibilityState !== 'visible') return;
       if (source?.readyState === EventSource.OPEN) return;
       void refresh();
+      // The ad switch has its own endpoint. Without this a dropped stream left
+      // sponsored breaks on (or off) until the app was killed and reopened.
+      void refreshAds();
     }, 30_000);
 
     const onVisible = () => {
-      if (document.visibilityState === 'visible') void refresh();
+      if (document.visibilityState === 'visible') {
+        void refresh();
+        void refreshAds();
+      }
     };
     document.addEventListener('visibilitychange', onVisible);
 
@@ -647,17 +659,6 @@ export function LiveProvider({ initial, children }: { initial: WalletSnapshot; c
   useEffect(() => {
     void refreshAds();
   }, [refreshAds]);
-
-  // Tell the service worker which notification channel is allowed. With ads
-  // off, the Monetag ad worker's own pushes must never render — the app's own
-  // toast/push path is the only one left. The flag is also persisted so a cold
-  // worker start still knows the answer.
-  useEffect(() => {
-    if (!ads || !('serviceWorker' in navigator)) return;
-    navigator.serviceWorker.ready
-      .then((registration) => registration.active?.postMessage({ type: 'SET_ADS_ALLOWED', allowed: ads.allowed }))
-      .catch(() => undefined);
-  }, [ads?.allowed]);
 
   const value = useMemo<LiveContextValue>(
     () => ({ snapshot, tick, connected, lastEventAt, ads, refresh, refreshAds, toast: pushToast }),

@@ -196,7 +196,9 @@ export default function NotificationsPage() {
               }))}
               className="min-w-0 flex-1 border-0 bg-transparent p-0"
             />
-            <span className="shrink-0 text-[10px] text-slate-600">{(notifications ?? []).length} total</span>
+            <span className="hidden shrink-0 text-[10px] text-slate-600 sm:inline">
+              {(notifications ?? []).length} total
+            </span>
           </div>
 
           {notifications === null ? (
