@@ -24,9 +24,12 @@ export async function GET() {
       getAdsEnabled(),
     ]);
     // `allowed` is the single answer the client needs: the owner switch AND the
-    // user's own preference must both be on.
+    // user's own preference must both be on. `sponsoredAds` is echoed back so
+    // the settings screen and the ads surfaces can never disagree about which
+    // value the server actually has.
+    const sponsoredAds = prefs.sponsored_ads !== false;
     return ok(
-      { adBreak, enabled, allowed: enabled && prefs.sponsored_ads !== false },
+      { adBreak, enabled, allowed: enabled && sponsoredAds, sponsoredAds },
       { headers: { 'cache-control': 'no-store' } },
     );
   });

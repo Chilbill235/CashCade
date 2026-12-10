@@ -1,6 +1,6 @@
 import { handler, ok, readJson, assertSameOrigin } from '@/lib/api';
 import { requireAccount } from '@/lib/auth';
-import { getPrefs } from '@/lib/notify';
+import { ensurePrefsRow, ensurePrefsSchema, getPrefs } from '@/lib/notify';
 import { prefsSchema, profileSchema } from '@/lib/validation';
 import { query } from '@/lib/db';
 import { publish } from '@/lib/realtime';
@@ -56,17 +56,51 @@ export async function PATCH(req: Request) {
     const account = await requireAccount();
     const body = prefsSchema.parse(await readJson(req));
 
-    for (const [key, value] of Object.entries(body)) {
-      const target = column[key];
-      if (!target) continue;
-      if (typeof value !== 'boolean' && typeof value !== 'number' && typeof value !== 'string') continue;
-      await query(
-        `update notification_prefs set ${target} = $2, updated_at = now() where account_id = $1`,
-        [account.id, value],
-      );
+    // An UPDATE against a missing row changes nothing but still returns 200,
+    // which made "sponsored ads off" look saved and then immediately false.
+    // Make sure the row exists before touching it.
+    await ensurePrefsRow(account.id);
+
+    const write = async () => {
+      for (const [key, value] of Object.entries(body)) {
+        const target = column[key];
+        if (!target) continue;
+        if (typeof value !== 'boolean' && typeof value !== 'number' && typeof value !== 'string') continue;
+        await query(
+          `update notification_prefs set ${target} = $2, updated_at = now() where account_id = $1`,
+          [account.id, value],
+        );
+      }
+    };
+
+    try {
+      await write();
+    } catch (error: any) {
+      // A database that predates a preference column rejects the whole update.
+      // Heal it once, then retry so the switch actually sticks instead of
+      // reverting on the next read.
+      if (error?.code !== '42703') throw error;
+      await ensurePrefsSchema();
+      await write();
     }
+
     await publish(account.id, 'prefs_updated', { changed: Object.keys(body) });
-    return ok({ ok: true });
+    // Return the persisted values so the client never has to guess whether the
+    // optimistic switch survived.
+    const saved = await getPrefs(account.id);
+    return ok({
+      ok: true,
+      prefs: {
+        sponsoredAds: saved.sponsored_ads !== false,
+        pushEnabled: saved.push_enabled,
+        loginApprovalEnabled: saved.login_approval_enabled,
+        quietHoursEnabled: saved.quiet_hours_enabled,
+        quietHoursStart: saved.quiet_hours_start,
+        quietHoursEnd: saved.quiet_hours_end,
+        timezone: saved.timezone,
+        weeklyGoalCents: Number(saved.weekly_goal_cents ?? 0),
+      },
+    });
   });
 }
 

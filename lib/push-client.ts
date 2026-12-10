@@ -20,6 +20,25 @@ function keyToBase64Url(key: ArrayBuffer | null | undefined): string {
   return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 
+/**
+ * Runtime public key, not the build-time inlined one. Falling back to the env
+ * keeps older deployments working; the fetch is the source of truth so a key
+ * rotated after the bundle was built cannot leave stale subscriptions behind.
+ */
+async function serverPublicKey(): Promise<string | null> {
+  try {
+    const response = await fetch('/api/push/key', { cache: 'no-store' });
+    if (response.ok) {
+      const data = (await response.json()) as { key?: string | null; configured?: boolean };
+      if (data?.key) return data.key;
+      if (data?.configured === false) return null;
+    }
+  } catch {
+    /* offline: use the bundled key */
+  }
+  return process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY || null;
+}
+
 export function pushSupported(): boolean {
   return (
     typeof window !== 'undefined' &&
@@ -36,8 +55,9 @@ export function pushSupported(): boolean {
  * missing device id is backfilled. Safe to call on every page load.
  */
 export async function syncPushSubscription(): Promise<void> {
-  const key = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY;
-  if (!key || !pushSupported() || Notification.permission !== 'granted') return;
+  if (!pushSupported() || Notification.permission !== 'granted') return;
+  const key = await serverPublicKey();
+  if (!key) return;
   try {
     const registration = await navigator.serviceWorker.getRegistration(SW_PATH);
     if (!registration) {
@@ -77,7 +97,7 @@ export async function syncPushSubscription(): Promise<void> {
 }
 
 export async function enablePush(): Promise<{ ok: boolean; message: string }> {
-  const key = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY;
+  const key = await serverPublicKey();
   if (!key) return { ok: false, message: 'Push is not configured on this deployment (missing VAPID public key).' };
   if (!pushSupported()) return { ok: false, message: 'This browser does not support web push.' };
 

@@ -42,16 +42,16 @@ export async function POST(req: Request) {
       if (result.reason === 'not_found') {
         throw new HttpError(404, 'That sign-in request no longer exists.', 'not_found');
       }
-      // Already decided on another device: telling the user it "expired" would
-      // invite a pointless retry, so the message names the real outcome.
+      // Already decided (often by the same person tapping twice, or from a
+      // notification and the dashboard at once). This is not an error: return
+      // the outcome that is actually stored so both surfaces converge instead
+      // of one showing "already approved" while its buttons stay active.
       if (result.reason === 'resolved') {
-        throw new HttpError(
-          409,
-          result.status === 'approved'
-            ? 'This sign-in was already approved on another device.'
-            : 'This sign-in was already denied.',
-          'approval_resolved',
-        );
+        return ok({
+          ok: true,
+          status: result.status === 'approved' ? 'approved' : 'denied',
+          alreadyResolved: true,
+        });
       }
       throw new HttpError(
         410,

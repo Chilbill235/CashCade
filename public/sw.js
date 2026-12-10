@@ -5,7 +5,7 @@
  * host and an unguarded importScripts failure fails the whole worker install —
  * which used to take push, approvals and the offline shell down with it.
  */
-const VERSION = 'cashcade-v10';
+const VERSION = 'cashcade-v11';
 const SHELL = ['/offline', '/icon.svg', '/manifest.webmanifest'];
 
 // Ad notifications are gated by the same switch the site uses. The flag lives in
@@ -86,7 +86,11 @@ self.addEventListener('activate', (event) => {
   event.waitUntil(
     (async () => {
       const keys = await caches.keys();
-      await Promise.all(keys.filter((key) => key !== VERSION).map((key) => caches.delete(key)));
+      // Keep the flags cache: deleting it reset "sponsored ads off" back to on
+      // after every worker update, which is exactly when ads reappeared.
+      await Promise.all(
+        keys.filter((key) => key !== VERSION && key !== FLAGS_CACHE).map((key) => caches.delete(key)),
+      );
       await self.clients.claim();
     })(),
   );
@@ -176,7 +180,14 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  if (url.pathname.startsWith('/_next/static') || /\.(css|js|svg|woff2?|png|jpg|webp)$/.test(url.pathname)) {
+  // Build assets are content-hashed and immutable, so the HTTP cache already
+  // handles them. Keeping them in this worker's cache was what served an old
+  // JS chunk after a deploy, and React died on the mismatch (the white "client
+  // side exception" page). Leave them to the network entirely.
+  if (url.pathname.startsWith('/_next/') || /\.(css|js)$/.test(url.pathname)) return;
+
+  // Images and fonts are safe and slow, so a cache-first copy still helps.
+  if (/\.(svg|woff2?|png|jpg|jpeg|webp|ico)$/.test(url.pathname)) {
     event.respondWith(
       caches.match(request).then((cached) => {
         if (cached) return cached;

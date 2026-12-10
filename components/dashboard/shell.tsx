@@ -20,6 +20,8 @@ import {
   LayoutDashboard,
   LayoutGrid,
   LogOut,
+  PanelLeftClose,
+  PanelLeftOpen,
   Search,
   Settings,
   ShieldHalf,
@@ -65,6 +67,31 @@ export function DashboardShell({
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  // Collapsed rail: icons only, the content column takes the reclaimed width.
+  // Read after mount so the server-rendered markup is always the expanded one.
+  const [collapsed, setCollapsed] = useState(false);
+  const [railReady, setRailReady] = useState(false);
+
+  useEffect(() => {
+    try {
+      setCollapsed(window.localStorage.getItem('cashcade:sidebar:collapsed') === '1');
+    } catch {
+      /* storage blocked */
+    }
+    setRailReady(true);
+  }, []);
+
+  function toggleRail() {
+    setCollapsed((value) => {
+      const next = !value;
+      try {
+        window.localStorage.setItem('cashcade:sidebar:collapsed', next ? '1' : '0');
+      } catch {
+        /* storage blocked */
+      }
+      return next;
+    });
+  }
 
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
@@ -142,36 +169,78 @@ export function DashboardShell({
       {/* Sticky instead of fixed, and a real viewport height: the nav scrolls
           inside the rail, so the level card and account row are never pushed
           off the bottom of a short laptop screen. */}
-      <aside className="sticky top-0 z-40 hidden h-dvh w-[17rem] shrink-0 flex-col self-start border-r border-white/[0.06] bg-ink-900/70 px-3.5 py-4 lg:flex">
-        <Link href="/dashboard" className="flex shrink-0 items-center gap-2.5 px-2">
-          <span className="relative grid h-9 w-9 place-items-center overflow-hidden rounded-xl bg-gradient-to-br from-mint-300 to-mint-500 font-display text-lg font-bold text-ink-950 shadow-glow">
-            C
-            <span className="pointer-events-none absolute inset-0 bg-gradient-to-b from-white/40 to-transparent opacity-50" aria-hidden="true" />
-          </span>
-          <span className="h-display text-lg font-semibold">Cashcade</span>
-          <span className="ml-auto flex items-center gap-1 rounded-full border border-white/[0.07] bg-white/[0.03] px-1.5 py-1 text-[9px] font-medium text-slate-500">
-            <span className={`h-1.5 w-1.5 rounded-full ${connected ? 'animate-pulse bg-mint-400' : 'bg-slate-600'}`} />
-            {connected ? 'live' : 'sync'}
-          </span>
-        </Link>
+      <aside
+        className={`sticky top-0 z-40 hidden h-dvh shrink-0 flex-col self-start border-r border-white/[0.06] bg-ink-900/70 py-4 lg:flex ${
+          collapsed ? 'px-2' : 'px-3.5'
+        } ${railReady ? 'transition-[width,padding] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]' : ''}`}
+        style={{ width: collapsed ? '4.75rem' : '17rem' }}
+        aria-label="Sidebar"
+      >
+        <div className={`flex shrink-0 items-center ${collapsed ? 'flex-col gap-2' : 'gap-2'} px-1`}>
+          <Link
+            href="/dashboard"
+            className={`flex min-w-0 items-center gap-2.5 ${collapsed ? 'justify-center' : 'flex-1'}`}
+            aria-label="Cashcade dashboard"
+            title={collapsed ? 'Cashcade' : undefined}
+          >
+            <span className="relative grid h-9 w-9 shrink-0 place-items-center overflow-hidden rounded-xl bg-gradient-to-br from-mint-300 to-mint-500 font-display text-lg font-bold text-ink-950 shadow-glow">
+              C
+              <span className="pointer-events-none absolute inset-0 bg-gradient-to-b from-white/40 to-transparent opacity-50" aria-hidden="true" />
+            </span>
+            {!collapsed && <span className="h-display truncate text-lg font-semibold">Cashcade</span>}
+          </Link>
+          {!collapsed && (
+            <span className="flex shrink-0 items-center gap-1 rounded-full border border-white/[0.07] bg-white/[0.03] px-1.5 py-1 text-[9px] font-medium text-slate-500">
+              <span className={`h-1.5 w-1.5 rounded-full ${connected ? 'animate-pulse bg-mint-400' : 'bg-slate-600'}`} />
+              {connected ? 'live' : 'sync'}
+            </span>
+          )}
+          <button
+            type="button"
+            onClick={toggleRail}
+            aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            aria-expanded={!collapsed}
+            title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            className={`grid h-8 w-8 shrink-0 place-items-center rounded-lg text-slate-500 transition hover:bg-white/[0.06] hover:text-white ${
+              collapsed ? '' : 'ml-0.5'
+            }`}
+          >
+            {collapsed ? <PanelLeftOpen className="h-4 w-4" /> : <PanelLeftClose className="h-4 w-4" />}
+          </button>
+        </div>
 
         <button
           type="button"
           onClick={() => setPaletteOpen(true)}
-          className="mt-3.5 flex shrink-0 items-center gap-2 rounded-xl border border-white/[0.07] bg-white/[0.025] px-3 py-2 text-left text-[11px] text-slate-500 transition hover:border-mint-400/30 hover:bg-white/[0.04] hover:text-slate-300"
+          aria-label="Search or jump to"
+          title={collapsed ? 'Search (⌘K)' : undefined}
+          className={`mt-3.5 flex shrink-0 items-center rounded-xl border border-white/[0.07] bg-white/[0.025] text-left text-[11px] text-slate-500 transition hover:border-mint-400/30 hover:bg-white/[0.04] hover:text-slate-300 ${
+            collapsed ? 'justify-center px-0 py-2.5' : 'gap-2 px-3 py-2'
+          }`}
         >
-          <Search className="h-3.5 w-3.5" />
-          Search or jump to…
-          <kbd className="kbd ml-auto">⌘K</kbd>
+          <Search className="h-3.5 w-3.5 shrink-0" />
+          {!collapsed && (
+            <>
+              <span className="truncate">Search or jump to…</span>
+              <kbd className="kbd ml-auto">⌘K</kbd>
+            </>
+          )}
         </button>
 
         <nav className="mt-3 min-h-0 flex-1 space-y-3.5 overflow-y-auto overscroll-contain pb-1">
           {sidebarGroups.map((group) => (
             <div key={group.label}>
-              <p className="flex items-center gap-2 px-3 pb-1 text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-600">
-                {group.label}
-                <span className="h-px flex-1 bg-gradient-to-r from-white/[0.07] to-transparent" aria-hidden="true" />
-              </p>
+              {collapsed ? (
+                <span
+                  aria-hidden="true"
+                  className="mx-auto mb-1.5 block h-px w-6 bg-gradient-to-r from-transparent via-white/15 to-transparent"
+                />
+              ) : (
+                <p className="flex items-center gap-2 px-3 pb-1 text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-600">
+                  {group.label}
+                  <span className="h-px flex-1 bg-gradient-to-r from-white/[0.07] to-transparent" aria-hidden="true" />
+                </p>
+              )}
               <div className="space-y-0.5">
                 {group.items.map((item) => {
                   const active = isNavActive(pathname, item.href, item.exact);
@@ -181,19 +250,33 @@ export function DashboardShell({
                       key={item.href}
                       href={item.href}
                       aria-current={active ? 'page' : undefined}
-                      className={`nav-link group ${active ? 'nav-link-active' : ''}`}
+                      aria-label={collapsed ? item.label : undefined}
+                      title={collapsed ? item.label : undefined}
+                      className={`nav-link group ${active ? 'nav-link-active' : ''} ${
+                        collapsed ? 'justify-center px-0' : ''
+                      }`}
                     >
-                      <item.icon className={`h-4 w-4 shrink-0 transition ${active ? 'text-mint-300' : 'text-slate-500 group-hover:text-slate-300'}`} />
-                      <span className="truncate">{item.label}</span>
-                      {badge != null && (
-                        <span
-                          className={`ml-auto grid min-w-4 place-items-center rounded-full px-1 text-[10px] font-bold ${
-                            badge === '•' ? 'h-1.5 min-w-1.5 bg-mint-400' : 'h-4 bg-mint-400 text-ink-950'
-                          }`}
-                        >
-                          {badge === '•' ? '' : badge}
-                        </span>
-                      )}
+                      <item.icon
+                        className={`h-4 w-4 shrink-0 transition ${
+                          active ? 'text-mint-300' : 'text-slate-500 group-hover:text-slate-300'
+                        }`}
+                      />
+                      {!collapsed && <span className="truncate">{item.label}</span>}
+                      {badge != null &&
+                        (collapsed ? (
+                          <span
+                            aria-hidden="true"
+                            className="absolute right-2 top-1.5 h-1.5 w-1.5 rounded-full bg-mint-400"
+                          />
+                        ) : (
+                          <span
+                            className={`ml-auto grid min-w-4 place-items-center rounded-full px-1 text-[10px] font-bold ${
+                              badge === '•' ? 'h-1.5 min-w-1.5 bg-mint-400' : 'h-4 bg-mint-400 text-ink-950'
+                            }`}
+                          >
+                            {badge === '•' ? '' : badge}
+                          </span>
+                        ))}
                     </Link>
                   );
                 })}
@@ -206,47 +289,84 @@ export function DashboardShell({
             17rem rail without wrapping or squeezing the nav. */}
         <Link
           href="/dashboard/rewards"
-          className="group mt-1 block shrink-0 overflow-hidden rounded-2xl border border-white/[0.08] bg-gradient-to-br from-mint-400/[0.11] via-transparent to-plum-500/[0.12] p-3 transition hover:border-mint-400/30"
+          aria-label={`Level ${level.level}, ${level.title}, ${level.progress}% to the next tier`}
+          title={collapsed ? `Lv ${level.level} · ${level.progress}%` : undefined}
+          className={`group mt-1 block shrink-0 overflow-hidden rounded-2xl border border-white/[0.08] bg-gradient-to-br from-mint-400/[0.11] via-transparent to-plum-500/[0.12] transition hover:border-mint-400/30 ${
+            collapsed ? 'p-2' : 'p-3'
+          }`}
         >
-          <div className="flex items-center gap-2.5">
-            <span className="relative grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-mint-400/15 text-mint-300">
-              <Zap className="h-4 w-4" />
-              <span className="absolute -right-0.5 -top-0.5 h-1.5 w-1.5 animate-pulse rounded-full bg-mint-400" aria-hidden="true" />
-            </span>
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-xs font-semibold leading-tight text-white">
-                Lv {level.level} · {level.title}
-              </p>
-              <p className="mt-1 truncate text-[10px] leading-none text-slate-500">
-                {level.nextXp ? `${level.xpToNext.toLocaleString()} XP to ${level.nextTitle}` : 'Max tier · priority payouts'}
-              </p>
+          {collapsed ? (
+            <div className="flex flex-col items-center gap-1.5">
+              <span className="relative grid h-8 w-8 place-items-center rounded-lg bg-mint-400/15 text-mint-300">
+                <Zap className="h-4 w-4" />
+                <span className="absolute -right-0.5 -top-0.5 h-1.5 w-1.5 animate-pulse rounded-full bg-mint-400" aria-hidden="true" />
+              </span>
+              <span className="num text-[9px] font-semibold text-mint-300">{level.progress}%</span>
+              <span className="h-1 w-full overflow-hidden rounded-full bg-white/[0.08]">
+                <span
+                  className="block h-full rounded-full bg-gradient-to-r from-mint-500 to-mint-300 transition-[width] duration-700"
+                  style={{ width: `${level.progress}%` }}
+                />
+              </span>
             </div>
-            <span className="num shrink-0 rounded-md bg-ink-950/40 px-1.5 py-0.5 text-[10px] font-semibold text-mint-300">{level.progress}%</span>
-          </div>
-          <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-white/[0.08]">
-            <div
-              className="h-full rounded-full bg-gradient-to-r from-mint-500 to-mint-300 transition-[width] duration-700"
-              style={{ width: `${level.progress}%` }}
-            />
-          </div>
+          ) : (
+            <>
+              <div className="flex items-center gap-2.5">
+                <span className="relative grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-mint-400/15 text-mint-300">
+                  <Zap className="h-4 w-4" />
+                  <span className="absolute -right-0.5 -top-0.5 h-1.5 w-1.5 animate-pulse rounded-full bg-mint-400" aria-hidden="true" />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-xs font-semibold leading-tight text-white">
+                    Lv {level.level} · {level.title}
+                  </p>
+                  <p className="mt-1 truncate text-[10px] leading-none text-slate-500">
+                    {level.nextXp ? `${level.xpToNext.toLocaleString()} XP to ${level.nextTitle}` : 'Max tier · priority payouts'}
+                  </p>
+                </div>
+                <span className="num shrink-0 rounded-md bg-ink-950/40 px-1.5 py-0.5 text-[10px] font-semibold text-mint-300">{level.progress}%</span>
+              </div>
+              <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-white/[0.08]">
+                <div
+                  className="h-full rounded-full bg-gradient-to-r from-mint-500 to-mint-300 transition-[width] duration-700"
+                  style={{ width: `${level.progress}%` }}
+                />
+              </div>
+            </>
+          )}
         </Link>
 
-        <div className="mt-2 flex shrink-0 items-center gap-2.5 rounded-xl border border-white/[0.06] bg-white/[0.025] px-3 py-2.5">
-          <span
+        <div
+          className={`mt-2 flex shrink-0 items-center rounded-xl border border-white/[0.06] bg-white/[0.025] ${
+            collapsed ? 'flex-col gap-1.5 px-1 py-2' : 'gap-2.5 px-3 py-2.5'
+          }`}
+        >
+          <Link
+            href="/dashboard/settings"
+            aria-label={`${account.username} — account settings`}
+            title={collapsed ? account.username : undefined}
             className={`grid h-8 w-8 shrink-0 place-items-center rounded-lg font-display text-sm font-semibold ${
               isOwner ? 'bg-gold/20 text-gold' : 'bg-plum-500/20 text-plum-200'
             }`}
           >
             {account.username.slice(0, 1).toUpperCase()}
-          </span>
-          <div className="min-w-0">
-            <p className="flex items-center gap-1 truncate text-xs font-medium text-white">
-              {account.username}
-              {isOwner && <Crown className="h-3 w-3 shrink-0 text-gold" aria-label="Owner" />}
-            </p>
-            <p className="truncate text-[10px] text-slate-500">{account.email}</p>
-          </div>
-          <button type="button" onClick={logout} className="ml-auto text-slate-500 transition hover:text-coral" aria-label="Sign out">
+          </Link>
+          {!collapsed && (
+            <div className="min-w-0 flex-1">
+              <p className="flex items-center gap-1 truncate text-xs font-medium text-white">
+                {account.username}
+                {isOwner && <Crown className="h-3 w-3 shrink-0 text-gold" aria-label="Owner" />}
+              </p>
+              <p className="truncate text-[10px] text-slate-500">{account.email}</p>
+            </div>
+          )}
+          <button
+            type="button"
+            onClick={logout}
+            className={`${collapsed ? '' : 'ml-auto'} shrink-0 text-slate-500 transition hover:text-coral`}
+            aria-label="Sign out"
+            title="Sign out"
+          >
             <LogOut className="h-4 w-4" />
           </button>
         </div>

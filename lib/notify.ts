@@ -1,6 +1,5 @@
 import { one, query } from './db';
 import { publish } from './realtime';
-import { isAccountOnPage } from './presence';
 import { pushConfigured, sendPushToAccount, withinQuietHours, type PushAction } from './push';
 
 export type NotificationType = 'login' | 'cashout' | 'offer' | 'bonus' | 'system' | 'marketing';
@@ -65,26 +64,93 @@ const PREF_FOR_TYPE: Record<NotificationType, keyof Prefs> = {
   marketing: 'marketing',
 };
 
-export async function getPrefs(accountId: string): Promise<Prefs> {
-  const row = await one<Prefs>(
-    `select login_alerts, cashout_updates, offer_updates, bonus_alerts, marketing, push_enabled,
+const PREF_COLUMNS = `
+  login_alerts boolean not null default true,
+  cashout_updates boolean not null default true,
+  offer_updates boolean not null default true,
+  bonus_alerts boolean not null default true,
+  marketing boolean not null default false,
+  push_enabled boolean not null default true,
+  quiet_hours_enabled boolean not null default false,
+  quiet_hours_start integer not null default 22,
+  quiet_hours_end integer not null default 8,
+  timezone text not null default 'UTC',
+  login_approval_enabled boolean not null default true,
+  sponsored_ads boolean not null default true,
+  weekly_goal_cents bigint not null default 0,
+  updated_at timestamptz not null default now()`;
+
+let schemaReady: Promise<void> | null = null;
+
+/**
+ * Preferences used to fail silently on a database that had not been migrated:
+ * the SELECT dropped the unknown column and merged defaults, while the PATCH
+ * threw 42703 and rolled the switch back in the UI. That is why "sponsored ads"
+ * could read false in settings while /api/ads still said allowed. Heal the
+ * table in place (cheap, IF NOT EXISTS) the first time we notice a gap.
+ */
+export function ensurePrefsSchema(): Promise<void> {
+  if (!schemaReady) {
+    schemaReady = (async () => {
+      try {
+        await query(`create table if not exists notification_prefs (account_id uuid primary key)`);
+        await query(
+          `alter table notification_prefs ${PREF_COLUMNS.split(',')
+            .map((column) => `add column if not exists ${column.trim()}`)
+            .join(', ')},
+           add column if not exists account_id uuid`,
+        );
+        // Accounts created before the row was written (or through a path that
+        // skipped it) had no preferences at all: every PATCH updated zero rows
+        // and still returned 200, so switches like "sponsored ads" never stuck.
+        // Backfill once so every account has a real row to write to.
+        await query(
+          `insert into notification_prefs (account_id)
+           select id from accounts
+           on conflict (account_id) do nothing`,
+        );
+      } catch (error: any) {
+        // A read-only role cannot heal the schema. Callers still fall back to
+        // defaults, so the app keeps working instead of throwing here.
+        console.warn('[prefs] schema check failed (run `npm run db:push`)', error?.message ?? error);
+      }
+    })();
+  }
+  return schemaReady;
+}
+
+/** Every account needs a prefs row; an UPDATE with no row silently does nothing. */
+export async function ensurePrefsRow(accountId: string): Promise<void> {
+  await query(`insert into notification_prefs (account_id) values ($1) on conflict (account_id) do nothing`, [
+    accountId,
+  ]).catch(() => undefined);
+}
+
+const PREF_SELECT = `select login_alerts, cashout_updates, offer_updates, bonus_alerts, marketing, push_enabled,
             quiet_hours_enabled, quiet_hours_start, quiet_hours_end, timezone, login_approval_enabled,
             sponsored_ads, weekly_goal_cents
-       from notification_prefs where account_id = $1`,
-    [accountId],
-  ).catch(async (error: any) => {
-    // A database that predates a preference column must still render settings;
-    // the missing value then falls back to the default below.
+       from notification_prefs where account_id = $1`;
+
+export async function getPrefs(accountId: string): Promise<Prefs> {
+  let row: Prefs | null = null;
+  try {
+    row = await one<Prefs>(PREF_SELECT, [accountId]);
+  } catch (error: any) {
     if (error?.code !== '42703') throw error;
-    console.warn('[prefs] a preference column is missing; run `npm run db:push`', error?.message);
-    return one<Prefs>(
-      `select login_alerts, cashout_updates, offer_updates, bonus_alerts, marketing, push_enabled,
-              quiet_hours_enabled, quiet_hours_start, quiet_hours_end, timezone, login_approval_enabled,
-              weekly_goal_cents
-         from notification_prefs where account_id = $1`,
-      [accountId],
-    );
-  });
+    // Missing column: heal once, then re-read the full row so the stored
+    // preference (not the default) is returned.
+    await ensurePrefsSchema();
+    row = await one<Prefs>(PREF_SELECT, [accountId]).catch((again) => {
+      console.warn('[prefs] preference read failed', again?.message ?? again);
+      return null;
+    });
+  }
+  if (!row) {
+    // No row yet: create it, then read it back so callers get stored values
+    // instead of defaults that writes could never change.
+    await ensurePrefsRow(accountId);
+    row = await one<Prefs>(PREF_SELECT, [accountId]).catch(() => null);
+  }
   return row ? { ...DEFAULT_PREFS, ...row } : DEFAULT_PREFS;
 }
 
@@ -162,17 +228,13 @@ export async function notify(input: NotifyInput): Promise<string | null> {
 
   const isUrgent = input.priority === 'high';
   const quiet = withinQuietHours(prefs) && !isUrgent;
-  // Someone with the app or site open in front of them already gets the live
-  // toast (with its sound). A system notification on top of that is noise, so
-  // routine pushes are skipped while a visible, focused tab is beating. Urgent
-  // ones — payout failures, security prompts — still go out.
-  const onPage = isUrgent ? false : await isAccountOnPage(input.accountId).catch(() => false);
 
-  // Push is decided per device by the service worker, which skips showing a
-  // notification when *that* browser has a focused tab. Suppressing server-side
-  // on "any tab of the account is focused" silently stopped delivery to every
+  // Push is decided per device by the service worker, which skips the on-screen
+  // banner when *that* browser has a visible tab. Never suppress server-side
+  // because some tab somewhere is open: that silently stopped delivery to every
   // other device, so a phone never buzzed while a laptop had the site open.
-  if (input.push !== false && prefs.push_enabled && pushConfigured() && !quiet && !onPage) {
+  // (Presence is still used for routing approvals, not for muting.)
+  if (input.push !== false && prefs.push_enabled && pushConfigured() && !quiet) {
     // The unread count travels with the push so the app icon badge is correct
     // even when the app is closed (the open-app path updates it live anyway).
     const unreadRow = await one<{ count: number }>(

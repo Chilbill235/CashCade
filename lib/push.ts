@@ -393,17 +393,14 @@ export async function sendPushToAccount(
           await query(`delete from push_subscriptions where endpoint = $1`, [sub.endpoint]).catch(() => undefined);
           if (!options.skipLog) await logDelivery(accountId, sub.endpoint, payload, 'expired', result.status);
         } else {
-          // A rejected VAPID JWT (BadJwtToken / Unauthorized / MismatchSenderId)
-          // means this subscription can never receive anything again. Drop it
-          // instead of failing the same way on every notification, and record
-          // the provider's own reason so the next incident is diagnosable.
+          // Any 4xx except "timeout" and "rate limited" means this exact
+          // subscription cannot be delivered to: the keys are rejected, the
+          // endpoint is gone, or the subscription was created with a different
+          // VAPID key. Keeping it only reproduced the same "delivery failed
+          // 400" line on every login, forever. Retire it; syncPushSubscription
+          // re-registers the next time that browser loads the site.
           const unusable =
-            result.status === 401 ||
-            result.status === 403 ||
-            (result.status === 400 &&
-              /BadJwtToken|VapidPkHashMismatch|MismatchSenderId|Unauthorized|BadWebPushRequest/i.test(
-                String(result.message ?? ''),
-              ));
+            result.status >= 400 && result.status < 500 && result.status !== 408 && result.status !== 429;
           if (unusable) {
             await query(`delete from push_subscriptions where endpoint = $1`, [sub.endpoint]).catch(() => undefined);
             if (!options.skipLog) {
@@ -417,8 +414,17 @@ export async function sendPushToAccount(
           if (!options.skipLog) {
             await logDelivery(accountId, sub.endpoint, payload, 'failed', result.status, result.message);
           }
+          // Include the provider host: a 400 from fcm.googleapis.com and one
+          // from web.push.apple.com mean different things, and the bare status
+          // gave no way to tell them apart in the Vercel log.
+          let host = 'unknown';
+          try {
+            host = new URL(sub.endpoint).host;
+          } catch {
+            /* endpoint malformed */
+          }
           console.warn(
-            `[push] delivery failed ${result.status || ''} ${String(result.message ?? '').slice(0, 200)}`.trim(),
+            `[push] delivery failed ${result.status || ''} via ${host} ${String(result.message ?? '').slice(0, 300)}`.trim(),
           );
         }
       }

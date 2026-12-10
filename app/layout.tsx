@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from 'next';
 import { Space_Grotesk } from 'next/font/google';
+import { ChunkRecovery } from '@/components/chunk-recovery';
 import './globals.css';
 
 // Self-hosted at build time: no third-party CSS fetch, no extra preconnects,
@@ -58,7 +59,10 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" className={displayFont.variable} suppressHydrationWarning>
-      <body>{children}</body>
+      <body>
+        <ChunkRecovery />
+        {children}
+      </body>
     </html>
   );
 }

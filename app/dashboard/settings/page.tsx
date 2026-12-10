@@ -176,9 +176,14 @@ export default function SettingsPage() {
     }).catch(() => null);
     if (!response?.ok) {
       setPrefs(prefs);
-      toast('Could not save that preference.', 'error');
+      const data = await response?.json().catch(() => null);
+      toast(data?.error ?? 'Could not save that preference.', 'error');
       return;
     }
+    // Adopt whatever the server persisted. If a column was missing the write is
+    // now healed, and the switch shows the stored value instead of drifting.
+    const saved = await response.json().catch(() => null);
+    if (saved?.prefs) setPrefs((prev) => (prev ? { ...prev, ...saved.prefs } : prev));
     await refresh();
     // The sponsored-break switch drives live ad surfaces; pull the resolved
     // state so they change on this tab instantly instead of on the next event.
