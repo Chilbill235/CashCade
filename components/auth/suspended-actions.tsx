@@ -1,20 +1,15 @@
 'use client';
 
-import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { Loader2, LogOut } from 'lucide-react';
+import { signOutToLogin } from '@/lib/logout-client';
 
 export function SuspendedActions() {
-  const router = useRouter();
   const [loading, setLoading] = useState(false);
 
   async function signOut() {
     setLoading(true);
-    await fetch('/api/auth/logout', { method: 'POST', headers: { 'content-type': 'application/json' } }).catch(
-      () => undefined,
-    );
-    router.push('/login');
-    router.refresh();
+    await signOutToLogin();
   }
 
   return (

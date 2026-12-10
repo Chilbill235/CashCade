@@ -1,8 +1,12 @@
 'use client';
 
 import Link from 'next/link';
-import { usePathname, useRouter } from 'next/navigation';
+import { usePathname } from 'next/navigation';
 import { useEffect, useState } from 'react';
+import { signOutToLogin } from '@/lib/logout-client';
+import { AdScripts } from '@/components/ads/ad-scripts';
+import { SponsoredBreak } from '@/components/ads/sponsored-break';
+import { PushPrompt } from '@/components/push-prompt';
 import {
   ArrowUpRight,
   Banknote,
@@ -54,7 +58,6 @@ export function DashboardShell({
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
-  const router = useRouter();
   const { snapshot, connected } = useLive();
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
@@ -90,12 +93,8 @@ export function DashboardShell({
     setMenuOpen(false);
   }, [pathname]);
 
-  async function logout() {
-    await fetch('/api/auth/logout', { method: 'POST', headers: { 'content-type': 'application/json' } }).catch(
-      () => undefined,
-    );
-    router.push('/');
-    router.refresh();
+  function logout() {
+    void signOutToLogin();
   }
 
   const level = snapshot.level;
@@ -357,6 +356,7 @@ export function DashboardShell({
         <main id="dashboard-main" className="mx-auto w-full max-w-6xl px-4 pb-28 pt-5 sm:px-6 sm:pt-6 lg:pb-12">
           <InstallPrompt />
           <ApprovalBanner />
+          <PushPrompt configured={snapshot.providers.push} />
           {frozen && (
             <div className="mb-5 flex flex-col gap-2 rounded-2xl border border-sky-400/25 bg-sky-400/[0.07] px-4 py-3 sm:flex-row sm:items-center">
               <span className="flex items-center gap-2 text-sm font-semibold text-sky-200">
@@ -495,6 +495,11 @@ export function DashboardShell({
 
       <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} />
       <FirstOfferTour accountId={account.id} />
+
+      {/* Ad revenue scripts stay off the payout screens (click-activated zones),
+          while the watched break is paused there by its own route guard. */}
+      {!pathname.startsWith('/dashboard/cashout') && !pathname.startsWith('/dashboard/withdrawals') && <AdScripts />}
+      <SponsoredBreak />
     </div>
   );
 }

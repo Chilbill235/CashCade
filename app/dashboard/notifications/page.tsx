@@ -23,7 +23,14 @@ export default function NotificationsPage() {
   const [notifications, setNotifications] = useState<NotificationView[] | null>(null);
   const [filter, setFilter] = useState<(typeof FILTERS)[number]['id']>('all');
   const [pushData, setPushData] = useState<{
-    deliveries: Array<{ id: number; title: string; status: string; statusCode: number | null; createdAt: string }>;
+    deliveries: Array<{
+      id: number;
+      title: string;
+      status: string;
+      statusCode: number | null;
+      error: string | null;
+      createdAt: string;
+    }>;
     stats: { delivered: number; failed: number; devices: number };
     configured: boolean;
   } | null>(null);
@@ -281,9 +288,23 @@ export default function NotificationsPage() {
                         <XCircle className="h-3 w-3 shrink-0 text-coral" />
                       )}
                       <span className="min-w-0 flex-1 truncate text-[10px] text-slate-400">{delivery.title}</span>
+                      {delivery.status !== 'delivered' && (
+                        <span
+                          className="shrink-0 text-[9px] text-coral/80"
+                          title={delivery.error ?? 'The push service rejected this device.'}
+                        >
+                          {delivery.statusCode ? `HTTP ${delivery.statusCode}` : 'failed'}
+                        </span>
+                      )}
                       <span className="text-[9px] text-slate-600"><LiveTime iso={delivery.createdAt} /></span>
                     </div>
                   ))
+                )}
+                {pushData?.deliveries.some((delivery) => delivery.status !== 'delivered') && (
+                  <p className="pt-1 text-[10px] leading-relaxed text-slate-600">
+                    A 404 or 410 means the browser dropped this device&apos;s subscription — switch alerts off and
+                    back on below to re-register it.
+                  </p>
                 )}
               </div>
             </div>

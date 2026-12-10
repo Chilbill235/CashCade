@@ -36,6 +36,7 @@ export type Prefs = {
   quiet_hours_end: number;
   timezone: string;
   login_approval_enabled: boolean;
+  sponsored_ads: boolean;
   weekly_goal_cents: number;
 };
 
@@ -51,6 +52,7 @@ const DEFAULT_PREFS: Prefs = {
   quiet_hours_end: 8,
   timezone: 'UTC',
   login_approval_enabled: true,
+  sponsored_ads: true,
   weekly_goal_cents: 0,
 };
 
@@ -67,10 +69,22 @@ export async function getPrefs(accountId: string): Promise<Prefs> {
   const row = await one<Prefs>(
     `select login_alerts, cashout_updates, offer_updates, bonus_alerts, marketing, push_enabled,
             quiet_hours_enabled, quiet_hours_start, quiet_hours_end, timezone, login_approval_enabled,
-            weekly_goal_cents
+            sponsored_ads, weekly_goal_cents
        from notification_prefs where account_id = $1`,
     [accountId],
-  );
+  ).catch(async (error: any) => {
+    // A database that predates a preference column must still render settings;
+    // the missing value then falls back to the default below.
+    if (error?.code !== '42703') throw error;
+    console.warn('[prefs] a preference column is missing; run `npm run db:push`', error?.message);
+    return one<Prefs>(
+      `select login_alerts, cashout_updates, offer_updates, bonus_alerts, marketing, push_enabled,
+              quiet_hours_enabled, quiet_hours_start, quiet_hours_end, timezone, login_approval_enabled,
+              weekly_goal_cents
+         from notification_prefs where account_id = $1`,
+      [accountId],
+    );
+  });
   return row ? { ...DEFAULT_PREFS, ...row } : DEFAULT_PREFS;
 }
 
@@ -153,6 +167,13 @@ export async function notify(input: NotifyInput): Promise<string | null> {
   // notification. Push is reserved for hidden/unfocused/closed tabs.
   const onPage = await isAccountOnPage(input.accountId).catch(() => false);
   if (input.push !== false && !onPage && prefs.push_enabled && pushConfigured() && !quiet) {
+    // The unread count travels with the push so the app icon badge is correct
+    // even when the app is closed (the open-app path updates it live anyway).
+    const unreadRow = await one<{ count: number }>(
+      `select count(*)::float8 as count from notifications where account_id = $1 and read_at is null`,
+      [input.accountId],
+    ).catch(() => null);
+    const badgeCount = Number(unreadRow?.count ?? 0);
     await sendPushToAccount(
       input.accountId,
       {
@@ -162,6 +183,7 @@ export async function notify(input: NotifyInput): Promise<string | null> {
         tag: `${input.type}-${row.id}`.slice(0, 32),
         notificationId: row.id,
         kind: input.type,
+        badgeCount: badgeCount > 0 ? badgeCount : undefined,
         requireInteraction: isUrgent,
         renotify: isUrgent,
         actions: input.actions ??

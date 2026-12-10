@@ -20,7 +20,14 @@ const client = new Client({
 
 // Run statement-by-statement: a single failing statement in one big query gives
 // no clue which line broke, and Postgres aborts the rest of the batch.
+//
+// Full-line `--` comments are removed before splitting: a semicolon inside a
+// comment would otherwise cut a statement in half and produce a syntax error
+// naming a fragment of prose.
 const statements = sql
+  .split('\n')
+  .filter((line) => !line.trim().startsWith('--'))
+  .join('\n')
   .split(';')
   .map((statement) => statement.trim())
   .filter(Boolean);

@@ -236,6 +236,9 @@ alter table notification_prefs add column if not exists quiet_hours_end integer 
 alter table notification_prefs add column if not exists timezone text not null default 'UTC';
 alter table notification_prefs add column if not exists weekly_goal_cents bigint not null default 0;
 alter table notification_prefs add column if not exists login_approval_enabled boolean not null default true;
+-- Sponsored breaks are opt-out. Turning them off also switches off the daily
+-- sponsored reward, so the choice is about ads, not about free money.
+alter table notification_prefs add column if not exists sponsored_ads boolean not null default true;
 
 create table if not exists daily_checkins (
   id uuid primary key default gen_random_uuid(),
@@ -540,3 +543,22 @@ create table if not exists provider_state (
 
 create index if not exists video_sessions_account_idx on video_sessions (account_id, started_at desc);
 create index if not exists video_sessions_offer_idx on video_sessions (offer_id, started_at desc);
+
+-- Sponsored ad breaks. Duration and reward live server-side. A claim is only
+-- accepted after the full watch window with a fresh heartbeat, and the partial
+-- unique index allows exactly one paid break per account per UTC day.
+create table if not exists ad_break_sessions (
+  id uuid primary key default gen_random_uuid(),
+  account_id uuid not null references accounts(id) on delete cascade,
+  required_seconds integer not null default 30,
+  reward_cents integer not null default 20,
+  status text not null default 'watching',
+  started_at timestamptz not null default now(),
+  last_seen_at timestamptz not null default now(),
+  claimed_at timestamptz,
+  created_at timestamptz not null default now()
+);
+create index if not exists ad_break_sessions_account_idx on ad_break_sessions (account_id, created_at desc);
+create unique index if not exists ad_break_sessions_daily_key
+  on ad_break_sessions (account_id, ((claimed_at at time zone 'utc')::date))
+  where claimed_at is not null;

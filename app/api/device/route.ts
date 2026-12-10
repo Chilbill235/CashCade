@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { handler, ok, readJson, assertSameOrigin, clientIp, userAgent } from '@/lib/api';
-import { requireAccount } from '@/lib/auth';
+import { getCurrentSessionId, requireAccount } from '@/lib/auth';
 import {
   assertDeviceAllowed,
   assertNetworkAllowed,
@@ -33,7 +33,7 @@ export async function GET(req: Request) {
     const account = await requireAccount();
     const ip = clientIp(req);
     await assertIpAllowed(ip);
-    await assertSessionDeviceAllowed(account.id);
+    await assertSessionDeviceAllowed(account.id, await getCurrentSessionId());
     await assertNetworkAllowed(ip);
     return ok({ ok: true, checkedAt: new Date().toISOString() });
   });
@@ -52,6 +52,7 @@ export async function POST(req: Request) {
       ip,
       userAgent: userAgent(req),
       strict: true,
+      sessionId: await getCurrentSessionId(),
     });
     await assertNetworkAllowed(ip);
     return ok({ ok: true, vpn: Boolean(result?.intel?.vpn), country: result?.intel?.country ?? null });

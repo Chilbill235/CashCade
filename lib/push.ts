@@ -20,6 +20,8 @@ export type PushPayload = {
   renotify?: boolean;
   /** Absolute deep link; Safari 18.4+ opens it on tap without notificationclick. */
   navigate?: string;
+  /** Unread count for the app-icon badge, so it stays right while closed. */
+  badgeCount?: number;
 };
 
 export type PushResult = { delivered: number; failed: number };
@@ -275,7 +277,10 @@ export async function sendPushToAccount(
     actions: normalizeActions(payload.actions, payload.approvalId),
     notificationId: payload.notificationId,
     approvalId: payload.approvalId,
-    kind: payload.kind,
+    // Always present: the service worker uses `kind` to tell app pushes from
+    // the ad worker's payloads, which must not be rendered by our handler.
+    kind: payload.kind ?? 'system',
+    badgeCount: payload.badgeCount,
     timestamp: Date.now(),
   });
 

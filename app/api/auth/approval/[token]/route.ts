@@ -54,13 +54,16 @@ export async function GET(req: Request, { params }: { params: Promise<{ token: s
       });
     }
 
-    const session = await createSession(claimed.accountId, { ip, userAgent: ua });
+    const session = await createSession(claimed.accountId, { ip, userAgent: ua, device: claimed.device });
     // The device was already checked at password time. Recording it here keeps
     // the approved session attributable (device bans, VPN review), which a
-    // cookie-only hand-off would otherwise skip.
-    await recordDevice(claimed.accountId, claimed.device, { ip, userAgent: ua }).catch((error) =>
-      console.warn('[auth] approved device save failed', error),
-    );
+    // cookie-only hand-off would otherwise skip. It is scoped to the session
+    // just created, never the account's newest one.
+    await recordDevice(claimed.accountId, claimed.device, {
+      ip,
+      userAgent: ua,
+      sessionId: session.sessionId,
+    }).catch((error) => console.warn('[auth] approved device save failed', error));
     await setSessionCookie(session.token, session.expiresAt);
     await query(`update accounts set last_login_at = now(), updated_at = now() where id = $1`, [
       claimed.accountId,

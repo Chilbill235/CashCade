@@ -165,12 +165,19 @@ export async function assertDeviceAllowed(input?: DeviceInput | null): Promise<v
   }
 }
 
-export async function assertSessionDeviceAllowed(accountId: string): Promise<void> {
+export async function assertSessionDeviceAllowed(
+  accountId: string,
+  sessionId?: string | null,
+): Promise<void> {
   const session = await one<{ device_id: string | null; fingerprint: string | null }>(
     `select device_id, fingerprint from sessions
       where account_id = $1 and revoked_at is null
-      order by created_at desc limit 1`,
-    [accountId],
+        and id = coalesce($2::uuid, (
+          select id from sessions where account_id = $1 and revoked_at is null
+           order by created_at desc limit 1
+        ))
+      limit 1`,
+    [accountId, sessionId ?? null],
   );
   if (!session?.device_id) return;
   await assertDeviceAllowed({ id: session.device_id, fingerprint: session.fingerprint ?? undefined });
@@ -192,7 +199,7 @@ export async function assertNetworkAllowed(ip: string): Promise<void> {
 export async function recordDevice(
   accountId: string,
   input: DeviceInput | null | undefined,
-  context: { ip: string; userAgent?: string | null; strict?: boolean },
+  context: { ip: string; userAgent?: string | null; strict?: boolean; sessionId?: string | null },
 ) {
   const device = normalizeDevice(input);
   if (!device.id) return null;
@@ -236,12 +243,25 @@ export async function recordDevice(
     ],
   ).catch((error) => console.warn('[device] profile save failed', error));
 
+  // Bind the device to the session that made this request. Stamping the
+  // account's newest session instead meant a heartbeat from one browser
+  // overwrote another browser's session, which broke per-device push targeting:
+  // a sign-in approval was then addressed to the requesting device and silently
+  // removed by the exclude filter, so the signed-in device never got the prompt.
   await query(
     `update sessions
         set device_id = $2, fingerprint = $3, ip_country = $4, vpn_suspected = $5
       where account_id = $1 and revoked_at is null
-        and id = (select id from sessions where account_id = $1 and revoked_at is null order by created_at desc limit 1)`,
-    [accountId, device.id, device.fingerprint, country, vpn],
+        and id = coalesce(
+          $6::uuid,
+          (select id from sessions
+            where account_id = $1 and revoked_at is null and device_id = $2
+            order by created_at desc limit 1),
+          (select id from sessions
+            where account_id = $1 and revoked_at is null and device_id is null
+            order by created_at desc limit 1)
+        )`,
+    [accountId, device.id, device.fingerprint, country, vpn, context.sessionId ?? null],
   ).catch(() => undefined);
 
   if (vpn) {

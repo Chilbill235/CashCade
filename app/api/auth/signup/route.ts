@@ -29,9 +29,14 @@ export async function POST(req: Request) {
       referral: body.referral || null,
     });
 
-    const session = await createSession(accountId, { ip, userAgent: ua });
+    const session = await createSession(accountId, { ip, userAgent: ua, device: body.device });
     await setSessionCookie(session.token, session.expiresAt);
-    await recordDevice(accountId, body.device, { ip, userAgent: ua, strict: true });
+    await recordDevice(accountId, body.device, {
+      ip,
+      userAgent: ua,
+      strict: true,
+      sessionId: session.sessionId,
+    });
     await logAudit(accountId, 'signup', { ip, userAgent: ua });
     await raiseOwnerAlert({
       kind: 'signup',

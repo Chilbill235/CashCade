@@ -202,16 +202,41 @@ export async function createGoogleAccount(profile: { sub: string; email: string;
 
 export async function createSession(
   accountId: string,
-  meta: { ip: string; userAgent: string },
+  meta: { ip: string; userAgent: string; device?: DeviceInput | null },
 ): Promise<{ token: string; sessionId: string; expiresAt: Date }> {
   const token = randomToken(32);
   const expiresAt = new Date(Date.now() + SESSION_TTL_DAYS * 86_400_000);
+  // The session carries the device that opened it from the start. Without this
+  // there is a window where a fresh session has no device id and a sign-in
+  // approval cannot be addressed to it.
+  const device = normalizeDevice(meta.device ?? null);
   const rows = await query<{ id: string }>(
-    `insert into sessions (account_id, token_hash, user_agent, ip, device_label, expires_at)
-     values ($1, $2, $3, $4, $5, $6)
+    `insert into sessions (account_id, token_hash, user_agent, ip, device_label, device_id, fingerprint, expires_at)
+     values ($1, $2, $3, $4, $5, $6, $7, $8)
      returning id`,
-    [accountId, sha256(token), meta.userAgent.slice(0, 400), meta.ip, deviceLabel(meta.userAgent), expiresAt],
-  );
+    [
+      accountId,
+      sha256(token),
+      meta.userAgent.slice(0, 400),
+      meta.ip,
+      deviceLabel(meta.userAgent),
+      device.id,
+      device.fingerprint,
+      expiresAt,
+    ],
+  ).catch(async (error: any) => {
+    // A database that predates the device columns must still be able to sign
+    // people in — the device is then attached by the first dashboard heartbeat
+    // instead of turning every login into a 500.
+    if (error?.code !== '42703') throw error;
+    console.warn('[auth] sessions.device_id is missing; run `npm run db:push`', error?.message);
+    return query<{ id: string }>(
+      `insert into sessions (account_id, token_hash, user_agent, ip, device_label, expires_at)
+       values ($1, $2, $3, $4, $5, $6)
+       returning id`,
+      [accountId, sha256(token), meta.userAgent.slice(0, 400), meta.ip, deviceLabel(meta.userAgent), expiresAt],
+    );
+  });
   return { token, sessionId: rows[0].id, expiresAt };
 }
 
@@ -237,7 +262,10 @@ export async function clearSessionCookie() {
     sameSite: 'lax',
     secure: process.env.NODE_ENV === 'production',
     path: '/',
+    // Both forms are set: some browsers and proxies honour Expires but ignore
+    // maxAge, and an uncleared cookie is a session that never ends.
     maxAge: 0,
+    expires: new Date(0),
   });
 }
 
@@ -390,8 +418,13 @@ export async function loginAccount(input: {
     }
   }
 
-  const session = await createSession(row.id, { ip: input.ip, userAgent: input.userAgent });
-  await recordDevice(row.id, input.device, { ip: input.ip, userAgent: input.userAgent, strict: true });
+  const session = await createSession(row.id, { ip: input.ip, userAgent: input.userAgent, device: input.device });
+  await recordDevice(row.id, input.device, {
+    ip: input.ip,
+    userAgent: input.userAgent,
+    strict: true,
+    sessionId: session.sessionId,
+  });
   await query(`update accounts set last_login_at = now(), updated_at = now() where id = $1`, [row.id]);
   await logAudit(row.id, 'login', { ip: input.ip, userAgent: input.userAgent, newDevice: !known });
 
@@ -503,13 +536,55 @@ export async function requireOwner(): Promise<Account> {
   return account;
 }
 
-export async function revokeCurrentSession() {
+/**
+ * Ends this browser's session for real: the row is deleted from Postgres (not
+ * just flagged), the device's push subscription is dropped so a signed-out
+ * browser stops receiving offers, payout alerts and sign-in approvals, and the
+ * cookie is cleared even when the database call fails. A flaky connection must
+ * never leave a usable session behind.
+ */
+export async function revokeCurrentSession(): Promise<{
+  revoked: boolean;
+  accountId: string | null;
+  deviceId: string | null;
+}> {
   const store = await cookies();
   const token = store.get(SESSION_COOKIE)?.value;
+  let accountId: string | null = null;
+  let deviceId: string | null = null;
+  let revoked = false;
+
   if (token) {
-    await query(`update sessions set revoked_at = now() where token_hash = $1`, [sha256(token)]);
+    const tokenHash = sha256(token);
+    try {
+      const row = await one<{ id: string; account_id: string; device_id: string | null }>(
+        `select id, account_id, device_id from sessions where token_hash = $1`,
+        [tokenHash],
+      );
+      if (row) {
+        accountId = row.account_id;
+        deviceId = row.device_id;
+        await query(`delete from sessions where id = $1`, [row.id]);
+        revoked = true;
+        if (deviceId) {
+          await query(`delete from push_subscriptions where account_id = $1 and device_id = $2`, [
+            row.account_id,
+            deviceId,
+          ]).catch(() => undefined);
+        }
+        // The audit log is the record that survives the delete.
+        await logAudit(row.account_id, 'logout', { deviceId });
+      }
+    } catch (error) {
+      console.warn('[auth] session delete failed, falling back to revoke', error);
+      await query(`update sessions set revoked_at = now() where token_hash = $1`, [tokenHash]).catch(
+        () => undefined,
+      );
+    }
   }
+
   await clearSessionCookie();
+  return { revoked, accountId, deviceId };
 }
 
 export async function changePassword(accountId: string, currentPassword: string, nextPassword: string) {

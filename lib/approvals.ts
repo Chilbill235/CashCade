@@ -65,15 +65,45 @@ function sameNetwork(column: string): string {
  * beats continuously while the app is open, so a device that has been sitting
  * on the dashboard for hours still counts.
  */
-export async function loginApprovalContext(accountId: string, ip: string): Promise<ApprovalContext> {
-  const row = await one<{
-    same_network_session: boolean;
-    approver_label: string | null;
-    approver_device_ids: string[] | null;
-    has_push: boolean;
-    has_live_tab: boolean;
-    enabled: boolean;
-  }>(
+type ApprovalCore = {
+  same_network_session: boolean;
+  approver_label: string | null;
+  approver_device_ids: string[] | null;
+};
+
+let warnedMissingPresence = false;
+
+/**
+ * Sessions on this network that are still alive. `presence` folds in an open
+ * dashboard tab (a tab that has been idle for a while still counts because it
+ * keeps beating); it is optional so a database without the presence table can
+ * still answer instead of failing the whole lookup.
+ */
+async function approvalCore(
+  accountId: string,
+  ip: string,
+  options: { presence: boolean; devices: boolean },
+): Promise<ApprovalCore | null> {
+  const recent = `(s.last_seen_at > now() - interval '20 minutes'${
+    options.presence
+      ? ` or exists (select 1 from account_presence p
+                       where p.account_id = s.account_id
+                         and p.last_seen_at > now() - interval '2 minutes')`
+      : ''
+  })`;
+  // `null::text[]` keeps the row shape when the device column is missing, so a
+  // pre-migration database still answers instead of failing the lookup.
+  const deviceIds = options.devices
+    ? `(select array_remove(array_agg(distinct s.device_id), null)
+          from sessions s
+         where s.account_id = $1
+           and s.revoked_at is null
+           and s.expires_at > now()
+           and ${sameNetwork('s.ip')}
+           and ${recent}
+       )`
+    : `null::text[]`;
+  const rows = await query<ApprovalCore>(
     `select
        exists(
          select 1 from sessions s
@@ -81,10 +111,7 @@ export async function loginApprovalContext(accountId: string, ip: string): Promi
             and s.revoked_at is null
             and s.expires_at > now()
             and ${sameNetwork('s.ip')}
-            and (s.last_seen_at > now() - interval '20 minutes'
-                 or exists (select 1 from account_presence p
-                             where p.account_id = s.account_id
-                               and p.last_seen_at > now() - interval '2 minutes'))
+            and ${recent}
        ) as same_network_session,
        (select s.device_label from sessions s
          where s.account_id = $1
@@ -93,32 +120,57 @@ export async function loginApprovalContext(accountId: string, ip: string): Promi
            and ${sameNetwork('s.ip')}
          order by s.last_seen_at desc nulls last
          limit 1) as approver_label,
-       (select array_remove(array_agg(distinct s.device_id), null)
-          from sessions s
-         where s.account_id = $1
-           and s.revoked_at is null
-           and s.expires_at > now()
-           and ${sameNetwork('s.ip')}
-           and (s.last_seen_at > now() - interval '20 minutes'
-                or exists (select 1 from account_presence p
-                            where p.account_id = s.account_id
-                              and p.last_seen_at > now() - interval '2 minutes'))
-       ) as approver_device_ids,
-       exists(select 1 from push_subscriptions where account_id = $1) as has_push,
-       exists(select 1 from account_presence
-                where account_id = $1
-                  and last_seen_at > now() - interval '2 minutes') as has_live_tab,
-       coalesce((select login_approval_enabled from notification_prefs where account_id = $1), true) as enabled`,
+       ${deviceIds} as approver_device_ids`,
     [accountId, ip],
   );
+  return rows[0] ?? null;
+}
 
-  const required = Boolean(
-    row?.same_network_session && (row?.has_push || row?.has_live_tab) && row?.enabled,
-  );
+export async function loginApprovalContext(accountId: string, ip: string): Promise<ApprovalContext> {
+  // The core signal lives in `sessions` alone. Push devices, a live tab and the
+  // preference are read separately and tolerate a missing table or column, so a
+  // partially migrated database falls back to sensible defaults instead of
+  // silently switching two-step sign-in off (which looked like "it never asks").
+  let core: ApprovalCore | null = null;
+  try {
+    core = await approvalCore(accountId, ip, { presence: true, devices: true });
+  } catch (error) {
+    if (!warnedMissingPresence) {
+      warnedMissingPresence = true;
+      console.warn('[approvals] richer session lookup unavailable, falling back', error);
+    }
+    try {
+      core = await approvalCore(accountId, ip, { presence: false, devices: true });
+    } catch {
+      core = await approvalCore(accountId, ip, { presence: false, devices: false }).catch(() => null);
+    }
+  }
+
+  const [push, live, prefs] = await Promise.all([
+    one<{ has_push: boolean }>(
+      `select exists(select 1 from push_subscriptions where account_id = $1) as has_push`,
+      [accountId],
+    ).catch(() => null),
+    one<{ has_live_tab: boolean }>(
+      `select exists(select 1 from account_presence
+                      where account_id = $1
+                        and last_seen_at > now() - interval '2 minutes') as has_live_tab`,
+      [accountId],
+    ).catch(() => null),
+    one<{ login_approval_enabled: boolean }>(
+      `select login_approval_enabled from notification_prefs where account_id = $1`,
+      [accountId],
+    ).catch(() => null),
+  ]);
+
+  const enabled = prefs?.login_approval_enabled ?? true;
+  const reachable = Boolean(push?.has_push || live?.has_live_tab);
+  const required = Boolean(core?.same_network_session && enabled && reachable);
+
   return {
     required,
-    approverLabel: required ? (row?.approver_label ?? null) : null,
-    approverDeviceIds: required ? (row?.approver_device_ids ?? []).filter(Boolean) : [],
+    approverLabel: required ? (core?.approver_label ?? null) : null,
+    approverDeviceIds: required ? (core?.approver_device_ids ?? []).filter(Boolean) : [],
   };
 }
 

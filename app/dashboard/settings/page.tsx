@@ -35,6 +35,7 @@ type Prefs = {
   marketing: boolean;
   pushEnabled: boolean;
   loginApprovalEnabled: boolean;
+  sponsoredAds: boolean;
   quietHoursEnabled: boolean;
   quietHoursStart: number;
   quietHoursEnd: number;
@@ -451,6 +452,12 @@ export default function SettingsPage() {
                   onChange={(value) => void updatePref('pushEnabled', value)}
                   label="Browser push"
                   description="Master switch for delivering notifications to subscribed devices — including when the site is closed."
+                />
+                <Toggle
+                  checked={prefs.sponsoredAds}
+                  onChange={(value) => void updatePref('sponsoredAds', value)}
+                  label="Sponsored breaks"
+                  description="A 30-second sponsored break every five minutes that pays a daily reward. Switch it off to browse without breaks — the sponsored reward is disabled too."
                 />
                 <div className="flex items-center justify-between gap-3 rounded-xl border border-white/[0.07] bg-white/[0.02] px-3 py-2.5">
                   <p className="text-[11px] leading-relaxed text-slate-500">

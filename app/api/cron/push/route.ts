@@ -1,7 +1,8 @@
 import { query, one } from '@/lib/db';
-import { getPrefs } from '@/lib/notify';
+import { getPrefs, notify } from '@/lib/notify';
 import { pushConfigured, sendPushToAccount, withinQuietHours } from '@/lib/push';
-import { notify } from '@/lib/notify';
+import { getAdsSettings } from '@/lib/settings';
+import { formatCents } from '@/lib/format';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
@@ -33,12 +34,49 @@ export async function GET(req: Request) {
   const approvalsExpired = expiredApprovals.length;
   const approvalsDeleted = deletedApprovals.length;
 
+  // Signed-out and expired sessions are pruned so `sessions` does not grow
+  // forever in Neon. Logout deletes the current row immediately; this clears
+  // the rest (revoked devices, abandoned logins) after a grace period.
+  const prunedSessions = await query<{ id: string }>(
+    `delete from sessions
+      where expires_at < now() - interval '7 days'
+         or (revoked_at is not null and revoked_at < now() - interval '7 days')
+      returning id`,
+  ).catch(() => [] as { id: string }[]);
+  const sessionsPruned = prunedSessions.length;
+
+  // The inbox is read constantly; keeping years of rows makes every bell and
+  // notification page slower. Read items go after two weeks, everything after
+  // two months. Completed ad breaks are kept for the owner report, then dropped.
+  const prunedNotifications = await query<{ id: string }>(
+    `delete from notifications
+      where (read_at is not null and created_at < now() - interval '14 days')
+         or created_at < now() - interval '60 days'
+      returning id`,
+  ).catch(() => [] as { id: string }[]);
+  const notificationsPruned = prunedNotifications.length;
+
+  const prunedAdBreaks = await query<{ id: string }>(
+    `delete from ad_break_sessions where created_at < now() - interval '30 days' returning id`,
+  ).catch(() => [] as { id: string }[]);
+  const adBreaksPruned = prunedAdBreaks.length;
+
+  // Weekly owner report. The cron fires daily at 18:00 UTC; this only sends on
+  // Mondays, and the per-week dedupe key makes a retried run a no-op.
+  const weeklyReport = await sendWeeklyReport().catch((error) => ({
+    error: error instanceof Error ? error.message : 'weekly report failed',
+  }));
+
   if (!pushConfigured()) {
     return Response.json({
       skipped: 'push_unconfigured',
       sent: 0,
       approvalsExpired,
       approvalsDeleted,
+      sessionsPruned,
+      notificationsPruned,
+      adBreaksPruned,
+      weeklyReport,
     });
   }
 
@@ -114,6 +152,10 @@ export async function GET(req: Request) {
     quietSkipped,
     approvalsExpired,
     approvalsDeleted,
+    sessionsPruned,
+    notificationsPruned,
+    adBreaksPruned,
+    weeklyReport,
     at: new Date().toISOString(),
   };
 
@@ -122,6 +164,76 @@ export async function GET(req: Request) {
   );
 
   return Response.json({ ok: true, ...summary });
+}
+
+function isoWeekKey(input: Date): string {
+  const date = new Date(Date.UTC(input.getUTCFullYear(), input.getUTCMonth(), input.getUTCDate()));
+  const dayNumber = (date.getUTCDay() + 6) % 7; // Monday = 0
+  date.setUTCDate(date.getUTCDate() - dayNumber + 3); // Thursday of this week
+  const yearStart = new Date(Date.UTC(date.getUTCFullYear(), 0, 4));
+  const week =
+    1 +
+    Math.round(
+      ((date.getTime() - yearStart.getTime()) / 86_400_000 - 3 + ((yearStart.getUTCDay() + 6) % 7)) / 7,
+    );
+  return `${date.getUTCFullYear()}-W${String(week).padStart(2, '0')}`;
+}
+
+/**
+ * One report a week to every owner: what the sponsored breaks cost, what they
+ * are estimated to earn, and the top-of-funnel numbers that explain the gap.
+ * Revenue is an estimate from `AD_REVENUE_PER_BREAK_CENTS` (or the owner's own
+ * figure from the console) because the ad network exposes no revenue API.
+ */
+async function sendWeeklyReport() {
+  const now = new Date();
+  if (now.getUTCDay() !== 1) return { skipped: 'not_monday' as const };
+  const week = isoWeekKey(now);
+  const [row, settings, owners] = await Promise.all([
+    one<any>(
+      `select
+         (select count(*) from ad_break_sessions
+           where started_at >= now() - interval '7 days')::int as breaks,
+         (select coalesce(sum(reward_cents), 0)::float8 from ad_break_sessions
+           where claimed_at >= now() - interval '7 days')::float8 as rewards,
+         (select count(*) from accounts
+           where created_at >= now() - interval '7 days')::int as signups,
+         (select count(*) from offer_progress
+           where completed_at >= now() - interval '7 days')::int as offers,
+         (select count(*) from withdrawals
+           where created_at >= now() - interval '7 days')::int as payouts`,
+    ).catch(() => null),
+    getAdsSettings().catch(() => ({ enabled: true, revenuePerBreakCents: 1 })),
+    query<{ id: string }>(`select id from accounts where role = 'owner' and status = 'active'`).catch(
+      () => [] as { id: string }[],
+    ),
+  ]);
+
+  const breaks = Number(row?.breaks ?? 0);
+  const rewards = Number(row?.rewards ?? 0);
+  const signups = Number(row?.signups ?? 0);
+  const offers = Number(row?.offers ?? 0);
+  const payouts = Number(row?.payouts ?? 0);
+  const estRevenueCents = Math.round(breaks * settings.revenuePerBreakCents);
+  const netCents = estRevenueCents - rewards;
+  const body = `${breaks} breaks · ${formatCents(rewards)} rewards · est ${formatCents(
+    estRevenueCents,
+  )} ads · ${signups} signups · ${offers} offers`;
+
+  let sent = 0;
+  for (const owner of owners) {
+    const id = await notify({
+      accountId: owner.id,
+      type: 'system',
+      title: `Weekly report: net ${netCents < 0 ? '−' : '+'}${formatCents(Math.abs(netCents))}`,
+      body,
+      url: '/dashboard/admin',
+      dedupeKey: `owner-weekly-${week}`,
+    }).catch(() => null);
+    if (id) sent += 1;
+  }
+
+  return { week, sent, breaks, rewards, estRevenueCents, netCents, signups, offers, payouts };
 }
 
 export async function POST() {

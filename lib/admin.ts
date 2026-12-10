@@ -8,6 +8,7 @@ import { clearIpBanCache } from './moderation';
 import { publish } from './realtime';
 import { banAccountDevices, unbanAccountDevices } from './device';
 import { getOwnerAlertCount, getOwnerAlerts, raiseOwnerAlert, type OwnerAlert } from './alerts';
+import { getAdsSettings } from './settings';
 
 export type AdminStats = {
   accounts: number;
@@ -23,6 +24,18 @@ export type AdminStats = {
   ipBans: number;
   deviceBans: number;
   offerEvents24h: number;
+  adBreaksToday: number;
+  adRewardsTodayCents: number;
+  adRewards7dCents: number;
+  adAccounts7d: number;
+  adBreaks7d: number;
+  adsEnabled: boolean;
+  adRevenuePerBreakCents: number;
+  adEstRevenueTodayCents: number;
+  adEstRevenue7dCents: number;
+  adNetTodayCents: number;
+  adNet7dCents: number;
+  adSeries: Array<{ date: string; breaks: number; rewardsCents: number; netCents: number }>;
 };
 
 export type AdminUser = {
@@ -211,6 +224,36 @@ export async function getAdminSummary(
       ])
     : [[] as OwnerAlert[], { unread: 0, total: 0 }];
 
+  // Ad monetization: what the rewarded breaks cost versus how much they run.
+  // Read separately so a database without the table still loads the console.
+  const [adRow, adSeriesRows, adsSettings] = await Promise.all([
+    one<any>(
+      `select
+         (select count(*) from ad_break_sessions
+           where started_at >= date_trunc('day', now()))::int as breaks_today,
+         (select coalesce(sum(reward_cents), 0)::float8 from ad_break_sessions
+           where claimed_at >= date_trunc('day', now()))::float8 as rewards_today,
+         (select coalesce(sum(reward_cents), 0)::float8 from ad_break_sessions
+           where claimed_at >= now() - interval '7 days')::float8 as rewards_7d,
+         (select count(distinct account_id) from ad_break_sessions
+           where claimed_at >= now() - interval '7 days')::int as accounts_7d,
+         (select count(*) from ad_break_sessions
+           where started_at >= now() - interval '7 days')::int as breaks_7d`,
+    ).catch(() => null),
+    // Seven days including today, with zero-days filled in, so the chart never
+    // skips a day just because nobody watched a break.
+    query<any>(
+      `select to_char(d.day, 'YYYY-MM-DD') as date,
+              (select count(*) from ad_break_sessions b
+                 where b.started_at >= d.day and b.started_at < d.day + interval '1 day')::int as breaks,
+              (select coalesce(sum(reward_cents), 0)::float8 from ad_break_sessions b
+                 where b.claimed_at >= d.day and b.claimed_at < d.day + interval '1 day')::float8 as rewards
+         from generate_series(current_date - interval '6 days', current_date, interval '1 day') as d(day)
+        order by d.day`,
+    ).catch(() => [] as any[]),
+    getAdsSettings().catch(() => ({ enabled: true, revenuePerBreakCents: 1 })),
+  ]);
+
   const stats: AdminStats = {
     accounts: Number(statsRow?.accounts ?? 0),
     active: Number(statsRow?.active ?? 0),
@@ -225,6 +268,40 @@ export async function getAdminSummary(
     ipBans: Number(statsRow?.ip_bans ?? 0),
     deviceBans: Number(statsRow?.device_bans ?? 0),
     offerEvents24h: Number(statsRow?.offer_events ?? 0),
+    adBreaksToday: Number(adRow?.breaks_today ?? 0),
+    adRewardsTodayCents: Number(adRow?.rewards_today ?? 0),
+    adRewards7dCents: Number(adRow?.rewards_7d ?? 0),
+    adAccounts7d: Number(adRow?.accounts_7d ?? 0),
+    adBreaks7d: Number(adRow?.breaks_7d ?? 0),
+    adsEnabled: adsSettings.enabled,
+    ...(() => {
+      // Revenue is an estimate the owner supplies; net is what the breaks cost
+      // after it, which is the only number that answers "are we making it back".
+      const rev = Math.max(0, Number(adsSettings.revenuePerBreakCents) || 0);
+      const breaksToday = Number(adRow?.breaks_today ?? 0);
+      const breaks7d = Number(adRow?.breaks_7d ?? 0);
+      const rewardsToday = Number(adRow?.rewards_today ?? 0);
+      const rewards7d = Number(adRow?.rewards_7d ?? 0);
+      const estToday = Math.round(breaksToday * rev);
+      const est7d = Math.round(breaks7d * rev);
+      return {
+        adRevenuePerBreakCents: rev,
+        adEstRevenueTodayCents: estToday,
+        adEstRevenue7dCents: est7d,
+        adNetTodayCents: estToday - rewardsToday,
+        adNet7dCents: est7d - rewards7d,
+        adSeries: adSeriesRows.map((row) => {
+          const breaks = Number(row.breaks ?? 0);
+          const rewardsCents = Number(row.rewards ?? 0);
+          return {
+            date: String(row.date),
+            breaks,
+            rewardsCents,
+            netCents: Math.round(breaks * rev) - rewardsCents,
+          };
+        }),
+      };
+    })(),
   };
 
   return {

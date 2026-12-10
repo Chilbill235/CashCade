@@ -57,6 +57,7 @@ export const prefsSchema = z
     marketing: z.boolean().optional(),
     pushEnabled: z.boolean().optional(),
     loginApprovalEnabled: z.boolean().optional(),
+    sponsoredAds: z.boolean().optional(),
     quietHoursEnabled: z.boolean().optional(),
     quietHoursStart: z.number().int().min(0).max(23).optional(),
     quietHoursEnd: z.number().int().min(0).max(23).optional(),

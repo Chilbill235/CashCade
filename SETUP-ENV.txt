@@ -193,6 +193,15 @@ REQUIRED for the scheduled jobs
   CRON_SECRET                  Random string. Vercel sends it as a Bearer token
                                to /api/cron/*. Every other caller is rejected.
 
+OPTIONAL — sponsored ad breaks
+  AD_BREAK_SECONDS             Watch time before a break pays. Default 30 (10-120).
+  AD_BREAK_REWARD_CENTS        Cents per rewarded break. Default 20 (1-100), once/day.
+  AD_REVENUE_PER_BREAK_CENTS   Estimated cents one ad impression earns. Default 1.
+                               Only drives the owner's net figure; set it from your
+                               Monetag dashboard (weekly report + console).
+  Lower the reward or raise the watch time if ad revenue per user is thinner
+  than the payout. Both are stamped on each break, so changing them is safe.
+
 OPTIONAL
   POSTBACK_SECRET              Only if you run external offer postbacks.
   APP_POSTBACK_SECRET          Same, for app-install postbacks (partner approvals).

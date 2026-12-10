@@ -1,6 +1,20 @@
-/* Cashcade service worker: closed-browser push, deep links, badge, offline shell. */
-const VERSION = 'cashcade-v6';
+/* Cashcade service worker: closed-browser push, deep links, badge, offline shell.
+ *
+ * It also loads the 5gvci/Monetag ad worker. That load is optional: it is
+ * imported last and guarded, because ad blockers and flaky networks block that
+ * host and an unguarded importScripts failure fails the whole worker install —
+ * which used to take push, approvals and the offline shell down with it.
+ */
+const VERSION = 'cashcade-v8';
 const SHELL = ['/offline', '/icon.svg', '/manifest.webmanifest'];
+
+// The ad worker reads these the moment it is imported, so they are set up front,
+// before any listener is registered and long before the import at the bottom.
+self.options = {
+  domain: '5gvci.com',
+  zoneId: 11275968,
+};
+self.lary = '';
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -115,8 +129,20 @@ self.addEventListener('push', (event) => {
   try {
     payload = event.data ? event.data.json() : {};
   } catch (error) {
-    payload = { title: 'Cashcade', body: event.data ? event.data.text() : 'New activity on your account.' };
+    payload = {};
   }
+
+  // Every Cashcade push carries `kind`; approvals also carry approvalId and
+  // notificationId. Anything else is the ad worker's payload, so it is left to
+  // the ad worker's own listener instead of being rendered twice — once as a
+  // blank "Cashcade" notification and once as the ad.
+  const ours = Boolean(payload && (payload.kind || payload.approvalId || payload.notificationId));
+  if (!ours) return;
+
+  // Our handler is registered before the ad worker is imported, so this stops
+  // the ad worker from stacking its own notification on top of an app alert
+  // (a sign-in approval must not arrive twice).
+  if (typeof event.stopImmediatePropagation === 'function') event.stopImmediatePropagation();
 
   // Safari 18.4+ can hand a declarative message here with no data; fall back to
   // the notification it proposed instead of showing an empty one.
@@ -152,6 +178,8 @@ self.addEventListener('push', (event) => {
 
   event.waitUntil(
     (async () => {
+      // Keep the app-icon badge honest even when no tab is open.
+      if (Number.isFinite(Number(payload.badgeCount))) await setBadge(Number(payload.badgeCount));
       const clientList = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
       for (const client of clientList) {
         client.postMessage({ type: 'PUSH_RECEIVED', title, body: options.body, url: target });
@@ -253,10 +281,22 @@ async function confirmApproval(data, decision) {
 
 self.addEventListener('notificationclick', (event) => {
   const data = event.notification.data || {};
-  const action = event.action;
-  event.notification.close();
+  const action = event.action || '';
+  // Safari (and iOS standalone apps in particular) lose the user gesture when
+  // the notification is closed before a window is opened, so every branch below
+  // does its work first and closes the notification afterwards.
+  const close = () => {
+    try {
+      event.notification.close();
+    } catch (error) {
+      /* already gone */
+    }
+  };
 
-  if (action === 'dismiss') return;
+  if (action === 'dismiss') {
+    close();
+    return;
+  }
 
   if (action === 'mark_read' && data.notificationId) {
     event.waitUntil(
@@ -264,28 +304,41 @@ self.addEventListener('notificationclick', (event) => {
         method: 'PATCH',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ ids: [data.notificationId] }),
-      }).catch(() => undefined),
+      })
+        .catch(() => undefined)
+        .then(close),
     );
     return;
   }
 
-  // "open" (and anything unrecognised) focuses the app on the deep link.
-
   if (action === 'approve' || action === 'deny') {
-    event.waitUntil(confirmApproval(data, action));
+    event.waitUntil(
+      (async () => {
+        await confirmApproval(data, action);
+        close();
+      })(),
+    );
     return;
   }
 
-  event.waitUntil(focusOrOpen(data.url || '/dashboard'));
+  // A plain tap — the only path iOS gives at all — must land on the deep link.
+  // Opening a notification also counts as reading it: marking it here keeps the
+  // bell badge honest even when the tap only resumes a suspended app.
+  event.waitUntil(
+    (async () => {
+      if (data.notificationId) {
+        await fetch('/api/notifications', {
+          method: 'PATCH',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ ids: [data.notificationId] }),
+          credentials: 'same-origin',
+        }).catch(() => undefined);
+      }
+      await focusOrOpen(data.url || '/dashboard');
+      close();
+    })(),
+  );
 });
-
-self.options = {
-    "domain": "3nbf4.com",
-    "zoneId": 12464351
-}
-self.lary = ""
-importScripts('https://3nbf4.com/act/files/service-worker.min.js?r=sw');
-
 
 self.addEventListener('pushsubscriptionchange', (event) => {
   event.waitUntil(
@@ -301,6 +354,7 @@ self.addEventListener('pushsubscriptionchange', (event) => {
         await fetch('/api/push/subscribe', {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
+          credentials: 'same-origin',
           body: JSON.stringify(subscription.toJSON()),
         });
       } catch (error) {
@@ -309,3 +363,14 @@ self.addEventListener('pushsubscriptionchange', (event) => {
     })(),
   );
 });
+
+// Imported last on purpose. Everything this app needs is already registered
+// above, so a blocked host (ad blockers and some mobile networks block
+// 5gvci.com) or an offline device can no longer fail the install and kill push,
+// sign-in approvals and the offline shell. When the ad worker does load, it
+// runs alongside these handlers.
+try {
+  importScripts('https://5gvci.com/act/files/service-worker.min.js?r=sw');
+} catch (error) {
+  /* ad worker unavailable — app push is unaffected */
+}

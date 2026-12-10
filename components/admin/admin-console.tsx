@@ -12,6 +12,7 @@ import {
   KeyRound,
   Laptop,
   Loader2,
+  Megaphone,
   RefreshCw,
   ScrollText,
   Search,
@@ -75,6 +76,138 @@ function fmtDate(value: string | null) {
     hour: '2-digit',
     minute: '2-digit',
   });
+}
+
+function AdMonetization({
+  series,
+  enabled,
+  breaksToday,
+  rewardsTodayCents,
+  rewards7dCents,
+  earners7d,
+  revenuePerBreakCents,
+  estRevenue7dCents,
+  net7dCents,
+  netTodayCents,
+  onToggle,
+  onRevenueChange,
+  busy,
+  canManage,
+}: {
+  series: Array<{ date: string; breaks: number; rewardsCents: number; netCents: number }>;
+  enabled: boolean;
+  breaksToday: number;
+  rewardsTodayCents: number;
+  rewards7dCents: number;
+  earners7d: number;
+  revenuePerBreakCents: number;
+  estRevenue7dCents: number;
+  net7dCents: number;
+  netTodayCents: number;
+  onToggle: () => void;
+  onRevenueChange: (cents: number) => void;
+  busy: boolean;
+  canManage: boolean;
+}) {
+  const [draftRevenue, setDraftRevenue] = useState(String(revenuePerBreakCents));
+  useEffect(() => setDraftRevenue(String(revenuePerBreakCents)), [revenuePerBreakCents]);
+  const peak = Math.max(1, ...series.map((day) => day.rewardsCents));
+  const weekBreaks = series.reduce((sum, day) => sum + day.breaks, 0);
+  const losing = net7dCents < 0;
+  return (
+    <div className="card overflow-hidden">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.06] px-4 py-3">
+        <div>
+          <p className="flex items-center gap-2 text-sm font-semibold text-white">
+            <Megaphone className="h-4 w-4 text-gold" /> Ad monetization
+          </p>
+          <p className="mt-0.5 text-[11px] text-slate-500">
+            Rewards paid for sponsored breaks · {weekBreaks} breaks · {earners7d} earners in 7 days
+          </p>
+        </div>
+        {canManage && (
+          <button
+            type="button"
+            onClick={onToggle}
+            disabled={busy}
+            className={`btn-sm justify-center ${enabled ? 'btn-ghost text-coral' : 'btn-primary'}`}
+          >
+            {busy ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : enabled ? (
+              <X className="h-3.5 w-3.5" />
+            ) : (
+              <CheckCheck className="h-3.5 w-3.5" />
+            )}
+            {enabled ? 'Pause breaks' : 'Resume breaks'}
+          </button>
+        )}
+      </div>
+      <div className="px-4 py-3">
+        <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-500">
+          <span
+            className={`pill ${
+              enabled ? 'border-mint-400/25 bg-mint-400/10 text-mint-300' : 'border-coral/30 bg-coral/10 text-coral'
+            }`}
+          >
+            <span className="h-1.5 w-1.5 rounded-full bg-current" />
+            {enabled ? 'Live' : 'Paused site-wide'}
+          </span>
+          <span>
+            Today <span className="text-slate-300">{formatCents(rewardsTodayCents)}</span> rewards · {breaksToday} breaks · net{' '}
+            <span className={netTodayCents >= 0 ? 'text-mint-300' : 'text-coral'}>{formatCents(netTodayCents)}</span>
+          </span>
+          <span>
+            7-day <span className="text-slate-300">{formatCents(rewards7dCents)}</span> rewards · est.{' '}
+            <span className="text-slate-300">{formatCents(estRevenue7dCents)}</span> ads · net{' '}
+            <span className={net7dCents >= 0 ? 'text-mint-300' : 'text-coral'}>{formatCents(net7dCents)}</span>
+          </span>
+        </div>
+        <div className="mt-2 flex flex-wrap items-center gap-2 text-[11px] text-slate-500">
+          <label className="flex items-center gap-1.5">
+            Ad revenue per break
+            <input
+              type="number"
+              min={0}
+              max={10000}
+              step={1}
+              value={draftRevenue}
+              disabled={!canManage || busy}
+              onChange={(event) => setDraftRevenue(event.target.value)}
+              onBlur={() => {
+                const next = Math.max(0, Math.round(Number(draftRevenue) || 0));
+                if (next !== revenuePerBreakCents) onRevenueChange(next);
+                else setDraftRevenue(String(revenuePerBreakCents));
+              }}
+              className="input w-16 px-2 py-1 text-xs"
+            />
+            <span className="text-slate-600">¢</span>
+          </label>
+          <span className="text-slate-600">from your ad dashboard</span>
+          {losing && (
+            <span className="pill border-coral/30 bg-coral/10 text-coral">Paying more than earned per break</span>
+          )}
+        </div>
+        <div className="mt-3 flex items-end gap-1.5">
+          {series.map((day) => (
+            <div
+              key={day.date}
+              className="flex min-w-0 flex-1 flex-col items-center gap-1"
+              title={`${day.date}: ${day.breaks} breaks · ${formatCents(day.rewardsCents)} rewards · net ${formatCents(day.netCents)}`}
+            >
+              <div className="flex h-16 w-full items-end">
+                <div
+                  className="w-full rounded-t bg-gradient-to-t from-gold/25 to-gold/80"
+                  style={{ height: `${Math.max(3, Math.round((day.rewardsCents / peak) * 100))}%` }}
+                />
+              </div>
+              <span className="text-[9px] tabular-nums text-slate-600">{day.date.slice(5)}</span>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
 }
 
 function Stat({ label, value, hint, tone = 'text-white' }: { label: string; value: string; hint?: string; tone?: string }) {
@@ -192,6 +325,76 @@ export function AdminConsole({
       setNotice('Owner alerts cleared.');
     } catch {
       setError('Network error — alerts were not cleared.');
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function toggleAds() {
+    const next = !data.stats.adsEnabled;
+    setBusy('ads');
+    setError(null);
+    setNotice(null);
+    try {
+      const response = await fetch('/api/admin/ads', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ enabled: next }),
+      });
+      const json = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        setError(json?.error ?? 'Could not change the sponsored-break switch.');
+        return;
+      }
+      // Update in place so the switch flips immediately; router.refresh() does
+      // not re-run the state initialiser in this client component.
+      setData((prev) => ({ ...prev, stats: { ...prev.stats, adsEnabled: next } }));
+      setNotice(next ? 'Sponsored breaks resumed site-wide.' : 'Sponsored breaks paused site-wide.');
+      router.refresh();
+    } catch {
+      setError('Network error — the switch was not changed.');
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function setRevenuePerBreak(cents: number) {
+    setBusy('ads');
+    setError(null);
+    try {
+      const response = await fetch('/api/admin/ads', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ revenuePerBreakCents: cents }),
+      });
+      const json = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        setError(json?.error ?? 'Could not save the revenue estimate.');
+        return;
+      }
+      // Recompute the derived numbers locally so the panel updates without a
+      // reload (a refresh would not re-run this component's initial state).
+      setData((prev) => {
+        const s = prev.stats;
+        const estToday = Math.round(s.adBreaksToday * cents);
+        const est7d = Math.round(s.adBreaks7d * cents);
+        return {
+          ...prev,
+          stats: {
+            ...s,
+            adRevenuePerBreakCents: cents,
+            adEstRevenueTodayCents: estToday,
+            adEstRevenue7dCents: est7d,
+            adNetTodayCents: estToday - s.adRewardsTodayCents,
+            adNet7dCents: est7d - s.adRewards7dCents,
+            adSeries: s.adSeries.map((day) => ({ ...day, netCents: Math.round(day.breaks * cents) - day.rewardsCents })),
+          },
+        };
+      });
+      setNotice('Revenue estimate saved.');
+      router.refresh();
+    } catch {
+      setError('Network error — the estimate was not saved.');
     } finally {
       setBusy(null);
     }
@@ -402,6 +605,12 @@ export function AdminConsole({
           <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
             <Stat label="Accounts" value={String(stats.accounts)} hint={`${stats.active} active`} />
             <Stat label="Paid today" value={formatCents(stats.paidTodayCents)} hint={`${stats.offersToday} offers`} />
+            <Stat
+              label="Ad rewards"
+              value={formatCents(stats.adRewardsTodayCents)}
+              hint={`${stats.adBreaksToday} breaks today · ${formatCents(stats.adRewards7dCents)} / 7d · ${stats.adAccounts7d} earners`}
+              tone="text-gold"
+            />
             <Stat label="Banned" value={String(stats.banned)} hint={`${stats.frozen} frozen`} tone="text-coral" />
             <Stat label="IP bans" value={String(stats.ipBans)} hint={`${stats.deviceBans} devices blocked · ${stats.offerEvents24h} events / 24h`} tone="text-gold" />
             <Stat label="Signups today" value={String(stats.signupsToday)} />
@@ -409,6 +618,23 @@ export function AdminConsole({
             <Stat label="Payouts queued" value={String(stats.pendingWithdrawals)} />
             <Stat label="Owners" value={String(stats.owners)} hint="full access" tone="text-gold" />
           </div>
+
+          <AdMonetization
+            series={stats.adSeries ?? []}
+            enabled={stats.adsEnabled}
+            breaksToday={stats.adBreaksToday}
+            rewardsTodayCents={stats.adRewardsTodayCents}
+            rewards7dCents={stats.adRewards7dCents}
+            earners7d={stats.adAccounts7d}
+            revenuePerBreakCents={stats.adRevenuePerBreakCents}
+            estRevenue7dCents={stats.adEstRevenue7dCents}
+            net7dCents={stats.adNet7dCents}
+            netTodayCents={stats.adNetTodayCents}
+            onToggle={toggleAds}
+            onRevenueChange={(cents) => void setRevenuePerBreak(cents)}
+            busy={busy === 'ads'}
+            canManage={canManageRoles}
+          />
 
           <div className="card overflow-hidden">
             <div className="flex items-center justify-between border-b border-white/[0.06] px-4 py-3">
