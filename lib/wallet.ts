@@ -76,6 +76,10 @@ export async function getNotifications(accountId: string, limit = 8): Promise<No
     `select id, type, title, body, url, icon, priority, dedupe_key, read_at, created_at
        from notifications
       where account_id = $1
+        -- Sign-in approvals are dialogs/pushes, never inbox items. Older rows
+        -- created before that rule are hidden rather than shown as decided
+        -- prompts that cannot be answered.
+        and coalesce(dedupe_key, '') not like 'login-approval:%'
       order by created_at desc
       limit $2`,
     [accountId, limit],
@@ -85,7 +89,10 @@ export async function getNotifications(accountId: string, limit = 8): Promise<No
 
 export async function getUnreadCount(accountId: string): Promise<number> {
   const row = await one<{ count: number }>(
-    `select count(*)::float8 as count from notifications where account_id = $1 and read_at is null`,
+    `select count(*)::float8 as count from notifications
+      where account_id = $1
+        and read_at is null
+        and coalesce(dedupe_key, '') not like 'login-approval:%'`,
     [accountId],
   );
   return Number(row?.count ?? 0);

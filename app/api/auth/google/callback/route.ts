@@ -12,8 +12,7 @@ import {
 } from '@/lib/auth';
 import { clientIp, userAgent, HttpError } from '@/lib/api';
 import { notify } from '@/lib/notify';
-import { sendPushToAccount } from '@/lib/push';
-import { createLoginApproval, loginApprovalContext } from '@/lib/approvals';
+import { createLoginApproval, loginApprovalContext, notifyApprovalRequest } from '@/lib/approvals';
 import {
   GOOGLE_DEVICE_COOKIE,
   GOOGLE_NEXT_COOKIE,
@@ -156,47 +155,22 @@ export async function GET(req: NextRequest) {
           });
 
           if (approval) {
-            const approvalUrl = `/approve/${approval.token}`;
             await logAudit(existing.id, 'login_approval_requested', {
               ip,
               userAgent: ua,
               approvalId: approval.id,
               google: true,
             });
-            await notify({
+            await notifyApprovalRequest({
               accountId: existing.id,
-              type: 'login',
-              title: 'Approve Google sign-in?',
-              body: `${deviceLabel(ua)} · ${ip} is signing in with Google from your network.`,
-              url: approvalUrl,
-              priority: 'high',
-              dedupeKey: `login-approval:${approval.id}`,
-              push: false,
-              bypassPrefs: true,
+              approvalId: approval.id,
+              token: approval.token,
+              label: deviceLabel(ua),
+              deviceIds: context.approverDeviceIds,
+              excludeDeviceId: device?.id ?? null,
+              excludeUserAgent: ua.slice(0, 400),
+              google: true,
             });
-            await sendPushToAccount(
-              existing.id,
-              {
-                title: 'Google sign-in locked on another device',
-                body: `${deviceLabel(ua)} on your network wants in. Tap to approve or deny.`,
-                url: approvalUrl,
-                tag: `approval-${approval.id}`.slice(0, 32),
-                kind: 'login',
-                requireInteraction: true,
-                renotify: true,
-                approvalId: approval.id,
-                actions: [
-                  { action: 'approve', title: 'Approve' },
-                  { action: 'deny', title: 'Deny' },
-                ],
-              },
-              {
-                priority: 'high',
-                deviceIds: context.approverDeviceIds,
-                excludeDeviceId: device?.id ?? null,
-                excludeUserAgent: ua.slice(0, 400),
-              },
-            );
 
             const wait = new URL('/login', req.url);
             wait.searchParams.set('approval', approval.token);

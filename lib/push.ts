@@ -342,9 +342,12 @@ export async function sendPushToAccount(
   });
   if (allow.length) {
     const matched = targets.filter((sub) => sub.device_id && allow.includes(sub.device_id));
-    // Fall back to the wider list only when no approver device is subscribed,
-    // so an older row without a device id never swallows the prompt.
-    if (matched.length) targets = matched;
+    // Fall back only to subscriptions saved before device ids existed. Falling
+    // back to *every* subscription sent an approval prompt to the account's
+    // other devices — a phone on mobile data, a work laptop — none of which
+    // were part of the sign-in. A device we can positively identify as a
+    // non-approver is never a target.
+    targets = matched.length ? matched : targets.filter((sub) => !sub.device_id);
   }
   if (!targets.length) {
     console.warn('[push] every subscription was filtered out for this notification');

@@ -5,8 +5,7 @@ import { one, query, tx } from './db';
 import { HttpError } from './api';
 import { randomToken, referralCode, sha256 } from './crypto';
 import { notify } from './notify';
-import { sendPushToAccount } from './push';
-import { createLoginApproval, loginApprovalContext } from './approvals';
+import { createLoginApproval, loginApprovalContext, notifyApprovalRequest } from './approvals';
 import {
   assertDeviceAllowed,
   assertNetworkAllowed,
@@ -402,60 +401,22 @@ export async function loginAccount(input: {
     });
 
     if (approval) {
-      const approvalUrl = `/approve/${approval.token}`;
       await logAudit(row.id, 'login_approval_requested', {
         ip: input.ip,
         userAgent: input.userAgent,
         approvalId: approval.id,
       });
 
-      // Inbox record for the other devices' notification list. The actionable
-      // push is sent separately so presence or quiet hours cannot swallow it.
-      await notify({
+      // Delivered as a dialog to the signed-in devices on this network, or as
+      // a push when they are away — never as a notification-row entry.
+      await notifyApprovalRequest({
         accountId: row.id,
-        type: 'login',
-        title: 'Approve new sign-in?',
-        body: `${deviceLabel(input.userAgent)} · ${input.ip} is signing in from your network. Approve to let it in.`,
-        url: approvalUrl,
-        priority: 'high',
-        dedupeKey: `login-approval:${approval.id}`,
-        push: false,
-        // Never let "login alerts off" hide a live approval request.
-        bypassPrefs: true,
-      });
-      await sendPushToAccount(
-        row.id,
-        {
-          title: 'Sign-in locked on another device',
-          // Android/desktop show Approve/Deny buttons on this notification.
-          // Safari renders none (WebKit drops `actions`), so the body asks for
-          // the one thing that works there: tapping through to the prompt.
-          body: `${deviceLabel(input.userAgent)} on your network wants in. Tap to approve or deny.`,
-          url: approvalUrl,
-          tag: `approval-${approval.id}`.slice(0, 32),
-          kind: 'login',
-          requireInteraction: true,
-          renotify: true,
-          approvalId: approval.id,
-          actions: [
-            { action: 'approve', title: 'Approve' },
-            { action: 'deny', title: 'Deny' },
-          ],
-        },
-        {
-          priority: 'high',
-          // Straight to the device that is already signed in on this network.
-          // Without this the browser currently asking to sign in also got the
-          // prompt, which is exactly the wrong place for it.
-          deviceIds: approvalContext.approverDeviceIds,
-          excludeDeviceId: device.id,
-          excludeUserAgent: input.userAgent.slice(0, 400),
-        },
-      ).catch((error) => {
-        // A push outage must not turn the approval request into a failed login:
-        // the live banner still reaches any open dashboard.
-        console.warn('[auth] approval push failed', error);
-        return null;
+        approvalId: approval.id,
+        token: approval.token,
+        label: deviceLabel(input.userAgent),
+        deviceIds: approvalContext.approverDeviceIds,
+        excludeDeviceId: device.id,
+        excludeUserAgent: input.userAgent.slice(0, 400),
       });
 
       return {
@@ -518,6 +479,26 @@ export async function loginAccount(input: {
 }
 
 /** Session id behind the current cookie, used to attribute sign-in approvals. */
+/**
+ * The current session's identity details, used to decide which browser may see
+ * a sign-in approval prompt. Same-network devices are the only ones that were
+ * never part of the request, so everything else is filtered out server-side.
+ */
+export async function getCurrentSessionMeta(): Promise<{
+  id: string;
+  deviceId: string | null;
+  ip: string | null;
+} | null> {
+  const store = await cookies();
+  const token = store.get(SESSION_COOKIE)?.value;
+  if (!token) return null;
+  const row = await one<{ id: string; device_id: string | null; ip: string | null }>(
+    `select id, device_id, ip from sessions where token_hash = $1 and revoked_at is null`,
+    [sha256(token)],
+  );
+  return row ? { id: row.id, deviceId: row.device_id, ip: row.ip } : null;
+}
+
 export async function getCurrentSessionId(): Promise<string | null> {
   const store = await cookies();
   const token = store.get(SESSION_COOKIE)?.value;

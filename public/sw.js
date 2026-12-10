@@ -273,12 +273,14 @@ self.addEventListener('push', (event) => {
       }
       // If a tab is already in front of the user — focused or just visible, as
       // an installed app usually is — the in-app toast plus its sound is the
-      // notification. Sign-in approvals are the exception: the user may be
-      // sitting on the other device and still needs the prompt in front of them.
+      // notification. That includes sign-in approvals: the message above has
+      // already told the open tab to show its dialog, so a system notification
+      // on the same screen was a second prompt for something the user was
+      // looking at. Only a closed or backgrounded app gets the OS banner.
       const onScreen = clientList.some(
         (client) => client.visibilityState === 'visible' || client.focused,
       );
-      if (!options.data.approvalId && onScreen) return;
+      if (onScreen) return;
       try {
         await self.registration.showNotification(title, options);
       } catch (error) {

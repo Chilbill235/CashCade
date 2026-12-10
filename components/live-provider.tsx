@@ -305,6 +305,16 @@ export function LiveProvider({ initial, children }: { initial: WalletSnapshot; c
             return;
           }
 
+          if (payload.type === 'approval_requested') {
+            // A sign-in is waiting on this account. Approval requests are not
+            // filed in the notification list, so this event is what raises the
+            // dialog on an open dashboard right away; the service worker covers
+            // devices with the app closed.
+            window.dispatchEvent(new CustomEvent('cashcade:approval'));
+            scheduleRefresh();
+            return;
+          }
+
           if (payload.type === 'approval_resolved') {
             // Another device approved or denied the request this tab is showing.
             // The id travels with the event so the prompt is removed instantly

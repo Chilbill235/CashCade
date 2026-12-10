@@ -1,5 +1,5 @@
 import { handler, ok, readJson, assertSameOrigin, clientIp, userAgent, HttpError } from '@/lib/api';
-import { getCurrentSessionId, logAudit, requireAccount } from '@/lib/auth';
+import { getCurrentSessionId, getCurrentSessionMeta, logAudit, requireAccount } from '@/lib/auth';
 import { listPendingApprovals, resolveLoginApproval } from '@/lib/approvals';
 import { rateLimit } from '@/lib/rate-limit';
 import { query } from '@/lib/db';
@@ -11,7 +11,12 @@ export const dynamic = 'force-dynamic';
 export async function GET() {
   return handler(async () => {
     const account = await requireAccount();
-    return ok({ approvals: await listPendingApprovals(account.id) });
+    // Only devices on the network the sign-in came from can answer it. A phone
+    // on mobile data is a different network and must never see this browser's
+    // prompt, which is what made approvals look like they were showing up on
+    // the wrong device.
+    const session = await getCurrentSessionMeta().catch(() => null);
+    return ok({ approvals: await listPendingApprovals(account.id, session?.ip ?? null) });
   });
 }
 
@@ -61,15 +66,16 @@ export async function POST(req: Request) {
       approvalId: body.id,
     });
 
-    // The inbox copy of the request has served its purpose; leaving it unread
-    // would keep a decided prompt in the bell and badge counts.
+    // Requests are no longer filed in the notification list, but older rows may
+    // still exist for this approval. Delete them so nothing decided or expired
+    // can survive in the bell.
     const cleared = await query<{ id: string }>(
-      `update notifications set read_at = now()
-        where account_id = $1 and dedupe_key = $2 and read_at is null
+      `delete from notifications
+        where account_id = $1 and dedupe_key = $2
         returning id`,
       [account.id, `login-approval:${body.id}`],
     ).catch(() => [] as { id: string }[]);
-    if (cleared.length) await publish(account.id, 'notifications_read', { count: cleared.length });
+    if (cleared.length) await publish(account.id, 'notifications_cleared', { count: cleared.length });
 
     // Other signed-in devices should drop the prompt right away instead of
     // waiting for their 20-second poll to notice it was already decided here.

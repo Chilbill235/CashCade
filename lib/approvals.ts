@@ -1,6 +1,8 @@
 import { one, query } from './db';
 import { randomToken, sha256 } from './crypto';
 import type { DeviceInput } from './device';
+import { sendPushToAccount } from './push';
+import { publish } from './realtime';
 
 /** How long a new device waits for another signed-in device to confirm it. */
 export const APPROVAL_TTL_SECONDS = 10 * 60;
@@ -264,7 +266,22 @@ export async function getApprovalByToken(
   return { ...mapApproval(row), accountId: row.account_id as string };
 }
 
-export async function listPendingApprovals(accountId: string): Promise<ApprovalView[]> {
+export async function listPendingApprovals(
+  accountId: string,
+  /**
+   * Network of the device asking. A prompt only exists because a signed-in
+   * device is on the requesting network, so only devices on that network may
+   * be shown it — otherwise a phone on mobile data got a dialog for a sign-in
+   * happening on a home laptop that it had no part in.
+   */
+  requesterIp?: string | null,
+): Promise<ApprovalView[]> {
+  const params: unknown[] = [accountId];
+  let network = '';
+  if (requesterIp) {
+    network = `and ${sameNetwork('ip')}`;
+    params.push(requesterIp);
+  }
   const rows = await query<any>(
     `select id, device_label, ip, status, created_at, expires_at, resolved_at
        from login_approvals
@@ -274,11 +291,76 @@ export async function listPendingApprovals(accountId: string): Promise<ApprovalV
         -- Once the waiting device exchanged its token for a session the prompt
         -- has been used; it must never be offered again.
         and claimed_at is null
+        ${network}
       order by created_at desc
       limit 10`,
-    [accountId],
+    params,
   );
   return rows.map(mapApproval);
+}
+
+/**
+ * Sends the sign-in request to the devices that can actually answer it.
+ *
+ * Deliberately no inbox row: an approval is a decision with a ten-minute
+ * lifetime, not a message. Filing it in the notification list left prompts in
+ * the bell after they had been approved, denied or expired, and made the unread
+ * badge count something the user could not act on.
+ *
+ * The push targets the signed-in devices on the requesting network. The
+ * browser asking to sign in is excluded both by device id and by user agent
+ * (for subscriptions saved before device ids existed), so it never receives its
+ * own prompt. The service worker is what decides whether an operating-system
+ * notification is drawn: a device with a visible tab shows the in-app dialog
+ * instead, and only a device with the app closed or backgrounded buzzes.
+ */
+export async function notifyApprovalRequest(input: {
+  accountId: string;
+  approvalId: string;
+  token: string;
+  /** Readable name of the device asking to sign in. */
+  label: string;
+  deviceIds?: string[];
+  excludeDeviceId?: string | null;
+  excludeUserAgent?: string | null;
+  google?: boolean;
+}): Promise<void> {
+  // The live stream is the instant path for a tab that is already open. It
+  // replaces the notification row that used to carry the prompt into the
+  // inbox, so an open dashboard still pops the dialog immediately even when
+  // push is unavailable for that device.
+  await publish(input.accountId, 'approval_requested', {
+    id: input.approvalId,
+    label: input.label,
+  }).catch(() => undefined);
+
+  await sendPushToAccount(
+    input.accountId,
+    {
+      title: 'Sign-in waiting for approval',
+      body: `${input.label}${input.google ? ' is signing in with Google' : ''} from your network. Tap to approve or deny.`,
+      url: `/approve/${input.token}`,
+      tag: `approval-${input.approvalId}`.slice(0, 32),
+      kind: 'login',
+      requireInteraction: true,
+      renotify: true,
+      approvalId: input.approvalId,
+      actions: [
+        { action: 'approve', title: 'Approve' },
+        { action: 'deny', title: 'Deny' },
+      ],
+    },
+    {
+      priority: 'high',
+      deviceIds: input.deviceIds ?? [],
+      excludeDeviceId: input.excludeDeviceId ?? null,
+      excludeUserAgent: input.excludeUserAgent ?? null,
+    },
+  ).catch((error) => {
+    // A push outage must never turn the approval request into a failed login:
+    // the in-app dialog on an open dashboard still reaches the user.
+    console.warn('[approvals] approval push failed', error);
+  });
 }
 
 export async function resolveLoginApproval(input: {
