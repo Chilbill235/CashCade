@@ -291,11 +291,7 @@ export function OffersBrowser({ initialCategory = 'all' }: { initialCategory?: s
                     </p>
                     <p className="mt-1.5 truncate text-[10px] text-slate-600">
                       {offer.brand} ·{' '}
-                      {offer.variablePayout
-                        ? `${Math.round((offer.minPayoutCents ?? 60) / 3)}–${Math.round(
-                            (offer.maxPayoutCents ?? 270) / 3,
-                          )}s watch`
-                        : `${offer.minutes} min`}{' '}
+                      {offer.variablePayout ? offer.watchLabel ?? 'tracked video' : `${offer.minutes} min`}{' '}
                       · {offer.platform}
                     </p>
                   </div>

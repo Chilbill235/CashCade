@@ -400,6 +400,9 @@ function waitingCopy(remainingSeconds: number, missing: number, selfReported = f
 export function VideoOfferPanel({ offer }: { offer: PublicOffer }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const quiz = offer.videoQuiz ?? [];
+  const baseCents = Math.max(30, Math.min(300, Math.round((offer.videoSeconds ?? 30) * 3)));
+  const maxCents = quiz.length ? Math.round(baseCents * 1.5) : 270;
 
   async function start() {
     setBusy(true);
@@ -429,22 +432,32 @@ export function VideoOfferPanel({ offer }: { offer: PublicOffer }) {
             <PlayCircle className="h-4 w-4" />
           </span>
           <div className="min-w-0 flex-1">
-            <p className="text-xs font-semibold text-white">Random video · 20–90s</p>
-            <p className="text-[10px] leading-snug text-slate-500">Tracked on Cashcade’s own watch page</p>
+            <p className="text-xs font-semibold text-white">
+              {quiz.length ? `Video + ${quiz.length} mid-roll questions` : 'Random video · 20–90s'}
+            </p>
+            <p className="text-[10px] leading-snug text-slate-500">
+              {quiz.length ? `${offer.videoSeconds ?? 30}s tracked film · live timer` : 'Tracked on Cashcade’s own watch page'}
+            </p>
           </div>
           <span className="num shrink-0 text-right text-xs font-semibold leading-tight text-mint-300 sm:text-sm">
-            {formatCents(60)}–{formatCents(270)}
+            {quiz.length ? `up to ${formatCents(maxCents)}` : `${formatCents(60)}–${formatCents(270)}`}
           </span>
         </div>
       </div>
 
       <ul className="mt-4 space-y-2 text-[11px] leading-relaxed text-slate-400">
         {[
-          'We assign a random embeddable YouTube video and open /watch/<token>.',
-          'Each session asks for 20, 30, 45, 60 or 90 seconds — 3¢ per second, so longer clips pay more.',
-          'The player reports position; the server counts only forward, visible playback.',
-          'Pausing, seeking, hiding the tab or backgrounding pauses the clock.',
-          'The credit fires the instant the required seconds are reached.',
+          quiz.length
+            ? `We open a ${offer.videoSeconds ?? 30}-second film on Cashcade’s own tracked player.`
+            : 'We assign a random embeddable YouTube video and open /watch/<token>.',
+          quiz.length
+            ? `${quiz.length} question${quiz.length === 1 ? '' : 's'} appear mid-video and pause playback until you answer.`
+            : 'Each session asks for 20, 30, 45, 60 or 90 seconds — 3¢ per second, so longer clips pay more.',
+          quiz.length
+            ? `Base watch credit is ${formatCents(baseCents)}; correct answers add up to a 50% bonus (max ${formatCents(maxCents)}).`
+            : 'The player reports position; the server counts only forward, visible playback.',
+          'The player reports its real position every second; the live timer is synced to the server clock.',
+          'Pausing, seeking, hiding the tab or backgrounding pauses the clock. Credit fires the instant both clocks pass.',
         ].map((line) => (
           <li key={line} className="flex items-start gap-2">
             <ShieldCheck className="mt-0.5 h-3 w-3 shrink-0 text-mint-400/80" />
@@ -461,10 +474,10 @@ export function VideoOfferPanel({ offer }: { offer: PublicOffer }) {
 
       <button type="button" onClick={start} disabled={busy} className="btn-primary mt-4 w-full py-3">
         {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <PlayCircle className="h-4 w-4" />}
-        {busy ? 'Creating watch session…' : 'Start watched video'}
+        {busy ? 'Creating watch session…' : quiz.length ? 'Start video + quiz' : 'Start watched video'}
       </button>
       <p className="mt-3 text-center text-[10px] text-slate-600">
-        One credit per day · the watch page opens on this site
+        {offer.repeatable === 'daily' ? 'One credit per day' : 'One credit per account'} · the watch page opens on this site
       </p>
     </div>
   );

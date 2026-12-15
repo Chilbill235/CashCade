@@ -3,7 +3,7 @@ import { requireAccount } from '@/lib/auth';
 import { OFFERS } from '@/lib/offers/catalog';
 import { getOfferProgress } from '@/lib/offers/service';
 import { query } from '@/lib/db';
-import { videoRewardCents } from '@/lib/video';
+import { videoMaxPayoutCents, videoMinPayoutCents } from '@/lib/video';
 
 export const dynamic = 'force-dynamic';
 
@@ -24,10 +24,13 @@ export async function GET() {
         // Video offers pick a random clip length, so the card shows the real
         // range instead of a single number the user may never be paid.
         const variablePayout = offer.kind === 'video';
-        const minSeconds = Math.max(20, offer.videoSeconds ?? 20);
-        const maxSeconds = Math.max(minSeconds, 90);
-        const minPayoutCents = variablePayout ? videoRewardCents(minSeconds) : offer.payoutCents;
-        const maxPayoutCents = variablePayout ? videoRewardCents(maxSeconds) : offer.payoutCents;
+        const minPayoutCents = variablePayout ? videoMinPayoutCents(offer) : offer.payoutCents;
+        const maxPayoutCents = variablePayout ? videoMaxPayoutCents(offer) : offer.payoutCents;
+        const watchLabel = variablePayout
+          ? offer.videoQuiz?.length
+            ? `${offer.videoSeconds ?? 30}s film · ${offer.videoQuiz.length} questions`
+            : '20–90s watch'
+          : undefined;
         return {
           slug: offer.slug,
           title: offer.title,
@@ -39,6 +42,7 @@ export async function GET() {
           minPayoutCents,
           maxPayoutCents,
           variablePayout,
+          watchLabel,
           minutes: offer.minutes,
           difficulty: offer.difficulty,
           tagline: offer.tagline,

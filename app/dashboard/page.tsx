@@ -25,6 +25,7 @@ import type { OfferSummary } from '@/lib/offer-ui';
 import { PushToggle } from '@/components/push-toggle';
 import { OnboardingChecklist } from '@/components/dashboard/onboarding';
 import { WeeklyGoal } from '@/components/dashboard/weekly-goal';
+import { ClickAdBlock } from '@/components/ads/click-ad-block';
 
 export default function DashboardOverview() {
   const { snapshot, connected } = useLive();
@@ -318,7 +319,7 @@ export default function DashboardOverview() {
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-xs font-medium text-white">{notification.title}</p>
                     <p className="mt-0.5 line-clamp-2 text-[11px] leading-relaxed text-slate-500">{notification.body}</p>
-                    <p suppressHydrationWarning className="mt-1 text-[10px] text-slate-600">
+                    <p suppressHydrationWarning className="mt-1 text-[10px] text-slate-600" title={new Date(notification.createdAt).toLocaleString()}>
                       <LiveTime iso={notification.createdAt} />
                     </p>
                   </div>
@@ -364,7 +365,9 @@ export default function DashboardOverview() {
                 >
                   {offer.glyph}
                 </span>
-                <span className="num text-lg font-semibold text-mint-300">{formatCents(offer.payoutCents)}</span>
+                <span className="num text-lg font-semibold text-mint-300">
+                  {offer.variablePayout ? `up to ${formatCents(offer.maxPayoutCents ?? offer.payoutCents)}` : formatCents(offer.payoutCents)}
+                </span>
               </div>
               <p className="mt-3 text-sm font-medium text-white">{offer.title}</p>
               <p className="mt-1 line-clamp-2 text-[11px] leading-relaxed text-slate-500">{offer.tagline}</p>
@@ -384,7 +387,10 @@ export default function DashboardOverview() {
         </div>
       </section>
 
-      <PushToggle configured={snapshot.providers.push} />
+      <div className="space-y-4">
+        <ClickAdBlock />
+        <PushToggle configured={snapshot.providers.push} />
+      </div>
     </div>
   );
 }

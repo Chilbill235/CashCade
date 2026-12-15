@@ -1,28 +1,22 @@
 import { handler, ok } from '@/lib/api';
 import { requireAccount } from '@/lib/auth';
 import { query } from '@/lib/db';
-import { signPayload } from '@/lib/crypto';
 import { assertAccountActive } from '@/lib/account-status';
-import { appBaseUrl, listPwaDevices, returnVerificationEnabled, verificationSources } from '@/lib/apps';
+import { listPwaDevices, returnVerificationEnabled, verificationSources } from '@/lib/apps';
+import { getDeveloperLinks, requestBaseUrl } from '@/lib/app-tracking';
 import { getOfferProgress } from '@/lib/offers/service';
 import { OFFERS } from '@/lib/offers/catalog';
 
 export const dynamic = 'force-dynamic';
 
-const CAMPAIGNS = [
-  { campaign: 'app-android', platform: 'android', label: 'Android APK' },
-  { campaign: 'app-ios', platform: 'ios', label: 'iOS TestFlight' },
-  { campaign: 'app-desktop', platform: 'desktop', label: 'Desktop build' },
-];
-
-export async function GET() {
+export async function GET(req: Request) {
   return handler(async () => {
     const account = await requireAccount();
     // This route mints the campaigns' signed tracking links, so it is a creator
     // endpoint: blocked accounts get the account-state JSON, not new links.
     assertAccountActive(account);
 
-    const [pwa, progress, eventRows, campaignEvents] = await Promise.all([
+    const [pwa, progress, eventRows, campaignEvents, links] = await Promise.all([
       listPwaDevices(account.id),
       getOfferProgress(account.id),
       query<any>(
@@ -41,6 +35,7 @@ export async function GET() {
           group by campaign, event`,
         [account.id, verificationSources()],
       ),
+      getDeveloperLinks(account, requestBaseUrl(req)).catch(() => []),
     ]);
 
     const trackedOffers = OFFERS.filter(
@@ -106,18 +101,7 @@ export async function GET() {
         // Tracked return visits verify installs when no partner report arrives.
         returnVerification: returnVerificationEnabled(),
       },
-      links: CAMPAIGNS.map((campaign) => {
-        const token = signPayload(
-          { a: account.id, c: campaign.campaign, t: account.referral_code },
-          60 * 60 * 24 * 90,
-        );
-        return {
-          ...campaign,
-          url: `${appBaseUrl()}/r/${campaign.campaign}?u=${account.referral_code}`,
-          openPixel: `${appBaseUrl()}/api/track/open?token=${token}`,
-          token,
-        };
-      }),
+      links,
     });
   });
 }

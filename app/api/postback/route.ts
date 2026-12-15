@@ -6,6 +6,7 @@ import { assertAccountIdActive } from '@/lib/account-status';
 import { one, query } from '@/lib/db';
 import { publish } from '@/lib/realtime';
 import { rateLimit } from '@/lib/rate-limit';
+import { requestBaseUrl } from '@/lib/app-tracking';
 
 export const dynamic = 'force-dynamic';
 
@@ -186,7 +187,7 @@ export async function PUT(req: Request) {
     const txid = (body.txid ?? `test-${Date.now()}`).slice(0, 200);
     const payout = body.payout ?? '';
     const sig = signatureFor(offer, user, txid, payout, signer);
-    const base = (process.env.APP_URL || 'http://localhost:3000').replace(/\/$/, '');
+    const base = requestBaseUrl(req);
     return ok({
       url: `${base}/api/postback?offer=${encodeURIComponent(offer)}&user=${encodeURIComponent(user)}&txid=${encodeURIComponent(txid)}&payout=${encodeURIComponent(payout)}&signer=${encodeURIComponent(signer)}&sig=${sig}`,
       signature: sig,

@@ -3,7 +3,7 @@ import { handler, ok, readJson, assertSameOrigin, HttpError } from '@/lib/api';
 import { requireAccount, assertNotFrozen } from '@/lib/auth';
 import { claimAdBreak, getAdBreakState, startAdBreak, touchAdBreak } from '@/lib/ads';
 import { getPrefs } from '@/lib/notify';
-import { getAdsEnabled } from '@/lib/settings';
+import { getAdsEnabled, getAdsSettings } from '@/lib/settings';
 import { rateLimit } from '@/lib/rate-limit';
 import { publish } from '@/lib/realtime';
 import { getWalletSnapshot } from '@/lib/wallet';
@@ -18,18 +18,31 @@ const bodySchema = z.object({
 export async function GET() {
   return handler(async () => {
     const account = await requireAccount();
-    const [adBreak, prefs, enabled] = await Promise.all([
+    const [adBreak, prefs, settings] = await Promise.all([
       getAdBreakState(account.id),
       getPrefs(account.id),
-      getAdsEnabled(),
+      getAdsSettings(),
     ]);
+    const enabled = settings.enabled;
     // `allowed` is the single answer the client needs: the owner switch AND the
     // user's own preference must both be on. `sponsoredAds` is echoed back so
     // the settings screen and the ads surfaces can never disagree about which
     // value the server actually has.
     const sponsoredAds = prefs.sponsored_ads !== false;
     return ok(
-      { adBreak, enabled, allowed: enabled && sponsoredAds, sponsoredAds },
+      {
+        adBreak,
+        enabled,
+        allowed: enabled && sponsoredAds,
+        sponsoredAds,
+        monetag: {
+          zoneId: settings.monetagZoneId,
+          sdkUrl: settings.monetagSdkUrl,
+          clickUrl: settings.monetagClickUrl,
+          configured: Boolean(settings.monetagZoneId && settings.monetagSdkUrl),
+          clickConfigured: Boolean(settings.monetagClickUrl || (settings.monetagZoneId && settings.monetagSdkUrl)),
+        },
+      },
       { headers: { 'cache-control': 'no-store' } },
     );
   });

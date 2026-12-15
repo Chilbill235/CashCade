@@ -206,6 +206,18 @@ OPTIONAL — sponsored ad breaks
                                Monetag ad. Without it, the built-in sponsor card is used.
   NEXT_PUBLIC_MONETAG_SDK_URL  Monetag SDK script URL from the dashboard. Optional.
                                The app loads it once and calls show_<zone>.
+  NEXT_PUBLIC_MONETAG_CLICK_URL Optional direct click-ad URL used when the SDK
+                               is not ready yet.
+  (The owner can also set Zone ID, SDK URL and click URL at runtime in
+   Owner console → Overview → Ad monetization → Monetag integration.)
+
+WEBHOOKS (server-to-server tracking, bans/freezes and postbacks)
+  WEBHOOK_SECRET               HMAC-SHA256 secret for POST /api/webhooks.
+                               Falls back to POSTBACK_SECRET when unset.
+                               Send header x-cashcade-signature: <hex hmac of raw body>.
+                               Events: ping, offer.postback, app.event,
+                               account.ban, account.freeze, account.unfreeze,
+                               account.unban, account.credit, tracking.event.
   Lower the reward or raise the watch time if ad revenue per user is thinner
   than the payout. Both are stamped on each break, so changing them is safe.
 

@@ -1,9 +1,14 @@
 import Link from 'next/link';
-import { redirect } from 'next/navigation';
 import { AlertTriangle, ArrowLeft, CheckCircle2, Clock, ShieldCheck } from 'lucide-react';
 import { requireEarningPage } from '@/lib/earning-guard';
 import { one } from '@/lib/db';
-import { getVideoSessionByToken, VIDEO_LIBRARY, videoRewardCents } from '@/lib/video';
+import {
+  getVideoSessionByToken,
+  publicVideoQuiz,
+  VIDEO_LIBRARY,
+  videoPayoutCents,
+  videoRewardCents,
+} from '@/lib/video';
 import { findOffer } from '@/lib/offers/catalog';
 import { VideoWatch } from '@/components/video-watch';
 import { LiveProvider } from '@/components/live-provider';
@@ -43,10 +48,15 @@ export default async function WatchPage({ params }: { params: Promise<{ token: s
   const clip = VIDEO_LIBRARY.find((video) => video.id === String(session.video_id));
   const required = Number(session.required_seconds ?? 30);
   const watched = Number(session.watched_seconds ?? 0);
+  const answers =
+    session.quiz_answers && typeof session.quiz_answers === 'object'
+      ? (session.quiz_answers as Record<string, { option: number; correct: boolean; atSecond: number; shownAt: string | null; answeredAt: string }>)
+      : {};
+  const payout = videoPayoutCents(offer, required, answers);
+  const checkpoints = publicVideoQuiz(offer);
 
   // The daily offer is credited once a day: a second tracked link from earlier
-  // today must not open the player, because nothing could be paid for it. The
-  // check uses the database day, the same boundary the credit uses.
+  // today must not open the player, because nothing could be paid for it.
   const creditedTodayRow =
     offer?.repeatable === 'daily'
       ? await one<{ credited: boolean }>(
@@ -57,9 +67,6 @@ export default async function WatchPage({ params }: { params: Promise<{ token: s
           [account.id, String(session.offer_id)],
         ).catch(() => null)
       : null;
-
-  // `one()` returns the ROW, not the boolean. Testing the row was always truthy,
-  // so every daily video showed "already credited today" even for a first watch.
   const creditedToday = creditedTodayRow?.credited === true;
 
   if (creditedToday) {
@@ -97,6 +104,7 @@ export default async function WatchPage({ params }: { params: Promise<{ token: s
   const snapshot = await getWalletSnapshot(account.id);
 
   if (session.completed_at || session.status === 'completed') {
+    const paid = videoRewardCents(required) + Math.max(0, payout - videoRewardCents(required));
     return (
       <Shell>
         <div className="card glow-ring p-6 text-center">
@@ -105,7 +113,9 @@ export default async function WatchPage({ params }: { params: Promise<{ token: s
           </span>
           <h1 className="h-display mt-3 text-xl font-semibold">This watch is already credited</h1>
           <p className="mt-2 text-xs text-slate-500">
-            {session.video_title} · {required}s verified · {formatCents(videoRewardCents(required))} paid.
+            {session.video_title} · {required}s verified
+            {checkpoints.length ? ` · ${answers && Object.keys(answers).length}/${checkpoints.length} questions answered` : ''} ·{' '}
+            {formatCents(paid)} paid.
           </p>
           <div className="mt-5 flex flex-col gap-2 sm:flex-row sm:justify-center">
             <Link href="/dashboard/rewards" className="btn-primary px-5 py-2.5">
@@ -124,17 +134,17 @@ export default async function WatchPage({ params }: { params: Promise<{ token: s
     <LiveProvider initial={snapshot}>
       <Shell>
         <div className="mx-auto max-w-2xl">
-        <div className="mb-3 flex items-center justify-between">
-          <Link
-            href={`/dashboard/offers/${session.offer_id}`}
-            className="inline-flex items-center gap-1.5 text-[11px] text-slate-500 transition hover:text-white"
-          >
-            <ArrowLeft className="h-3.5 w-3.5" /> Offer details
-          </Link>
-          <span className="flex items-center gap-1.5 text-[10px] text-slate-600">
-            <ShieldCheck className="h-3 w-3" /> tracked by Cashcade
-          </span>
-        </div>
+          <div className="mb-3 flex items-center justify-between">
+            <Link
+              href={`/dashboard/offers/${session.offer_id}`}
+              className="inline-flex items-center gap-1.5 text-[11px] text-slate-500 transition hover:text-white"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" /> Offer details
+            </Link>
+            <span className="flex items-center gap-1.5 text-[10px] text-slate-600">
+              <ShieldCheck className="h-3 w-3" /> tracked by Cashcade
+            </span>
+          </div>
           <VideoWatch
             token={token}
             videoId={String(session.video_id)}
@@ -142,7 +152,10 @@ export default async function WatchPage({ params }: { params: Promise<{ token: s
             channel={clip?.channel ?? 'YouTube'}
             requiredSeconds={required}
             initialWatched={watched}
-            payoutCents={videoRewardCents(required)}
+            initialAnswers={answers}
+            checkpoints={checkpoints}
+            payoutCents={payout}
+            maxPayoutCents={videoRewardCents(required) + Math.round(videoRewardCents(required) * 0.5)}
           />
         </div>
       </Shell>

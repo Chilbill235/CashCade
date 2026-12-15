@@ -239,8 +239,15 @@ export function OfferDetail({ slug }: { slug: string }) {
   const alreadyCompleted = progress?.status === 'completed' && !offer.repeatable;
   // A video session assigns 20–90 seconds at 3¢/second, so a single number in
   // the header would be wrong for almost every watch.
+  const quizCount = offer.videoQuiz?.length ?? 0;
+  const videoBaseCents = Math.max(30, Math.min(300, Math.round((offer.videoSeconds ?? 30) * 3)));
+  const videoMaxCents = quizCount ? Math.round(videoBaseCents * 1.5) : 270;
   const payoutLabel =
-    offer.kind === 'video' ? `${formatCents(60)}–${formatCents(270)}` : formatCents(offer.payoutCents);
+    offer.kind === 'video'
+      ? quizCount
+        ? `up to ${formatCents(videoMaxCents)}`
+        : `${formatCents(60)}–${formatCents(270)}`
+      : formatCents(offer.payoutCents);
 
   return (
     <div className="space-y-5">
@@ -289,7 +296,11 @@ export function OfferDetail({ slug }: { slug: string }) {
             <div className="text-right">
               <p className="num text-2xl font-semibold leading-none text-mint-300 sm:text-[1.9rem]">{payoutLabel}</p>
               <p className="mt-1.5 text-[10px] text-slate-500 sm:text-[11px]">
-                {offer.kind === 'video' ? '3¢ per second watched' : `+${Math.round(offer.payoutCents / 10)} XP`}
+                {offer.kind === 'video'
+                  ? quizCount
+                    ? `base ${formatCents(videoBaseCents)} + up to 50% quiz bonus`
+                    : '3¢ per second watched'
+                  : `+${Math.round(offer.payoutCents / 10)} XP`}
               </p>
             </div>
           </div>

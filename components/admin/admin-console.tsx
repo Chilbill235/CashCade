@@ -174,7 +174,61 @@ function AdMonetization({
   canManage: boolean;
 }) {
   const [draftRevenue, setDraftRevenue] = useState(String(revenuePerBreakCents));
+  const [monetag, setMonetag] = useState({ zoneId: '', sdkUrl: '', clickUrl: '' });
+  const [monetagLoaded, setMonetagLoaded] = useState(false);
+  const [monetagBusy, setMonetagBusy] = useState(false);
+  const [monetagMsg, setMonetagMsg] = useState<string | null>(null);
   useEffect(() => setDraftRevenue(String(revenuePerBreakCents)), [revenuePerBreakCents]);
+  useEffect(() => {
+    if (!canManage) return;
+    let active = true;
+    fetch('/api/admin/ads', { cache: 'no-store' })
+      .then((response) => (response.ok ? response.json() : null))
+      .then((json) => {
+        if (!active || !json) return;
+        setMonetag({
+          zoneId: String(json.monetagZoneId ?? ''),
+          sdkUrl: String(json.monetagSdkUrl ?? ''),
+          clickUrl: String(json.monetagClickUrl ?? ''),
+        });
+        setMonetagLoaded(true);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [canManage]);
+  async function saveMonetag() {
+    setMonetagBusy(true);
+    setMonetagMsg(null);
+    try {
+      const response = await fetch('/api/admin/ads', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          monetagZoneId: monetag.zoneId.trim(),
+          monetagSdkUrl: monetag.sdkUrl.trim(),
+          monetagClickUrl: monetag.clickUrl.trim(),
+        }),
+      });
+      const json = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        setMonetagMsg(json?.error ?? 'Could not save Monetag settings.');
+        return;
+      }
+      setMonetag({
+        zoneId: String(json.monetagZoneId ?? monetag.zoneId),
+        sdkUrl: String(json.monetagSdkUrl ?? monetag.sdkUrl),
+        clickUrl: String(json.monetagClickUrl ?? monetag.clickUrl),
+      });
+      setMonetagMsg('Saved. The Monetag SDK reloads on the next ads refresh.');
+    } catch {
+      setMonetagMsg('Network error — Monetag settings were not saved.');
+    } finally {
+      setMonetagBusy(false);
+    }
+  }
+  const monetagConfigured = Boolean(monetag.zoneId.trim() && monetag.sdkUrl.trim());
   const peak = Math.max(1, ...series.map((day) => day.rewardsCents));
   const weekBreaks = series.reduce((sum, day) => sum + day.breaks, 0);
   const losing = net7dCents < 0;
@@ -254,6 +308,72 @@ function AdMonetization({
             <span className="pill border-coral/30 bg-coral/10 text-coral">Paying more than earned per break</span>
           )}
         </div>
+        {canManage && (
+          <div className="mt-3 rounded-xl border border-white/[0.07] bg-white/[0.02] p-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-[11px] font-semibold text-white">Monetag integration</p>
+              <span
+                className={`pill ${
+                  monetagConfigured
+                    ? 'border-mint-400/25 bg-mint-400/10 text-mint-300'
+                    : 'border-gold/30 bg-gold/10 text-gold'
+                }`}
+              >
+                <span className="h-1.5 w-1.5 rounded-full bg-current" />
+                {!monetagLoaded ? 'Loading…' : monetagConfigured ? 'Configured · real ads enabled' : 'Not configured · fallback sponsor only'}
+              </span>
+            </div>
+            <p className="mt-1 text-[10px] leading-relaxed text-slate-500">
+              Paste your Monetag zone ID and SDK script URL from the Monetag dashboard. The SDK is loaded once and
+              rewarded breaks plus the click-ad block use the real Monetag content. Env vars
+              NEXT_PUBLIC_MONETAG_ZONE_ID / SDK_URL also work.
+            </p>
+            <div className="mt-2 grid gap-2 sm:grid-cols-3">
+              <label className="block">
+                <span className="label mb-1 block text-[9px] text-slate-500">Zone ID</span>
+                <input
+                  value={monetag.zoneId}
+                  onChange={(event) => setMonetag((prev) => ({ ...prev, zoneId: event.target.value }))}
+                  placeholder="e.g. 9123456"
+                  className="input px-2.5 py-1.5 text-[11px]"
+                  disabled={monetagBusy}
+                />
+              </label>
+              <label className="block">
+                <span className="label mb-1 block text-[9px] text-slate-500">SDK script URL</span>
+                <input
+                  value={monetag.sdkUrl}
+                  onChange={(event) => setMonetag((prev) => ({ ...prev, sdkUrl: event.target.value }))}
+                  placeholder="https://…/tag.min.js"
+                  className="input px-2.5 py-1.5 text-[11px]"
+                  disabled={monetagBusy}
+                />
+              </label>
+              <label className="block">
+                <span className="label mb-1 block text-[9px] text-slate-500">Direct click-ad URL (optional)</span>
+                <input
+                  value={monetag.clickUrl}
+                  onChange={(event) => setMonetag((prev) => ({ ...prev, clickUrl: event.target.value }))}
+                  placeholder="https://…"
+                  className="input px-2.5 py-1.5 text-[11px]"
+                  disabled={monetagBusy}
+                />
+              </label>
+            </div>
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => void saveMonetag()}
+                disabled={monetagBusy || !monetagLoaded}
+                className="btn-primary btn-sm justify-center"
+              >
+                {monetagBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />}
+                Save Monetag
+              </button>
+              {monetagMsg && <span className="min-w-0 flex-1 break-words text-[10px] text-slate-400">{monetagMsg}</span>}
+            </div>
+          </div>
+        )}
         {series.length === 0 ? (
           <p className="mt-3 rounded-xl border border-white/[0.06] bg-white/[0.02] px-3 py-4 text-center text-[11px] text-slate-500">
             No sponsored breaks recorded in the last seven days.

@@ -8,6 +8,7 @@ export const CATEGORY_FILTERS = [
   { id: 'gaming', label: 'Games' },
   { id: 'finance', label: 'Finance' },
   { id: 'apps', label: 'Apps' },
+  { id: 'video', label: 'Videos' },
   { id: 'daily', label: 'Daily' },
 ] as const;
 
@@ -17,6 +18,7 @@ export const CATEGORY_LABEL: Record<string, string> = {
   gaming: 'Game',
   finance: 'Finance',
   apps: 'App',
+  video: 'Video',
   daily: 'Daily',
 };
 
@@ -45,6 +47,9 @@ export const OFFER_OPTIONS = [
   { slug: 'trump-accounts-install', title: 'Trump Accounts — official app' },
   { slug: 'claude-install', title: 'Claude by Anthropic' },
   { slug: 'watch-and-earn-video', title: 'Watch a video · 30 seconds' },
+  { slug: 'video-quiz-bunny', title: 'Big Buck Bunny: watch & answer' },
+  { slug: 'video-quiz-sintel', title: 'Sintel: watch & answer' },
+  { slug: 'video-quiz-costa-rica', title: 'Costa Rica 4K: watch & answer' },
 ] as const;
 
 export type OfferSummary = {
@@ -59,6 +64,7 @@ export type OfferSummary = {
   minPayoutCents?: number;
   maxPayoutCents?: number;
   variablePayout?: boolean;
+  watchLabel?: string;
   minutes: number;
   difficulty: string;
   tagline: string;
@@ -100,6 +106,7 @@ export type PublicOffer = {
   storeName?: string;
   verifySeconds?: number;
   videoSeconds?: number;
+  videoQuiz?: Array<{ id: string; atSecond: number; prompt: string; options: string[] }>;
   game?: { levels: number; secondsPerLevel: number; instructions: string };
   steps: PublicStep[];
 };

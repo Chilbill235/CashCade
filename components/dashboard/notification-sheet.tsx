@@ -10,6 +10,7 @@ function ArrowRightGlyph() {
 }
 import { useLive } from '@/components/live-provider';
 import { formatDateTime } from '@/lib/format';
+import { LiveTime } from '@/components/ui/live-time';
 import type { NotificationView } from '@/lib/types';
 
 /**
@@ -191,7 +192,9 @@ export function NotificationSheet({
           <div className="min-w-0 flex-1">
             <p className="text-sm font-semibold text-white">{notification.title}</p>
             <p className="mt-1 line-clamp-3 text-[11px] leading-relaxed text-slate-400">{notification.body}</p>
-            <p className="mt-1 text-[10px] text-slate-600">{formatDateTime(notification.createdAt)}</p>
+            <p className="mt-1 text-[10px] text-slate-600">
+              {formatDateTime(notification.createdAt)} · <LiveTime iso={notification.createdAt} />
+            </p>
           </div>
           <button
             type="button"

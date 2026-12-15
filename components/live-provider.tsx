@@ -4,12 +4,13 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { useRouter } from 'next/navigation';
 import { getClientDevice } from '@/lib/device-client';
 import { syncPushSubscription } from '@/lib/push-client';
+import { configureMonetag, type MonetagPublicConfig } from '@/lib/monetag';
 import { cueForTone, playChime, type SoundCue } from '@/lib/sound';
 import { AlertTriangle, CheckCircle2, Info, X } from 'lucide-react';
 import type { WalletSnapshot } from '@/lib/types';
 
 type Tone = 'success' | 'error' | 'info';
-type Toast = { id: number; title?: string; message: string; tone: Tone; url?: string };
+type Toast = { id: number; title?: string; message: string; tone: Tone; url?: string; duration: number };
 
 /**
  * Both ad switches, resolved server-side: `allowed` is the owner's site-wide
@@ -25,6 +26,7 @@ export type LiveAds = {
     claimedToday: boolean;
     intervalMs: number;
   } | null;
+  monetag?: MonetagPublicConfig;
 };
 
 type LiveContextValue = {
@@ -123,8 +125,15 @@ export function LiveProvider({ initial, children }: { initial: WalletSnapshot; c
     const cue = sound === null ? null : sound ?? cueForTone(tone);
     if (cue) playChime(cue);
     const id = ++toastSeed;
-    setToasts((prev) => [...prev.slice(-2), { id, message, tone, title, url }]);
-    setTimeout(() => setToasts((prev) => prev.filter((toast) => toast.id !== id)), tone === 'error' ? 8000 : 6000);
+    const duration = tone === 'error' ? 12_000 : 7_000;
+    // Keep the stack readable: at most four cards, newest on top. Each card owns
+    // its timer and pauses while hovered or focused, so a PC toast no longer
+    // vanishes mid-read.
+    setToasts((prev) => [...prev.slice(-3), { id, message, tone, title, url, duration }]);
+  }, []);
+
+  const dismissToast = useCallback((id: number) => {
+    setToasts((prev) => prev.filter((toast) => toast.id !== id));
   }, []);
 
   const refresh = useCallback(async function run(): Promise<void> {
@@ -172,11 +181,14 @@ export function LiveProvider({ initial, children }: { initial: WalletSnapshot; c
         allowed?: boolean;
         enabled?: boolean;
         adBreak?: LiveAds['adBreak'];
+        monetag?: MonetagPublicConfig;
       };
+      if (data.monetag) configureMonetag(data.monetag);
       setAds({
         allowed: Boolean(data.allowed),
         enabled: Boolean(data.enabled),
         adBreak: data.adBreak ?? null,
+        monetag: data.monetag,
       });
     } catch {
       /* offline: keep the last known ad state */
@@ -710,78 +722,103 @@ export function LiveProvider({ initial, children }: { initial: WalletSnapshot; c
         role="status"
         aria-live="polite"
         aria-atomic="false"
-        className="pointer-events-none fixed inset-x-3 top-[calc(env(safe-area-inset-top)+4.25rem)] z-[120] flex flex-col items-stretch gap-2.5 sm:inset-x-auto sm:left-auto sm:right-6 sm:top-20 sm:w-[24rem]"
+        className="pointer-events-none fixed inset-x-3 top-[calc(env(safe-area-inset-top)+4.25rem)] z-[120] flex flex-col items-stretch gap-2.5 sm:inset-x-auto sm:left-auto sm:right-5 sm:top-[4.75rem] sm:w-[min(25rem,calc(100vw-2.5rem))]"
       >
-        {[...toasts].reverse().map((toast) => {
-          const Icon = toast.tone === 'success' ? CheckCircle2 : toast.tone === 'error' ? AlertTriangle : Info;
-          const tone =
-            toast.tone === 'success'
-              ? 'border-mint-400/30 text-mint-300'
-              : toast.tone === 'error'
-                ? 'border-coral/35 text-coral'
-                : 'border-plum-500/35 text-plum-300';
-          const barTone =
-            toast.tone === 'success' ? 'bg-mint-400' : toast.tone === 'error' ? 'bg-coral' : 'bg-plum-400';
-          const iconTone =
-            toast.tone === 'success'
-              ? 'border-mint-400/25 bg-mint-400/10 text-mint-300'
-              : toast.tone === 'error'
-                ? 'border-coral/25 bg-coral/10 text-coral'
-                : 'border-plum-500/25 bg-plum-500/10 text-plum-300';
-          const duration = toast.tone === 'error' ? 8000 : 6000;
-          // The card lets clicks through to the page; only the card and its own
-          // controls capture them.
-          return (
-            <div
-              key={toast.id}
-              role={toast.tone === 'error' ? 'alert' : undefined}
-              className={`toast-card toast-${toast.tone} animate-toast-in ${tone}`}
-            >
-              <span aria-hidden="true" className={`absolute inset-y-0 left-0 w-1 ${barTone}`} />
-              <span
-                className={`mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-xl border shadow-[inset_0_1px_0_0_rgba(255,255,255,0.08)] sm:h-9 sm:w-9 ${iconTone}`}
-              >
-                <Icon className="h-4 w-4 sm:h-[18px] sm:w-[18px]" />
-              </span>
-              <div className="min-w-0 flex-1">
-                <div className="flex items-start justify-between gap-2.5">
-                  <div className="min-w-0">
-                    {toast.title && (
-                      <p className="break-words text-[13px] font-semibold leading-snug text-white">{toast.title}</p>
-                    )}
-                    <p className={`break-words text-[12px] leading-relaxed text-slate-400 ${toast.title ? 'mt-1' : ''}`}>
-                      {toast.message}
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    aria-label="Dismiss notification"
-                    onClick={() => setToasts((prev) => prev.filter((item) => item.id !== toast.id))}
-                    className="pointer-events-auto -mr-1.5 -mt-1.5 grid h-8 w-8 shrink-0 place-items-center rounded-lg text-slate-500 transition hover:bg-white/[0.07] hover:text-white active:scale-95"
-                  >
-                    <X className="h-3.5 w-3.5" />
-                  </button>
-                </div>
-                {toast.url && (
-                  <a
-                    href={toast.url}
-                    className="pointer-events-auto mt-2 inline-flex min-h-9 w-full items-center justify-center gap-1.5 rounded-xl border border-white/[0.08] bg-white/[0.04] px-3 py-2 text-[11px] font-semibold text-mint-300 transition hover:border-mint-400/35 hover:bg-mint-400/10 hover:text-mint-200 sm:w-auto"
-                  >
-                    View details <span aria-hidden="true">→</span>
-                  </a>
-                )}
-                <span className="toast-bar" aria-hidden="true">
-                  <span
-                    className={`animate-toast-progress ${barTone}`}
-                    style={{ animationDuration: `${duration}ms` }}
-                  />
-                </span>
-              </div>
-            </div>
-          );
-        })}
+        {[...toasts].reverse().map((toast) => (
+          <ToastCard key={toast.id} toast={toast} onDismiss={dismissToast} />
+        ))}
       </div>
     </LiveContext.Provider>
+  );
+}
+
+function ToastCard({ toast, onDismiss }: { toast: Toast; onDismiss: (id: number) => void }) {
+  const [paused, setPaused] = useState(false);
+  const remaining = useRef(toast.duration);
+  const startedAt = useRef(Date.now());
+
+  // Each toast owns its lifetime so hovering or focusing it pauses the countdown
+  // instead of letting a long message disappear while it is being read.
+  useEffect(() => {
+    if (paused) return;
+    startedAt.current = Date.now();
+    const timer = setTimeout(() => onDismiss(toast.id), Math.max(400, remaining.current));
+    return () => clearTimeout(timer);
+  }, [paused, onDismiss, toast.id]);
+
+  const pause = () => {
+    if (paused) return;
+    remaining.current = Math.max(400, remaining.current - (Date.now() - startedAt.current));
+    setPaused(true);
+  };
+  const resume = () => setPaused(false);
+
+  const Icon = toast.tone === 'success' ? CheckCircle2 : toast.tone === 'error' ? AlertTriangle : Info;
+  const tone =
+    toast.tone === 'success'
+      ? 'border-mint-400/30 text-mint-300'
+      : toast.tone === 'error'
+        ? 'border-coral/35 text-coral'
+        : 'border-plum-500/35 text-plum-300';
+  const barTone = toast.tone === 'success' ? 'bg-mint-400' : toast.tone === 'error' ? 'bg-coral' : 'bg-plum-400';
+  const iconTone =
+    toast.tone === 'success'
+      ? 'border-mint-400/25 bg-mint-400/10 text-mint-300'
+      : toast.tone === 'error'
+        ? 'border-coral/25 bg-coral/10 text-coral'
+        : 'border-plum-500/25 bg-plum-500/10 text-plum-300';
+
+  return (
+    <div
+      role={toast.tone === 'error' ? 'alert' : undefined}
+      onMouseEnter={pause}
+      onMouseLeave={resume}
+      onFocusCapture={pause}
+      onBlurCapture={resume}
+      className={`toast-card toast-${toast.tone} animate-toast-in pointer-events-auto ${tone}`}
+    >
+      <span aria-hidden="true" className={`absolute inset-y-0 left-0 w-1 ${barTone}`} />
+      <span
+        className={`mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-xl border shadow-[inset_0_1px_0_0_rgba(255,255,255,0.08)] sm:h-9 sm:w-9 ${iconTone}`}
+      >
+        <Icon className="h-4 w-4 sm:h-[18px] sm:w-[18px]" />
+      </span>
+      <div className="min-w-0 flex-1">
+        <div className="flex items-start justify-between gap-2.5">
+          <div className="min-w-0">
+            {toast.title && (
+              <p className="break-words text-[13px] font-semibold leading-snug text-white">{toast.title}</p>
+            )}
+            <p className={`break-words text-[12px] leading-relaxed text-slate-400 ${toast.title ? 'mt-1' : ''}`}>
+              {toast.message}
+            </p>
+          </div>
+          <button
+            type="button"
+            aria-label="Dismiss notification"
+            onClick={() => onDismiss(toast.id)}
+            className="pointer-events-auto -mr-1.5 -mt-1.5 grid h-8 w-8 shrink-0 place-items-center rounded-lg text-slate-500 transition hover:bg-white/[0.07] hover:text-white active:scale-95"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
+        {toast.url && (
+          <a
+            href={toast.url}
+            onClick={() => onDismiss(toast.id)}
+            className="pointer-events-auto mt-2 inline-flex min-h-9 w-full items-center justify-center gap-1.5 rounded-xl border border-white/[0.08] bg-white/[0.04] px-3 py-2 text-[11px] font-semibold text-mint-300 transition hover:border-mint-400/35 hover:bg-mint-400/10 hover:text-mint-200 sm:w-auto"
+          >
+            View details <span aria-hidden="true">→</span>
+          </a>
+        )}
+        <span className="toast-bar" aria-hidden="true">
+          <span
+            className={`animate-toast-progress ${barTone}`}
+            style={{ animationDuration: `${toast.duration}ms`, animationPlayState: paused ? 'paused' : 'running' }}
+          />
+        </span>
+      </div>
+    </div>
   );
 }
 

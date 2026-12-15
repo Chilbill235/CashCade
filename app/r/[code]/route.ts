@@ -3,13 +3,14 @@ import { one, query } from '@/lib/db';
 import { getSessionAccount } from '@/lib/auth';
 import { clientIp, userAgent } from '@/lib/api';
 import { accountStatusFor, blockedResponse, wantsJson } from '@/lib/account-status';
+import { platformForCampaign, requestBaseUrl } from '@/lib/app-tracking';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET(req: Request, { params }: { params: Promise<{ code: string }> }) {
   const { code } = await params;
   const url = new URL(req.url);
-  const origin = process.env.APP_URL?.replace(/\/$/, '') || url.origin;
+  const origin = requestBaseUrl(req) || url.origin;
 
   let tracked: any = null;
   try {
@@ -20,6 +21,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ code: st
 
   const campaign = tracked?.campaign ?? code;
   const targetPath = tracked?.target_path ?? '/download';
+  const platform = tracked?.platform ?? url.searchParams.get('platform') ?? platformForCampaign(campaign);
 
   let accountId: string | null = null;
   try {
@@ -65,7 +67,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ code: st
 
   const redirect = new URL(targetPath, origin);
   redirect.searchParams.set('campaign', campaign);
-  redirect.searchParams.set('platform', tracked?.platform ?? url.searchParams.get('platform') ?? 'android');
+  redirect.searchParams.set('platform', platform);
   if (clickId) redirect.searchParams.set('click', clickId);
 
   const response = NextResponse.redirect(redirect, { status: 302 });

@@ -8,6 +8,7 @@ import { ApprovalActions } from '@/components/auth/approval-actions';
 import { NotificationSheet, useLongPress } from '@/components/dashboard/notification-sheet';
 import { Badge } from '@/components/ui';
 import { LiveTime } from '@/components/ui/live-time';
+import { formatDateTime } from '@/lib/format';
 import type { NotificationView } from '@/lib/types';
 
 const TYPE_STYLES: Record<string, string> = {
@@ -81,8 +82,16 @@ export function NotificationRow({
         >
           {notification.body}
         </p>
-        <p className="mt-1 text-[10px] text-slate-600">
-          <LiveTime iso={notification.createdAt} />
+        <p
+          className="mt-1 flex flex-wrap items-center gap-x-1.5 text-[10px] text-slate-600"
+          title={`Exact time: ${formatDateTime(notification.createdAt)}`}
+        >
+          <span className="font-medium text-slate-500">
+            <LiveTime iso={notification.createdAt} />
+          </span>
+          {!compact && (
+            <span className="text-slate-700">· {formatDateTime(notification.createdAt)}</span>
+          )}
         </p>
       </div>
     </>

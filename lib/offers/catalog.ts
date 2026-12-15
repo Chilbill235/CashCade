@@ -1,6 +1,6 @@
 import { QUESTION_SECONDS } from '../offer-ui';
 
-export type OfferCategory = 'survey' | 'shopping' | 'gaming' | 'finance' | 'apps' | 'daily';
+export type OfferCategory = 'survey' | 'shopping' | 'gaming' | 'finance' | 'apps' | 'video' | 'daily';
 
 export type SurveyStep = { id: string; type: 'survey'; prompt: string; options: string[] };
 export type QuizStep = { id: string; type: 'quiz'; prompt: string; options: string[]; answer: number };
@@ -8,6 +8,16 @@ export type WaitStep = { id: string; type: 'wait'; prompt: string; seconds: numb
 export type TaskStep = SurveyStep | QuizStep | WaitStep;
 
 export type OfferKind = 'task' | 'app_store' | 'video' | 'game';
+
+/** A mid-video question. Answers stay on the server; the browser only gets the prompt and options. */
+export type VideoQuiz = {
+  id: string;
+  atSecond: number;
+  prompt: string;
+  options: string[];
+  answer: number;
+};
+export type PublicVideoQuiz = Omit<VideoQuiz, 'answer'>;
 
 export type Offer = {
   slug: string;
@@ -38,6 +48,10 @@ export type Offer = {
   requiredEvents?: string[];
   /** Required watched seconds for video offers. */
   videoSeconds?: number;
+  /** Pin a specific embeddable clip (used by quiz videos whose questions match the film). */
+  videoId?: string;
+  /** Mid-video questions; reward scales with how many are answered correctly. */
+  videoQuiz?: VideoQuiz[];
   /** Built-in Cashcade game tracking config (no external store or SDK needed). */
   game?: { levels: number; secondsPerLevel: number; instructions: string };
 };
@@ -49,6 +63,7 @@ export const CATEGORIES: Array<{ id: OfferCategory | 'all'; label: string }> = [
   { id: 'gaming', label: 'Games' },
   { id: 'finance', label: 'Finance' },
   { id: 'apps', label: 'Apps' },
+  { id: 'video', label: 'Videos' },
   { id: 'daily', label: 'Daily' },
 ];
 
@@ -209,7 +224,7 @@ export const OFFERS: Offer[] = [
     platform: 'Web',
     steps: [
       { id: 'q1', type: 'quiz', prompt: 'Who can recover your funds if you lose a seed phrase?', options: ['The exchange', 'Nobody', 'Cashcade support'], answer: 1 },
-      { id: 'q2', type: 'quiz', prompt: 'A legit support agent will ever ask for…', options: ['Your seed phrase', 'Your public address', 'Your ticket number'], answer: 1 },
+      { id: 'q2', type: 'quiz', prompt: 'A legitimate support agent will NEVER ask for…', options: ['Your seed phrase', 'Your public address', 'Your ticket number'], answer: 0 },
       { id: 'q3', type: 'quiz', prompt: 'The safest place for a seed phrase is…', options: ['A screenshot', 'Cloud notes', 'Offline paper or steel'], answer: 2 },
       { id: 'q4', type: 'quiz', prompt: 'What should you do before sending crypto to a new address?', options: ['Send a small test amount first', 'Share your seed to verify', 'Use a public Wi-Fi connection'], answer: 0 },
     ],
@@ -347,7 +362,7 @@ export const OFFERS: Offer[] = [
       { id: 'wait', type: 'wait', prompt: 'Running a soft pre-qualification check…', seconds: 45 },
       { id: 'q3', type: 'quiz', prompt: 'A soft credit pull…', options: ['Lowers your score', 'Does not affect your score', 'Requires a hard inquiry'], answer: 1 },
       { id: 'q4', type: 'survey', prompt: 'Which perk would you use most?', options: ['Cashback', 'Travel points', '0% intro APR', 'Purchase protection'] },
-      { id: 'q5', type: 'quiz', prompt: 'Which fee should you compare first on a credit card?', options: ['Annual fee', 'ATM fee', 'Foreign transaction fee'], answer: 0 },
+      { id: 'q5', type: 'quiz', prompt: 'Which yearly card cost should you compare first?', options: ['Annual fee', 'ATM fee', 'Foreign transaction fee'], answer: 0 },
       { id: 'final', type: 'wait', prompt: 'VaultCard is finalizing your pre-qualification…', seconds: 25 },
     ],
   },
@@ -447,7 +462,7 @@ export const OFFERS: Offer[] = [
     brand: 'Cashcade Video',
     glyph: '▶',
     accent: '#FF0033',
-    category: 'daily',
+    category: 'video',
     // A representative payout; the actual credit scales with the assigned clip
     // length (20s → $0.60, 90s → $2.70).
     payoutCents: 120,
@@ -469,6 +484,133 @@ export const OFFERS: Offer[] = [
     videoSeconds: 20,
     steps: [],
   },
+  {
+    slug: 'video-quiz-bunny',
+    title: 'Big Buck Bunny: watch & answer',
+    brand: 'Cashcade Studio',
+    glyph: '🐰',
+    accent: '#4ef2c0',
+    category: 'video',
+    payoutCents: 170,
+    minutes: 2,
+    difficulty: 'Easy',
+    tagline: '45s film with 2 mid-roll questions — up to $1.90.',
+    description:
+      'Watch the opening of Big Buck Bunny on Cashcade’s tracked player. Two questions appear during the film and pause playback until you answer. The base watch reward is $1.35 and correct answers add up to a 50% bonus.',
+    requirements: [
+      'Watch the full 45 seconds without seeking',
+      'Answer 2 questions that appear during the video',
+      'Keep this tab visible while it plays',
+    ],
+    platform: 'Any',
+    kind: 'video',
+    videoSeconds: 45,
+    videoId: 'aqz-KE-bpKQ',
+    videoQuiz: [
+      {
+        id: 'bunny-1',
+        atSecond: 10,
+        prompt: 'What kind of animal is Big Buck Bunny?',
+        options: ['A rabbit', 'A fox', 'A bear', 'A squirrel'],
+        answer: 0,
+      },
+      {
+        id: 'bunny-2',
+        atSecond: 28,
+        prompt: 'What colour is Big Buck Bunny’s fur?',
+        options: ['White', 'Black', 'Brown', 'Orange'],
+        answer: 0,
+      },
+    ],
+    steps: [],
+  },
+  {
+    slug: 'video-quiz-sintel',
+    title: 'Sintel: watch & answer',
+    brand: 'Cashcade Studio',
+    glyph: '🐉',
+    accent: '#a78bfa',
+    category: 'video',
+    payoutCents: 260,
+    minutes: 2,
+    difficulty: 'Medium',
+    tagline: '60s fantasy short with 3 mid-roll questions — up to $2.70.',
+    description:
+      'Watch the opening minute of Sintel and answer three questions while the film pauses for you. Every correct answer boosts the reward; a perfect run pays 50% more than the base watch credit.',
+    requirements: [
+      'Watch the full 60 seconds without seeking',
+      'Answer all 3 questions correctly to reach the maximum bonus',
+      'Keep this tab visible while it plays',
+    ],
+    platform: 'Any',
+    kind: 'video',
+    videoSeconds: 60,
+    videoId: 'eRsGyueVLvQ',
+    videoQuiz: [
+      {
+        id: 'sintel-1',
+        atSecond: 15,
+        prompt: 'What is the young dragon’s name in Sintel?',
+        options: ['Flint', 'Scales', 'Ember', 'Ash'],
+        answer: 1,
+      },
+      {
+        id: 'sintel-2',
+        atSecond: 34,
+        prompt: 'What is Sintel searching for?',
+        options: ['Her dragon companion', 'A treasure chest', 'Her lost sister', 'A magic sword'],
+        answer: 0,
+      },
+      {
+        id: 'sintel-3',
+        atSecond: 50,
+        prompt: 'What kind of creature is Scales?',
+        options: ['A wolf', 'A phoenix', 'A dragon', 'A cat'],
+        answer: 2,
+      },
+    ],
+    steps: [],
+  },
+  {
+    slug: 'video-quiz-costa-rica',
+    title: 'Costa Rica 4K: watch & answer',
+    brand: 'Cashcade Studio',
+    glyph: '🌿',
+    accent: '#f7c948',
+    category: 'video',
+    payoutCents: 200,
+    minutes: 2,
+    difficulty: 'Easy',
+    tagline: '45s nature reel with 2 mid-roll questions — up to $2.00.',
+    description:
+      'Watch a 4K nature reel of Costa Rica and answer two questions during playback. Questions appear automatically, pause the film, and grade on the server before credit.',
+    requirements: [
+      'Watch the full 45 seconds without seeking',
+      'Answer 2 questions during the reel',
+      'Keep this tab visible while it plays',
+    ],
+    platform: 'Any',
+    kind: 'video',
+    videoSeconds: 45,
+    videoId: 'LXb3EKWsInQ',
+    videoQuiz: [
+      {
+        id: 'cr-1',
+        atSecond: 12,
+        prompt: 'Which country is this 4K nature film about?',
+        options: ['Costa Rica', 'Panama', 'Peru', 'Belize'],
+        answer: 0,
+      },
+      {
+        id: 'cr-2',
+        atSecond: 30,
+        prompt: 'Costa Rica is best known for which kind of nature?',
+        options: ['Rainforests and volcanoes', 'Ice sheets and tundra', 'Sand dunes only', 'Coral atolls only'],
+        answer: 0,
+      },
+    ],
+    steps: [],
+  },
 ];
 
 export function findOffer(slug: string): Offer | undefined {
@@ -476,7 +618,9 @@ export function findOffer(slug: string): Offer | undefined {
 }
 
 /** Strips quiz answer keys before an offer is sent to the browser. */
-export function publicOffer(offer: Offer): Omit<Offer, 'steps'> & { steps: TaskStep[] } {
+export function publicOffer(
+  offer: Offer,
+): Omit<Offer, 'steps' | 'videoQuiz'> & { steps: TaskStep[]; videoQuiz?: PublicVideoQuiz[] } {
   return {
     ...offer,
     steps: offer.steps.map((step) => {
@@ -486,6 +630,7 @@ export function publicOffer(offer: Offer): Omit<Offer, 'steps'> & { steps: TaskS
       }
       return step;
     }),
+    videoQuiz: offer.videoQuiz?.map(({ answer: _answer, ...question }) => question),
   };
 }
 
@@ -506,5 +651,6 @@ export const CATEGORY_LABEL: Record<OfferCategory, string> = {
   gaming: 'Game',
   finance: 'Finance',
   apps: 'App',
+  video: 'Video',
   daily: 'Daily',
 };

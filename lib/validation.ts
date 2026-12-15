@@ -89,7 +89,8 @@ export const deviceSchema = z.object({
 });
 
 export const appEventSchema = z.object({
-  campaign: z.string().trim().min(2).max(60),
+  // Optional when a signed `token` carries the campaign in its payload.
+  campaign: z.string().trim().min(2).max(60).optional(),
   event: z.enum(['install', 'open', 'level_complete', 'uninstall', 'purchase']),
   level: z.number().int().min(0).max(999).optional(),
   version: z.string().max(40).optional(),

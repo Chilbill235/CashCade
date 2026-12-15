@@ -7,9 +7,9 @@ import {
   claimVideoCompletion,
   finishVideoSession,
   getVideoSessionByToken,
+  recordVideoAnswer,
   recordVideoHeartbeat,
   releaseVideoSession,
-  videoRewardCents,
 } from '@/lib/video';
 import { findOffer } from '@/lib/offers/catalog';
 import { one } from '@/lib/db';
@@ -20,8 +20,13 @@ import { rateLimit } from '@/lib/rate-limit';
 export const dynamic = 'force-dynamic';
 
 const schema = z.object({
-  position: z.number().min(0).max(86_400),
-  playing: z.boolean(),
+  action: z.enum(['heartbeat', 'answer']).optional(),
+  position: z.number().min(0).max(86_400).optional(),
+  playing: z.boolean().optional(),
+  replay: z.boolean().optional(),
+  resume: z.boolean().optional(),
+  questionId: z.string().trim().min(1).max(80).optional(),
+  optionIndex: z.number().int().min(0).max(20).optional(),
 });
 
 export async function POST(req: Request, { params }: { params: Promise<{ token: string }> }) {
@@ -33,9 +38,9 @@ export async function POST(req: Request, { params }: { params: Promise<{ token: 
     await assertIpAllowed(ip);
     await assertSessionDeviceAllowed(account.id);
     await assertNetworkAllowed(ip);
-    // One heartbeat per second is the normal cadence now, so the ceiling has to
-    // sit above 1/s to leave room for retries and the first beat after play.
-    await rateLimit(`watch:${account.id}`, 900, 300);
+    // One heartbeat per second is the normal cadence; the ceiling sits above
+    // 1/s to leave room for answer calls, retries and the first beat.
+    await rateLimit(`watch:${account.id}`, 1200, 300);
 
     const { token } = await params;
     const session = await getVideoSessionByToken(token);
@@ -44,15 +49,30 @@ export async function POST(req: Request, { params }: { params: Promise<{ token: 
     }
 
     const body = schema.parse(await readJson(req));
-    const progress = await recordVideoHeartbeat(token, body.position, body.playing);
-    if (!progress) throw new HttpError(404, 'Watch session not found.', 'session_not_found');
+    let progress;
+    if (body.action === 'answer') {
+      if (!body.questionId || body.optionIndex === undefined) {
+        throw new HttpError(400, 'A question and an answer are required.', 'bad_params');
+      }
+      const verdict = await recordVideoAnswer(token, body.questionId, body.optionIndex);
+      if (!verdict.ok) {
+        throw new HttpError(verdict.code === 'too_fast' || verdict.code === 'not_unlocked' ? 409 : 400, verdict.error, verdict.code);
+      }
+      progress = verdict.progress;
+    } else {
+      progress = await recordVideoHeartbeat(token, body.position ?? 0, Boolean(body.playing), {
+        replay: Boolean(body.replay),
+        resume: Boolean(body.resume),
+      });
+      if (!progress) throw new HttpError(404, 'Watch session not found.', 'session_not_found');
+    }
 
     if (progress.completed) {
       // A crash between the atomic claim and the credit leaves the session in
-      // `completing` with nothing paid, and the page would then say "already
+      // `completing` with nothing paid, and the page would say "already
       // credited" forever. Long enough after the claim to be abandoned: either
       // close it out if the payout did land, or release it so this same player
-      // can finish the watch. A live claim is only a second old, so skip those.
+      // can finish the watch.
       const claimedAt = session.completed_at ? new Date(session.completed_at).getTime() : 0;
       if (session.status === 'completing' && Date.now() - claimedAt > 30_000) {
         const paid = await one<{ paid: boolean }>(
@@ -76,9 +96,9 @@ export async function POST(req: Request, { params }: { params: Promise<{ token: 
       return ok({ progress });
     }
 
-    // Ready means the server-side clock and the player both agree. Claim the
-    // session atomically before crediting so concurrent heartbeats cannot pay
-    // the same watch twice.
+    // Ready means the server-side wall clock, the player position and every
+    // mid-roll question agree. Claim atomically before crediting so concurrent
+    // heartbeats/answers cannot pay the same watch twice.
     const claimed = await claimVideoCompletion(token);
     if (!claimed) {
       return ok({ progress: { ...progress, completed: true } });
@@ -95,8 +115,9 @@ export async function POST(req: Request, { params }: { params: Promise<{ token: 
         elapsedMs: Math.max(progress.wallSeconds, progress.requiredSeconds) * 1000,
         ip,
         userAgent: userAgent(req),
-        // Computed from the length stored on the session, never from the client.
-        payoutCents: videoRewardCents(Number(session.required_seconds)),
+        // Base watch credit + quiz bonus, computed from the stored session and
+        // the server-graded answers. Never taken from the client.
+        payoutCents: progress.payoutCents,
       });
       await finishVideoSession(claimed.id);
       const snapshot = await getWalletSnapshot(account.id);

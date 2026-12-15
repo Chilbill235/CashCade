@@ -1,18 +1,13 @@
 import { randomToken, sha256 } from './crypto';
 import { one, query } from './db';
 import { appBaseUrl } from './apps';
-import type { Offer } from './offers/catalog';
+import type { Offer, PublicVideoQuiz, VideoQuiz } from './offers/catalog';
 
 /**
  * Curated, embeddable videos. A random one is assigned to each watch session so
  * the task cannot be completed by pre-loading a single known clip, and the clip
  * this account watched last is skipped so consecutive sessions never repeat.
  */
-// Every clip must be comfortably longer than the required watch time — a
-// shorter clip could never satisfy the 30s threshold because replaying from
-// the start never advances the anti-seek position high-water mark. All ids are
-// verified: they resolve and allow embedding (a blocked embed would freeze the
-// watch clock on a player that never plays).
 export type VideoClip = { id: string; title: string; channel: string };
 
 export const VIDEO_LIBRARY: readonly VideoClip[] = [
@@ -49,8 +44,8 @@ export const VIDEO_LIBRARY: readonly VideoClip[] = [
 ];
 
 /**
- * Watch lengths a session can be assigned. Longer clips pay more, so the daily
- * video offer is not always the same 30 seconds for the same 60 cents.
+ * Watch lengths a random session can be assigned. Longer clips pay more, so the
+ * daily video offer is not always the same 30 seconds for the same pay.
  */
 const LENGTH_WEIGHTS: Array<{ seconds: number; weight: number }> = [
   { seconds: 20, weight: 2 },
@@ -80,24 +75,92 @@ export function videoRewardCents(requiredSeconds: number): number {
   return Math.max(30, Math.min(300, seconds * 3));
 }
 
+/** Server-selected length: quiz offers use their fixed film length, random clips keep the 20–90s ladder. */
+export function requiredSecondsForOffer(offer: Offer): number {
+  if (offer.videoQuiz?.length) return Math.max(10, offer.videoSeconds ?? 30);
+  return Math.max(10, offer.videoSeconds ?? 30, randomVideoSeconds());
+}
+
+export type StoredQuizAnswer = {
+  option: number;
+  correct: boolean;
+  atSecond: number;
+  shownAt: string | null;
+  answeredAt: string;
+};
+
+/**
+ * Reward for a video session. Base watch credit is always earned by finishing
+ * the required visible time; each correct mid-roll answer adds up to 50% on
+ * top (all correct = 1.5×, half correct = 1.25×).
+ */
+export function videoPayoutCents(
+  offer: Offer | undefined,
+  requiredSeconds: number,
+  answers: Record<string, StoredQuizAnswer> = {},
+): number {
+  const base = videoRewardCents(requiredSeconds);
+  const total = offer?.videoQuiz?.length ?? 0;
+  if (!total) return base;
+  const correct = offer!.videoQuiz!.filter((question) => answers[question.id]?.correct).length;
+  return base + Math.round(base * 0.5 * (correct / total));
+}
+
+export function videoMaxPayoutCents(offer: Offer): number {
+  const required = offer.videoQuiz?.length ? Math.max(10, offer.videoSeconds ?? 30) : Math.max(10, offer.videoSeconds ?? 30, 90);
+  return Math.round(videoRewardCents(required) * (offer.videoQuiz?.length ? 1.5 : 1));
+}
+
+export function videoMinPayoutCents(offer: Offer): number {
+  const required = offer.videoQuiz?.length ? Math.max(10, offer.videoSeconds ?? 30) : Math.max(10, offer.videoSeconds ?? 30, 20);
+  return videoRewardCents(required);
+}
+
+/** Browser-safe questions (answer keys stripped). */
+export function publicVideoQuiz(offer: Offer | undefined): PublicVideoQuiz[] {
+  return (offer?.videoQuiz ?? []).map(({ answer: _answer, ...question }) => question);
+}
+
+let schemaReady: Promise<void> | null = null;
+/**
+ * Heals older databases that already have `video_sessions` from before the
+ * mid-video quiz columns existed, without requiring a manual migration.
+ */
+export function ensureVideoSchema(): Promise<void> {
+  if (!schemaReady) {
+    schemaReady = (async () => {
+      await query(`alter table video_sessions add column if not exists quiz_answers jsonb not null default '{}'::jsonb`);
+      await query(`alter table video_sessions add column if not exists quiz_shown_at jsonb not null default '{}'::jsonb`);
+    })().catch((error) => {
+      schemaReady = null;
+      console.warn('[video] schema heal failed', error?.message ?? error);
+    });
+  }
+  return schemaReady;
+}
+
 export async function createVideoSession(input: {
   accountId: string;
   offer: Offer;
   ip?: string | null;
   userAgent?: string | null;
 }) {
-  // Never serve the same clip twice in a row for one account: with 30 clips a
-  // pure random pick still repeated the previous video often enough to notice.
-  const lastWatched = await one<{ video_id: string }>(
-    `select video_id from video_sessions where account_id = $1 order by created_at desc limit 1`,
-    [input.accountId],
-  ).catch(() => null);
-  const candidates = VIDEO_LIBRARY.filter((clip) => clip.id !== lastWatched?.video_id);
-  const pool = candidates.length ? candidates : VIDEO_LIBRARY;
-  const video = pool[Math.floor(Math.random() * pool.length)];
-  // The offer's configured seconds are the floor; the session can ask for more
-  // and pays proportionally more for it.
-  const requiredSeconds = Math.max(10, input.offer.videoSeconds ?? 30, randomVideoSeconds());
+  await ensureVideoSchema();
+  const pinned = input.offer.videoId ? VIDEO_LIBRARY.find((clip) => clip.id === input.offer.videoId) : null;
+  let video: VideoClip;
+  if (pinned) {
+    video = pinned;
+  } else {
+    // Never serve the same clip twice in a row for one account.
+    const lastWatched = await one<{ video_id: string }>(
+      `select video_id from video_sessions where account_id = $1 order by created_at desc limit 1`,
+      [input.accountId],
+    ).catch(() => null);
+    const candidates = VIDEO_LIBRARY.filter((clip) => clip.id !== lastWatched?.video_id);
+    const pool = candidates.length ? candidates : VIDEO_LIBRARY;
+    video = pool[Math.floor(Math.random() * pool.length)];
+  }
+  const requiredSeconds = requiredSecondsForOffer(input.offer);
   const token = randomToken(24);
   const rows = await query<{ id: string }>(
     `insert into video_sessions (account_id, offer_id, token_hash, video_id, video_title, required_seconds, ip, user_agent)
@@ -119,12 +182,13 @@ export async function createVideoSession(input: {
     token,
     watchUrl: `${appBaseUrl()}/watch/${token}`,
     requiredSeconds,
-    payoutCents: videoRewardCents(requiredSeconds),
+    payoutCents: videoMaxPayoutCents(input.offer),
     video: { id: video.id, title: video.title, channel: video.channel },
   };
 }
 
 export async function getVideoSessionByToken(token: string) {
+  await ensureVideoSchema();
   // Elapsed time is computed by Postgres so it never mixes the app host clock
   // with the database clock (a skew there would silently stall the countdown).
   return one<any>(
@@ -145,23 +209,61 @@ export type VideoProgress = {
   completed: boolean;
   videoId: string;
   videoTitle: string;
+  /** Rewards shown live: base watch credit plus the current quiz bonus. */
+  payoutCents: number;
+  quiz: {
+    total: number;
+    answered: number;
+    correct: number;
+    nextId: string | null;
+    answers: Record<string, StoredQuizAnswer>;
+  } | null;
   /** The server detected a seek or replay and reset the watch clock. */
   reset?: boolean;
 };
 
-function progress(row: any): VideoProgress {
+function parseAnswers(value: unknown): Record<string, StoredQuizAnswer> {
+  if (!value) return {};
+  if (typeof value === 'string') {
+    try {
+      const parsed = JSON.parse(value);
+      return parsed && typeof parsed === 'object' ? (parsed as Record<string, StoredQuizAnswer>) : {};
+    } catch {
+      return {};
+    }
+  }
+  return typeof value === 'object' ? (value as Record<string, StoredQuizAnswer>) : {};
+}
+
+function progress(row: any, offer?: Offer): VideoProgress {
   const watched = Number(row.watched_seconds ?? 0);
   const required = Number(row.required_seconds ?? 30);
   const wall = Math.max(0, Math.floor(Number(row.wall_seconds ?? 0)));
+  const quizList: VideoQuiz[] = offer?.videoQuiz ?? [];
+  const answers = parseAnswers(row.quiz_answers);
+  const answeredCount = quizList.filter((question) => answers[question.id]).length;
+  const correctCount = quizList.filter((question) => answers[question.id]?.correct).length;
+  const next = quizList.find((question) => !answers[question.id] && watched >= question.atSecond) ?? null;
+  const quizComplete = quizList.length === 0 || answeredCount >= quizList.length;
   return {
     status: row.status as string,
     watchedSeconds: watched,
     requiredSeconds: required,
     wallSeconds: wall,
-    ready: Boolean(row.completed_at) || (watched >= required && wall >= required),
+    ready: Boolean(row.completed_at) || (watched >= required && wall >= required && quizComplete),
     completed: Boolean(row.completed_at),
     videoId: row.video_id as string,
     videoTitle: row.video_title as string,
+    payoutCents: videoPayoutCents(offer, required, answers),
+    quiz: quizList.length
+      ? {
+          total: quizList.length,
+          answered: answeredCount,
+          correct: correctCount,
+          nextId: next?.id ?? null,
+          answers,
+        }
+      : null,
   };
 }
 
@@ -176,10 +278,12 @@ export async function recordVideoHeartbeat(
   token: string,
   position: number,
   playing: boolean,
+  options: { replay?: boolean; resume?: boolean } = {},
 ): Promise<VideoProgress | null> {
   const row = await getVideoSessionByToken(token);
   if (!row) return null;
-  if (row.completed_at) return progress(row);
+  const offer = await offerForSession(row.offer_id);
+  if (row.completed_at) return progress(row, offer);
 
   const wallElapsed = Math.max(0, Math.floor(Number(row.wall_seconds ?? 0)));
   const wallDelta = Math.min(20, Math.max(0, Number(row.beat_delta ?? 0)));
@@ -187,11 +291,32 @@ export async function recordVideoHeartbeat(
   const currentPosition = Math.max(0, Number(position) || 0);
   const forward = currentPosition - previousPosition;
 
-  // A jump that is materially faster than the real time since the last
-  // heartbeat is a seek/skip. Restart both the video clock and the wall clock,
-  // not just the counter, so the full watch time has to be earned again.
+  // A natural replay from the end of a short clip is not a seek. Reset the
+  // player position anchor and keep the earned watch seconds so a 60/90s watch
+  // target on a 30s clip is actually finishable.
+  if (options.replay && currentPosition < 5 && forward < -1.5) {
+    const replayRows = await query<any>(
+      `update video_sessions
+          set last_position_seconds = $2,
+              last_heartbeat_at = now(),
+              status = case when status = 'ready' then status else 'watching' end
+        where id = $1 and completed_at is null
+        returning *, extract(epoch from (now() - started_at))::float8 as wall_seconds,
+                  extract(epoch from (now() - coalesce(last_heartbeat_at, started_at)))::float8 as beat_delta`,
+      [row.id, currentPosition],
+    );
+    return progress(replayRows[0] ?? row, offer);
+  }
+
+  // A jump materially faster than real time (or backwards) is a seek/skip.
+  // Restart both clocks so the full watch time has to be earned again. Keep
+  // already-answered quiz questions: they were graded by the server.
   const expectedMax = Math.max(5, wallDelta + 3);
-  const jumped = forward > expectedMax || forward < -1.5;
+  // On the first beat after a pause only a tiny position change is legitimate.
+  // Anything larger means the scrubber was moved while paused, so reset.
+  const jumped = options.resume
+    ? forward > 2.5 || forward < -1.5
+    : forward > expectedMax || forward < -1.5;
   if (jumped) {
     const resetRows = await query<any>(
       `update video_sessions
@@ -201,10 +326,11 @@ export async function recordVideoHeartbeat(
               last_heartbeat_at = now(),
               status = 'watching'
         where id = $1 and completed_at is null
-        returning *, extract(epoch from (now() - started_at))::float8 as wall_seconds`,
+        returning *, extract(epoch from (now() - started_at))::float8 as wall_seconds,
+                  extract(epoch from (now() - coalesce(last_heartbeat_at, started_at)))::float8 as beat_delta`,
       [row.id],
     );
-    return { ...progress(resetRows[0] ?? row), reset: true };
+    return { ...progress(resetRows[0] ?? row, offer), reset: true };
   }
 
   let watched = Number(row.watched_seconds ?? 0);
@@ -215,20 +341,128 @@ export async function recordVideoHeartbeat(
   watched = Math.min(watched, wallElapsed);
 
   const required = Number(row.required_seconds ?? 30);
-  const ready = watched >= required && wallElapsed >= required;
+  const quizList: VideoQuiz[] = offer?.videoQuiz ?? [];
+  const shownAt = (() => {
+    try {
+      const parsed = typeof row.quiz_shown_at === 'string' ? JSON.parse(row.quiz_shown_at) : row.quiz_shown_at;
+      return parsed && typeof parsed === 'object' ? ({ ...(parsed as Record<string, string>) } as Record<string, string>) : {};
+    } catch {
+      return {};
+    }
+  })();
+  const answers = parseAnswers(row.quiz_answers);
+  const freshQuestions = quizList.filter(
+    (question) => !answers[question.id] && watched >= question.atSecond && !shownAt[question.id],
+  );
+  if (freshQuestions.length) {
+    // Stamp with the database clock; the answer delay check compares against
+    // Postgres now(), so Node's clock must not be mixed into that window.
+    const dbNow = await one<{ now: Date | string }>(`select now() as now`).catch(() => null);
+    const stamp = dbNow?.now ? new Date(dbNow.now).toISOString() : new Date().toISOString();
+    for (const question of freshQuestions) shownAt[question.id] = stamp;
+  }
+  const quizComplete = quizList.length === 0 || quizList.every((question) => answers[question.id]);
+  const ready = watched >= required && wallElapsed >= required && quizComplete;
 
   const updated = await query<any>(
     `update video_sessions
         set watched_seconds = $2,
             last_position_seconds = $3,
             last_heartbeat_at = now(),
-            status = case when $4 then 'ready' else status end
+            quiz_shown_at = $4::jsonb,
+            status = case when $5 then 'ready' else status end
       where id = $1 and completed_at is null
-      returning *, extract(epoch from (now() - started_at))::float8 as wall_seconds`,
-    [row.id, watched, currentPosition, ready],
+      returning *, extract(epoch from (now() - started_at))::float8 as wall_seconds,
+                extract(epoch from (now() - coalesce(last_heartbeat_at, started_at)))::float8 as beat_delta`,
+    [row.id, watched, currentPosition, JSON.stringify(shownAt), ready],
   );
 
-  return progress(updated[0] ?? row);
+  return progress(updated[0] ?? { ...row, watched_seconds: watched, quiz_shown_at: JSON.stringify(shownAt) }, offer);
+}
+
+/**
+ * Grades one mid-roll answer. Only accepted after the player has reached the
+ * question point and after the question has actually been on screen briefly, so
+ * a script cannot pre-answer. The first choice locks the question.
+ */
+export async function recordVideoAnswer(
+  token: string,
+  questionId: string,
+  optionIndex: number,
+): Promise<
+  | { ok: true; progress: VideoProgress }
+  | { ok: false; code: 'question_not_found' | 'not_unlocked' | 'already_answered' | 'too_fast' | 'bad_option'; error: string }
+> {
+  const row = await getVideoSessionByToken(token);
+  if (!row) return { ok: false, code: 'question_not_found', error: 'Watch session not found.' };
+  const offer = await offerForSession(row.offer_id);
+  const question = offer?.videoQuiz?.find((item) => item.id === questionId);
+  if (!question) return { ok: false, code: 'question_not_found', error: 'That question is not part of this video.' };
+  const option = Math.trunc(Number(optionIndex));
+  if (!Number.isFinite(option) || option < 0 || option >= question.options.length) {
+    return { ok: false, code: 'bad_option', error: 'Pick one of the listed answers.' };
+  }
+  const answers = parseAnswers(row.quiz_answers);
+  if (answers[questionId]) {
+    if (answers[questionId].option === option) return { ok: true, progress: progress(row, offer) };
+    return { ok: false, code: 'already_answered', error: 'This question is already locked in.' };
+  }
+  const watched = Number(row.watched_seconds ?? 0);
+  if (watched < question.atSecond) {
+    return { ok: false, code: 'not_unlocked', error: 'Keep watching — the question unlocks at its point in the video.' };
+  }
+  // Use the database clock for the "read the question" delay so a skewed
+  // device clock cannot bypass it.
+  const timing = await one<{ wait_seconds: number | null }>(
+    `select extract(epoch from (now() - ((quiz_shown_at ->> $2::text)::timestamptz)))::float8 as wait_seconds
+       from video_sessions where id = $1`,
+    [row.id, questionId],
+  ).catch(() => null);
+  const wait = timing?.wait_seconds;
+  if (wait === null || wait === undefined) {
+    // The question was opened from a restored session before a heartbeat had
+    // stamped it shown. Stamp it now and ask them to read it for a second.
+    await query(
+      `update video_sessions
+          set quiz_shown_at = case when quiz_shown_at ->> $2::text is null
+                                   then quiz_shown_at || jsonb_build_object($2::text, to_jsonb(now()))
+                                   else quiz_shown_at end
+        where id = $1`,
+      [row.id, questionId],
+    ).catch(() => undefined);
+    return { ok: false, code: 'too_fast', error: 'Read the question for a second, then choose your answer.' };
+  }
+  if (wait < 1) {
+    return { ok: false, code: 'too_fast', error: 'Read the question for a second, then choose your answer.' };
+  }
+  const correct = option === question.answer;
+  const entry: StoredQuizAnswer = {
+    option,
+    correct,
+    atSecond: question.atSecond,
+    shownAt: row.quiz_shown_at?.[questionId] ?? null,
+    answeredAt: new Date().toISOString(),
+  };
+  const nextAnswers = { ...answers, [questionId]: entry };
+  const updated = await query<any>(
+    `update video_sessions
+        set quiz_answers = $2::jsonb
+      where id = $1 and completed_at is null
+        and not (quiz_answers ? $3::text)
+      returning *, extract(epoch from (now() - started_at))::float8 as wall_seconds,
+                extract(epoch from (now() - coalesce(last_heartbeat_at, started_at)))::float8 as beat_delta`,
+    [row.id, JSON.stringify(nextAnswers), questionId],
+  );
+  if (!updated[0]) {
+    const fresh = await getVideoSessionByToken(token);
+    return { ok: true, progress: progress(fresh ?? row, offer) };
+  }
+  return { ok: true, progress: progress(updated[0], offer) };
+}
+
+async function offerForSession(offerId: string): Promise<Offer | undefined> {
+  const { findOffer } = await import('./offers/catalog');
+  return findOffer(offerId);
 }
 
 /** Atomically claims completion so two heartbeats cannot double-credit. */

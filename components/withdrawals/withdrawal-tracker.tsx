@@ -16,15 +16,14 @@ import {
 } from 'lucide-react';
 import { useLive } from '@/components/live-provider';
 import { CryptoIcon } from '@/components/crypto-icon';
-import { Badge, CopyField, StatusPill } from '@/components/ui';
+import { Badge, StatusPill } from '@/components/ui';
 import { WITHDRAWAL_STEPS, currencyIconPath, statusMeta } from '@/lib/currencies';
-import { formatCents, formatCryptoAmount, formatDateTime, formatElapsed } from '@/lib/format';
-import { useNowMs } from '@/components/ui/live-time';
+import { formatCents, formatCryptoAmount, formatDateTime } from '@/lib/format';
+import { LiveTime } from '@/components/ui/live-time';
 import type { WithdrawalDetailView } from '@/lib/view-types';
 
 export function WithdrawalTracker({ id }: { id: string }) {
   const { toast } = useLive();
-  const now = useNowMs();
   const [withdrawal, setWithdrawal] = useState<WithdrawalDetailView | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [syncing, setSyncing] = useState(false);
@@ -159,168 +158,207 @@ export function WithdrawalTracker({ id }: { id: string }) {
       : withdrawal.requestedIp === '::1' || withdrawal.requestedIp === '127.0.0.1'
         ? 'Local test'
         : withdrawal.requestedIp;
+  const events = [...withdrawal.events].reverse();
 
   return (
-    <div className="space-y-5">
-      <Link href="/dashboard/withdrawals" className="inline-flex items-center gap-1.5 text-xs text-slate-500 transition hover:text-white">
-        <ArrowLeft className="h-3.5 w-3.5" /> All withdrawals
-      </Link>
+    <div className="mx-auto max-w-6xl space-y-3">
+      {/* One compact command strip keeps every primary action reachable without
+          scrolling to the bottom of the tracker on desktop or phone. */}
+      <div className="flex flex-wrap items-center gap-2">
+        <Link
+          href="/dashboard/withdrawals"
+          className="inline-flex items-center gap-1.5 rounded-lg px-1 py-1 text-[11px] text-slate-400 transition hover:text-white"
+        >
+          <ArrowLeft className="h-3.5 w-3.5" /> All withdrawals
+        </Link>
+        <span className="hidden text-[10px] text-slate-700 sm:inline">·</span>
+        <span className="font-mono text-[10px] text-slate-500">#{withdrawal.shortId}</span>
+        <div className="ml-auto flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => void load(true, true)}
+            disabled={syncing}
+            className="btn-ghost btn-sm h-8 justify-center px-2.5 text-[11px]"
+          >
+            {syncing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
+            Sync
+          </button>
+          {withdrawal.explorerUrl && (
+            <a
+              href={withdrawal.explorerUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="btn-ghost btn-sm h-8 justify-center px-2.5 text-[11px]"
+            >
+              Explorer <ExternalLink className="h-3 w-3" />
+            </a>
+          )}
+          <Link href="/dashboard/cashout" className="btn-primary btn-sm h-8 justify-center px-3 text-[11px]">
+            <Wallet className="h-3.5 w-3.5" /> New payout
+          </Link>
+        </div>
+      </div>
 
-      <div className="grid gap-5 grid-cols-1 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
-        <div className="min-w-0 space-y-4">
-          <div className="card relative overflow-hidden p-6">
-            <div className="pointer-events-none absolute -right-16 -top-20 h-56 w-56 rounded-full bg-mint-400/[0.09] blur-3xl" />
+      <div className="grid grid-cols-1 gap-3 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
+        <div className="min-w-0 space-y-3">
+          <section className="card relative overflow-hidden p-4 sm:p-5">
+            <div className="pointer-events-none absolute -right-16 -top-20 h-48 w-48 rounded-full bg-mint-400/[0.09] blur-3xl" />
             <div className="relative">
-              <div className="flex items-start justify-between">
-                <div>
-                  <p className="label">Withdrawal #{withdrawal.shortId}</p>
-                  <p className="num mt-2 text-3xl font-semibold text-white sm:text-4xl">{formatCents(withdrawal.amountCents)}</p>
-                  <p className="mt-1 flex items-center gap-1.5 text-sm text-slate-400">
-                    {currencyIconPath(withdrawal.currency) && (
-                      <CryptoIcon
-                        src={currencyIconPath(withdrawal.currency)!}
-                        alt={`${withdrawal.ticker} logo`}
-                        size={18}
-                      />
-                    )}
-                    {withdrawal.ticker} · {withdrawal.network}
-                    {withdrawal.demo ? ' · demo engine' : ' · NOWPayments'}
-                  </p>
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="label">Payout amount</p>
+                  <div className="mt-1 flex flex-wrap items-baseline gap-x-2 gap-y-1">
+                    <p className="num text-[2rem] font-semibold leading-none text-white sm:text-[2.5rem]">
+                      {formatCents(withdrawal.amountCents)}
+                    </p>
+                    <p className="flex items-center gap-1.5 text-xs text-slate-400">
+                      {currencyIconPath(withdrawal.currency) && (
+                        <CryptoIcon
+                          src={currencyIconPath(withdrawal.currency)!}
+                          alt={`${withdrawal.ticker} logo`}
+                          size={16}
+                        />
+                      )}
+                      {withdrawal.ticker} · {withdrawal.network}
+                      {withdrawal.demo ? ' · demo' : ' · NOWPayments'}
+                    </p>
+                  </div>
                 </div>
-                <span aria-live="polite" aria-atomic="true" key={withdrawal.status} className="animate-pop-in">
+                <span aria-live="polite" aria-atomic="true" key={withdrawal.status} className="animate-pop-in shrink-0">
                   <StatusPill status={withdrawal.status} />
                 </span>
               </div>
 
-              <div className="mt-6">
-                <div className="mb-3 flex items-center justify-between">
+              <div className="mt-4">
+                <div className="flex items-center">
                   {WITHDRAWAL_STEPS.map((label, index) => {
                     const reached = stepIndex >= index;
                     return (
-                      <div key={label} className="flex flex-1 flex-col items-center gap-1.5">
+                      <div key={label} className="flex flex-1 flex-col items-center gap-1">
                         <div className="flex w-full items-center">
-                          <div className={`h-px flex-1 ${index === 0 ? 'bg-transparent' : reached ? 'bg-mint-400/50' : 'bg-white/10'}`} />
+                          <div
+                            className={`h-px flex-1 ${
+                              index === 0 ? 'bg-transparent' : reached ? 'bg-mint-400/50' : 'bg-white/10'
+                            }`}
+                          />
                           <span
-                            className={`grid h-6 w-6 shrink-0 place-items-center rounded-full border text-[10px] ${
+                            className={`grid h-5 w-5 shrink-0 place-items-center rounded-full border text-[9px] ${
                               reached
                                 ? 'border-mint-400/50 bg-mint-400/15 text-mint-300'
                                 : 'border-white/10 bg-ink-900 text-slate-600'
                             }`}
                           >
-                            {reached ? <Check className="h-3 w-3" /> : index + 1}
+                            {reached ? <Check className="h-2.5 w-2.5" /> : index + 1}
                           </span>
                           <div
                             className={`h-px flex-1 ${
-                              index === WITHDRAWAL_STEPS.length - 1 ? 'bg-transparent' : stepIndex > index ? 'bg-mint-400/50' : 'bg-white/10'
+                              index === WITHDRAWAL_STEPS.length - 1
+                                ? 'bg-transparent'
+                                : stepIndex > index
+                                  ? 'bg-mint-400/50'
+                                  : 'bg-white/10'
                             }`}
                           />
                         </div>
-                        <span className={`hidden text-[10px] sm:block ${reached ? 'text-slate-300' : 'text-slate-600'}`}>
+                        <span className={`text-[9px] ${reached ? 'text-slate-300' : 'text-slate-600'}`}>
                           {label}
                         </span>
                       </div>
                     );
                   })}
                 </div>
-                <p className="text-center text-[11px] text-slate-500">
-                  <span className="sm:hidden">
-                    Step {Math.min(stepIndex + 1, WITHDRAWAL_STEPS.length)} of {WITHDRAWAL_STEPS.length} ·{' '}
-                    {WITHDRAWAL_STEPS[Math.min(stepIndex, WITHDRAWAL_STEPS.length - 1)]}
-                  </span>
-                  <span className="hidden sm:inline">{meta.note}</span>
-                  {!isFinal && ' · auto-refreshing every 5s'}
+                <p className="mt-2 text-center text-[10px] leading-relaxed text-slate-500">
+                  {meta.note}
+                  {!isFinal && ' · refreshes every 5s'}
                 </p>
               </div>
 
+              {failed && (
+                <div className="mt-3 flex flex-col gap-2 rounded-xl border border-coral/30 bg-coral/[0.09] px-3 py-2.5 sm:flex-row sm:items-center">
+                  <div className="min-w-0 flex-1">
+                    <p className="flex items-center gap-1.5 text-[11px] font-semibold text-coral">
+                      <XCircle className="h-3.5 w-3.5 shrink-0" /> Payout failed — funds returned
+                    </p>
+                    <p className="mt-0.5 text-[10px] leading-relaxed text-coral/80">
+                      The provider could not finish the transfer. {formatCents(withdrawal.amountCents)} was credited
+                      back to your balance.
+                    </p>
+                    {withdrawal.failureReason && (
+                      <details className="mt-1">
+                        <summary className="cursor-pointer text-[10px] text-slate-400">Technical detail</summary>
+                        <p className="mt-1 break-words text-[10px] leading-relaxed text-slate-500">
+                          {withdrawal.failureReason}
+                        </p>
+                      </details>
+                    )}
+                  </div>
+                  <Link href="/dashboard/cashout" className="btn-primary btn-sm shrink-0 justify-center">
+                    Try again <ArrowRight className="h-3.5 w-3.5" />
+                  </Link>
+                </div>
+              )}
+
               {withdrawal.status === 'completed' && (
-                <div className="mt-4 rounded-xl border border-mint-400/30 bg-mint-400/[0.08] px-3.5 py-3">
-                  <p className="flex items-center gap-1.5 text-[11px] font-semibold text-mint-300">
-                    <Check className="h-3.5 w-3.5" /> Payout complete
-                  </p>
-                  <p className="mt-1 text-[11px] leading-relaxed text-mint-100/80">
-                    {formatCents(withdrawal.amountCents)} reached your {withdrawal.network} wallet.
-                  </p>
+                <div className="mt-3 flex flex-wrap items-center gap-2 rounded-xl border border-mint-400/30 bg-mint-400/[0.08] px-3 py-2.5">
+                  <div className="min-w-0 flex-1">
+                    <p className="flex items-center gap-1.5 text-[11px] font-semibold text-mint-300">
+                      <Check className="h-3.5 w-3.5 shrink-0" /> Payout complete
+                    </p>
+                    <p className="mt-0.5 text-[10px] leading-relaxed text-mint-100/80">
+                      {formatCents(withdrawal.amountCents)} reached your {withdrawal.network} wallet
+                      {withdrawal.completedAt ? (
+                        <>
+                          {' · '}
+                          <LiveTime iso={withdrawal.completedAt} />
+                        </>
+                      ) : null}
+                      .
+                    </p>
+                  </div>
                   {withdrawal.receiptUrl && (
                     <a
                       href={withdrawal.receiptUrl}
                       target="_blank"
                       rel="noreferrer"
-                      className="mt-2 inline-flex items-center gap-1 text-[11px] font-semibold text-mint-300 hover:underline"
+                      className="inline-flex shrink-0 items-center gap-1 text-[10px] font-semibold text-mint-300 hover:underline"
                     >
-                      View public receipt <ExternalLink className="h-3 w-3" />
+                      Receipt <ExternalLink className="h-3 w-3" />
                     </a>
                   )}
                 </div>
               )}
 
-              {failed && (
-                <div className="mt-4 rounded-xl border border-coral/30 bg-coral/10 px-3.5 py-3">
-                  <p className="flex items-center gap-1.5 text-[11px] font-semibold text-coral">
-                    <XCircle className="h-3.5 w-3.5" /> Payout failed — funds returned
+              {cancelled && (
+                <div className="mt-3 rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2.5">
+                  <p className="text-[11px] font-semibold text-slate-300">Payout cancelled — funds returned</p>
+                  <p className="mt-0.5 text-[10px] leading-relaxed text-slate-500">
+                    {formatCents(withdrawal.amountCents)} was released back to your balance.
                   </p>
-                  <p className="mt-1 text-[11px] leading-relaxed text-coral/80">
-                    The provider could not complete this transfer. {formatCents(withdrawal.amountCents)} was credited
-                    back to your balance, so nothing was lost.
-                  </p>
-                  {withdrawal.failureReason && (
-                    <details className="mt-2">
-                      <summary className="cursor-pointer text-[10px] text-slate-400">Technical detail</summary>
-                      <p className="mt-1 break-words text-[10px] leading-relaxed text-slate-500">
-                        {withdrawal.failureReason}
-                      </p>
-                    </details>
-                  )}
-                  <Link href="/dashboard/cashout" className="btn-primary btn-sm mt-3">
-                    Try again
-                    <ArrowRight className="h-3.5 w-3.5" />
-                  </Link>
                 </div>
               )}
+            </div>
+          </section>
 
-              <div className="mt-5 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
-                <button
-                  type="button"
-                  onClick={() => void load(true, true)}
-                  disabled={syncing}
-                  className="btn-ghost btn-sm justify-center"
-                >
-                  {syncing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
-                  Sync status
-                </button>
-                {withdrawal.explorerUrl && (
-                  <a
-                    href={withdrawal.explorerUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="btn-primary btn-sm justify-center"
-                  >
-                    Explorer
-                    <ExternalLink className="h-3.5 w-3.5" />
-                  </a>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <section className="card p-4">
+              <div className="flex items-center justify-between gap-2">
+                <p className="label">Transaction & address</p>
+                {withdrawal.txHash ? (
+                  <Badge tone="mint">
+                    <ShieldCheck className="h-3 w-3" /> broadcast
+                  </Badge>
+                ) : failed || cancelled ? (
+                  <Badge tone="red">not broadcast</Badge>
+                ) : (
+                  <Badge tone="slate">pending</Badge>
                 )}
               </div>
-            </div>
-          </div>
 
-          <div className="card p-5">
-            <div className="flex items-center justify-between">
-              <p className="label">Blockchain transaction</p>
               {withdrawal.txHash ? (
-                <Badge tone="mint">
-                  <ShieldCheck className="h-3 w-3" />
-                  broadcast
-                </Badge>
-              ) : failed || cancelled ? (
-                <Badge tone="red">not broadcast</Badge>
-              ) : (
-                <Badge tone="slate">pending</Badge>
-              )}
-            </div>
-
-            {withdrawal.txHash ? (
-              <div className="mt-3">
-                <div className="flex items-center gap-2 rounded-xl border border-white/[0.07] bg-ink-950/50 py-2.5 pl-3.5 pr-2">
-                  <code className="min-w-0 flex-1 break-all font-mono text-[11px] text-slate-300">{withdrawal.txHash}</code>
+                <div className="mt-2 flex items-center gap-2 rounded-xl border border-white/[0.07] bg-ink-950/50 py-2 pl-2.5 pr-1.5">
+                  <code className="min-w-0 flex-1 break-all font-mono text-[10px] leading-relaxed text-slate-300">
+                    {withdrawal.txHash}
+                  </code>
                   <button
                     type="button"
                     onClick={() => void copy(withdrawal.txHash!, 'hash')}
@@ -330,169 +368,177 @@ export function WithdrawalTracker({ id }: { id: string }) {
                     {copied === 'hash' ? <Check className="h-3.5 w-3.5 text-mint-300" /> : <Copy className="h-3.5 w-3.5" />}
                   </button>
                 </div>
-                <a
-                  href={withdrawal.explorerUrl ?? '#'}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="mt-2 inline-flex items-center gap-1 text-[11px] text-mint-300 hover:underline"
-                >
-                  Open {withdrawal.network} explorer
-                  <ExternalLink className="h-3 w-3" />
-                </a>
-              </div>
-            ) : failed || cancelled ? (
-              <p className="mt-2 text-[11px] leading-relaxed text-slate-500">
-                No transaction was broadcast: the payout {failed ? 'failed' : 'was cancelled'} before signing. The
-                amount was released back to your balance, so there is nothing to confirm on-chain.
-              </p>
-            ) : (
-              <p className="mt-2 text-[11px] leading-relaxed text-slate-500">
-                A transaction hash appears the moment the payout is broadcast. This page picks it up automatically —
-                no refresh needed once the stream is connected.
-              </p>
-            )}
-          </div>
+              ) : (
+                <p className="mt-2 rounded-xl border border-dashed border-white/10 bg-ink-950/30 px-3 py-2.5 text-[10px] leading-relaxed text-slate-500">
+                  {failed || cancelled
+                    ? 'Nothing was broadcast on-chain. The amount is back in your balance.'
+                    : 'The transaction hash appears here the moment the payout is broadcast.'}
+                </p>
+              )}
 
-          <div className="card p-5">
-            <p className="label">Status timeline</p>
-            <div className="mt-3 space-y-3">
-              {withdrawal.events.map((event, index) => (
-                <div key={`${event.id}-${index}`} className="flex gap-3">
-                  <div className="flex flex-col items-center">
-                    <span className="mt-1 h-1.5 w-1.5 rounded-full bg-mint-400" />
-                    {index < withdrawal.events.length - 1 && <span className="mt-1 h-full w-px bg-white/10" />}
-                  </div>
-                  <div className="pb-1">
-                    <p className="text-[11px] font-medium text-slate-300">{event.message}</p>
-                    <p className="mt-0.5 text-[10px] text-slate-600">
-                      {formatDateTime(event.createdAt)} · {event.source}
-                    </p>
-                  </div>
-                </div>
-              ))}
-            </div>
+              <div className="mt-2 flex items-start gap-2 rounded-xl border border-white/[0.07] bg-ink-950/50 p-2.5">
+                <Wallet className="mt-0.5 h-3.5 w-3.5 shrink-0 text-plum-300" />
+                <code className="min-w-0 flex-1 break-all font-mono text-[10px] leading-relaxed text-slate-300">
+                  {withdrawal.address}
+                </code>
+                <button
+                  type="button"
+                  onClick={() => void copy(withdrawal.address, 'address')}
+                  className="text-slate-500 hover:text-mint-300"
+                  aria-label="Copy address"
+                >
+                  {copied === 'address' ? <Check className="h-3.5 w-3.5 text-mint-300" /> : <Copy className="h-3.5 w-3.5" />}
+                </button>
+              </div>
+              <p className="mt-1.5 text-[9.5px] leading-relaxed text-slate-600">
+                Compare the first and last four characters with your wallet before the next payout.
+              </p>
+            </section>
+
+            <section className="card p-4">
+              <p className="label">Status timeline</p>
+              <div className="mt-2 max-h-36 space-y-2 overflow-y-auto pr-1">
+                {events.length === 0 ? (
+                  <p className="text-[10px] text-slate-600">Waiting for the first status event.</p>
+                ) : (
+                  events.map((event, index) => (
+                    <div key={`${event.id}-${index}`} className="flex gap-2">
+                      <span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-mint-400" />
+                      <div className="min-w-0">
+                        <p className="break-words text-[10px] leading-snug text-slate-300">{event.message}</p>
+                        <p className="text-[9.5px] text-slate-600" title={formatDateTime(event.createdAt)}>
+                          <LiveTime iso={event.createdAt} /> · {event.source}
+                        </p>
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+            </section>
           </div>
         </div>
 
-        <div className="min-w-0 space-y-4">
-          <div className="card p-5">
+        <div className="min-w-0 space-y-3">
+          <section className="card p-4">
             <p className="label">Payout details</p>
-            <dl className="mt-3 space-y-3 text-[11px]">
-              {[
-                ['Amount', formatCents(withdrawal.amountCents)],
-                ['Crypto amount', formatCryptoAmount(withdrawal.cryptoAmount, withdrawal.ticker)],
-                ['Network', withdrawal.network],
-                ['Requested', formatDateTime(withdrawal.createdAt)],
-                ['Updated', formatElapsed(withdrawal.updatedAt, now)],
-                [
-                  'Settled',
-                  withdrawal.completedAt
-                    ? formatDateTime(withdrawal.completedAt)
-                    : failed
-                      ? 'Not settled · refunded'
-                      : cancelled
-                        ? 'Cancelled · refunded'
-                        : 'Pending',
-                ],
-                ['Provider payout ID', withdrawal.nowpaymentsPayoutId ?? 'Not assigned'],
-                ['Request IP', requestIp],
-              ].map(([label, value]) => (
-                <div key={label} className="flex items-start justify-between gap-3">
-                  <dt className="shrink-0 text-slate-500">{label}</dt>
-                  <dd className="break-all text-right font-medium text-slate-300">{value}</dd>
-                </div>
-              ))}
+            <dl className="mt-2.5 grid grid-cols-2 gap-x-3 gap-y-2 text-[10.5px]">
+              <div className="min-w-0">
+                <dt className="text-[9px] uppercase tracking-[0.12em] text-slate-600">Network</dt>
+                <dd className="mt-0.5 truncate font-medium text-slate-200">{withdrawal.network}</dd>
+              </div>
+              <div className="min-w-0">
+                <dt className="text-[9px] uppercase tracking-[0.12em] text-slate-600">Crypto amount</dt>
+                <dd className="mt-0.5 break-words font-medium text-slate-200">
+                  {formatCryptoAmount(withdrawal.cryptoAmount, withdrawal.ticker)}
+                </dd>
+              </div>
+              <div className="min-w-0">
+                <dt className="text-[9px] uppercase tracking-[0.12em] text-slate-600">Requested</dt>
+                <dd className="mt-0.5 font-medium text-slate-200" title={formatDateTime(withdrawal.createdAt)}>
+                  {formatDateTime(withdrawal.createdAt)}
+                  <span className="block text-[9.5px] font-normal text-slate-500">
+                    <LiveTime iso={withdrawal.createdAt} />
+                  </span>
+                </dd>
+              </div>
+              <div className="min-w-0">
+                <dt className="text-[9px] uppercase tracking-[0.12em] text-slate-600">Last update</dt>
+                <dd className="mt-0.5 font-medium text-slate-200" title={formatDateTime(withdrawal.updatedAt)}>
+                  <LiveTime iso={withdrawal.updatedAt} />
+                  <span className="block text-[9.5px] font-normal text-slate-500">
+                    {formatDateTime(withdrawal.updatedAt)}
+                  </span>
+                </dd>
+              </div>
+              <div className="min-w-0">
+                <dt className="text-[9px] uppercase tracking-[0.12em] text-slate-600">Settled</dt>
+                <dd className="mt-0.5 font-medium text-slate-200">
+                  {withdrawal.completedAt ? (
+                    <>
+                      {formatDateTime(withdrawal.completedAt)}
+                      <span className="block text-[9.5px] font-normal text-slate-500">
+                        <LiveTime iso={withdrawal.completedAt} />
+                      </span>
+                    </>
+                  ) : failed ? (
+                    'Not settled · refunded'
+                  ) : cancelled ? (
+                    'Cancelled · refunded'
+                  ) : (
+                    'Pending'
+                  )}
+                </dd>
+              </div>
+              <div className="min-w-0">
+                <dt className="text-[9px] uppercase tracking-[0.12em] text-slate-600">Request IP</dt>
+                <dd className="mt-0.5 break-all font-mono text-[10px] text-slate-300">{requestIp}</dd>
+              </div>
+              <div className="min-w-0">
+                <dt className="text-[9px] uppercase tracking-[0.12em] text-slate-600">Provider payout ID</dt>
+                <dd className="mt-0.5 break-all font-mono text-[10px] text-slate-300">
+                  {withdrawal.nowpaymentsPayoutId ?? 'Not assigned'}
+                </dd>
+              </div>
+              <div className="min-w-0">
+                <dt className="text-[9px] uppercase tracking-[0.12em] text-slate-600">Engine</dt>
+                <dd className="mt-0.5 font-medium text-slate-200">
+                  {withdrawal.demo ? 'Demo payout engine' : 'NOWPayments live'}
+                </dd>
+              </div>
             </dl>
-          </div>
+          </section>
 
-          <div className="card p-5">
-            <p className="label">Destination address</p>
-            <div className="mt-2 flex items-start gap-2 rounded-xl border border-white/[0.07] bg-ink-950/50 p-3">
-              <Wallet className="mt-0.5 h-4 w-4 shrink-0 text-plum-300" />
-              <code className="min-w-0 flex-1 break-all font-mono text-[11px] text-slate-300">{withdrawal.address}</code>
+          <section className="card p-4">
+            <p className="label">Share & receipt</p>
+            <div className="mt-2 grid grid-cols-2 gap-2">
               <button
                 type="button"
-                onClick={() => void copy(withdrawal.address, 'address')}
-                className="text-slate-500 hover:text-mint-300"
-                aria-label="Copy address"
+                onClick={() => void copy(window.location.href, 'url')}
+                className="btn-ghost btn-sm min-w-0 justify-center px-2 text-[10.5px]"
               >
-                {copied === 'address' ? <Check className="h-3.5 w-3.5 text-mint-300" /> : <Copy className="h-3.5 w-3.5" />}
+                {copied === 'url' ? (
+                  <Check className="h-3.5 w-3.5 text-mint-300" />
+                ) : (
+                  <Copy className="h-3.5 w-3.5" />
+                )}
+                Tracker link
               </button>
+              {withdrawal.receiptUrl ? (
+                <>
+                  <a
+                    href={withdrawal.receiptUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="btn-ghost btn-sm min-w-0 justify-center px-2 text-[10.5px]"
+                  >
+                    <ExternalLink className="h-3.5 w-3.5" /> Open receipt
+                  </a>
+                  <button
+                    type="button"
+                    onClick={() => void copy(withdrawal.receiptUrl!, 'receipt')}
+                    className="btn-ghost btn-sm col-span-2 min-w-0 justify-center px-2 text-[10.5px]"
+                  >
+                    {copied === 'receipt' ? <Check className="h-3.5 w-3.5 text-mint-300" /> : <Copy className="h-3.5 w-3.5" />}
+                    Copy public receipt link
+                  </button>
+                </>
+              ) : (
+                <span className="flex items-center justify-center rounded-xl border border-white/[0.06] bg-white/[0.02] px-2 py-2 text-[10px] text-slate-600">
+                  Receipt pending
+                </span>
+              )}
             </div>
-            <p className="mt-2 text-[10px] leading-relaxed text-slate-600">
-              Crypto payouts are irreversible. Compare the first and last four characters with your wallet before
-              requesting the next one.
+            <p className="mt-2 text-[9.5px] leading-relaxed text-slate-600">
+              The receipt exposes only the amount, status, masked address and transaction hash. The tracker link is
+              scoped to your account.
             </p>
-          </div>
-
-          <div className="card p-5">
-            <p className="label">Share this tracker</p>
-            <p className="mt-2 text-[11px] leading-relaxed text-slate-500">
-              This URL is scoped to your account. Bookmark it to watch confirmations arrive without keeping the
-              dashboard open.
-            </p>
-            <button
-              type="button"
-              onClick={() => void copy(window.location.href, 'url')}
-              className="btn-ghost btn-sm mt-3 w-full"
-            >
-              {copied === 'url' ? <Check className="h-3.5 w-3.5 text-mint-300" /> : <Copy className="h-3.5 w-3.5" />}
-              Copy tracker link
-            </button>
-          </div>
-
-          <div className="card p-5">
-            <p className="label">Public receipt</p>
-            <p className="mt-2 text-[11px] leading-relaxed text-slate-500">
-              A signed, read-only receipt you can share as proof of payout. It exposes the amount, status, masked
-              address and transaction hash — never your balance or email.
-            </p>
-            {withdrawal.receiptUrl && (
-              <div className="mt-3 space-y-2">
-                <CopyField value={withdrawal.receiptUrl} wrap />
-                <a href={withdrawal.receiptUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-[11px] text-mint-300 hover:underline">
-                  Open receipt
-                  <ExternalLink className="h-3 w-3" />
-                </a>
-              </div>
-            )}
-          </div>
-
-          <Link href="/dashboard/cashout" className="btn-primary w-full py-3">
-            <Wallet className="h-4 w-4" />
-            New withdrawal
-          </Link>
+          </section>
         </div>
       </div>
 
-      {/* Thumb-reachable actions on phones: live status + sync without
-          scrolling back to the top of the tracker. A finished payout no longer
-          needs a floating bar, so it gets out of the way. */}
-      {!isFinal && (
-        <>
-          <div className="mobile-action-bar fixed inset-x-3 z-30 lg:hidden">
-            <div className="flex items-center gap-3 rounded-2xl border border-white/10 bg-ink-900/95 px-3.5 py-2.5 shadow-[0_20px_50px_-22px_rgba(0,0,0,0.95)] backdrop-blur-xl">
-              <div className="min-w-0">
-                <p className="text-[9px] uppercase tracking-[0.14em] text-slate-500">#{withdrawal.shortId}</p>
-                <p className="num truncate text-sm font-semibold text-white">{formatCents(withdrawal.amountCents)}</p>
-              </div>
-              <div className="ml-auto flex items-center gap-2">
-                <StatusPill status={withdrawal.status} />
-                <button
-                  type="button"
-                  onClick={() => void load(true, true)}
-                  disabled={syncing}
-                  className="grid h-9 w-9 place-items-center rounded-xl border border-white/10 bg-white/[0.03] text-slate-300 active:scale-95"
-                  aria-label="Sync payout status"
-                >
-                  {syncing ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
-                </button>
-              </div>
-            </div>
-          </div>
-          <div className="h-16 lg:hidden" aria-hidden="true" />
-        </>
-      )}
+      <p className="pb-2 text-center text-[9.5px] text-slate-600">
+        Times use your device clock · status sources: {withdrawal.demo ? 'demo engine' : 'NOWPayments'} + Cashcade
+      </p>
     </div>
   );
 }

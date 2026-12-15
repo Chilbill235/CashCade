@@ -180,9 +180,13 @@ export default function PartnersPage() {
               {[
                 ['POST /api/postback', 'Signed offer credit', 'mint'],
                 ['GET /api/postback', 'Query-string credit', 'mint'],
-                ['POST /api/track/app', 'Install / open / level events', 'plum'],
+                ['POST /api/track/app', 'Signed native build events (token)', 'plum'],
+                ['GET /api/track/app', 'Developer links + live event log', 'plum'],
                 ['GET /api/track/open', '1×1 open pixel', 'blue'],
+                ['POST /api/sdk/app', 'HMAC-signed SDK events', 'plum'],
+                ['POST /api/postback/app', 'App Store install postback', 'violet'],
                 ['GET /r/:code', 'Tracked click → /download', 'gold'],
+                ['POST /api/webhooks', 'Signed partner and moderation webhooks', 'violet'],
                 ['POST /api/nowpayments/ipn', 'Payout status callbacks', 'violet'],
               ].map(([endpoint, description, tone]) => (
                 <div key={endpoint} className="flex items-start justify-between gap-3 rounded-lg border border-white/[0.06] bg-white/[0.02] px-3 py-2">

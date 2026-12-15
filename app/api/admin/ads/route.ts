@@ -13,15 +13,31 @@ export async function GET() {
   });
 }
 
+const urlField = z
+  .string()
+  .trim()
+  .max(600)
+  .refine((value) => value === '' || /^https?:\/\//i.test(value), 'Use a full http(s) URL.')
+  .optional();
+
 const schema = z
   .object({
     enabled: z.boolean().optional(),
     /** Estimated cents earned per impression, from the owner's ad dashboard. */
     revenuePerBreakCents: z.number().int().min(0).max(10_000).optional(),
+    monetagZoneId: z.string().trim().max(64).optional(),
+    monetagSdkUrl: urlField,
+    monetagClickUrl: urlField,
   })
-  .refine((value) => value.enabled !== undefined || value.revenuePerBreakCents !== undefined, {
-    message: 'Nothing to change.',
-  });
+  .refine(
+    (value) =>
+      value.enabled !== undefined ||
+      value.revenuePerBreakCents !== undefined ||
+      value.monetagZoneId !== undefined ||
+      value.monetagSdkUrl !== undefined ||
+      value.monetagClickUrl !== undefined,
+    { message: 'Nothing to change.' },
+  );
 
 /**
  * Owner controls for sponsored breaks: a site-wide kill switch (useful during
@@ -35,7 +51,12 @@ export async function POST(req: Request) {
     const owner = await requireOwner();
     const patch = schema.parse(await readJson(req));
     const next = await updateAdsSettings(patch);
-    if (patch.enabled !== undefined) {
+    if (
+      patch.enabled !== undefined ||
+      patch.monetagZoneId !== undefined ||
+      patch.monetagSdkUrl !== undefined ||
+      patch.monetagClickUrl !== undefined
+    ) {
       // Account-less event: every open dashboard drops or restores its ad
       // surfaces immediately instead of waiting for a reload.
       await publish(null, 'ads_updated', { enabled: next.enabled });

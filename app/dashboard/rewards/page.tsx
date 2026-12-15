@@ -9,6 +9,7 @@ import { Badge, CopyField, Empty, PageHeader, Progress, SectionTitle, StatCard }
 import { TIERS } from '@/lib/levels';
 import { formatCents } from '@/lib/format';
 import { LiveTime } from '@/components/ui/live-time';
+import { ClickAdBlock } from '@/components/ads/click-ad-block';
 
 type LedgerEntry = {
   id: number;
@@ -99,6 +100,7 @@ export default function RewardsPage() {
           <EarningsChart data={snapshot.series} />
         </div>
 
+        <div className="space-y-4">
         <div className="card p-6">
           <div className="flex items-center justify-between">
             <p className="label">Tier ladder</p>
@@ -136,6 +138,8 @@ export default function RewardsPage() {
               );
             })}
           </div>
+        </div>
+        <ClickAdBlock />
         </div>
       </div>
 

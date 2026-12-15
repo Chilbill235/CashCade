@@ -156,6 +156,7 @@ export function SponsoredBreak() {
   const [intervalMs, setIntervalMs] = useState(DEFAULT_INTERVAL_MS);
   const [availableCents, setAvailableCents] = useState(0);
   const [offerVisible, setOfferVisible] = useState(false);
+  const [adSource, setAdSource] = useState<'checking' | 'monetag' | 'fallback'>('fallback');
   const openRef = useRef(false);
   const excluded = EXCLUDED.some((path) => pathname.startsWith(path));
   // The resolved switch from the provider: owner setting AND this account's
@@ -231,6 +232,7 @@ export function SponsoredBreak() {
     setError(null);
     setPaused(false);
     setBreakId(null);
+    setAdSource('checking');
     setPhase('watching');
     setOpen(true);
     try {
@@ -248,9 +250,12 @@ export function SponsoredBreak() {
       // countdown always mirrors what will actually be accepted.
       setRequired(Number(data.adBreak?.requiredSeconds ?? REQUIRED_SECONDS));
       markAdShown();
-      // If Monetag is configured, its full-screen ad is the break content. If
-      // it fails or is not configured, the built-in sponsor card stays visible.
-      void showMonetagAd({ ymid: data.adBreak?.id });
+      // If Monetag is configured, its real rewarded/interstitial ad is the
+      // break content. If it fails or is not configured, the built-in sponsor
+      // card stays visible and is labelled as a Cashcade sponsor.
+      void showMonetagAd({ ymid: data.adBreak?.id, type: 'rewarded' }).then((shown) => {
+        setAdSource(shown ? 'monetag' : 'fallback');
+      });
     } catch (err) {
       // A missing table (schema not pushed yet) or an offline blip must not
       // leave an overlay in front of the user — skip this break quietly and try
@@ -448,7 +453,7 @@ export function SponsoredBreak() {
           <div className="flex items-center justify-between">
             <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.06] px-2 py-1 text-[9px] font-bold uppercase tracking-[0.18em] text-slate-300">
               <Megaphone className="h-3 w-3" />
-              Ad
+              {adSource === 'monetag' ? 'Monetag ad' : adSource === 'checking' ? 'Loading Monetag…' : 'Cashcade sponsor'}
             </span>
             <div className="flex items-center gap-1.5">
               <span className="text-[10px] font-medium uppercase tracking-[0.16em] text-slate-400">Sponsored break</span>
@@ -572,7 +577,9 @@ export function SponsoredBreak() {
           </div>
 
           <p className="mt-3 text-center text-[10px] leading-relaxed text-slate-500">
-            Ads keep Cashcade free. One rewarded break pays out per day.
+            {adSource === 'monetag'
+              ? 'Monetag ad shown · one rewarded break pays out per day.'
+              : 'Ads keep Cashcade free. One rewarded break pays out per day.'}
           </p>
         </div>
       </div>
