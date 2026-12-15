@@ -31,6 +31,7 @@ export const signupSchema = z.object({
 export const loginSchema = z.object({
   email: z.string().trim().email('Enter a valid email address.'),
   password: z.string().min(1, 'Enter your password.').max(200),
+  totp: z.string().trim().max(32).optional(),
   device: clientDeviceSchema,
 });
 
@@ -55,6 +56,7 @@ export const prefsSchema = z
     offerUpdates: z.boolean().optional(),
     bonusAlerts: z.boolean().optional(),
     marketing: z.boolean().optional(),
+    promoEmails: z.boolean().optional(),
     pushEnabled: z.boolean().optional(),
     loginApprovalEnabled: z.boolean().optional(),
     sponsoredAds: z.boolean().optional(),

@@ -126,6 +126,32 @@ export function DashboardShell({
     setMenuOpen(false);
   }, [pathname]);
 
+  // Reloading after the page had picked up a horizontal overflow used to restore
+  // the sideways scroll position, which pushed the sidebar off-screen and left
+  // the header/content looking clipped. Lock the page back to x = 0 on every
+  // navigation, reload and browser back/forward restore.
+  useEffect(() => {
+    const resetHorizontal = () => {
+      if (window.scrollX === 0) return;
+      const root = document.documentElement;
+      const previous = root.style.scrollBehavior;
+      root.style.scrollBehavior = 'auto';
+      window.scrollTo(0, window.scrollY);
+      root.style.scrollBehavior = previous;
+    };
+    resetHorizontal();
+    const raf = window.requestAnimationFrame(resetHorizontal);
+    const timer = window.setTimeout(resetHorizontal, 60);
+    window.addEventListener('pageshow', resetHorizontal);
+    window.addEventListener('load', resetHorizontal);
+    return () => {
+      window.cancelAnimationFrame(raf);
+      window.clearTimeout(timer);
+      window.removeEventListener('pageshow', resetHorizontal);
+      window.removeEventListener('load', resetHorizontal);
+    };
+  }, [pathname]);
+
   function logout() {
     void signOutToLogin();
   }
@@ -163,7 +189,7 @@ export function DashboardShell({
   };
 
   return (
-    <div className="min-h-dvh lg:flex">
+    <div className="relative min-h-dvh w-full max-w-full overflow-x-clip lg:flex">
       <PwaTracker />
       <a
         href="#dashboard-main"
@@ -175,7 +201,7 @@ export function DashboardShell({
           inside the rail, so the level card and account row are never pushed
           off the bottom of a short laptop screen. */}
       <aside
-        className={`sticky top-0 z-40 hidden h-dvh shrink-0 flex-col self-start border-r border-white/[0.06] bg-ink-900/70 py-4 lg:flex ${
+        className={`sticky left-0 top-0 z-40 hidden h-dvh max-h-dvh shrink-0 flex-col self-start overflow-hidden border-r border-white/[0.06] bg-ink-900/70 py-4 lg:flex ${
           collapsed ? 'px-2' : 'px-3.5'
         } ${railReady ? 'transition-[width,padding] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]' : ''}`}
         style={{ width: collapsed ? '4.75rem' : '17rem' }}
@@ -394,11 +420,11 @@ export function DashboardShell({
         )}
       </aside>
 
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div className="flex min-w-0 max-w-full flex-1 flex-col">
         {/* No backdrop-filter here: a blur on a sticky bar is the usual cause of
             jumpy headers while scrolling on phones. */}
         <header className="sticky top-0 z-50 shrink-0 border-b border-white/[0.07] bg-ink-950/95 pt-[env(safe-area-inset-top)] shadow-[0_18px_50px_-42px_rgba(0,0,0,0.95)]">
-          <div className="flex h-14 items-center gap-3 px-4 sm:h-16 sm:px-6">
+          <div className="mx-auto flex h-14 w-full max-w-7xl items-center gap-3 px-4 sm:h-16 sm:px-6 lg:px-8">
             {/* Phones get an app bar that names the current section. The logo
                 alone told you nothing once you were three taps deep. */}
             <Link href="/dashboard" className="flex min-w-0 items-center gap-2.5 lg:hidden">
@@ -519,7 +545,7 @@ export function DashboardShell({
           </div>
         </header>
 
-        <main id="dashboard-main" className="relative isolate mx-auto w-full max-w-7xl px-4 pb-28 pt-5 sm:px-6 sm:pt-6 lg:px-8 lg:pb-12">
+        <main id="dashboard-main" className="relative isolate mx-auto w-full min-w-0 max-w-7xl overflow-x-clip px-4 pb-28 pt-5 sm:px-6 sm:pt-6 lg:px-8 lg:pb-12">
           <span
             aria-hidden="true"
             className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-[460px] bg-[radial-gradient(700px_260px_at_50%_-10%,rgba(78,242,192,0.10),transparent_72%)]"

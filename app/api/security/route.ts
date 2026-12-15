@@ -1,6 +1,8 @@
 import { handler, ok } from '@/lib/api';
 import { requireAccount } from '@/lib/auth';
 import { query } from '@/lib/db';
+import { getSecurityOverview } from '@/lib/security';
+import { smsConfigStatus } from '@/lib/sms';
 
 export const dynamic = 'force-dynamic';
 
@@ -36,6 +38,8 @@ export async function GET() {
         failed: Number(stats[0]?.failed ?? 0),
         revocations: Number(stats[0]?.revocations ?? 0),
       },
+      security: await getSecurityOverview(account.id),
+      sms: smsConfigStatus(),
     });
   });
 }

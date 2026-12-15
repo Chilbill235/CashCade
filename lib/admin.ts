@@ -9,6 +9,7 @@ import { publish } from './realtime';
 import { banAccountDevices, unbanAccountDevices } from './device';
 import { getOwnerAlertCount, getOwnerAlerts, raiseOwnerAlert, type OwnerAlert } from './alerts';
 import { getAdsSettings } from './settings';
+import { ensureSecuritySchema } from './security';
 
 export type AdminStats = {
   accounts: number;
@@ -62,6 +63,9 @@ export type AdminUser = {
   deviceCountry: string | null;
   vpnSuspected: boolean;
   riskScore: number;
+  totpEnabled: boolean;
+  phoneVerified: boolean;
+  phoneNumber: string | null;
 };
 
 export type FraudGroup = {
@@ -135,6 +139,7 @@ export async function getAdminSummary(
   const term = search.trim();
   const pattern = `%${term.replace(/[%_]/g, '')}%`;
   const showAlerts = viewerRole === 'owner';
+  await ensureSecuritySchema().catch(() => undefined);
 
   const [statsRow, userRows, reportRows, banRows, deviceBanRows, auditRows, signalRows] = await Promise.all([
     one<any>(`select
@@ -175,7 +180,8 @@ export async function getAdminSummary(
               (select s.ip from sessions s
                 where s.account_id = a.id order by s.last_seen_at desc limit 1) as last_ip,
               (select count(*) from device_profiles d where d.account_id = a.id)::int as devices,
-              d.device_id, d.fingerprint, d.country as device_country, d.vpn as device_vpn
+              d.device_id, d.fingerprint, d.country as device_country, d.vpn as device_vpn,
+              a.totp_enabled, a.phone_verified, a.phone_number
          from accounts a
          left join lateral (
            select device_id, fingerprint, country, vpn
@@ -346,6 +352,9 @@ export async function getAdminSummary(
       deviceCountry: row.device_country ?? null,
       vpnSuspected: Boolean(row.device_vpn),
       riskScore: Number(row.risk_score ?? 0),
+      totpEnabled: Boolean(row.totp_enabled),
+      phoneVerified: Boolean(row.phone_verified),
+      phoneNumber: row.phone_number ?? null,
     })),
     reports: reportRows.map((row) => ({
       ip: row.ip,
@@ -406,7 +415,8 @@ export type AdminActionInput =
   | { action: 'ban_ip'; ip: string; reason?: string; hours?: number }
   | { action: 'unban_ip'; ip: string }
   | { action: 'ban_device'; deviceId: string; fingerprint?: string; reason?: string; hours?: number }
-  | { action: 'unban_device'; deviceId: string };
+  | { action: 'unban_device'; deviceId: string }
+  | { action: 'reset_2fa'; accountId: string };
 
 const STATUS_LABEL: Record<string, string> = {
   banned: 'banned',
@@ -579,6 +589,35 @@ export async function runAdminAction(admin: Account, input: AdminActionInput) {
         });
       }
       return { ok: true, status: next, target: target.username };
+    }
+
+    case 'reset_2fa': {
+      if (admin.role !== 'owner') {
+        throw new HttpError(403, 'Only an owner can reset two-factor authentication.', 'forbidden');
+      }
+      const target = await requireTargetAccount(input.accountId);
+      assertOwnerProtected(admin, target);
+      await ensureSecuritySchema();
+      await query(
+        `update accounts
+            set totp_secret = null, totp_enabled = false, totp_confirmed_at = null,
+                totp_backup_codes = '[]'::jsonb, updated_at = now()
+          where id = $1`,
+        [target.id],
+      );
+      await publish(target.id, 'account_security', { totpEnabled: false, by: 'owner' });
+      await publishStaffRefresh('reset_2fa', target.id);
+      await notify({
+        accountId: target.id,
+        type: 'system',
+        title: 'Authenticator 2FA reset',
+        body: 'An owner reset two-factor authentication for your account. Set up your authenticator again from Settings → Security.',
+        url: '/dashboard/settings?tab=security',
+        priority: 'high',
+        bypassPrefs: true,
+      });
+      await writeModAction({ admin, targetId: target.id, action: 'reset_2fa' });
+      return { ok: true, target: target.username };
     }
 
     case 'revoke_sessions': {

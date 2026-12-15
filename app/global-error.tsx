@@ -55,6 +55,7 @@ export default function GlobalError({ error, reset }: { error: Error & { digest?
           >
             C
           </div>
+          <p style={{ fontWeight: 700, letterSpacing: '0.08em', fontSize: '11px', margin: '0 0 6px', color: '#fca5a5' }}>ERROR 500</p>
           <p style={{ fontWeight: 700, letterSpacing: '-0.01em', fontSize: '20px', margin: 0 }}>Cashcade could not load</p>
           <p style={{ marginTop: '10px', fontSize: '14px', lineHeight: 1.6, color: '#94a3b8' }}>
             Your balance and payouts are safe. Reload the page to continue — if this keeps happening, open the site in a

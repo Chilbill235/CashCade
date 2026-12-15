@@ -16,7 +16,14 @@ export async function POST(req: Request) {
     await rateLimit(`login:${ip}`, 10, 600);
 
     const body = loginSchema.parse(await readJson(req));
-    const result = await loginAccount({ email: body.email, password: body.password, ip, userAgent: ua, device: body.device });
+    const result = await loginAccount({
+      email: body.email,
+      password: body.password,
+      totp: body.totp,
+      ip,
+      userAgent: ua,
+      device: body.device,
+    });
 
     // A new device waits for an already signed-in device to confirm. 202 means
     // "accepted, not signed in yet" and the client polls the approval token.

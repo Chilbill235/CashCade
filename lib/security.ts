@@ -1,0 +1,107 @@
+import { one, query } from './db';
+
+let schemaReady: Promise<void> | null = null;
+
+/**
+ * Adds the 2FA/phone columns and the phone challenge table to older databases.
+ * Idempotent and cached per server process.
+ */
+export function ensureSecuritySchema(): Promise<void> {
+  if (!schemaReady) {
+    schemaReady = (async () => {
+      try {
+        await query(
+          `alter table accounts
+             add column if not exists totp_secret text,
+             add column if not exists totp_enabled boolean not null default false,
+             add column if not exists totp_confirmed_at timestamptz,
+             add column if not exists totp_backup_codes jsonb not null default '[]'::jsonb,
+             add column if not exists phone_number text,
+             add column if not exists phone_verified boolean not null default false,
+             add column if not exists phone_verified_at timestamptz`,
+        );
+        await query(
+          `create table if not exists phone_verifications (
+             id bigserial primary key,
+             account_id uuid not null references accounts(id) on delete cascade,
+             phone text not null,
+             code_hash text not null,
+             attempts integer not null default 0,
+             expires_at timestamptz not null,
+             consumed_at timestamptz,
+             created_at timestamptz not null default now()
+           )`,
+        );
+        await query(
+          `create index if not exists phone_verifications_account_idx
+             on phone_verifications (account_id, created_at desc)`,
+        );
+      } catch (error: any) {
+        console.warn('[security] schema check failed (run `npm run db:push`)', error?.message ?? error);
+      }
+    })();
+  }
+  return schemaReady;
+}
+
+export type SecurityOverview = {
+  totpEnabled: boolean;
+  totpPending: boolean;
+  totpConfirmedAt: string | null;
+  backupCodesRemaining: number;
+  phoneNumber: string | null;
+  phoneVerified: boolean;
+  phoneVerifiedAt: string | null;
+};
+
+export async function getSecurityOverview(accountId: string): Promise<SecurityOverview> {
+  await ensureSecuritySchema();
+  const row = await one<any>(
+    `select totp_secret, totp_enabled, totp_confirmed_at, totp_backup_codes,
+            phone_number, phone_verified, phone_verified_at
+       from accounts where id = $1`,
+    [accountId],
+  ).catch(() => null);
+  let backupCodes: unknown = row?.totp_backup_codes ?? [];
+  if (typeof backupCodes === 'string') {
+    try {
+      backupCodes = JSON.parse(backupCodes);
+    } catch {
+      backupCodes = [];
+    }
+  }
+  return {
+    totpEnabled: Boolean(row?.totp_enabled),
+    totpPending: Boolean(row?.totp_secret) && !row?.totp_enabled,
+    totpConfirmedAt: row?.totp_confirmed_at ? new Date(row.totp_confirmed_at).toISOString() : null,
+    backupCodesRemaining: Array.isArray(backupCodes) ? backupCodes.length : 0,
+    phoneNumber: row?.phone_number ? String(row.phone_number) : null,
+    phoneVerified: Boolean(row?.phone_verified),
+    phoneVerifiedAt: row?.phone_verified_at ? new Date(row.phone_verified_at).toISOString() : null,
+  };
+}
+
+export async function getTotpRow(accountId: string): Promise<{
+  secret: string | null;
+  enabled: boolean;
+  backupCodes: string[];
+}> {
+  await ensureSecuritySchema();
+  const row = await one<any>(
+    `select totp_secret, totp_enabled, totp_backup_codes from accounts where id = $1`,
+    [accountId],
+  );
+  let codes: unknown = row?.totp_backup_codes ?? [];
+  if (typeof codes === 'string') {
+    try {
+      codes = JSON.parse(codes);
+    } catch {
+      codes = [];
+    }
+  }
+  return {
+    secret: row?.totp_secret ?? null,
+    enabled: Boolean(row?.totp_enabled),
+    backupCodes: Array.isArray(codes) ? codes.map(String) : [],
+  };
+}

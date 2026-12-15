@@ -9,13 +9,21 @@ export const dynamic = 'force-dynamic';
 export default async function SuspendedPage({
   searchParams,
 }: {
-  searchParams: Promise<{ state?: string; reason?: string }>;
+  searchParams: Promise<{ state?: string; reason?: string; until?: string }>;
 }) {
   const account = await getSessionAccount().catch(() => null);
   const query = await searchParams;
   const blocked = query.state === 'blocked';
 
-  if (!account) return <SuspendedSignedOut state={query.state ?? null} reason={query.reason ?? null} />;
+  if (!account) {
+    return (
+      <SuspendedSignedOut
+        state={query.state ?? null}
+        reason={query.reason ?? null}
+        until={query.until ?? null}
+      />
+    );
+  }
   if (account.status === 'active' && !blocked) redirect('/dashboard');
 
   return (

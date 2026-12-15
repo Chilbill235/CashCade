@@ -9,10 +9,13 @@
 
   html {
     scroll-behavior: smooth;
+    max-width: 100%;
+    overflow-x: clip;
   }
 
   body {
     @apply bg-ink-950 font-sans text-slate-200 antialiased;
+    max-width: 100%;
     background-image:
       radial-gradient(1100px 620px at 48% -12%, rgba(34, 211, 160, 0.15), transparent 72%),
       radial-gradient(900px 520px at 92% -4%, rgba(139, 92, 246, 0.15), transparent 70%),
@@ -40,9 +43,16 @@
   }
 
   @supports not (overflow: clip) {
+    html,
     body {
       overflow-x: hidden;
     }
+  }
+
+  /* The watch page locks the video surface: clicks must never reach the
+     YouTube iframe and scrub the clip by accident. */
+  .video-surface iframe {
+    pointer-events: none !important;
   }
 
   :focus-visible {
@@ -621,7 +631,8 @@
   /* Admin moderation buttons: readable on phones (2-column grid) and inline
      on desktop, with clear colour meaning for destructive vs restorative. */
   .admin-action {
-    @apply inline-flex min-h-[2.25rem] select-none items-center justify-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.035] px-2.5 py-1.5 text-[11px] font-semibold leading-tight text-slate-200 transition duration-150 hover:-translate-y-px hover:border-white/25 hover:bg-white/[0.08] active:translate-y-0 active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-50;
+    @apply inline-flex min-h-[2.4rem] select-none items-center justify-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.035] px-2.5 py-1.5 text-[11px] font-semibold leading-tight text-slate-200 transition duration-150 hover:-translate-y-px hover:border-white/25 hover:bg-white/[0.08] active:translate-y-0 active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-50;
+    box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.045);
   }
 
   .admin-action-danger {
@@ -638,6 +649,18 @@
 
   .admin-action-gold {
     @apply border-gold/25 bg-gold/[0.06] text-gold hover:border-gold/45 hover:bg-gold/[0.12];
+  }
+
+  .admin-action:focus-visible {
+    @apply border-mint-400/60 ring-2 ring-mint-400/20 outline-none;
+  }
+
+  .card-title {
+    letter-spacing: -0.01em;
+  }
+
+  select.input {
+    cursor: pointer;
   }
 
   /* Data chip in admin user rows: label + value, quiet but scannable. */

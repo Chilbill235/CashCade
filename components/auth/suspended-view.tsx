@@ -668,11 +668,16 @@ export function SuspendedView({
 export function SuspendedSignedOut({
   state,
   reason,
+  until,
 }: {
   state?: string | null;
   reason?: string | null;
+  until?: string | null;
 }) {
   const requestedBlock = state === 'blocked';
+  const banned = state === 'banned';
+  const frozen = state === 'frozen';
+  const accountState = banned || frozen;
   const [device, setDevice] = useState<{ id: string; label: string } | null>(null);
   const [checking, setChecking] = useState(false);
   // A device ban drops the session, so this page has no account to read. Ask the
@@ -710,7 +715,11 @@ export function SuspendedSignedOut({
       ? code === 'device_banned'
         ? 'Device block appeal'
         : 'Access block appeal'
-      : 'Support request',
+      : accountState
+        ? banned
+          ? 'Account ban appeal'
+          : 'Account freeze appeal'
+        : 'Support request',
     body: blocked
       ? [
           `Block: ${code}`,
@@ -719,7 +728,16 @@ export function SuspendedSignedOut({
           'What I was doing when this appeared:',
           '',
         ].join('\n')
-      : ['Hi Cashcade team,', '', 'I need help with my account:', ''].join('\n'),
+      : accountState
+        ? [
+            `Account state: ${banned ? 'banned' : 'frozen'}`,
+            `Reason: ${reason || 'not provided'}`,
+            `Until: ${until ? formatDateTime(until) : 'no automatic end date'}`,
+            '',
+            'Why I think this should be reviewed:',
+            '',
+          ].join('\n')
+        : ['Hi Cashcade team,', '', 'I need help with my account:', ''].join('\n'),
   }).toString()}`;
 
   async function recheck() {
@@ -755,15 +773,36 @@ export function SuspendedSignedOut({
             ? 'This browser is not blocked'
             : blocked
               ? copy.title
-              : 'This account is unavailable'}
+              : accountState
+                ? banned
+                  ? 'Your account is banned'
+                  : 'Your account is frozen'
+                : 'This account is unavailable'}
         </h1>
         <p className="mt-2 text-sm leading-relaxed text-slate-400">
           {requestedBlock && live && !live.blocked
             ? 'Whatever blocked this browser earlier is gone. Sign in again to continue — your account and balance are untouched.'
             : blocked
               ? copy.body
-              : 'Sign in to see your account status, or contact support if you think this is a mistake.'}
+              : accountState
+                ? banned
+                  ? 'Sign-in is blocked while this ban is active. Your balance stays on the account, and you can appeal below.'
+                  : 'Sign-in may work, but earning, tracking links and cashouts are paused while this freeze is active.'
+                : 'Sign in to see your account status, or contact support if you think this is a mistake.'}
         </p>
+
+        {accountState && (
+          <div className="mt-4 rounded-2xl border border-white/[0.08] bg-white/[0.025] p-4 text-left">
+            <p className="label">Reason</p>
+            <p className="mt-1 break-words text-sm leading-relaxed text-slate-200">
+              {reason || 'No reason was included with this restriction.'}
+            </p>
+            <p className="mt-2 inline-flex items-center gap-1.5 rounded-full border border-gold/25 bg-gold/[0.08] px-3 py-1 text-[11px] text-gold">
+              <Clock3 className="h-3 w-3" />
+              {until ? `Lifts automatically on ${formatDateTime(until)}` : 'This restriction has no automatic end date.'}
+            </p>
+          </div>
+        )}
 
         {blocked && live?.expiresAt && (
           <p className="mt-2 inline-flex items-center gap-1.5 rounded-full border border-gold/25 bg-gold/[0.08] px-3 py-1 text-[11px] text-gold">
@@ -804,6 +843,10 @@ export function SuspendedSignedOut({
           {blocked ? (
             <a href={appeal} className="btn-ghost justify-center py-2.5">
               <Mail className="h-4 w-4" /> Appeal this block
+            </a>
+          ) : accountState ? (
+            <a href={appeal} className="btn-ghost justify-center py-2.5">
+              <Mail className="h-4 w-4" /> Appeal this {banned ? 'ban' : 'freeze'}
             </a>
           ) : (
             <a href={appeal} className="btn-ghost justify-center py-2.5">

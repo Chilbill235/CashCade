@@ -12,6 +12,7 @@ import {
   BadgeCheck,
   Eye,
   EyeOff,
+  KeyRound,
   Lock,
   Mail,
   ShieldCheck,
@@ -148,6 +149,8 @@ export function AuthForm({
   // otherwise the user only finds out after typing a correct password.
   const [deviceBlock, setDeviceBlock] = useState<{ code: string; expiresAt: string | null } | null>(null);
   const [showPassword, setShowPassword] = useState(false);
+  const [twoFactor, setTwoFactor] = useState(false);
+  const [totp, setTotp] = useState('');
   const [approval, setApproval] = useState<{
     token: string;
     expiresAt: string;
@@ -327,7 +330,7 @@ export function AuthForm({
     const device = getClientDevice();
     const payload =
       mode === 'login'
-        ? { email: form.email, password: form.password, device }
+        ? { email: form.email, password: form.password, ...(totp.trim() ? { totp: totp.trim() } : {}), device }
         : {
             email: form.email,
             password: form.password,
@@ -350,6 +353,22 @@ export function AuthForm({
         setBlockedCode(
           code === 'device_banned' || code === 'ip_banned' || code === 'vpn_blocked' ? code : null,
         );
+        if (code === 'account_banned' || code === 'account_frozen') {
+          const params = new URLSearchParams({
+            state: code === 'account_banned' ? 'banned' : 'frozen',
+          });
+          if (typeof data?.reason === 'string' && data.reason) params.set('reason', data.reason);
+          if (typeof data?.statusUntil === 'string' && data.statusUntil) params.set('until', data.statusUntil);
+          setLoading(false);
+          window.location.assign(`/suspended?${params.toString()}`);
+          return;
+        }
+        if (code === 'totp_required' || code === 'invalid_totp' || data?.twoFactorRequired) {
+          setTwoFactor(true);
+        } else if (code === 'invalid_credentials') {
+          setTwoFactor(false);
+          setTotp('');
+        }
         if (data?.details && typeof data.details === 'object') setFieldErrors(data.details);
         setLoading(false);
         return;
@@ -611,6 +630,32 @@ export function AuthForm({
           </div>
           {fieldErrors.password && <p className="mt-1 text-[11px] text-coral">{fieldErrors.password[0]}</p>}
         </div>
+
+        {!isSignup && twoFactor && (
+          <div>
+            <label className="label" htmlFor="totp">
+              Authenticator code
+            </label>
+            <div className="relative mt-1.5">
+              <KeyRound className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-mint-300" />
+              <input
+                id="totp"
+                className="input input-auth"
+                placeholder="6-digit code or backup code"
+                autoComplete="one-time-code"
+                autoCapitalize="characters"
+                spellCheck={false}
+                value={totp}
+                onChange={(event) => setTotp(event.target.value)}
+                required
+                autoFocus
+              />
+            </div>
+            <p className="mt-1 text-[10px] leading-relaxed text-slate-500">
+              Open your authenticator app for the 6-digit code, or enter one of your backup codes.
+            </p>
+          </div>
+        )}
 
         {isSignup && (
           <div className="grid gap-3 sm:grid-cols-2">

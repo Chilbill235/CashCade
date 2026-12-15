@@ -21,6 +21,7 @@ const schema = z.object({
     'unban_ip',
     'ban_device',
     'unban_device',
+    'reset_2fa',
   ]),
   accountId: z.string().uuid().optional(),
   reason: z.string().trim().max(300).optional(),
@@ -41,7 +42,7 @@ export async function POST(req: Request) {
     await rateLimit(`admin-action:${admin.id}`, 40, 300);
     const body = schema.parse(await readJson(req));
 
-    const needsAccount = ['ban', 'freeze', 'unban', 'unfreeze', 'revoke_sessions', 'credit', 'warn', 'set_role'];
+    const needsAccount = ['ban', 'freeze', 'unban', 'unfreeze', 'revoke_sessions', 'credit', 'warn', 'set_role', 'reset_2fa'];
     if (needsAccount.includes(body.action) && !body.accountId) {
       throw new HttpError(400, 'Pick an account first.', 'account_required');
     }

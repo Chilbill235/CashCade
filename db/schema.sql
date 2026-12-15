@@ -21,6 +21,13 @@ create table if not exists accounts (
   status text not null default 'active',
   risk_score integer not null default 0,
   last_login_at timestamptz,
+  totp_secret text,
+  totp_enabled boolean not null default false,
+  totp_confirmed_at timestamptz,
+  totp_backup_codes jsonb not null default '[]'::jsonb,
+  phone_number text,
+  phone_verified boolean not null default false,
+  phone_verified_at timestamptz,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
@@ -135,6 +142,7 @@ create table if not exists notification_prefs (
   offer_updates boolean not null default true,
   bonus_alerts boolean not null default true,
   marketing boolean not null default false,
+  promo_emails boolean not null default false,
   push_enabled boolean not null default true,
   updated_at timestamptz not null default now()
 );
@@ -216,6 +224,26 @@ create unique index if not exists app_events_dedupe_idx
 -- proof of an install. Browser-reported rows are telemetry and never pay out.
 alter table app_events add column if not exists source text not null default 'client';
 
+-- Optional 2FA/phone columns for older databases (also healed lazily at runtime).
+alter table accounts add column if not exists totp_secret text;
+alter table accounts add column if not exists totp_enabled boolean not null default false;
+alter table accounts add column if not exists totp_confirmed_at timestamptz;
+alter table accounts add column if not exists totp_backup_codes jsonb not null default '[]'::jsonb;
+alter table accounts add column if not exists phone_number text;
+alter table accounts add column if not exists phone_verified boolean not null default false;
+alter table accounts add column if not exists phone_verified_at timestamptz;
+create table if not exists phone_verifications (
+  id bigserial primary key,
+  account_id uuid not null references accounts(id) on delete cascade,
+  phone text not null,
+  code_hash text not null,
+  attempts integer not null default 0,
+  expires_at timestamptz not null,
+  consumed_at timestamptz,
+  created_at timestamptz not null default now()
+);
+create index if not exists phone_verifications_account_idx on phone_verifications (account_id, created_at desc);
+
 create table if not exists audit_log (
   id bigserial primary key,
   account_id uuid references accounts(id) on delete set null,
@@ -239,6 +267,7 @@ alter table notification_prefs add column if not exists login_approval_enabled b
 -- Sponsored breaks are opt-out. Turning them off also switches off the daily
 -- sponsored reward, so the choice is about ads, not about free money.
 alter table notification_prefs add column if not exists sponsored_ads boolean not null default true;
+alter table notification_prefs add column if not exists promo_emails boolean not null default false;
 
 create table if not exists daily_checkins (
   id uuid primary key default gen_random_uuid(),

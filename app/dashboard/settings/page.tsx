@@ -10,11 +10,16 @@ import {
   KeyRound,
   Loader2,
   LogOut,
+  Mail,
   Monitor,
+  Phone,
+  QrCode,
+  RefreshCw,
   Save,
   ShieldAlert,
   ShieldCheck,
   Smartphone,
+  Trash2,
   User,
 } from 'lucide-react';
 import { useLive } from '@/components/live-provider';
@@ -34,6 +39,7 @@ type Prefs = {
   offerUpdates: boolean;
   bonusAlerts: boolean;
   marketing: boolean;
+  promoEmails: boolean;
   pushEnabled: boolean;
   loginApprovalEnabled: boolean;
   sponsoredAds: boolean;
@@ -59,6 +65,35 @@ type PendingApproval = {
   ip: string | null;
   createdAt: string;
   expiresAt: string;
+};
+
+type SecurityOverview = {
+  totpEnabled: boolean;
+  totpPending: boolean;
+  totpConfirmedAt: string | null;
+  backupCodesRemaining: number;
+  phoneNumber: string | null;
+  phoneVerified: boolean;
+  phoneVerifiedAt: string | null;
+};
+
+type EmailConfig = {
+  configured: boolean;
+  provider: string;
+  fromEmail: string;
+  fromName: string;
+  missing: string[];
+  dailyLimit: number;
+  docsUrl: string;
+};
+
+type SmsConfig = {
+  provider: string;
+  configured: boolean;
+  mode: string;
+  limited: boolean;
+  from: string | null;
+  note: string;
 };
 
 const TABS: Array<{ id: Tab; label: string; icon: typeof User }> = [
@@ -120,6 +155,18 @@ export default function SettingsPage() {
   const [soundsOn, setSoundsOn] = useState(true);
   const [copied, setCopied] = useState(false);
   const [origin, setOrigin] = useState('');
+  const [emailConfig, setEmailConfig] = useState<EmailConfig | null>(null);
+  const [securityOverview, setSecurityOverview] = useState<SecurityOverview | null>(null);
+  const [smsConfig, setSmsConfig] = useState<SmsConfig | null>(null);
+  const [totpSetup, setTotpSetup] = useState<{ secret: string; otpauthUri: string; qrDataUrl: string } | null>(null);
+  const [totpCode, setTotpCode] = useState('');
+  const [totpBusy, setTotpBusy] = useState<string | null>(null);
+  const [backupCodes, setBackupCodes] = useState<string[]>([]);
+  const [disableCode, setDisableCode] = useState('');
+  const [phoneInput, setPhoneInput] = useState('');
+  const [phoneCode, setPhoneCode] = useState('');
+  const [phoneBusy, setPhoneBusy] = useState<string | null>(null);
+  const [phoneSent, setPhoneSent] = useState<{ phone: string; message?: string; mode?: string } | null>(null);
 
   useEffect(() => {
     setOrigin(window.location.origin);
@@ -139,6 +186,7 @@ export default function SettingsPage() {
       .then((data) => {
         if (!active || !data) return;
         setPrefs(data.prefs);
+        setEmailConfig(data.email ?? null);
         setTimezone(data.prefs.timezone ?? 'UTC');
         setAccount({ username: data.account.username, country: data.account.country ?? '' });
       })
@@ -162,6 +210,184 @@ export default function SettingsPage() {
     window.addEventListener('cashcade:prefs-changed', reload);
     return () => window.removeEventListener('cashcade:prefs-changed', reload);
   }, []);
+
+  async function refreshSecurity() {
+    const response = await fetch('/api/security', { cache: 'no-store' }).catch(() => null);
+    if (!response?.ok) return;
+    const data = await response.json().catch(() => null);
+    if (data) {
+      setSecurityOverview(data.security ?? null);
+      setSmsConfig(data.sms ?? null);
+    }
+  }
+
+  async function startTotpSetup() {
+    setTotpBusy('setup');
+    try {
+      const response = await fetch('/api/security/totp/setup', { method: 'POST' });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        toast(data?.error ?? 'Could not start authenticator setup.', 'error');
+        return;
+      }
+      setTotpSetup(data);
+      setTotpCode('');
+      setBackupCodes([]);
+      await refreshSecurity();
+    } finally {
+      setTotpBusy(null);
+    }
+  }
+
+  async function confirmTotp() {
+    if (!/^\d{6}$/.test(totpCode.trim())) {
+      toast('Enter the 6-digit code from your authenticator app.', 'error');
+      return;
+    }
+    setTotpBusy('verify');
+    try {
+      const response = await fetch('/api/security/totp/verify', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ code: totpCode.trim() }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        toast(data?.error ?? 'That code was not accepted.', 'error');
+        return;
+      }
+      setBackupCodes(data.backupCodes ?? []);
+      setTotpSetup(null);
+      setTotpCode('');
+      toast('Authenticator 2FA is on. Save your backup codes now.', 'success', '2FA enabled');
+      await refreshSecurity();
+    } finally {
+      setTotpBusy(null);
+    }
+  }
+
+  async function disableTotp() {
+    if (!disableCode.trim()) {
+      toast('Enter a current authenticator code or backup code first.', 'error');
+      return;
+    }
+    setTotpBusy('disable');
+    try {
+      const response = await fetch('/api/security/totp/disable', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ code: disableCode.trim() }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        toast(data?.error ?? 'Could not disable 2FA.', 'error');
+        return;
+      }
+      setDisableCode('');
+      setBackupCodes([]);
+      toast('Authenticator 2FA turned off.', 'success');
+      await refreshSecurity();
+    } finally {
+      setTotpBusy(null);
+    }
+  }
+
+  async function regenerateBackupCodes() {
+    if (!/^\d{6}$/.test(disableCode.trim())) {
+      toast('Enter a current 6-digit authenticator code to generate new backup codes.', 'error');
+      return;
+    }
+    setTotpBusy('backup');
+    try {
+      const response = await fetch('/api/security/totp/backup-codes', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ code: disableCode.trim() }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        toast(data?.error ?? 'Could not generate backup codes.', 'error');
+        return;
+      }
+      setBackupCodes(data.backupCodes ?? []);
+      setDisableCode('');
+      toast('New backup codes generated. Old codes no longer work.', 'success');
+      await refreshSecurity();
+    } finally {
+      setTotpBusy(null);
+    }
+  }
+
+  async function sendPhoneCode() {
+    setPhoneBusy('send');
+    try {
+      const response = await fetch('/api/security/phone/send', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ phone: phoneInput }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        toast(data?.error ?? 'Could not send the SMS code.', 'error');
+        return;
+      }
+      setPhoneSent({ phone: data.phone ?? phoneInput, message: data.message, mode: data.mode });
+      setPhoneCode('');
+      toast(data.message ?? 'Verification code sent.', 'success', 'SMS sent');
+    } finally {
+      setPhoneBusy(null);
+    }
+  }
+
+  async function verifyPhoneCode() {
+    if (!/^\d{6}$/.test(phoneCode.trim())) {
+      toast('Enter the 6-digit code from the SMS.', 'error');
+      return;
+    }
+    setPhoneBusy('verify');
+    try {
+      const response = await fetch('/api/security/phone/verify', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ phone: phoneSent?.phone ?? phoneInput, code: phoneCode.trim() }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        toast(data?.error ?? 'Could not verify that code.', 'error');
+        return;
+      }
+      setPhoneInput('');
+      setPhoneCode('');
+      setPhoneSent(null);
+      toast('Phone number verified and linked to your account.', 'success', 'Phone verified');
+      await refreshSecurity();
+    } finally {
+      setPhoneBusy(null);
+    }
+  }
+
+  async function removePhone() {
+    setPhoneBusy('remove');
+    try {
+      const response = await fetch('/api/security/phone', { method: 'DELETE' });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        toast(data?.error ?? 'Could not remove the phone number.', 'error');
+        return;
+      }
+      setPhoneInput('');
+      setPhoneSent(null);
+      toast('Phone number removed.', 'success');
+      await refreshSecurity();
+    } finally {
+      setPhoneBusy(null);
+    }
+  }
+
+  useEffect(() => {
+    if (tab !== 'security') return;
+    void refreshSecurity();
+  }, [tab]);
 
   useEffect(() => {
     // The security tab shows the same device list as the sessions tab.
@@ -478,8 +704,14 @@ export default function SettingsPage() {
                 <Toggle
                   checked={prefs.marketing}
                   onChange={(value) => void updatePref('marketing', value)}
-                  label="Promotions"
-                  description="New offer launches and seasonal multipliers."
+                  label="In-app promotions"
+                  description="New offer launches and seasonal multipliers inside Cashcade."
+                />
+                <Toggle
+                  checked={prefs.promoEmails}
+                  onChange={(value) => void updatePref('promoEmails', value)}
+                  label="Promotional emails"
+                  description={`Send offers, bonuses and site news to ${snapshot.account.email}. You can opt out at any time; account, payout and security emails are separate.`}
                 />
                 <Toggle
                   checked={prefs.pushEnabled}
@@ -590,6 +822,33 @@ export default function SettingsPage() {
           </div>
 
           <div className="space-y-4">
+            <div className="card p-5">
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex items-center gap-2">
+                  <span className="grid h-9 w-9 place-items-center rounded-xl bg-mint-400/10 text-mint-300">
+                    <Mail className="h-4 w-4" />
+                  </span>
+                  <div>
+                    <p className="text-sm font-semibold text-white">Promo emails</p>
+                    <p className="text-[11px] text-slate-500">{snapshot.account.email}</p>
+                  </div>
+                </div>
+                <Badge tone={emailConfig?.configured ? 'mint' : 'gold'}>
+                  {emailConfig?.configured ? 'Brevo ready' : 'Setup needed'}
+                </Badge>
+              </div>
+              <p className="mt-3 text-[11px] leading-relaxed text-slate-500">
+                {emailConfig?.configured
+                  ? `Promo emails are sent through Brevo from ${emailConfig.fromEmail} (free plan: ${emailConfig.dailyLimit} emails per day).`
+                  : 'The site owner has not added a Brevo API key yet. Your preference is saved and will apply when email is connected.'}
+              </p>
+              <div className="mt-3 flex flex-wrap gap-1.5">
+                <span className="pill border-mint-400/20 bg-mint-400/[0.07] text-mint-300">
+                  {prefs?.promoEmails ? 'Promo emails on' : 'Promo emails off'}
+                </span>
+                {!prefs && <span className="pill border-white/10 bg-white/[0.04] text-slate-400">Loading…</span>}
+              </div>
+            </div>
             <PushToggle configured={snapshot.providers.push} />
             <div className="card p-5">
               <p className="text-sm font-semibold text-white">Device subscriptions</p>
@@ -701,6 +960,338 @@ export default function SettingsPage() {
           >
             Full security history →
           </Link>
+        </div>
+
+        <div className="grid gap-3 sm:grid-cols-3">
+          <div className="card flex items-start gap-3 p-4">
+            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-mint-400/10 text-mint-300">
+              <Mail className="h-4 w-4" />
+            </span>
+            <div className="min-w-0">
+              <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-slate-600">Email &amp; password</p>
+              <p className="mt-1 truncate text-xs font-semibold text-white">{snapshot.account.email}</p>
+              <p className="mt-0.5 text-[10px] text-slate-500">
+                {snapshot.account.passwordSet ? 'Password sign-in enabled' : 'Google sign-in only'}
+              </p>
+            </div>
+          </div>
+          <div className="card flex items-start gap-3 p-4">
+            <span className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl ${securityOverview?.totpEnabled ? 'bg-mint-400/10 text-mint-300' : 'bg-white/[0.04] text-slate-500'}`}>
+              <ShieldCheck className="h-4 w-4" />
+            </span>
+            <div className="min-w-0">
+              <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-slate-600">Authenticator app</p>
+              <p className="mt-1 text-xs font-semibold text-white">{securityOverview?.totpEnabled ? 'Protected' : 'Not set up'}</p>
+              <p className="mt-0.5 text-[10px] text-slate-500">
+                {securityOverview?.totpEnabled ? `${securityOverview.backupCodesRemaining} backup codes left` : 'Add a 6-digit code at sign-in'}
+              </p>
+            </div>
+          </div>
+          <div className="card flex items-start gap-3 p-4">
+            <span className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl ${securityOverview?.phoneVerified ? 'bg-sky-400/10 text-sky-300' : 'bg-white/[0.04] text-slate-500'}`}>
+              <Phone className="h-4 w-4" />
+            </span>
+            <div className="min-w-0">
+              <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-slate-600">Phone number</p>
+              <p className="mt-1 truncate text-xs font-semibold text-white">
+                {securityOverview?.phoneVerified ? securityOverview.phoneNumber : 'Not verified'}
+              </p>
+              <p className="mt-0.5 text-[10px] text-slate-500">
+                {securityOverview?.phoneVerified ? 'Security alerts and recovery' : 'Verify with an SMS code'}
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <div className="grid gap-4 lg:grid-cols-2">
+          <div className="card overflow-hidden">
+            <div className="flex items-center justify-between gap-3 border-b border-white/[0.06] px-4 py-3.5">
+              <div className="flex items-center gap-2">
+                <span className="grid h-9 w-9 place-items-center rounded-xl bg-mint-400/10 text-mint-300">
+                  <QrCode className="h-4 w-4" />
+                </span>
+                <div>
+                  <p className="text-sm font-semibold text-white">Authenticator app</p>
+                  <p className="text-[10px] text-slate-500">Google Authenticator, Authy, 1Password, Bitwarden</p>
+                </div>
+              </div>
+              <Badge tone={securityOverview?.totpEnabled ? 'mint' : securityOverview?.totpPending ? 'gold' : 'slate'}>
+                {securityOverview?.totpEnabled ? 'on' : securityOverview?.totpPending ? 'pending' : 'off'}
+              </Badge>
+            </div>
+            <div className="p-4">
+              {!securityOverview ? (
+                <div className="flex items-center gap-2 text-xs text-slate-500">
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" /> Loading…
+                </div>
+              ) : securityOverview.totpEnabled ? (
+                <div className="space-y-3">
+                  <p className="text-[11px] leading-relaxed text-slate-400">
+                    2FA is active. Each sign-in asks for a 6-digit code from your authenticator app or a single-use backup code.
+                  </p>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div className="rounded-xl border border-white/[0.06] bg-white/[0.02] px-3 py-2.5">
+                      <p className="label">Enabled</p>
+                      <p className="mt-1 text-[11px] font-medium text-slate-200">
+                        {securityOverview.totpConfirmedAt ? formatDateTime(securityOverview.totpConfirmedAt) : 'Active'}
+                      </p>
+                    </div>
+                    <div className="rounded-xl border border-white/[0.06] bg-white/[0.02] px-3 py-2.5">
+                      <p className="label">Backup codes</p>
+                      <p className="num mt-1 text-sm font-semibold text-white">{securityOverview.backupCodesRemaining}</p>
+                    </div>
+                  </div>
+                  <div>
+                    <label className="label" htmlFor="totp-disable-code">
+                      Current authenticator code
+                    </label>
+                    <input
+                      id="totp-disable-code"
+                      className="input mt-1.5 font-mono tracking-[0.16em]"
+                      placeholder="123456 or backup code"
+                      autoComplete="one-time-code"
+                      value={disableCode}
+                      onChange={(event) => setDisableCode(event.target.value)}
+                    />
+                    <p className="mt-1 text-[10px] leading-relaxed text-slate-500">
+                      Use a current code to regenerate backup codes, or a current/backup code to turn 2FA off.
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() => void regenerateBackupCodes()}
+                      disabled={Boolean(totpBusy)}
+                      className="btn-ghost btn-sm"
+                    >
+                      {totpBusy === 'backup' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
+                      New backup codes
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void disableTotp()}
+                      disabled={Boolean(totpBusy)}
+                      className="btn-ghost btn-sm border-coral/30 text-coral"
+                    >
+                      {totpBusy === 'disable' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <ShieldAlert className="h-3.5 w-3.5" />}
+                      Disable 2FA
+                    </button>
+                  </div>
+                </div>
+              ) : totpSetup ? (
+                <div className="space-y-3">
+                  <div className="flex flex-col items-center gap-3 rounded-2xl border border-white/[0.07] bg-white/[0.02] p-4 sm:flex-row sm:items-start">
+                    <img
+                      src={totpSetup.qrDataUrl}
+                      alt="Authenticator QR code"
+                      className="h-40 w-40 shrink-0 rounded-2xl border border-white/10 bg-white p-2"
+                    />
+                    <div className="min-w-0 flex-1 space-y-2">
+                      <p className="text-xs font-semibold text-white">Scan this QR code</p>
+                      <p className="text-[11px] leading-relaxed text-slate-500">
+                        Open your authenticator app and scan the code. Then enter the 6-digit code it shows.
+                      </p>
+                      <CopyField label="Manual setup key" value={totpSetup.secret} hint="Use this if the camera cannot scan the QR code." />
+                    </div>
+                  </div>
+                  <div>
+                    <label className="label" htmlFor="totp-enable-code">
+                      6-digit code from the app
+                    </label>
+                    <div className="mt-1.5 flex gap-2">
+                      <input
+                        id="totp-enable-code"
+                        className="input font-mono tracking-[0.2em]"
+                        placeholder="000000"
+                        inputMode="numeric"
+                        maxLength={6}
+                        autoComplete="one-time-code"
+                        value={totpCode}
+                        onChange={(event) => setTotpCode(event.target.value.replace(/[^0-9]/g, '').slice(0, 6))}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => void confirmTotp()}
+                        disabled={Boolean(totpBusy) || totpCode.length !== 6}
+                        className="btn-primary btn-sm shrink-0"
+                      >
+                        {totpBusy === 'verify' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />}
+                        Enable 2FA
+                      </button>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setTotpSetup(null);
+                      setTotpCode('');
+                      void refreshSecurity();
+                    }}
+                    className="text-[11px] text-slate-500 hover:text-slate-300"
+                  >
+                    Cancel setup
+                  </button>
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  <p className="text-[11px] leading-relaxed text-slate-400">
+                    Add an authenticator app code as a second factor at sign-in. Your password alone will not be enough.
+                  </p>
+                  <button type="button" onClick={() => void startTotpSetup()} disabled={Boolean(totpBusy)} className="btn-primary btn-sm">
+                    {totpBusy === 'setup' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <QrCode className="h-3.5 w-3.5" />}
+                    Set up authenticator
+                  </button>
+                </div>
+              )}
+
+              {backupCodes.length > 0 && (
+                <div className="mt-4 rounded-2xl border border-gold/25 bg-gold/[0.06] p-3.5">
+                  <p className="flex items-center gap-1.5 text-xs font-semibold text-gold">
+                    <KeyRound className="h-3.5 w-3.5" /> Save these backup codes now
+                  </p>
+                  <p className="mt-1 text-[10px] leading-relaxed text-slate-400">
+                    Each code works once if you lose your authenticator app. They are shown only now.
+                  </p>
+                  <div className="mt-2.5 grid grid-cols-2 gap-1.5">
+                    {backupCodes.map((code) => (
+                      <code key={code} className="rounded-lg border border-white/[0.08] bg-ink-950/60 px-2 py-1.5 text-center font-mono text-[11px] text-slate-200">
+                        {code}
+                      </code>
+                    ))}
+                  </div>
+                  <div className="mt-2.5">
+                    <CopyField value={backupCodes.join(' ')} hint="Copies all backup codes." />
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setBackupCodes([])}
+                    className="mt-2 text-[10px] font-medium text-gold/80 hover:text-gold"
+                  >
+                    I saved these codes
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+
+          <div className="card overflow-hidden">
+            <div className="flex items-center justify-between gap-3 border-b border-white/[0.06] px-4 py-3.5">
+              <div className="flex items-center gap-2">
+                <span className="grid h-9 w-9 place-items-center rounded-xl bg-sky-400/10 text-sky-300">
+                  <Phone className="h-4 w-4" />
+                </span>
+                <div>
+                  <p className="text-sm font-semibold text-white">Phone number</p>
+                  <p className="text-[10px] text-slate-500">SMS verification with a one-time code</p>
+                </div>
+              </div>
+              <Badge tone={securityOverview?.phoneVerified ? 'mint' : 'slate'}>
+                {securityOverview?.phoneVerified ? 'verified' : 'not verified'}
+              </Badge>
+            </div>
+            <div className="p-4">
+              {securityOverview?.phoneVerified ? (
+                <div className="space-y-3">
+                  <div className="rounded-2xl border border-mint-400/20 bg-mint-400/[0.05] p-3.5">
+                    <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-mint-300/80">Verified number</p>
+                    <p className="num mt-1 text-lg font-semibold text-white">{securityOverview.phoneNumber}</p>
+                    <p className="mt-1 text-[10px] text-slate-500">
+                      Verified {securityOverview.phoneVerifiedAt ? formatDateTime(securityOverview.phoneVerifiedAt) : 'recently'}. Used for
+                      security alerts and account recovery.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => void removePhone()}
+                    disabled={Boolean(phoneBusy)}
+                    className="btn-ghost btn-sm border-coral/30 text-coral"
+                  >
+                    {phoneBusy === 'remove' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />}
+                    Remove number
+                  </button>
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  <p className="text-[11px] leading-relaxed text-slate-400">
+                    Verify a mobile number to get security alerts and recover your account. We send a 6-digit code by SMS.
+                  </p>
+                  <div>
+                    <label className="label" htmlFor="phone-number">
+                      Phone number
+                    </label>
+                    <div className="mt-1.5 flex gap-2">
+                      <input
+                        id="phone-number"
+                        type="tel"
+                        className="input font-mono"
+                        placeholder="+15551234567"
+                        autoComplete="tel"
+                        value={phoneInput}
+                        onChange={(event) => setPhoneInput(event.target.value)}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => void sendPhoneCode()}
+                        disabled={Boolean(phoneBusy) || phoneInput.trim().length < 6}
+                        className="btn-primary btn-sm shrink-0"
+                      >
+                        {phoneBusy === 'send' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Phone className="h-3.5 w-3.5" />}
+                        Send code
+                      </button>
+                    </div>
+                    <p className="mt-1 text-[10px] text-slate-600">Include the country code, for example +1 for the US.</p>
+                  </div>
+
+                  {phoneSent && (
+                    <div className="rounded-2xl border border-mint-400/20 bg-mint-400/[0.04] p-3.5">
+                      <p className="text-xs font-semibold text-white">Enter the code sent to {phoneSent.phone}</p>
+                      {phoneSent.message && <p className="mt-1 text-[10px] leading-relaxed text-slate-500">{phoneSent.message}</p>}
+                      <div className="mt-2 flex gap-2">
+                        <input
+                          className="input font-mono tracking-[0.24em]"
+                          placeholder="000000"
+                          inputMode="numeric"
+                          maxLength={6}
+                          autoComplete="one-time-code"
+                          value={phoneCode}
+                          onChange={(event) => setPhoneCode(event.target.value.replace(/[^0-9]/g, '').slice(0, 6))}
+                        />
+                        <button
+                          type="button"
+                          onClick={() => void verifyPhoneCode()}
+                          disabled={Boolean(phoneBusy) || phoneCode.length !== 6}
+                          className="btn-primary btn-sm shrink-0"
+                        >
+                          {phoneBusy === 'verify' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />}
+                          Verify
+                        </button>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => void sendPhoneCode()}
+                        disabled={Boolean(phoneBusy)}
+                        className="mt-2 text-[10px] font-medium text-mint-300 hover:underline"
+                      >
+                        Resend code
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              <div className="mt-4 rounded-xl border border-white/[0.06] bg-white/[0.02] px-3 py-2.5">
+                <p className="flex flex-wrap items-center gap-1.5 text-[10px] font-semibold text-slate-300">
+                  SMS provider
+                  <span className="pill border-white/10 bg-white/[0.04] text-[9px] text-slate-400">
+                    {smsConfig ? `${smsConfig.provider} · ${smsConfig.mode === 'free-test' ? 'free test' : 'live'}` : 'checking…'}
+                  </span>
+                </p>
+                <p className="mt-1 text-[10px] leading-relaxed text-slate-600">
+                  {smsConfig?.note ?? 'The server chooses the configured SMS provider automatically.'}
+                </p>
+              </div>
+            </div>
+          </div>
         </div>
 
         <div className="grid gap-4 grid-cols-1 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">

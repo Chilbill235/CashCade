@@ -80,6 +80,7 @@ export function VideoWatch({
   const mountRef = useRef<HTMLDivElement | null>(null);
   const playerRef = useRef<YTPlayer | null>(null);
   const beatingRef = useRef(false);
+  const pendingBeatRef = useRef<boolean | null>(null);
   const lastPositionRef = useRef(0);
   const lastBeatAtRef = useRef(Date.now());
   const lastResetAtRef = useRef(0);
@@ -89,6 +90,10 @@ export function VideoWatch({
   // over-count buffering and stalls).
   const anchorRef = useRef({ watched: initialWatched, position: 0 });
   const serverWatchedRef = useRef(initialWatched);
+  // Smooth display refs. The shown value only ever moves forward while the
+  // clip is playing; only a server-confirmed reset puts it back to zero.
+  const displayWatchedRef = useRef(initialWatched);
+  const lastDisplayedRef = useRef(initialWatched);
   const activeQuestionRef = useRef<Checkpoint | null>(null);
   const resultRef = useRef<Result | null>(null);
   const endedRef = useRef(false);
@@ -102,8 +107,8 @@ export function VideoWatch({
 
   const [playerReady, setPlayerReady] = useState(false);
   const [playerError, setPlayerError] = useState(false);
+  const [buffering, setBuffering] = useState(false);
   const [playing, setPlaying] = useState(false);
-  const [watched, setWatched] = useState(initialWatched);
   const [displayWatched, setDisplayWatched] = useState(initialWatched);
   const [required, setRequired] = useState(requiredSeconds);
   const [verifying, setVerifying] = useState(false);
@@ -132,8 +137,9 @@ export function VideoWatch({
     lastBeatAtRef.current = Date.now();
     anchorRef.current = { watched: 0, position: 0 };
     serverWatchedRef.current = 0;
+    displayWatchedRef.current = 0;
+    lastDisplayedRef.current = 0;
     currentPositionRef.current = 0;
-    setWatched(0);
     setDisplayWatched(0);
     setWarning(message);
     setNotice(null);
@@ -151,11 +157,31 @@ export function VideoWatch({
       if (!progress) return;
       const nextWatched = Number(progress.watchedSeconds ?? 0);
       serverWatchedRef.current = nextWatched;
-      setWatched(nextWatched);
-      setRequired(Number(progress.requiredSeconds ?? requiredSeconds));
-      if (typeof progress.payoutCents === 'number') setLivePayoutCents(progress.payoutCents);
+      const nextRequired = Number(progress.requiredSeconds ?? requiredSeconds);
+      setRequired((prev) => (prev === nextRequired ? prev : nextRequired));
+      if (typeof progress.payoutCents === 'number') {
+        const nextPayout = progress.payoutCents;
+        setLivePayoutCents((prev) => (prev === nextPayout ? prev : nextPayout));
+      }
       if (progress.quiz?.answers && typeof progress.quiz.answers === 'object') {
-        setAnswers((prev) => ({ ...prev, ...(progress.quiz.answers as Record<string, StoredAnswer>) }));
+        const incoming = progress.quiz.answers as Record<string, StoredAnswer>;
+        setAnswers((prev) => {
+          let changed = false;
+          const next = { ...prev };
+          for (const [id, entry] of Object.entries(incoming)) {
+            const current = prev[id];
+            if (
+              !current ||
+              current.option !== entry.option ||
+              current.correct !== entry.correct ||
+              current.answeredAt !== entry.answeredAt
+            ) {
+              next[id] = entry;
+              changed = true;
+            }
+          }
+          return changed ? next : prev;
+        });
       }
       const pos = Number(playerRef.current?.getCurrentTime?.() ?? currentPositionRef.current ?? 0);
       currentPositionRef.current = pos;
@@ -191,7 +217,14 @@ export function VideoWatch({
 
   const heartbeat = useCallback(
     async (isPlaying: boolean) => {
-      if (beatingRef.current || resultRef.current || activeQuestionRef.current) return;
+      if (resultRef.current || activeQuestionRef.current) return;
+      // A pause/replay event can fire while the previous beat is still in
+      // flight. Queue the newest state instead of dropping it, so the server
+      // always gets the final play/pause state.
+      if (beatingRef.current) {
+        pendingBeatRef.current = isPlaying;
+        return;
+      }
       beatingRef.current = true;
       try {
         let position = Number(playerRef.current?.getCurrentTime?.() ?? currentPositionRef.current ?? 0);
@@ -199,7 +232,7 @@ export function VideoWatch({
         const secondsSinceBeat = Math.max(0, (Date.now() - lastBeatAtRef.current) / 1000);
         // Generous window for slow mobile networks; the server still has the
         // final say and caps every beat to real elapsed time.
-        const expectedMax = Math.max(7, secondsSinceBeat + 5);
+        const expectedMax = Math.max(8, secondsSinceBeat + 6);
         const replay = replayPendingRef.current;
         const resume = resumePendingRef.current;
         const jumped = !replay && !resume && (position - previous > expectedMax || position - previous < -1.5);
@@ -207,14 +240,12 @@ export function VideoWatch({
         if (jumped) {
           restartPlayer('Seek detected — the video restarted and the live timer went back to 0.');
           position = 0;
-        } else {
-          lastPositionRef.current = position;
+          lastPositionRef.current = 0;
         }
-        if (replay) replayPendingRef.current = false;
-        if (resume) resumePendingRef.current = false;
         currentPositionRef.current = position;
-        lastBeatAtRef.current = Date.now();
-
+        // lastBeatAtRef is advanced only after the server accepts a beat. If a
+        // request fails, the next successful position delta still counts the
+        // outage instead of looking like a seek and resetting the clock.
         const response = await fetch(`/api/watch/${token}`, {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
@@ -231,6 +262,9 @@ export function VideoWatch({
         }
 
         setError(null);
+        if (replay) replayPendingRef.current = false;
+        if (resume) resumePendingRef.current = false;
+        lastPositionRef.current = position;
         applyProgress(data.progress);
 
         if (data.result) {
@@ -247,6 +281,11 @@ export function VideoWatch({
         setError('Network error — the live watch clock is paused until you reconnect.');
       } finally {
         beatingRef.current = false;
+        const next = pendingBeatRef.current;
+        pendingBeatRef.current = null;
+        if (next !== null && !resultRef.current && !activeQuestionRef.current) {
+          void heartbeatRef.current(next);
+        }
       }
     },
     [token, applyProgress, restartPlayer],
@@ -272,7 +311,10 @@ export function VideoWatch({
           rel: 0,
           modestbranding: 1,
           playsinline: 1,
-          controls: 1,
+          controls: 0,
+          disablekb: 1,
+          fs: 0,
+          iv_load_policy: 3,
           origin: window.location.origin,
         },
         events: {
@@ -303,6 +345,7 @@ export function VideoWatch({
           },
           onStateChange: (event: { data: number }) => {
             if (event.data === 1) {
+              setBuffering(false);
               if (activeQuestionRef.current) {
                 playerRef.current?.pauseVideo?.();
                 return;
@@ -316,8 +359,6 @@ export function VideoWatch({
                 wasPausedRef.current = false;
                 lastPositionRef.current = pos;
               } else if (wasPausedRef.current) {
-                // Resuming keeps the server's previous position anchor so a
-                // scrub while paused is caught and reset by the next beat.
                 wasPausedRef.current = false;
                 resumePendingRef.current = true;
               } else {
@@ -329,20 +370,30 @@ export function VideoWatch({
               currentPositionRef.current = pos;
               anchorRef.current = { watched: serverWatchedRef.current, position: pos };
               void heartbeatRef.current(true);
-            } else {
+            } else if (event.data === 3) {
+              // Buffering is not a pause. The player position stops moving, so
+              // the timer waits naturally while heartbeats keep the session
+              // alive. Treating it as paused used to flicker the UI and drop
+              // beats in the middle of playback.
+              setBuffering(true);
+            } else if (event.data === 2) {
+              setBuffering(false);
+              wasPausedRef.current = true;
               setPlaying(false);
-              if (event.data === 2) {
-                wasPausedRef.current = true;
-                if (!activeQuestionRef.current && !resultRef.current) {
-                  setNotice('Paused — the live clock is frozen until you press play again.');
-                  void heartbeatRef.current(false);
-                }
-              } else if (event.data === 0) {
-                endedRef.current = true;
-                wasPausedRef.current = false;
-                if (!resultRef.current) setNotice('Video ended. Press play to replay and keep watching.');
+              if (!activeQuestionRef.current && !resultRef.current) {
+                setNotice('Paused — the live clock is frozen until you press play again.');
                 void heartbeatRef.current(false);
               }
+            } else if (event.data === 0) {
+              setBuffering(false);
+              endedRef.current = true;
+              wasPausedRef.current = false;
+              setPlaying(false);
+              if (!resultRef.current) setNotice('Video ended. Press play to replay and keep watching.');
+              void heartbeatRef.current(false);
+            } else {
+              setBuffering(false);
+              setPlaying(false);
             }
           },
         },
@@ -391,14 +442,20 @@ export function VideoWatch({
     const tick = () => {
       const current = Number(playerRef.current?.getCurrentTime?.() ?? currentPositionRef.current ?? 0);
       currentPositionRef.current = current;
-      if (!playing || activeQuestionRef.current) {
-        setDisplayWatched(Math.min(required, serverWatchedRef.current));
-        return;
-      }
+      if (!playing || activeQuestionRef.current) return;
       const anchor = anchorRef.current;
       const delta = Math.max(0, current - anchor.position);
       const estimate = Math.min(required, Math.max(serverWatchedRef.current, anchor.watched + delta));
-      setDisplayWatched(estimate);
+      // Keep the face value monotonic while the video plays: a heartbeat that
+      // arrives a fraction late can no longer pull the timer back a whole step.
+      if (estimate > displayWatchedRef.current) {
+        displayWatchedRef.current = estimate;
+        const rounded = Math.round(Math.min(required, estimate) * 10) / 10;
+        if (rounded !== lastDisplayedRef.current) {
+          lastDisplayedRef.current = rounded;
+          setDisplayWatched(rounded);
+        }
+      }
     };
     tick();
     const timer = setInterval(tick, 100);
@@ -519,6 +576,24 @@ export function VideoWatch({
     }
   }
 
+  const togglePlayback = useCallback(() => {
+    if (!playerReady || activeQuestionRef.current || resultRef.current) return;
+    if (playing) {
+      playerRef.current?.pauseVideo?.();
+      return;
+    }
+    const pos = Number(playerRef.current?.getCurrentTime?.() ?? currentPositionRef.current ?? 0);
+    lastPositionRef.current = pos;
+    lastBeatAtRef.current = Date.now();
+    currentPositionRef.current = pos;
+    anchorRef.current = { watched: serverWatchedRef.current, position: pos };
+    try {
+      playerRef.current?.playVideo?.();
+    } catch {
+      /* player not ready */
+    }
+  }, [playing, playerReady]);
+
   const percent = Math.min(100, Math.round((displayWatched / Math.max(1, required)) * 100));
   const answeredCount = Object.keys(answers).length;
   const correctCount = Object.values(answers).filter((entry) => entry.correct).length;
@@ -580,11 +655,17 @@ export function VideoWatch({
           </div>
         </div>
 
-        <div className="relative aspect-video bg-ink-950">
-          <div ref={mountRef} className="h-full w-full" />
+        <div
+          className="relative aspect-video select-none overflow-hidden bg-ink-950"
+          onContextMenu={(event) => event.preventDefault()}
+        >
+          <div ref={mountRef} className="video-surface pointer-events-none h-full w-full [&_iframe]:pointer-events-none" />
+          {/* Click shield: the whole video box ignores clicks/taps so a stray tap
+              can never pause, rewind, scrub or open YouTube controls. */}
+          <div className="absolute inset-0 z-[2] cursor-default" aria-hidden="true" />
 
           {(!playerReady || playerError) && !activeQuestion && (
-            <div className="absolute inset-0 grid place-items-center bg-ink-950 px-5 text-center">
+            <div className="absolute inset-0 z-20 grid place-items-center bg-ink-950 px-5 text-center">
               {playerError ? (
                 <div>
                   <p className="text-xs font-medium text-white">This clip will not play here</p>
@@ -612,7 +693,7 @@ export function VideoWatch({
           {/* Mid-video checkpoint: covers the player, pauses playback and locks
               the first choice so the answer is graded once on the server. */}
           {activeQuestion && (
-            <div className="absolute inset-0 z-10 flex items-center justify-center bg-ink-950/90 p-3 backdrop-blur-md sm:p-5">
+            <div className="absolute inset-0 z-30 flex items-center justify-center bg-ink-950/90 p-3 backdrop-blur-md sm:p-5">
               <div className="max-h-full w-full max-w-md overflow-y-auto rounded-2xl border border-plum-500/30 bg-ink-900/95 p-3.5 shadow-[0_24px_60px_-24px_rgba(0,0,0,0.95)] sm:p-4">
                 <div className="flex items-center justify-between gap-2">
                   <span className="inline-flex items-center gap-1.5 rounded-full border border-plum-500/30 bg-plum-500/15 px-2.5 py-1 text-[9px] font-bold uppercase tracking-[0.16em] text-plum-200">
@@ -677,8 +758,30 @@ export function VideoWatch({
             </div>
           )}
 
+          {playerReady && !playerError && !activeQuestion && !result && !playing && (
+            <button
+              type="button"
+              onClick={togglePlayback}
+              aria-label="Play video"
+              className="absolute left-1/2 top-1/2 z-20 grid h-16 w-16 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border border-mint-400/45 bg-ink-950/85 text-mint-300 shadow-[0_0_44px_-8px_rgba(78,242,192,0.7)] backdrop-blur-sm transition hover:scale-105 hover:bg-ink-900 active:scale-95"
+            >
+              <PlayCircle className="h-9 w-9" />
+            </button>
+          )}
+
+          {playerReady && !playerError && !activeQuestion && !result && playing && (
+            <button
+              type="button"
+              onClick={togglePlayback}
+              aria-label="Pause video"
+              className="absolute bottom-3 right-3 z-20 inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-ink-950/85 px-3 py-1.5 text-[10px] font-semibold text-white backdrop-blur-sm transition hover:bg-ink-900 active:scale-95"
+            >
+              <PauseCircle className="h-3.5 w-3.5" /> Pause
+            </button>
+          )}
+
           {playing && !activeQuestion && (
-            <span className="pointer-events-none absolute left-3 top-3 inline-flex items-center gap-1.5 rounded-full border border-mint-400/30 bg-ink-950/80 px-2 py-1 text-[9px] font-semibold uppercase tracking-[0.14em] text-mint-300 backdrop-blur-sm">
+            <span className="pointer-events-none absolute left-3 top-3 z-10 inline-flex items-center gap-1.5 rounded-full border border-mint-400/30 bg-ink-950/80 px-2 py-1 text-[9px] font-semibold uppercase tracking-[0.14em] text-mint-300 backdrop-blur-sm">
               <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-mint-400" /> live tracking
             </span>
           )}
@@ -687,7 +790,12 @@ export function VideoWatch({
         <div className="space-y-3 p-4">
           <div className="flex items-center justify-between gap-2 text-[11px]">
             <span className="flex min-w-0 items-center gap-1.5 text-slate-400">
-              {playing ? (
+              {playing && buffering ? (
+                <>
+                  <Loader2 className="h-3.5 w-3.5 animate-spin text-gold" />
+                  <span className="truncate">Buffering — the live clock waits for playback</span>
+                </>
+              ) : playing ? (
                 <>
                   <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-mint-400" />
                   <PlayCircle className="h-3.5 w-3.5 text-mint-300" />
@@ -792,7 +900,7 @@ export function VideoWatch({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="flex items-start gap-1.5 text-[10px] leading-relaxed text-slate-600">
               <ShieldCheck className="mt-0.5 h-3 w-3 shrink-0" />
-              Server wall clock + real player position. Seeking, skipping, pausing or hiding the tab resets/stops the clock.
+              Server wall clock + real player position. The video surface is click-locked so you cannot seek or rewind by accident. Use Play/Pause, the quiz, or restart below.
             </p>
             <button
               type="button"

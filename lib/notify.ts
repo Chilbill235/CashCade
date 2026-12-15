@@ -29,6 +29,7 @@ export type Prefs = {
   offer_updates: boolean;
   bonus_alerts: boolean;
   marketing: boolean;
+  promo_emails: boolean;
   push_enabled: boolean;
   quiet_hours_enabled: boolean;
   quiet_hours_start: number;
@@ -45,6 +46,7 @@ const DEFAULT_PREFS: Prefs = {
   offer_updates: true,
   bonus_alerts: true,
   marketing: false,
+  promo_emails: false,
   push_enabled: true,
   quiet_hours_enabled: false,
   quiet_hours_start: 22,
@@ -70,6 +72,7 @@ const PREF_COLUMNS = `
   offer_updates boolean not null default true,
   bonus_alerts boolean not null default true,
   marketing boolean not null default false,
+  promo_emails boolean not null default false,
   push_enabled boolean not null default true,
   quiet_hours_enabled boolean not null default false,
   quiet_hours_start integer not null default 22,
@@ -126,7 +129,7 @@ export async function ensurePrefsRow(accountId: string): Promise<void> {
   ]).catch(() => undefined);
 }
 
-const PREF_SELECT = `select login_alerts, cashout_updates, offer_updates, bonus_alerts, marketing, push_enabled,
+const PREF_SELECT = `select login_alerts, cashout_updates, offer_updates, bonus_alerts, marketing, promo_emails, push_enabled,
             quiet_hours_enabled, quiet_hours_start, quiet_hours_end, timezone, login_approval_enabled,
             sponsored_ads, weekly_goal_cents
        from notification_prefs where account_id = $1`;

@@ -533,3 +533,47 @@ never pays. Two ways to get those events in:
   /dashboard/apps shows the live checklist per offer plus whether SDK signing
   and the partner postback are configured. Without either path the offers stay
   "waiting for events" instead of paying on a timer. That is intentional.
+
+
+10. PROMO EMAIL + 2FA / PHONE VERIFICATION
+------------------------------------------
+EMAIL (Brevo - free 300 emails/day, no time limit)
+  1. Create a free account: https://onboarding.brevo.com/account/register
+  2. Verify a sender email or domain under Senders & Domains.
+  3. Create an API key: https://app.brevo.com/settings/keys/api
+  4. Add these to .env and Vercel (Production + Preview), then redeploy:
+       BREVO_API_KEY=xkeysib-...
+       BREVO_FROM_EMAIL=you@yourdomain.com
+       BREVO_FROM_NAME=Cashcade
+       BREVO_REPLY_TO=you@yourdomain.com   (optional)
+  Users turn promo emails on/off in Settings -> Notifications -> Promotional emails.
+  The owner console Overview has a promo email panel (test send + send to
+  opted-in users).
+
+PHONE / SMS VERIFICATION
+The app auto-detects the provider. Pick one:
+
+  A) Twilio trial (real SMS; free 100 SMS / 40 verifications for 30 days)
+     1. Sign up: https://www.twilio.com/try-twilio
+     2. Verify your own phone and get a trial number.
+     3. Add: TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_FROM (+1555...).
+     Trial accounts can send only to verified recipient numbers.
+
+  B) Vonage (trial credit, no card):
+     1. Sign up: https://dashboard.nexmo.com/sign-up
+     2. Add: VONAGE_API_KEY, VONAGE_API_SECRET, VONAGE_FROM.
+
+  C) Textbelt free test mode (no signup, 1 SMS per day per IP):
+     Leave TWILIO_* and VONAGE_* empty. The app uses Textbelt key=textbelt.
+     For production reliability add TWILIO_* or VONAGE_*, or set TEXTBELT_KEY
+     to a paid Textbelt key.
+  Optional: set SMS_PROVIDER=twilio|vonage|textbelt to force one provider.
+
+AUTHENTICATOR APP 2FA
+  No environment variables needed. Uses SESSION_SECRET to encrypt TOTP secrets.
+  Users enable it in Settings -> Security -> Authenticator app (QR + manual key),
+  get 8 single-use backup codes, and can regenerate/disable with a current code.
+  Owners can reset a user's 2FA from Owner console -> Users -> Reset 2FA.
+
+The app also adds the new columns/table automatically on first use; running
+`npm run db:push` applies db/schema.sql explicitly.

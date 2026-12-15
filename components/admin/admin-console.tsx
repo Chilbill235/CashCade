@@ -40,6 +40,8 @@ import type { AdminDeviceBan, AdminIpBan, AdminSummary, AdminUser, FraudGroup } 
 import type { OwnerAlert } from '@/lib/alerts';
 import { PayoutAuthBanner } from './payout-auth-banner';
 import { MaintenancePanel } from './maintenance-panel';
+import { AdminUsersPanel } from './admin-users-panel';
+import { AdminEmailPanel } from './admin-email-panel';
 
 export type AdminSection = 'overview' | 'alerts' | 'users' | 'reports' | 'ip-bans' | 'audit' | 'maintenance';
 
@@ -1073,6 +1075,8 @@ export function AdminConsole({
             canManage={canManageRoles}
           />
 
+          {canManageRoles && <AdminEmailPanel />}
+
           <div className="card overflow-hidden">
             <div className="flex items-center justify-between border-b border-white/[0.06] px-4 py-3">
               <p className="flex items-center gap-2 text-sm font-semibold text-white">
@@ -1246,287 +1250,22 @@ export function AdminConsole({
       )}
 
       {section === 'users' && (
-        <div className="space-y-3">
-          <form onSubmit={search} className="card flex items-center gap-2 p-2 focus-within:border-mint-400/30">
-            <div className="relative min-w-0 flex-1">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
-              <input
-                value={query}
-                onChange={(event) => setQuery(event.target.value)}
-                className="w-full rounded-xl bg-transparent py-2 pl-9 pr-2 text-base text-white outline-none placeholder:text-slate-600 sm:text-sm"
-                placeholder="Search email, username or account id"
-                aria-label="Search accounts"
-              />
-            </div>
-            {query && (
-              <button
-                type="button"
-                onClick={() => setQuery('')}
-                aria-label="Clear search"
-                className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-slate-500 transition hover:bg-white/[0.06] hover:text-white"
-              >
-                <X className="h-3.5 w-3.5" />
-              </button>
-            )}
-            <button type="submit" className="btn-primary btn-sm shrink-0 px-4" disabled={searching}>
-              {searching ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Search className="h-3.5 w-3.5" />}
-              <span className="hidden sm:inline">Search</span>
-            </button>
-          </form>
-
-          <div className="card overflow-hidden">
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.06] bg-gradient-to-r from-white/[0.025] to-transparent px-4 py-3.5">
-              <div className="min-w-0">
-                <p className="text-sm font-semibold text-white">
-                  {filteredUsers.length} of {data.users.length} account{data.users.length === 1 ? '' : 's'}
-                </p>
-                <p className="mt-0.5 truncate text-[10px] text-slate-500">
-                  {data.search ? `Matches for “${data.search}”` : 'All accounts shown by newest activity'}
-                </p>
-              </div>
-              <div className="flex flex-wrap items-center gap-1">
-                {(['all', 'active', 'frozen', 'banned'] as const).map((option) => (
-                  <button
-                    key={option}
-                    type="button"
-                    onClick={() => setUserFilter(option)}
-                    aria-pressed={userFilter === option}
-                    className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[10px] font-semibold capitalize transition ${
-                      userFilter === option
-                        ? 'border-mint-400/40 bg-mint-400/10 text-mint-300'
-                        : 'border-white/[0.07] bg-white/[0.02] text-slate-400 hover:border-white/20 hover:text-white'
-                    }`}
-                  >
-                    {option}
-                    <span className={`rounded-full px-1.5 py-px text-[9px] tabular-nums ${userFilter === option ? 'bg-mint-400/15' : 'bg-white/[0.05]'}`}>
-                      {userCounts[option]}
-                    </span>
-                  </button>
-                ))}
-              </div>
-            </div>
-            {filteredUsers.length === 0 ? (
-              <div className="flex flex-col items-center gap-2 px-4 py-12 text-center">
-                <span className="grid h-11 w-11 place-items-center rounded-2xl border border-dashed border-white/15 bg-white/[0.02] text-slate-500">
-                  <Search className="h-5 w-5" />
-                </span>
-                <p className="text-sm font-medium text-slate-300">No matching accounts</p>
-                <p className="max-w-xs text-xs leading-relaxed text-slate-500">
-                  {data.users.length === 0
-                    ? 'Try another email, username or account id.'
-                    : `There are no ${userFilter} accounts in this search. Pick another filter or clear the search.`}
-                </p>
-              </div>
-            ) : (
-              <div className="divide-y divide-white/[0.05]">
-                {filteredUsers.map((user) => (
-                  <div key={user.id} className="group px-4 py-4 transition-colors hover:bg-white/[0.018] sm:px-5">
-                    <div className="flex flex-col gap-3.5 lg:flex-row lg:items-start lg:justify-between">
-                      <div className="flex min-w-0 flex-1 items-start gap-3">
-                        <span
-                          className={`relative grid h-10 w-10 shrink-0 place-items-center rounded-2xl font-display text-base font-semibold ${
-                            user.role === 'owner'
-                              ? 'bg-gradient-to-br from-gold/30 to-gold/5 text-gold ring-1 ring-gold/30'
-                              : user.status === 'banned'
-                                ? 'bg-coral/10 text-coral ring-1 ring-coral/20'
-                                : user.role === 'mod'
-                                  ? 'bg-gradient-to-br from-plum-500/40 to-plum-500/10 text-plum-200 ring-1 ring-plum-500/30'
-                                  : 'bg-plum-500/20 text-plum-200'
-                          }`}
-                        >
-                          {user.username.slice(0, 1).toUpperCase()}
-                          {user.vpnSuspected && (
-                            <span
-                              className="absolute -right-1 -top-1 h-3 w-3 rounded-full border-2 border-ink-900 bg-coral"
-                              title="VPN or proxy suspected"
-                            />
-                          )}
-                        </span>
-                        <div className="min-w-0 flex-1">
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <p className="max-w-full truncate text-sm font-semibold text-white">{user.username}</p>
-                            <StatusBadge status={user.status} />
-                            {user.status !== 'active' && user.statusUntil && (
-                              <span className="pill border-white/10 bg-white/[0.04] text-slate-400">
-                                until {fmtDate(user.statusUntil)}
-                              </span>
-                            )}
-                            {user.role !== 'user' && (
-                              <span className="pill border-gold/30 bg-gold/10 text-gold">
-                                {user.role === 'owner' && <Crown className="h-2.5 w-2.5" />}
-                                {user.role}
-                              </span>
-                            )}
-                            {user.vpnSuspected && (
-                              <span className="pill border-coral/30 bg-coral/10 text-coral">
-                                <ShieldAlert className="h-2.5 w-2.5" /> VPN / proxy
-                              </span>
-                            )}
-                          </div>
-                          <p className="truncate text-[11px] text-slate-500">{user.email || 'No email on file'}</p>
-
-                          <div className="mt-2.5 flex flex-wrap gap-1.5">
-                            <span className={`admin-chip ${user.balanceCents > 0 ? 'border-mint-400/20 text-mint-300' : ''}`}>
-                              <Wallet className="h-3 w-3" />
-                              <span className="font-semibold text-slate-200">{formatCents(user.balanceCents)}</span> balance
-                            </span>
-                            <span className="admin-chip">
-                              <span className="font-semibold text-slate-300">{formatCents(user.lifetimeEarnedCents)}</span> lifetime
-                            </span>
-                            <span className="admin-chip">{user.offersCompleted} offers</span>
-                            <span className="admin-chip">{user.sessions} sessions</span>
-                            {user.xp > 0 && <span className="admin-chip">{user.xp} XP</span>}
-                            {user.riskScore > 0 && (
-                              <span
-                                className={`admin-chip ${
-                                  user.riskScore >= 30
-                                    ? 'border-coral/25 text-coral'
-                                    : 'border-gold/25 text-gold'
-                                }`}
-                                title="Fraud risk score from shared-network and VPN signals"
-                              >
-                                <ShieldAlert className="h-3 w-3" /> risk {user.riskScore}
-                              </span>
-                            )}
-                          </div>
-
-                          <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] text-slate-600">
-                            <span className="inline-flex items-center gap-1">
-                              <Clock className="h-3 w-3 shrink-0" /> Joined {fmtDate(user.createdAt)}
-                            </span>
-                            <span>Last login {fmtDate(user.lastLoginAt)}</span>
-                            {user.lastIp && (
-                              <span className="inline-flex items-center gap-1 break-all font-mono">
-                                <Globe className="h-3 w-3 shrink-0" /> {user.lastIp}
-                              </span>
-                            )}
-                            {user.devices > 0 && (
-                              <span className="inline-flex items-center gap-1 break-all font-mono" title={user.fingerprint ?? undefined}>
-                                <Laptop className="h-3 w-3 shrink-0" /> {user.deviceId?.slice(0, 8) ?? 'unknown'}
-                                {user.fingerprint ? ` · fp ${user.fingerprint.slice(0, 10)}` : ''} · {user.devices}
-                              </span>
-                            )}
-                          </div>
-                          {user.statusReason && (
-                            <p className="mt-2 inline-flex max-w-full items-start gap-1.5 rounded-lg border border-coral/20 bg-coral/[0.06] px-2 py-1 text-[11px] text-coral/90">
-                              <ShieldAlert className="mt-0.5 h-3 w-3 shrink-0" />
-                              <span className="min-w-0 break-words">Reason: {user.statusReason}</span>
-                            </p>
-                          )}
-                        </div>
-                      </div>
-
-                      <div className="flex flex-wrap items-center gap-1.5 border-t border-white/[0.05] pt-3 lg:w-[17.5rem] lg:shrink-0 lg:justify-end lg:border-0 lg:pt-0">
-                        {user.role === 'owner' ? (
-                          <span className="pill w-full justify-center border-gold/25 bg-gold/10 text-gold lg:w-auto">
-                            <Crown className="h-3 w-3" /> Owner protected
-                          </span>
-                        ) : (
-                          <>
-                            {user.status === 'banned' ? (
-                              <button
-                                type="button"
-                                className="admin-action admin-action-mint flex-1 basis-[calc(50%-0.375rem)] sm:flex-none sm:basis-auto"
-                                disabled={busyFor(`unban${user.id}`)}
-                                onClick={() => run({ action: 'unban', accountId: user.id }, `${user.username} restored.`)}
-                              >
-                                {busyFor(`unban${user.id}`) ? <Loader2 className="h-3 w-3 animate-spin" /> : <UserCheck className="h-3 w-3" />}
-                                Unban
-                              </button>
-                            ) : (
-                              <>
-                                <button
-                                  type="button"
-                                  className="admin-action admin-action-danger flex-1 basis-[calc(50%-0.375rem)] sm:flex-none sm:basis-auto"
-                                  onClick={() => openDialog({ kind: 'ban', user })}
-                                >
-                                  <Ban className="h-3 w-3" /> Ban
-                                </button>
-                                {user.status === 'frozen' ? (
-                                  <button
-                                    type="button"
-                                    className="admin-action admin-action-mint flex-1 basis-[calc(50%-0.375rem)] sm:flex-none sm:basis-auto"
-                                    disabled={busyFor(`unfreeze${user.id}`)}
-                                    onClick={() => run({ action: 'unfreeze', accountId: user.id }, `${user.username} unfrozen.`)}
-                                  >
-                                    {busyFor(`unfreeze${user.id}`) ? <Loader2 className="h-3 w-3 animate-spin" /> : <UserCheck className="h-3 w-3" />}
-                                    Unfreeze
-                                  </button>
-                                ) : (
-                                  <button
-                                    type="button"
-                                    className="admin-action admin-action-sky flex-1 basis-[calc(50%-0.375rem)] sm:flex-none sm:basis-auto"
-                                    onClick={() => openDialog({ kind: 'freeze', user })}
-                                  >
-                                    <Snowflake className="h-3 w-3" /> Freeze
-                                  </button>
-                                )}
-                              </>
-                            )}
-                            {user.status !== 'banned' && (
-                              <button
-                                type="button"
-                                className="admin-action admin-action-gold flex-1 basis-[calc(50%-0.375rem)] sm:flex-none sm:basis-auto"
-                                title={`Send ${user.username} a warning`}
-                                onClick={() => openDialog({ kind: 'warn', user })}
-                              >
-                                <MessageSquare className="h-3 w-3" /> Warn
-                              </button>
-                            )}
-                            <button
-                              type="button"
-                              className="admin-action admin-action-gold flex-1 basis-[calc(50%-0.375rem)] sm:flex-none sm:basis-auto"
-                              onClick={() => openDialog({ kind: 'credit', user })}
-                            >
-                              <Wallet className="h-3 w-3" /> Adjust
-                            </button>
-                            {canManageRoles && (
-                              <button
-                                type="button"
-                                className="admin-action flex-1 basis-[calc(50%-0.375rem)] sm:flex-none sm:basis-auto"
-                                onClick={() => openDialog({ kind: 'role', user })}
-                              >
-                                <Crown className="h-3 w-3" /> Role
-                              </button>
-                            )}
-                            {canManageRoles && user.deviceId && (
-                              <button
-                                type="button"
-                                className="admin-action admin-action-danger flex-1 basis-[calc(50%-0.375rem)] sm:flex-none sm:basis-auto"
-                                title={`Block device ${user.deviceId}`}
-                                aria-label={`Block the device used by ${user.username}`}
-                                // A one-click hardware block is too easy to fire by
-                                // mistake; the dialog shows which device it is.
-                                onClick={() => openDialog({ kind: 'ban_device', user })}
-                              >
-                                <Laptop className="h-3 w-3" /> Device
-                              </button>
-                            )}
-                            <button
-                              type="button"
-                              className="admin-action flex-1 basis-[calc(50%-0.375rem)] sm:flex-none sm:basis-auto"
-                              title="Revoke all sessions"
-                              aria-label={`Revoke sessions for ${user.username}`}
-                              disabled={busyFor(`revoke_sessions${user.id}`)}
-                              onClick={() => run({ action: 'revoke_sessions', accountId: user.id }, `Signed ${user.username} out everywhere.`)}
-                            >
-                              {busyFor(`revoke_sessions${user.id}`) ? (
-                                <Loader2 className="h-3 w-3 animate-spin" />
-                              ) : (
-                                <KeyRound className="h-3 w-3" />
-                              )}
-                              Sessions
-                            </button>
-                          </>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        </div>
+        <AdminUsersPanel
+          data={data}
+          query={query}
+          setQuery={setQuery}
+          searching={searching}
+          onSearch={search}
+          busy={busy}
+          busyFor={busyFor}
+          canManageRoles={canManageRoles}
+          runAction={run}
+          openDialog={(kind, user) => openDialog({ kind, user } as Dialog)}
+          onSummary={(summary) => setData(summary)}
+          onNotice={setNotice}
+          onError={setError}
+          onRefresh={refreshConsole}
+        />
       )}
 
       {section === 'reports' && (
@@ -2337,6 +2076,9 @@ function ReportCard({
                 deviceCountry: null,
                 vpnSuspected: false,
                 riskScore: 0,
+                totpEnabled: false,
+                phoneVerified: false,
+                phoneNumber: null,
               })
             }
             className="pill border-white/10 bg-white/[0.04] text-slate-300 hover:border-coral/30 hover:text-coral"

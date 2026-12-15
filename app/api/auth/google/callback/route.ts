@@ -80,8 +80,14 @@ export async function GET(req: NextRequest) {
     // browser must not be able to create a fresh account through Google.
     await assertDeviceAllowed(device);
 
-    const existing = await one<{ id: string; status: string; status_until: string | null; role: Account['role'] }>(
-      `select id, status, status_until, role from accounts
+    const existing = await one<{
+      id: string;
+      status: string;
+      status_reason: string | null;
+      status_until: string | null;
+      role: Account['role'];
+    }>(
+      `select id, status, status_reason, status_until, role from accounts
         where google_id = $1 or lower(email) = lower($2)
         order by (google_id is not null) desc
         limit 1`,
@@ -95,7 +101,11 @@ export async function GET(req: NextRequest) {
         new Date(existing.status_until).getTime() <= Date.now();
       if (restrictionExpired) await releaseExpiredRestriction(existing.id);
       if (existing.status === 'banned' && !restrictionExpired) {
-        return NextResponse.redirect(new URL('/suspended?state=banned', req.url));
+        const suspended = new URL('/suspended', req.url);
+        suspended.searchParams.set('state', 'banned');
+        if (existing.status_reason) suspended.searchParams.set('reason', existing.status_reason);
+        if (existing.status_until) suspended.searchParams.set('until', new Date(existing.status_until).toISOString());
+        return NextResponse.redirect(suspended);
       }
     }
 

@@ -59,6 +59,15 @@ const ACTION_META: Record<string, { label: string; tone: string }> = {
   offer_rejected: { label: 'Offer rejected', tone: 'coral' },
   postback_rejected: { label: 'Postback rejected', tone: 'coral' },
   account_closed: { label: 'Account closed', tone: 'coral' },
+  totp_setup_started: { label: 'Authenticator setup started', tone: 'gold' },
+  totp_enabled: { label: 'Authenticator 2FA enabled', tone: 'mint' },
+  totp_disabled: { label: 'Authenticator 2FA disabled', tone: 'coral' },
+  totp_backup_regenerated: { label: 'Backup codes regenerated', tone: 'gold' },
+  login_2fa_failed: { label: 'Failed 2FA code', tone: 'coral' },
+  login_backup_code_used: { label: 'Backup code used', tone: 'gold' },
+  phone_code_sent: { label: 'SMS code sent', tone: 'gold' },
+  phone_verified: { label: 'Phone verified', tone: 'mint' },
+  phone_removed: { label: 'Phone removed', tone: 'coral' },
 };
 
 export default function SecurityPage() {

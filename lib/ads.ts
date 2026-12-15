@@ -101,7 +101,7 @@ export async function claimAdBreak(accountId: string, id: string) {
 
     if (!updated.rows.length) {
       const existing = await client.query(
-        `select claimed_at, last_seen_at, started_at
+        `select claimed_at, last_seen_at, started_at, required_seconds
            from ad_break_sessions where id = $1 and account_id = $2`,
         [id, accountId],
       );
@@ -116,7 +116,12 @@ export async function claimAdBreak(accountId: string, id: string) {
           'ad_already_claimed',
         );
       }
-      throw new HttpError(409, 'Keep the ad on screen for the full 30 seconds to claim.', 'ad_not_finished');
+      const requiredSeconds = Math.max(1, Number(row.required_seconds ?? 30));
+      throw new HttpError(
+        409,
+        `Keep the ad on screen for the full ${requiredSeconds} seconds to claim.`,
+        'ad_not_finished',
+      );
     }
 
     const cents = Number(updated.rows[0].reward_cents);

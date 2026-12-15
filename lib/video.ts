@@ -312,11 +312,10 @@ export async function recordVideoHeartbeat(
   // Restart both clocks so the full watch time has to be earned again. Keep
   // already-answered quiz questions: they were graded by the server.
   const expectedMax = Math.max(5, wallDelta + 3);
-  // On the first beat after a pause only a tiny position change is legitimate.
-  // Anything larger means the scrubber was moved while paused, so reset.
-  const jumped = options.resume
-    ? forward > 2.5 || forward < -1.5
-    : forward > expectedMax || forward < -1.5;
+  // Use the same real-time cap after a resume too. A dropped pause heartbeat
+  // followed by a retry can legitimately advance a few seconds; the old strict
+  // 2.5s resume cap reset valid watches whenever one network request failed.
+  const jumped = forward > expectedMax || forward < -1.5;
   if (jumped) {
     const resetRows = await query<any>(
       `update video_sessions
@@ -336,7 +335,12 @@ export async function recordVideoHeartbeat(
   let watched = Number(row.watched_seconds ?? 0);
   if (playing && forward > 0 && forward <= expectedMax) {
     // Count at most real elapsed time per heartbeat; never credit a jump.
-    watched += Math.floor(Math.min(forward, wallDelta + 1, 10));
+    // Round instead of flooring: a 1s beat that lands at 0.98s of player
+    // movement must still credit that second, otherwise the total seems to
+    // stall and jump behind the player. Tiny early beats (<0.5s) credit 0, so
+    // rapid spam still cannot inflate the count.
+    const credit = Math.min(forward, wallDelta + 0.75, 10);
+    if (credit >= 0.5) watched += Math.round(credit);
   }
   watched = Math.min(watched, wallElapsed);
 

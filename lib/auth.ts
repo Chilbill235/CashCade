@@ -6,6 +6,8 @@ import { HttpError } from './api';
 import { randomToken, referralCode, sha256 } from './crypto';
 import { notify } from './notify';
 import { createLoginApproval, loginApprovalContext, notifyApprovalRequest } from './approvals';
+import { ensureSecuritySchema } from './security';
+import { decryptTotpSecret, verifyBackupCode, verifyTotp } from './totp';
 import {
   assertDeviceAllowed,
   assertNetworkAllowed,
@@ -313,12 +315,15 @@ export type LoginResult =
 export async function loginAccount(input: {
   email: string;
   password: string;
+  totp?: string;
   ip: string;
   userAgent: string;
   device?: DeviceInput | null;
 }): Promise<LoginResult> {
+  await ensureSecuritySchema();
   const row = await one<any>(
-    `select id, password_hash, google_id, password_set, status, status_until
+    `select id, password_hash, google_id, password_set, status, status_reason, status_until,
+            totp_enabled, totp_secret, totp_backup_codes
        from accounts where lower(email) = lower($1)`,
     [input.email.trim()],
   );
@@ -347,9 +352,57 @@ export async function loginAccount(input: {
       403,
       `This account is banned.${lift} Contact support if you believe this is a mistake.`,
       'account_banned',
+      {
+        blocked: true,
+        accountStatus: 'banned',
+        status: 'banned',
+        reason: row.status_reason ?? null,
+        statusUntil: row.status_until ? new Date(row.status_until).toISOString() : null,
+        statusUrl: '/suspended?state=banned',
+      },
     );
   }
   if (restrictionExpired) await releaseExpiredRestriction(row.id);
+
+  // Authenticator 2FA (TOTP) or a one-time backup code is required after the
+  // password check. The client receives twoFactorRequired and shows the code field.
+  if (row.totp_enabled) {
+    const code = (input.totp ?? '').trim();
+    if (!code) {
+      throw new HttpError(401, 'Enter the 6-digit code from your authenticator app.', 'totp_required', {
+        twoFactorRequired: true,
+      });
+    }
+    const secret = decryptTotpSecret(row.totp_secret);
+    let valid = Boolean(secret && verifyTotp(secret, code));
+    if (!valid) {
+      let codes: unknown = row.totp_backup_codes ?? [];
+      if (typeof codes === 'string') {
+        try {
+          codes = JSON.parse(codes);
+        } catch {
+          codes = [];
+        }
+      }
+      const hashes = Array.isArray(codes) ? codes.map(String) : [];
+      const backupIndex = verifyBackupCode(code, hashes);
+      if (backupIndex >= 0) {
+        valid = true;
+        const remaining = hashes.filter((_, index) => index !== backupIndex);
+        await query(`update accounts set totp_backup_codes = $2::jsonb, updated_at = now() where id = $1`, [
+          row.id,
+          JSON.stringify(remaining),
+        ]);
+        await logAudit(row.id, 'login_backup_code_used', { ip: input.ip, userAgent: input.userAgent, remaining: remaining.length });
+      }
+    }
+    if (!valid) {
+      await logAudit(row.id, 'login_2fa_failed', { ip: input.ip, userAgent: input.userAgent });
+      throw new HttpError(401, 'That authenticator code is not valid. Try the next code or a backup code.', 'invalid_totp', {
+        twoFactorRequired: true,
+      });
+    }
+  }
 
   await assertDeviceAllowed(input.device);
   await assertNetworkAllowed(input.ip);

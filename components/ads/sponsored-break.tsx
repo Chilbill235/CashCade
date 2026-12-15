@@ -152,6 +152,9 @@ export function SponsoredBreak() {
   const [seconds, setSeconds] = useState(0);
   const [required, setRequired] = useState(REQUIRED_SECONDS);
   const [paused, setPaused] = useState(false);
+  const [adReady, setAdReady] = useState(false);
+  const visibleMsRef = useRef(0);
+  const visibleSinceRef = useRef<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [intervalMs, setIntervalMs] = useState(DEFAULT_INTERVAL_MS);
   const [availableCents, setAvailableCents] = useState(0);
@@ -194,6 +197,9 @@ export function SponsoredBreak() {
     setSeconds(0);
     setError(null);
     setPaused(false);
+    setAdReady(false);
+    visibleMsRef.current = 0;
+    visibleSinceRef.current = null;
     writeNextAt(Date.now() + intervalMs);
   }, [intervalMs]);
 
@@ -231,6 +237,9 @@ export function SponsoredBreak() {
     setSeconds(0);
     setError(null);
     setPaused(false);
+    setAdReady(false);
+    visibleMsRef.current = 0;
+    visibleSinceRef.current = null;
     setBreakId(null);
     setAdSource('checking');
     setPhase('watching');
@@ -253,9 +262,16 @@ export function SponsoredBreak() {
       // If Monetag is configured, its real rewarded/interstitial ad is the
       // break content. If it fails or is not configured, the built-in sponsor
       // card stays visible and is labelled as a Cashcade sponsor.
-      void showMonetagAd({ ymid: data.adBreak?.id, type: 'rewarded' }).then((shown) => {
-        setAdSource(shown ? 'monetag' : 'fallback');
-      });
+      void showMonetagAd({ ymid: data.adBreak?.id, type: 'rewarded' })
+        .then((shown) => {
+          setAdSource(shown ? 'monetag' : 'fallback');
+        })
+        .catch(() => {
+          setAdSource('fallback');
+        })
+        .finally(() => {
+          setAdReady(true);
+        });
     } catch (err) {
       // A missing table (schema not pushed yet) or an offline blip must not
       // leave an overlay in front of the user — skip this break quietly and try
@@ -286,39 +302,85 @@ export function SponsoredBreak() {
     return () => window.clearInterval(timer);
   }, [allowed, availableCents, excluded, intervalMs]);
 
-  // Count only visible time: a hidden tab pauses the break instead of banking it.
+  // Count only time that is actually on screen. Timestamp math (instead of a
+  // counter that increments every interval) keeps the countdown exact even when
+  // the main thread is busy, and never drifts or skips a second. The countdown
+  // starts only after the server row AND the ad/fallback are ready.
   useEffect(() => {
-    if (!open || phase !== 'watching') return;
-    const syncVisibility = () => setPaused(document.visibilityState !== 'visible');
-    syncVisibility();
-    const tick = window.setInterval(() => {
-      if (document.visibilityState !== 'visible') {
-        setPaused(true);
-        return;
+    if (!open || phase !== 'watching' || !breakId || !adReady) return;
+    const commit = () => {
+      const now = Date.now();
+      if (document.visibilityState === 'visible') {
+        if (visibleSinceRef.current === null) visibleSinceRef.current = now;
+        const elapsed = visibleMsRef.current + (now - visibleSinceRef.current);
+        const whole = Math.max(0, Math.floor(elapsed / 1000));
+        setSeconds((prev) => (prev === whole ? prev : Math.min(required, whole)));
+      } else if (visibleSinceRef.current !== null) {
+        visibleMsRef.current += now - visibleSinceRef.current;
+        visibleSinceRef.current = null;
       }
-      setPaused(false);
-      setSeconds((value) => value + 1);
-    }, 1_000);
+    };
+    const syncVisibility = () => {
+      const now = Date.now();
+      if (document.visibilityState === 'visible') {
+        if (visibleSinceRef.current === null) visibleSinceRef.current = now;
+        setPaused(false);
+        commit();
+      } else {
+        if (visibleSinceRef.current !== null) {
+          visibleMsRef.current += now - visibleSinceRef.current;
+          visibleSinceRef.current = null;
+        }
+        setPaused(true);
+      }
+    };
+    syncVisibility();
+    const tick = window.setInterval(commit, 200);
     document.addEventListener('visibilitychange', syncVisibility);
     return () => {
+      if (visibleSinceRef.current !== null) {
+        visibleMsRef.current += Date.now() - visibleSinceRef.current;
+        visibleSinceRef.current = null;
+      }
       window.clearInterval(tick);
       document.removeEventListener('visibilitychange', syncVisibility);
     };
-  }, [open, phase]);
+  }, [open, phase, breakId, adReady, required]);
 
-  // Heartbeat every 10 visible seconds, which is what lets the server trust the
-  // claim. Beats stop the moment the tab is hidden, so the server refuses.
+  // Fresh heartbeat every 5 visible seconds keeps the server proof alive; it
+  // is independent of the countdown display so a skipped tick can never let
+  // last_seen_at go stale and make a completed break fail to claim.
   useEffect(() => {
-    if (!open || phase !== 'watching' || !breakId) return;
-    if (document.visibilityState !== 'visible') return;
-    if (seconds % 10 !== 0) return;
-    void fetch('/api/ads', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ action: 'heartbeat', id: breakId }),
-      keepalive: true,
-    }).catch(() => undefined);
-  }, [breakId, open, phase, seconds]);
+    if (!open || phase !== 'watching' || !breakId || !adReady) return;
+    let stopped = false;
+    let inFlight = false;
+    const beat = () => {
+      if (stopped || inFlight || document.visibilityState !== 'visible') return;
+      inFlight = true;
+      void fetch('/api/ads', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ action: 'heartbeat', id: breakId }),
+        keepalive: true,
+      })
+        .catch(() => undefined)
+        .finally(() => {
+          inFlight = false;
+        });
+    };
+    const first = window.setTimeout(beat, 800);
+    const timer = window.setInterval(beat, 5000);
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') beat();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      stopped = true;
+      window.clearTimeout(first);
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [breakId, open, phase, adReady]);
 
   // Navigating into an excluded screen (cashout, withdrawals) dismisses an open
   // break instead of leaving a frozen overlay behind.
@@ -385,7 +447,7 @@ export function SponsoredBreak() {
 
   if (!mounted || excluded) return null;
 
-  const ready = seconds >= required;
+  const ready = adReady && seconds >= required;
   const closable = seconds >= CLOSE_AFTER_SECONDS || Boolean(error);
   const left = Math.max(0, required - seconds);
   const progress = Math.min(100, (seconds / required) * 100);
