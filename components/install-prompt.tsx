@@ -102,24 +102,39 @@ export function InstallPrompt() {
     standaloneQuery.addEventListener?.('change', onDisplayChange);
 
     let promptTimer: ReturnType<typeof setTimeout> | null = null;
-    function onPrompt(e: Event) {
+    function arm(e: Event) {
       e.preventDefault();
       if (knownInstalled()) return;
       setEvent(e as InstallEvent);
+      if (promptTimer) clearTimeout(promptTimer);
       // Delay so the first screenful is not covered by cards that stack with the
       // tour, the push prompt and sponsored break offers.
       promptTimer = setTimeout(() => {
         if (!knownInstalled()) setVisible(true);
-      }, 15_000);
+      }, 12_000);
+    }
+    function onPrompt(e: Event) {
+      arm(e);
+    }
+    function onStoredPrompt() {
+      const stored = window.__cashcadeInstallPrompt;
+      if (stored) arm(stored);
     }
     window.addEventListener('beforeinstallprompt', onPrompt);
+    window.addEventListener('cashcade:install-prompt', onStoredPrompt);
+    // The event may have fired on the landing page before this card mounted.
+    onStoredPrompt();
 
     const timer = setTimeout(() => {
       if (isIos && !knownInstalled()) setVisible(true);
-    }, 20_000);
+      // Any browser that exposes the stored prompt also gets the card after
+      // the delay even if the event arrived before mount.
+      if (!isIos && !knownInstalled() && window.__cashcadeInstallPrompt) setVisible(true);
+    }, 18_000);
 
     return () => {
       window.removeEventListener('beforeinstallprompt', onPrompt);
+      window.removeEventListener('cashcade:install-prompt', onStoredPrompt);
       window.removeEventListener('appinstalled', markInstalled);
       standaloneQuery.removeEventListener?.('change', onDisplayChange);
       clearTimeout(timer);
@@ -138,6 +153,8 @@ export function InstallPrompt() {
 
   async function install() {
     if (!event) return;
+    // Consume the captured event: it can only be prompted once.
+    window.__cashcadeInstallPrompt = null;
     await event.prompt();
     const choice = await event.userChoice;
     if (choice.outcome === 'accepted') {

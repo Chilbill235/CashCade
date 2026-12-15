@@ -130,6 +130,14 @@ export async function POST(req: Request, { params }: { params: Promise<{ slug: s
       }.`,
       url: '/dashboard/admin/users',
       accountId: account.id,
+      meta: {
+        actor: account.username,
+        actorId: account.id,
+        action: 'app_install_verified',
+        offer: offer.brand,
+        payoutCents: offer.payoutCents,
+        returnVerified: Boolean(returnVerification),
+      },
       dedupeKey: `app-verify:${session.id}`,
     });
 

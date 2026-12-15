@@ -361,6 +361,12 @@ export async function recordPwaEvent(input: {
       body: `${formatCents(outcome.awardedCents)} install bonus paid · ${input.platform}`,
       url: '/dashboard/admin/users',
       accountId: input.accountId,
+      meta: {
+        actorId: input.accountId,
+        action: 'pwa_install',
+        platform: input.platform,
+        awardedCents: outcome.awardedCents,
+      },
       dedupeKey: `pwa-install:${input.accountId}`,
     });
     await publish(input.accountId, 'app_event', { campaign: 'cashcade-pwa', event: 'install' });

@@ -76,8 +76,16 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
       </aside>
 
       {/* Form column. */}
-      <div className="relative flex min-h-dvh flex-col">
-        <div className="flex items-center justify-between px-5 py-4 sm:px-8 sm:py-5">
+      <div className="relative isolate flex min-h-dvh flex-col overflow-hidden">
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute -right-24 -top-28 -z-10 h-80 w-80 rounded-full bg-mint-400/[0.08] blur-3xl"
+        />
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute -bottom-28 -left-24 -z-10 h-72 w-72 rounded-full bg-plum-500/[0.10] blur-3xl"
+        />
+        <div className="relative flex items-center justify-between px-5 py-4 sm:px-8 sm:py-5">
           <Link
             href="/"
             className="inline-flex items-center gap-2 rounded-xl px-2 py-1.5 text-[13px] text-slate-400 transition hover:bg-white/[0.04] hover:text-white"
@@ -103,11 +111,11 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
           </span>
         </div>
 
-        <div className="flex flex-1 items-center justify-center px-4 pb-8 pt-2 sm:px-8 sm:pb-12">
+        <div className="relative flex flex-1 items-center justify-center px-4 pb-8 pt-2 sm:px-8 sm:pb-12">
           <div className="w-full max-w-[26rem] animate-fade-up">{children}</div>
         </div>
 
-        <div className="px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:px-8">
+        <div className="relative px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:px-8">
           <p className="text-center text-[10px] leading-relaxed text-slate-600">
             By continuing you agree to the demo terms · Payouts by NOWPayments
           </p>

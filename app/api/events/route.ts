@@ -18,7 +18,9 @@ export async function GET(req: Request) {
   if (!account) return new Response('Unauthorized', { status: 401 });
 
   const url = new URL(req.url);
-  const requested = Number(url.searchParams.get('lastId') ?? 0);
+  // EventSource sends Last-Event-ID on reconnect; the query parameter is kept
+  // for the first connection and for older clients.
+  const requested = Number(url.searchParams.get('lastId') ?? req.headers.get('last-event-id') ?? 0);
   let cursor = Number.isFinite(requested) && requested > 0 ? requested : await latestEventId(account.id);
   const encoder = new TextEncoder();
   const startedAt = Date.now();
@@ -34,7 +36,7 @@ export async function GET(req: Request) {
         }
       };
 
-      controller.enqueue(encoder.encode('retry: 2500\n\n'));
+      controller.enqueue(encoder.encode('retry: 2000\n\n'));
       send('ready', { at: new Date().toISOString(), cursor });
 
       req.signal.addEventListener('abort', () => {
@@ -42,6 +44,10 @@ export async function GET(req: Request) {
       });
 
       let loops = 0;
+      // Fast while something is happening, slower when the account is idle.
+      // This keeps the UI near-instant without one query every 1.8s per open
+      // tab, which is what made the stream expensive at scale.
+      let delay = 1_200;
       while (!closed && Date.now() - startedAt < STREAM_MS) {
         try {
           const events = await eventsSince(account.id, cursor, 40);
@@ -49,7 +55,9 @@ export async function GET(req: Request) {
             cursor = Math.max(cursor, event.id);
             send('message', event);
           }
+          delay = events.length ? 1_200 : Math.min(3_000, delay + 250);
         } catch (error) {
+          delay = 3_000;
           send('stream_error', { message: 'temporary' });
         }
         loops += 1;
@@ -60,7 +68,7 @@ export async function GET(req: Request) {
             closed = true;
           }
         }
-        await sleep(1_800);
+        await sleep(delay);
       }
 
       try {

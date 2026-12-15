@@ -37,7 +37,13 @@ export function Badge({
   tone?: keyof typeof TONES | string;
   className?: string;
 }) {
-  return <span className={`pill ${TONES[tone] ?? TONES.slate} ${className}`}>{children}</span>;
+  return (
+    <span
+      className={`pill shadow-[inset_0_1px_0_0_rgba(255,255,255,0.08)] ${TONES[tone] ?? TONES.slate} ${className}`}
+    >
+      {children}
+    </span>
+  );
 }
 
 export function StatusPill({ status }: { status: string }) {
@@ -75,9 +81,9 @@ export function Progress({
         ? 'from-gold to-amber-200'
         : 'from-mint-500 to-mint-300';
   return (
-    <div className={`h-1.5 w-full overflow-hidden rounded-full bg-white/[0.07] ${className}`}>
+    <div className={`h-1.5 w-full overflow-hidden rounded-full bg-white/[0.07] shadow-[inset_0_1px_2px_rgba(0,0,0,0.35)] ${className}`}>
       <div
-        className={`h-full rounded-full bg-gradient-to-r ${gradient} transition-all duration-500`}
+        className={`h-full rounded-full bg-gradient-to-r ${gradient} shadow-[0_0_12px_-2px_currentColor] transition-all duration-500`}
         style={{ width: `${Math.max(0, Math.min(100, value))}%` }}
       />
     </div>
@@ -87,6 +93,7 @@ export function Progress({
 export function PageHeader({
   eyebrow,
   title,
+  titleNode,
   subtitle,
   badge,
   actions,
@@ -94,17 +101,32 @@ export function PageHeader({
 }: {
   eyebrow?: string;
   title: string;
-  subtitle?: string;
+  /** Optional rich title (for example a gradient username). */
+  titleNode?: React.ReactNode;
+  subtitle?: React.ReactNode;
   badge?: React.ReactNode;
   actions?: React.ReactNode;
   icon?: React.ReactNode;
 }) {
   return (
-    <header className="animate-fade-up">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-        <div className="flex min-w-0 items-start gap-3">
+    <header className="relative isolate animate-fade-up overflow-hidden rounded-[1.75rem] border border-white/[0.08] bg-gradient-to-br from-white/[0.065] via-white/[0.024] to-transparent px-4 py-5 shadow-[0_28px_80px_-52px_rgba(0,0,0,0.96)] sm:px-6 sm:py-6">
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute -right-20 -top-24 h-64 w-64 rounded-full bg-mint-400/[0.14] blur-3xl"
+      />
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute -bottom-28 left-1/4 h-56 w-56 rounded-full bg-plum-500/[0.14] blur-3xl"
+      />
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-white/25 to-transparent"
+      />
+
+      <div className="relative flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+        <div className="flex min-w-0 items-start gap-3.5">
           {icon && (
-            <span className="mt-0.5 grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-white/[0.08] bg-gradient-to-br from-mint-400/[0.16] to-plum-500/[0.12] text-mint-300 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.08)] sm:h-11 sm:w-11">
+            <span className="mt-0.5 grid h-11 w-11 shrink-0 place-items-center rounded-2xl border border-mint-400/20 bg-gradient-to-br from-mint-400/[0.22] via-mint-400/[0.08] to-plum-500/[0.16] text-mint-300 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.14),0_16px_36px_-22px_rgba(78,242,192,0.8)] sm:h-12 sm:w-12">
               {icon}
             </span>
           )}
@@ -112,24 +134,29 @@ export function PageHeader({
             <div className="flex flex-wrap items-center gap-2">
               {eyebrow && (
                 <span className="flex items-center gap-1.5">
-                  <span className="h-1 w-1 rounded-full bg-mint-400" aria-hidden="true" />
+                  <span className="h-1 w-1 rounded-full bg-mint-400 shadow-[0_0_8px_rgba(78,242,192,0.8)]" aria-hidden="true" />
                   <p className="label text-slate-400">{eyebrow}</p>
                 </span>
               )}
               {badge}
             </div>
-            <h1 className="h-display mt-1 text-[1.6rem] font-semibold leading-[1.15] tracking-tight sm:text-3xl">{title}</h1>
-            {subtitle && <p className="mt-1.5 max-w-2xl text-[13px] leading-relaxed text-slate-500 sm:text-sm">{subtitle}</p>}
+            <h1 className="h-display mt-1.5 text-[1.7rem] font-semibold leading-[1.12] tracking-tight sm:text-[2rem]">
+              {titleNode ?? title}
+            </h1>
+            {subtitle && (
+              <p className="mt-2 max-w-2xl text-[13px] leading-relaxed text-slate-400 sm:text-sm">{subtitle}</p>
+            )}
           </div>
         </div>
         {/* Actions stretch across the phone width, then collapse to inline on
             larger screens so the primary action is never a tiny tap target. */}
         {actions && (
-          <div className="flex w-full flex-wrap gap-2 sm:w-auto sm:justify-end [&>*]:grow [&>*]:whitespace-nowrap sm:[&>*]:grow-0">
+          <div className="relative flex w-full flex-wrap gap-2 sm:w-auto sm:justify-end [&>*]:grow [&>*]:whitespace-nowrap sm:[&>*]:grow-0">
             {actions}
           </div>
         )}
       </div>
+      <div className="hairline relative mt-4 opacity-50" aria-hidden="true" />
     </header>
   );
 }
@@ -153,7 +180,11 @@ export function Segmented<T extends string>({
   ariaLabel?: string;
 }) {
   return (
-    <div role="tablist" aria-label={ariaLabel} className={`segmented ${className}`}>
+    <div
+      role="tablist"
+      aria-label={ariaLabel}
+      className={`segmented shadow-[inset_0_1px_0_0_rgba(255,255,255,0.035)] ${className}`}
+    >
       {items.map((item) => {
         const active = item.id === value;
         return (
@@ -215,13 +246,19 @@ export function Empty({
   action?: React.ReactNode;
 }) {
   return (
-    <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-white/10 px-5 py-10 text-center sm:py-12">
+    <div className="relative flex flex-col items-center justify-center overflow-hidden rounded-2xl border border-dashed border-white/12 bg-gradient-to-b from-white/[0.035] to-transparent px-5 py-10 text-center sm:py-12">
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute left-1/2 top-0 h-28 w-28 -translate-x-1/2 -translate-y-1/2 rounded-full bg-mint-400/[0.08] blur-2xl"
+      />
       {icon && (
-        <div className="mb-3 grid h-11 w-11 place-items-center rounded-2xl bg-white/[0.04] text-slate-400">{icon}</div>
+        <div className="relative mb-3 grid h-12 w-12 place-items-center rounded-2xl border border-white/[0.08] bg-gradient-to-br from-white/[0.08] to-white/[0.02] text-slate-300 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.08)]">
+          {icon}
+        </div>
       )}
-      <p className="text-sm font-medium text-white">{title}</p>
-      {body && <p className="mt-1 max-w-sm text-xs leading-relaxed text-slate-500">{body}</p>}
-      {action && <div className="mt-4 w-full [&>*]:w-full sm:w-auto sm:[&>*]:w-auto">{action}</div>}
+      <p className="relative text-sm font-semibold text-white">{title}</p>
+      {body && <p className="relative mt-1.5 max-w-sm text-xs leading-relaxed text-slate-500">{body}</p>}
+      {action && <div className="relative mt-4 w-full [&>*]:w-full sm:w-auto sm:[&>*]:w-auto">{action}</div>}
     </div>
   );
 }
@@ -304,8 +341,14 @@ export function StatCard({
         : 'border-mint-400/25 bg-mint-400/15 text-mint-300';
   const glow =
     tone === 'plum' ? 'bg-plum-500/15' : tone === 'gold' ? 'bg-gold/15' : 'bg-mint-400/15';
+  const line =
+    tone === 'plum' ? 'via-plum-400/70' : tone === 'gold' ? 'via-gold/70' : 'via-mint-400/70';
   return (
     <div className="card group relative overflow-hidden p-3.5 transition duration-200 hover:-translate-y-0.5 hover:border-white/[0.16] sm:p-4">
+      <span
+        aria-hidden="true"
+        className={`pointer-events-none absolute inset-x-4 top-0 h-px bg-gradient-to-r from-transparent ${line} to-transparent`}
+      />
       <span
         aria-hidden="true"
         className={`pointer-events-none absolute -right-8 -top-10 h-20 w-20 rounded-full opacity-0 blur-2xl transition duration-300 group-hover:opacity-100 ${glow}`}
@@ -315,14 +358,16 @@ export function StatCard({
             a half-width mobile card. */}
         <p className="label min-w-0 leading-tight">{label}</p>
         {icon && (
-          <span className={`grid h-7 w-7 shrink-0 place-items-center rounded-lg border ${accent}`}>{icon}</span>
+          <span className={`grid h-8 w-8 shrink-0 place-items-center rounded-xl border shadow-[inset_0_1px_0_0_rgba(255,255,255,0.08)] ${accent}`}>
+            {icon}
+          </span>
         )}
       </div>
-      <p className="num relative mt-1.5 text-[1.35rem] font-semibold leading-tight text-white sm:mt-2 sm:text-2xl">
+      <p className="num relative mt-2 text-[1.45rem] font-semibold leading-none tracking-tight text-white sm:text-[1.7rem]">
         {value}
       </p>
       {hint && (
-        <p className="relative mt-0.5 line-clamp-2 text-[10px] leading-snug text-slate-600 sm:text-[11px]">{hint}</p>
+        <p className="relative mt-1.5 line-clamp-2 text-[10px] leading-snug text-slate-500 sm:text-[11px]">{hint}</p>
       )}
     </div>
   );

@@ -45,6 +45,14 @@ export async function POST(req: Request) {
       body: `${body.email} joined${body.country ? ` from ${body.country}` : ''} · IP ${ip}`,
       url: `/dashboard/admin/users?q=${encodeURIComponent(body.email)}`,
       accountId,
+      meta: {
+        actor: body.username,
+        actorId: accountId,
+        action: 'signup',
+        email: body.email,
+        ip,
+        country: body.country ?? null,
+      },
     });
 
     await notify({

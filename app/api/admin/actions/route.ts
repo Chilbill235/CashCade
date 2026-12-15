@@ -15,6 +15,7 @@ const schema = z.object({
     'unfreeze',
     'revoke_sessions',
     'credit',
+    'warn',
     'set_role',
     'ban_ip',
     'unban_ip',
@@ -29,6 +30,8 @@ const schema = z.object({
   deviceId: z.string().trim().max(80).optional(),
   fingerprint: z.string().trim().regex(/^[a-f0-9]{64}$/).optional(),
   hours: z.number().int().min(0).max(8760).optional(),
+  /** Keep the console's current user search when the action response refreshes. */
+  search: z.string().trim().max(120).optional(),
 });
 
 export async function POST(req: Request) {
@@ -38,12 +41,15 @@ export async function POST(req: Request) {
     await rateLimit(`admin-action:${admin.id}`, 40, 300);
     const body = schema.parse(await readJson(req));
 
-    const needsAccount = ['ban', 'freeze', 'unban', 'unfreeze', 'revoke_sessions', 'credit', 'set_role'];
+    const needsAccount = ['ban', 'freeze', 'unban', 'unfreeze', 'revoke_sessions', 'credit', 'warn', 'set_role'];
     if (needsAccount.includes(body.action) && !body.accountId) {
       throw new HttpError(400, 'Pick an account first.', 'account_required');
     }
     if (body.action === 'credit' && typeof body.amountCents !== 'number') {
       throw new HttpError(400, 'Enter an amount.', 'amount_required');
+    }
+    if (body.action === 'warn' && !body.reason?.trim()) {
+      throw new HttpError(400, 'Write a short warning for the user.', 'reason_required');
     }
     if (body.action === 'set_role' && !body.role) {
       throw new HttpError(400, 'Pick a role.', 'role_required');
@@ -56,6 +62,6 @@ export async function POST(req: Request) {
     }
 
     const result = await runAdminAction(admin, body as AdminActionInput);
-    return ok({ result, summary: await getAdminSummary('', admin.role) });
+    return ok({ result, summary: await getAdminSummary(body.search ?? '', admin.role) });
   });
 }

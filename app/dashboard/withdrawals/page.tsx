@@ -1,41 +1,82 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
-import { ArrowUpRight, Banknote, Clock, ExternalLink, Loader2, Radio, Wallet } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { ArrowUpRight, Banknote, Clock, ExternalLink, Loader2, Radio, RefreshCw, Wallet } from 'lucide-react';
 import { useLive } from '@/components/live-provider';
 import { CryptoIcon } from '@/components/crypto-icon';
 import { currencyIconPath } from '@/lib/currencies';
-import { Badge, Empty, PageHeader, Progress, StatCard, StatusPill } from '@/components/ui';
+import { Badge, Empty, PageHeader, Segmented, StatCard, StatusPill } from '@/components/ui';
 import { formatCents } from '@/lib/format';
 import { LiveTime } from '@/components/ui/live-time';
 import type { WithdrawalView } from '@/lib/view-types';
 
+type WithdrawalFilter = 'all' | 'active' | 'completed' | 'refunded';
+
 export default function WithdrawalsPage() {
-  const { snapshot, tick, connected } = useLive();
+  const { snapshot, connected } = useLive();
   const [withdrawals, setWithdrawals] = useState<WithdrawalView[] | null>(null);
+  const [filter, setFilter] = useState<WithdrawalFilter>('all');
+  const [refreshing, setRefreshing] = useState(false);
+  const requestSeq = useRef(0);
+  const manualSeq = useRef(0);
+
+  const load = useCallback(async (manual = false) => {
+    const request = ++requestSeq.current;
+    if (manual) {
+      manualSeq.current = request;
+      setRefreshing(true);
+    }
+    try {
+      const response = await fetch('/api/withdrawals', { cache: 'no-store' });
+      const data = await response.json().catch(() => ({}));
+      if (request !== requestSeq.current) return;
+      setWithdrawals(response.ok ? data.withdrawals ?? [] : []);
+    } catch {
+      if (request === requestSeq.current) setWithdrawals([]);
+    } finally {
+      if (manual && manualSeq.current === request) setRefreshing(false);
+    }
+  }, []);
 
   useEffect(() => {
-    let active = true;
-    fetch('/api/withdrawals', { cache: 'no-store' })
-      .then((response) => (response.ok ? response.json() : { withdrawals: [] }))
-      .then((data) => {
-        if (active) setWithdrawals(data.withdrawals ?? []);
-      })
-      .catch(() => {
-        if (active) setWithdrawals([]);
-      });
-    return () => {
-      active = false;
+    void load();
+  }, [load]);
+
+  // A payout event patches the list immediately; a slow poll covers a dropped
+  // live stream, and returning to the tab refreshes without a reload.
+  useEffect(() => {
+    const onWithdrawal = () => void load();
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') void load();
     };
-  }, [tick]);
+    window.addEventListener('cashcade:withdrawal', onWithdrawal);
+    document.addEventListener('visibilitychange', onVisible);
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') void load();
+    }, 15_000);
+    return () => {
+      window.removeEventListener('cashcade:withdrawal', onWithdrawal);
+      document.removeEventListener('visibilitychange', onVisible);
+      window.clearInterval(timer);
+    };
+  }, [load]);
 
   const pending = (withdrawals ?? []).filter((item) =>
     ['queued', 'processing', 'sent'].includes(item.status),
   );
   const completed = (withdrawals ?? []).filter((item) => item.status === 'completed');
-  const failed = (withdrawals ?? []).filter((item) => item.status === 'failed');
-  const successRate = withdrawals?.length ? Math.round((completed.length / withdrawals.length) * 100) : 0;
+  const refunded = (withdrawals ?? []).filter((item) => item.status === 'failed' || item.status === 'cancelled');
+  const settled = completed.length + refunded.length;
+  const successRate = settled ? Math.round((completed.length / settled) * 100) : 0;
+  const filtered =
+    filter === 'all'
+      ? withdrawals ?? []
+      : filter === 'active'
+        ? pending
+        : filter === 'completed'
+          ? completed
+          : refunded;
 
   return (
     <div className="space-y-6">
@@ -51,10 +92,21 @@ export default function WithdrawalsPage() {
         }
         subtitle="Each payout gets its own URL with status, tx hash and explorer link."
         actions={
-          <Link href="/dashboard/cashout" className="btn-primary btn-sm justify-center">
-            <Banknote className="h-3.5 w-3.5" />
-            New withdrawal
-          </Link>
+          <>
+            <button
+              type="button"
+              onClick={() => void load(true)}
+              disabled={refreshing}
+              className="btn-ghost btn-sm justify-center"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin' : ''}`} />
+              Refresh
+            </button>
+            <Link href="/dashboard/cashout" className="btn-primary btn-sm justify-center">
+              <Banknote className="h-3.5 w-3.5" />
+              New withdrawal
+            </Link>
+          </>
         }
       />
 
@@ -82,18 +134,39 @@ export default function WithdrawalsPage() {
         <StatCard
           label="Success rate"
           value={`${successRate}%`}
-          hint={`${failed.length} refunded`}
+          hint={`${refunded.length} refunded`}
           icon={<Clock className="h-4 w-4" />}
         />
       </div>
+
+      <Segmented
+        ariaLabel="Filter payouts"
+        value={filter}
+        onChange={setFilter}
+        items={[
+          { id: 'all', label: 'All', count: withdrawals?.length ?? 0 },
+          { id: 'active', label: 'In flight', count: pending.length },
+          { id: 'completed', label: 'Completed', count: completed.length },
+          { id: 'refunded', label: 'Refunded', count: refunded.length },
+        ]}
+      />
 
       <div className="card overflow-hidden">
         <div className="card-head">
           <div>
             <p className="card-title">Payout history</p>
-            <p className="card-sub">Newest first · auto-refreshes over the live stream</p>
+            <p className="card-sub">
+              {filter === 'all' ? 'Newest first' : `${filtered.length} ${filter === 'active' ? 'in flight' : filter}`} · updates live
+            </p>
           </div>
-          <Progress value={withdrawals?.length ? 100 : 0} className="hidden w-32 sm:block" />
+          <div className="hidden items-center gap-1.5 sm:flex">
+            <span className="pill border-mint-400/20 bg-mint-400/[0.06] text-mint-300">
+              {completed.length} completed
+            </span>
+            <span className="pill border-white/10 bg-white/[0.04] text-slate-400">
+              {refunded.length} refunded
+            </span>
+          </div>
         </div>
 
         {withdrawals === null ? (
@@ -113,9 +186,16 @@ export default function WithdrawalsPage() {
               }
             />
           </div>
+        ) : filtered.length === 0 ? (
+          <div className="px-5 py-10 text-center">
+            <p className="text-sm font-medium text-slate-300">Nothing in this filter</p>
+            <p className="mt-1 text-xs text-slate-500">
+              {filter === 'active' ? 'No payout is moving right now.' : `No ${filter} payouts yet.`}
+            </p>
+          </div>
         ) : (
           <div className="divide-y divide-white/[0.05]">
-            {withdrawals.map((withdrawal) => (
+            {filtered.map((withdrawal) => (
               <Link
                 key={withdrawal.id}
                 href={`/dashboard/withdrawals/${withdrawal.id}`}

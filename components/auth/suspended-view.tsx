@@ -363,9 +363,13 @@ export function SuspendedView({
 
   if (restored) {
     return (
-      <div className="shell flex min-h-dvh max-w-lg flex-col justify-center py-16">
+      <div className="relative isolate flex min-h-dvh justify-center overflow-hidden py-16">
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute left-1/2 top-0 -z-10 h-72 w-72 -translate-x-1/2 -translate-y-1/3 rounded-full bg-mint-400/[0.12] blur-3xl"
+        />
         <div
-          className="card animate-pop-in border border-mint-400/30 p-7 text-center"
+          className="card glow-ring relative mx-auto w-[calc(100%-2.5rem)] max-w-lg animate-pop-in border border-mint-400/30 p-7 text-center"
           role="status"
           aria-live="assertive"
         >
@@ -388,9 +392,15 @@ export function SuspendedView({
   const accent = blocked ? 'gold' : active ? 'mint' : banned ? 'coral' : 'sky';
 
   return (
-    <div className="shell flex min-h-dvh max-w-xl flex-col justify-center py-10 sm:py-16">
+    <div className="relative isolate flex min-h-dvh justify-center overflow-hidden py-10 sm:py-16">
+      <div className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-[420px] grid-lines opacity-20" aria-hidden="true" />
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute left-1/2 top-0 -z-10 h-80 w-80 -translate-x-1/2 -translate-y-1/3 rounded-full bg-mint-400/[0.09] blur-3xl"
+      />
+      <div className="relative mx-auto flex w-[calc(100%-2.5rem)] max-w-xl flex-col justify-center">
       <div
-        className={`card overflow-hidden border ${
+        className={`card glow-ring relative overflow-hidden border ${
           accent === 'coral'
             ? 'border-coral/25'
             : accent === 'sky'
@@ -400,6 +410,18 @@ export function SuspendedView({
                 : 'border-mint-400/25'
         }`}
       >
+        <span
+          aria-hidden="true"
+          className={`pointer-events-none absolute inset-x-8 top-0 z-10 h-px bg-gradient-to-r from-transparent to-transparent ${
+            accent === 'coral'
+              ? 'via-coral/60'
+              : accent === 'sky'
+                ? 'via-sky-400/60'
+                : accent === 'gold'
+                  ? 'via-gold/60'
+                  : 'via-mint-400/60'
+          }`}
+        />
         <div
           className={`flex flex-wrap items-start gap-3 border-b px-5 py-5 sm:px-6 ${
             accent === 'coral'
@@ -638,6 +660,7 @@ export function SuspendedView({
       <p className="mt-2 flex items-center justify-center gap-1.5 text-center text-[11px] text-slate-600">
         <ShieldCheck className="h-3 w-3" /> Cashcade Trust &amp; Safety
       </p>
+      </div>
     </div>
   );
 }

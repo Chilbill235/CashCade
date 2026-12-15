@@ -22,8 +22,10 @@ export default async function WatchPage({ params }: { params: Promise<{ token: s
   if (!session || session.account_id !== account.id) {
     return (
       <Shell>
-        <div className="card p-6 text-center">
-          <AlertTriangle className="mx-auto h-6 w-6 text-gold" />
+        <div className="card glow-ring p-6 text-center">
+          <span className="mx-auto grid h-12 w-12 place-items-center rounded-2xl border border-gold/25 bg-gold/10 text-gold">
+            <AlertTriangle className="h-5 w-5" />
+          </span>
           <h1 className="h-display mt-3 text-xl font-semibold">This watch link is not valid</h1>
           <p className="mt-2 text-xs leading-relaxed text-slate-500">
             It may have expired, or it belongs to another account. Start the video offer from your own offer wall to
@@ -97,8 +99,10 @@ export default async function WatchPage({ params }: { params: Promise<{ token: s
   if (session.completed_at || session.status === 'completed') {
     return (
       <Shell>
-        <div className="card p-6 text-center">
-          <CheckCircle2 className="mx-auto h-6 w-6 text-mint-300" />
+        <div className="card glow-ring p-6 text-center">
+          <span className="mx-auto grid h-12 w-12 place-items-center rounded-2xl border border-mint-400/25 bg-mint-400/10 text-mint-300">
+            <CheckCircle2 className="h-5 w-5" />
+          </span>
           <h1 className="h-display mt-3 text-xl font-semibold">This watch is already credited</h1>
           <p className="mt-2 text-xs text-slate-500">
             {session.video_title} · {required}s verified · {formatCents(videoRewardCents(required))} paid.
@@ -150,9 +154,10 @@ function Shell({ children }: { children: React.ReactNode }) {
   return (
     <div className="relative min-h-dvh overflow-hidden">
       <div className="pointer-events-none absolute inset-x-0 top-0 h-[420px] grid-lines opacity-25" />
+      <div className="pointer-events-none absolute left-1/2 top-0 h-72 w-72 -translate-x-1/2 -translate-y-1/3 rounded-full bg-mint-400/[0.10] blur-3xl" aria-hidden="true" />
       <div className="relative mx-auto w-full max-w-3xl px-4 pt-[max(1.25rem,env(safe-area-inset-top))] pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:px-6 sm:py-6">
         <Link href="/dashboard" className="flex items-center gap-2.5">
-          <span className="grid h-9 w-9 place-items-center rounded-xl bg-mint-400 font-display text-lg font-bold text-ink-950">
+          <span className="grid h-9 w-9 place-items-center rounded-xl bg-gradient-to-br from-mint-300 to-mint-500 font-display text-lg font-bold text-ink-950 shadow-glow">
             C
           </span>
           <span className="h-display text-lg font-semibold">Cashcade</span>

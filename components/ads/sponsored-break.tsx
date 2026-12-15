@@ -7,6 +7,8 @@ import { createPortal } from 'react-dom';
 import { ArrowRight, CheckCircle2, Clock3, EyeOff, Megaphone, X } from 'lucide-react';
 import { useLive } from '@/components/live-provider';
 import { formatCents } from '@/lib/format';
+import { acquireAdLock, canShowAd, markAdShown, releaseAdLock } from '@/lib/ad-guard';
+import { preloadMonetag, showMonetagAd } from '@/lib/monetag';
 
 /** How long a break must be watched, mirroring the server's requirement. */
 const REQUIRED_SECONDS = 30;
@@ -162,6 +164,16 @@ export function SponsoredBreak() {
 
   useEffect(() => setMounted(true), []);
 
+  // A closed tab must not leave a stale lock that blocks the next ad forever.
+  useEffect(() => () => releaseAdLock(), []);
+
+  // Warm the optional Monetag SDK while the reward card is visible. It is a
+  // no-op when the deployment has no zone configured.
+  useEffect(() => {
+    if (!allowed || availableCents <= 0) return;
+    void preloadMonetag();
+  }, [allowed, availableCents]);
+
   // The switches arrive live from the provider. Reading them once per mount was
   // why turning ads off in Settings only took effect after a page reload.
   useEffect(() => {
@@ -173,6 +185,7 @@ export function SponsoredBreak() {
 
   const close = useCallback(() => {
     openRef.current = false;
+    releaseAdLock();
     setOpen(false);
     setOfferVisible(false);
     setPhase('idle');
@@ -207,6 +220,10 @@ export function SponsoredBreak() {
 
   const openBreak = useCallback(async () => {
     if (openRef.current) return;
+    if (!canShowAd() || !acquireAdLock()) {
+      setOfferVisible(false);
+      return;
+    }
     openRef.current = true;
     setOfferVisible(false);
     setSponsor(SPONSORS[Math.floor(Math.random() * SPONSORS.length)]);
@@ -230,6 +247,10 @@ export function SponsoredBreak() {
       // The server owns the duration (it can be tuned with env vars), so the
       // countdown always mirrors what will actually be accepted.
       setRequired(Number(data.adBreak?.requiredSeconds ?? REQUIRED_SECONDS));
+      markAdShown();
+      // If Monetag is configured, its full-screen ad is the break content. If
+      // it fails or is not configured, the built-in sponsor card stays visible.
+      void showMonetagAd({ ymid: data.adBreak?.id });
     } catch (err) {
       // A missing table (schema not pushed yet) or an offline blip must not
       // leave an overlay in front of the user — skip this break quietly and try
@@ -249,6 +270,7 @@ export function SponsoredBreak() {
       // Two cards per session is enough. After that the reward stays available
       // in the rewards page instead of the same card returning every 15 minutes.
       if (offersShown() >= MAX_OFFERS_PER_SESSION) return;
+      if (!canShowAd()) return;
       const nextAt = readNextAt();
       if (nextAt && Date.now() >= nextAt) {
         bumpOffersShown();

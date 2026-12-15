@@ -24,6 +24,7 @@ export type AdminStats = {
   ipBans: number;
   deviceBans: number;
   offerEvents24h: number;
+  autoHolds24h: number;
   adBreaksToday: number;
   adRewardsTodayCents: number;
   adRewards7dCents: number;
@@ -60,6 +61,7 @@ export type AdminUser = {
   fingerprint: string | null;
   deviceCountry: string | null;
   vpnSuspected: boolean;
+  riskScore: number;
 };
 
 export type FraudGroup = {
@@ -97,6 +99,8 @@ export type AdminModAction = {
   createdAt: string;
   admin: string | null;
   target: string | null;
+  ip: string | null;
+  meta: Record<string, unknown>;
 };
 
 export type AdminSignal = {
@@ -149,7 +153,8 @@ export async function getAdminSummary(
         (select count(*) from withdrawals where status in ('queued', 'processing', 'sent'))::int as pending_withdrawals,
         (select count(*) from ip_bans where expires_at is null or expires_at > now())::int as ip_bans,
         (select count(*) from device_bans where expires_at is null or expires_at > now())::int as device_bans,
-        (select count(*) from offer_events where created_at >= now() - interval '24 hours')::int as offer_events`),
+        (select count(*) from offer_events where created_at >= now() - interval '24 hours')::int as offer_events,
+        (select count(*) from audit_log where action = 'auto_hold' and created_at >= now() - interval '24 hours')::int as auto_holds`),
     query<any>(
       `select a.id, a.email, a.username, a.role,
               -- A temporary restriction that has run out reads as active here
@@ -162,7 +167,7 @@ export async function getAdminSummary(
                    then null else a.status_until end as status_until,
               a.balance_cents::float8 as balance_cents,
               a.lifetime_earned_cents::float8 as lifetime_earned_cents,
-              a.xp, a.created_at, a.last_login_at,
+              a.risk_score, a.xp, a.created_at, a.last_login_at,
               (select count(*) from offer_progress p
                 where p.account_id = a.id and p.status = 'completed')::int as offers_completed,
               (select count(*) from sessions s
@@ -215,7 +220,7 @@ export async function getAdminSummary(
         order by b.created_at desc limit 60`,
     ),
     query<any>(
-      `select m.id, m.action, m.reason, m.created_at,
+      `select m.id, m.action, m.reason, m.created_at, m.ip, m.meta,
               admin.username as admin, target.username as target
          from mod_actions m
          left join accounts admin on admin.id = m.admin_id
@@ -280,6 +285,7 @@ export async function getAdminSummary(
     ipBans: Number(statsRow?.ip_bans ?? 0),
     deviceBans: Number(statsRow?.device_bans ?? 0),
     offerEvents24h: Number(statsRow?.offer_events ?? 0),
+    autoHolds24h: Number(statsRow?.auto_holds ?? 0),
     adBreaksToday: Number(adRow?.breaks_today ?? 0),
     adRewardsTodayCents: Number(adRow?.rewards_today ?? 0),
     adRewards7dCents: Number(adRow?.rewards_7d ?? 0),
@@ -339,6 +345,7 @@ export async function getAdminSummary(
       fingerprint: row.fingerprint ?? null,
       deviceCountry: row.device_country ?? null,
       vpnSuspected: Boolean(row.device_vpn),
+      riskScore: Number(row.risk_score ?? 0),
     })),
     reports: reportRows.map((row) => ({
       ip: row.ip,
@@ -372,6 +379,8 @@ export async function getAdminSummary(
       createdAt: iso(row.created_at) ?? new Date().toISOString(),
       admin: row.admin ?? null,
       target: row.target ?? null,
+      ip: row.ip ?? null,
+      meta: row.meta && typeof row.meta === 'object' ? row.meta : {},
     })),
     signals: signalRows.map((row) => ({
       id: Number(row.id),
@@ -392,6 +401,7 @@ export type AdminActionInput =
   | { action: 'unban' | 'unfreeze'; accountId: string; reason?: string }
   | { action: 'revoke_sessions'; accountId: string }
   | { action: 'credit'; accountId: string; amountCents: number; reason: string }
+  | { action: 'warn'; accountId: string; reason: string }
   | { action: 'set_role'; accountId: string; role: 'user' | 'mod' }
   | { action: 'ban_ip'; ip: string; reason?: string; hours?: number }
   | { action: 'unban_ip'; ip: string }
@@ -556,6 +566,16 @@ export async function runAdminAction(admin: Account, input: AdminActionInput) {
           body: reason ?? 'No reason provided',
           url: '/dashboard/admin/audit',
           accountId: target.id,
+          meta: {
+            actor: admin.username,
+            actorId: admin.id,
+            target: target.username,
+            targetId: target.id,
+            action: input.action,
+            reason: reason ?? null,
+            status: next,
+            until: until?.toISOString() ?? null,
+          },
         });
       }
       return { ok: true, status: next, target: target.username };
@@ -627,6 +647,33 @@ export async function runAdminAction(admin: Account, input: AdminActionInput) {
       return { ok: true, balanceCents: balance };
     }
 
+    case 'warn': {
+      const target = await requireTargetAccount(input.accountId);
+      assertOwnerProtected(admin, target);
+      if (target.id === admin.id) {
+        throw new HttpError(400, 'You cannot warn your own account.', 'self_action');
+      }
+      const reason = input.reason.trim();
+      if (!reason) {
+        throw new HttpError(400, 'Write a short warning for the user.', 'reason_required');
+      }
+      // A warning is a real notification, not just a log line: it reaches the
+      // user in-app and by push even if they muted routine updates.
+      await notify({
+        accountId: target.id,
+        type: 'system',
+        title: 'Warning from moderation',
+        body: reason,
+        url: '/dashboard/support',
+        priority: 'high',
+        toastKey: `mod-warning:${Date.now()}`,
+        bypassPrefs: true,
+      });
+      await publishStaffRefresh('warn', target.id);
+      await writeModAction({ admin, targetId: target.id, action: 'warn', reason });
+      return { ok: true, warned: target.username };
+    }
+
     case 'set_role': {
       if (admin.role !== 'owner') {
         throw new HttpError(403, 'Only an owner can change roles.', 'forbidden');
@@ -680,6 +727,14 @@ export async function runAdminAction(admin: Account, input: AdminActionInput) {
           title: `IP ${ip} blocked by ${admin.username}`,
           body: reason,
           url: '/dashboard/admin/ip-bans',
+          meta: {
+            actor: admin.username,
+            actorId: admin.id,
+            action: 'ban_ip',
+            ip,
+            reason,
+            until: expires?.toISOString() ?? null,
+          },
         });
       }
       return { ok: true, ip };

@@ -6,7 +6,7 @@
  * off in settings. Every notification this worker shows is now one of our own
  * pushes, and the app's rewarded break is in-app only.
  */
-const VERSION = 'cashcade-v12';
+const VERSION = 'cashcade-v15';
 const SHELL = ['/offline', '/icon.svg', '/manifest.webmanifest'];
 
 self.addEventListener('install', (event) => {
@@ -149,6 +149,7 @@ self.addEventListener('push', (event) => {
   const target = absoluteUrl(payload.navigate) || absoluteUrl(payload.url) || absoluteUrl('/dashboard');
   const icon = absoluteUrl(payload.icon) || absoluteUrl('/icons/icon-192.png');
 
+  const actions = notificationActions(payload.actions, payload.approvalId);
   const options = {
     body: bodyText,
     icon,
@@ -165,11 +166,17 @@ self.addEventListener('push', (event) => {
     },
     vibrate: payload.approvalId ? [120, 60, 120, 60, 120] : [90, 40, 90],
     timestamp: payload.timestamp || Date.now(),
-    actions: notificationActions(payload.actions, payload.approvalId),
-    // Safari 18.4+ opens this URL on tap (and on long-press → View) without
-    // firing notificationclick, which fixes iOS starting the app at its root.
-    navigate: target,
+    actions,
+    dir: 'ltr',
+    lang: 'en',
   };
+
+  // `navigate` is a Safari extension. Keeping it out of Chrome/Firefox options
+  // avoids any chance that one unsupported member makes showNotification throw
+  // and fall back to a notification without the Approve/Deny buttons.
+  const ua = self.navigator.userAgent || '';
+  const appleSafari = /safari/i.test(ua) && !/chrome|chromium|crios|edg|firefox/i.test(ua);
+  if (appleSafari) options.navigate = target;
 
   event.waitUntil(
     (async () => {
@@ -179,22 +186,31 @@ self.addEventListener('push', (event) => {
       for (const client of clientList) {
         client.postMessage({ type: 'PUSH_RECEIVED', title, body: options.body, url: target });
       }
-      // If a tab is already in front of the user — focused or just visible, as
-      // an installed app usually is — the in-app toast plus its sound is the
-      // notification. That includes sign-in approvals: the message above has
-      // already told the open tab to show its dialog, so a system notification
-      // on the same screen was a second prompt for something the user was
-      // looking at. Only a closed or backgrounded app gets the OS banner.
-      const onScreen = clientList.some(
-        (client) => client.visibilityState === 'visible' || client.focused,
-      );
-      if (onScreen) return;
+      // Suppress the OS banner only when a Cashcade window is actually focused.
+      // A visible-but-covered desktop tab still counts as visible, and treating
+      // it as "on screen" silently swallowed notifications whenever another
+      // window sat on top. Focused windows already show the in-app toast, so
+      // those keep avoiding a duplicate system banner.
+      const onScreen = clientList.some((client) => client.focused);
+      // Test pushes opt out so the user can verify the action buttons while the
+      // settings page is focused. Real pushes still avoid a duplicate banner.
+      if (onScreen && !payload.forceShow) return;
       try {
         await self.registration.showNotification(title, options);
       } catch (error) {
-        // One bad option should never turn a push into a silent one.
+        // One bad option should never turn a push into a silent one. Keep the
+        // actions in the fallback: losing Approve/Deny was worse than the
+        // original error.
         await self.registration
-          .showNotification(title, { body: bodyText, icon, data: options.data })
+          .showNotification(title, {
+            body: bodyText,
+            icon,
+            badge: options.badge,
+            tag: options.tag,
+            data: options.data,
+            actions,
+            requireInteraction: options.requireInteraction,
+          })
           .catch(() => undefined);
       }
     })(),
@@ -204,16 +220,21 @@ self.addEventListener('push', (event) => {
 async function focusOrOpen(raw) {
   const target = absoluteUrl(raw) || absoluteUrl('/dashboard');
   const clients = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
-  const targetPath = new URL(target).pathname;
+  const targetUrl = new URL(target);
 
   for (const client of clients) {
-    let clientPath = '';
+    let clientUrl = null;
     try {
-      clientPath = new URL(client.url).pathname;
-    } catch {
-      clientPath = '';
+      clientUrl = new URL(client.url);
+    } catch (error) {
+      clientUrl = null;
     }
-    if (clientPath !== targetPath) continue;
+    if (!clientUrl) continue;
+    // Any open Cashcade window can be reused. The old check needed both paths
+    // to be prefixes of each other, so tapping a payout push while the app sat
+    // on /dashboard/offers opened a second window instead of focusing the app
+    // and navigating to the deep link.
+    if (clientUrl.origin !== targetUrl.origin) continue;
     if (!('focus' in client)) continue;
     await client.focus();
     if (client.url !== target && 'navigate' in client) {
@@ -221,7 +242,8 @@ async function focusOrOpen(raw) {
     }
     return;
   }
-  await self.clients.openWindow(target);
+  const opened = await self.clients.openWindow(target);
+  if (opened && 'focus' in opened) await opened.focus().catch(() => undefined);
 }
 
 /**
@@ -284,6 +306,7 @@ async function confirmApproval(data, decision) {
         badge: absoluteUrl('/icons/icon-192.png'),
         tag: 'sign-in-approval-result',
         data: { url: doneTarget },
+        actions: ok ? [] : [{ action: 'open', title: 'Sign in & approve' }],
         navigate: doneTarget,
       },
     );
@@ -353,13 +376,30 @@ self.addEventListener('notificationclick', (event) => {
   );
 });
 
+function urlBase64ToUint8Array(base64String) {
+  const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
+  const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
+  const raw = atob(base64);
+  const output = new Uint8Array(raw.length);
+  for (let i = 0; i < raw.length; i += 1) output[i] = raw.charCodeAt(i);
+  return output;
+}
+
 self.addEventListener('pushsubscriptionchange', (event) => {
   event.waitUntil(
     (async () => {
       try {
-        const existing = await self.registration.pushManager.getSubscription();
-        const key = existing?.options?.applicationServerKey;
-        if (!key) return;
+        // When a subscription expires, getSubscription() is often already null.
+        // Prefer the old subscription's key, then ask the server for the key
+        // this deployment currently signs with, so a rotated VAPID pair still
+        // re-subscribes cleanly instead of silently dropping the device.
+        let key = event.oldSubscription?.options?.applicationServerKey || null;
+        if (!key) {
+          const response = await fetch('/api/push/key', { credentials: 'same-origin' });
+          const data = await response.json().catch(() => ({}));
+          if (!data?.configured || !data?.key) return;
+          key = urlBase64ToUint8Array(data.key);
+        }
         const subscription = await self.registration.pushManager.subscribe({
           userVisibleOnly: true,
           applicationServerKey: key,

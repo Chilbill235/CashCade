@@ -10,15 +10,20 @@ import {
   BellRing,
   Check,
   CheckCheck,
+  ChevronRight,
+  Clock,
   Crown,
   Flag,
+  Globe,
   KeyRound,
   Laptop,
   Loader2,
   Megaphone,
+  MessageSquare,
   RefreshCw,
   ScrollText,
   Search,
+  ShieldAlert,
   ShieldHalf,
   Snowflake,
   Trash2,
@@ -26,6 +31,7 @@ import {
   UserX,
   Users,
   Wallet,
+  Wrench,
   X,
 } from 'lucide-react';
 import { formatCents } from '@/lib/format';
@@ -33,21 +39,51 @@ import { LiveTime } from '@/components/ui/live-time';
 import type { AdminDeviceBan, AdminIpBan, AdminSummary, AdminUser, FraudGroup } from '@/lib/admin';
 import type { OwnerAlert } from '@/lib/alerts';
 import { PayoutAuthBanner } from './payout-auth-banner';
+import { MaintenancePanel } from './maintenance-panel';
 
-export type AdminSection = 'overview' | 'alerts' | 'users' | 'reports' | 'ip-bans' | 'audit';
+export type AdminSection = 'overview' | 'alerts' | 'users' | 'reports' | 'ip-bans' | 'audit' | 'maintenance';
 
-const TABS: Array<{ key: AdminSection; href: string; label: string; icon: typeof ShieldHalf; ownerOnly?: boolean }> = [
+const TABS: Array<{
+  key: AdminSection;
+  href: string;
+  label: string;
+  icon: typeof ShieldHalf;
+  access?: 'owner' | 'maintenance';
+}> = [
   { key: 'overview', href: '/dashboard/admin', label: 'Overview', icon: ShieldHalf },
-  { key: 'alerts', href: '/dashboard/admin/alerts', label: 'Alerts', icon: BellRing, ownerOnly: true },
+  { key: 'alerts', href: '/dashboard/admin/alerts', label: 'Alerts', icon: BellRing, access: 'owner' },
   { key: 'users', href: '/dashboard/admin/users', label: 'Users', icon: Users },
   { key: 'reports', href: '/dashboard/admin/reports', label: 'Fraud reports', icon: Flag },
   { key: 'ip-bans', href: '/dashboard/admin/ip-bans', label: 'IP bans', icon: Ban },
   { key: 'audit', href: '/dashboard/admin/audit', label: 'Mod log', icon: ScrollText },
+  { key: 'maintenance', href: '/dashboard/admin/maintenance', label: 'Maintenance', icon: Wrench, access: 'maintenance' },
 ];
 
 type Dialog =
-  | { kind: 'ban' | 'freeze' | 'credit' | 'role' | 'ban_device'; user: AdminUser }
+  | { kind: 'ban' | 'freeze' | 'credit' | 'role' | 'ban_device' | 'warn'; user: AdminUser }
   | { kind: 'ban_ip'; ip: string };
+
+/** Common reasons so a moderator does not have to retype the same phrase. */
+const REASON_PRESETS: Record<string, string[]> = {
+  ban: ['Multiple accounts', 'Fake offer completion', 'VPN or proxy abuse', 'Payment abuse', 'Repeated warnings ignored'],
+  freeze: ['Reviewing suspicious activity', 'Payment details need a check', 'Offer completion under review'],
+  warn: [
+    'Complete offers honestly and fully.',
+    'Use one account per person.',
+    'Turn off your VPN or proxy before earning.',
+    'Some of your recent offers were rejected.',
+  ],
+  credit: ['Offer correction', 'Support adjustment', 'Refund for a failed cashout', 'Bonus correction'],
+  ban_device: ['Device linked to multiple accounts', 'Device used for offer fraud', 'Banned account returned on this device'],
+};
+
+const CREDIT_PRESETS: Array<{ label: string; cents: number }> = [
+  { label: '+$1', cents: 100 },
+  { label: '+$5', cents: 500 },
+  { label: '+$10', cents: 1000 },
+  { label: '-$1', cents: -100 },
+  { label: '-$5', cents: -500 },
+];
 
 /** Quick picks for a temporary restriction; blank means permanent. */
 const BAN_DURATIONS: Array<{ label: string; hours: number }> = [
@@ -268,15 +304,18 @@ export function AdminConsole({
   initial,
   section,
   canManageRoles,
+  canManageMaintenance = false,
 }: {
   initial: AdminSummary;
   section: AdminSection;
   canManageRoles: boolean;
+  canManageMaintenance?: boolean;
 }) {
   const router = useRouter();
   const [data, setData] = useState<AdminSummary>(initial);
   const [query, setQuery] = useState(initial.search);
   const [userFilter, setUserFilter] = useState<'all' | 'active' | 'banned' | 'frozen'>('all');
+  const [alertFilter, setAlertFilter] = useState<'all' | 'unread' | 'critical' | 'warning'>('all');
   const [searching, setSearching] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -296,7 +335,13 @@ export function AdminConsole({
   const [deviceHours, setDeviceHours] = useState('');
 
   const stats = data.stats;
-  const tabs = canManageRoles ? TABS : TABS.filter((tab) => !tab.ownerOnly);
+  const consoleLabel = canManageRoles ? 'Owner console' : 'Moderator console';
+  const ConsoleIcon = canManageRoles ? Crown : ShieldHalf;
+  const tabs = TABS.filter((tab) => {
+    if (tab.access === 'owner') return canManageRoles;
+    if (tab.access === 'maintenance') return canManageMaintenance;
+    return true;
+  });
   const filteredUsers =
     userFilter === 'all' ? data.users : data.users.filter((user) => user.status === userFilter);
   const userCounts = {
@@ -305,6 +350,24 @@ export function AdminConsole({
     banned: data.users.filter((user) => user.status === 'banned').length,
     frozen: data.users.filter((user) => user.status === 'frozen').length,
   };
+  const alertCounts = {
+    all: data.alerts.length,
+    unread: data.alerts.filter((alert) => !alert.readAt).length,
+    critical: data.alerts.filter((alert) => alert.severity === 'critical').length,
+    warning: data.alerts.filter((alert) => alert.severity === 'warning').length,
+  };
+  const severityCounts = {
+    critical: data.alerts.filter((alert) => alert.severity === 'critical').length,
+    warning: data.alerts.filter((alert) => alert.severity === 'warning').length,
+    info: data.alerts.filter((alert) => alert.severity === 'info').length,
+    success: data.alerts.filter((alert) => alert.severity === 'success').length,
+  };
+  const filteredAlerts =
+    alertFilter === 'all'
+      ? data.alerts
+      : alertFilter === 'unread'
+        ? data.alerts.filter((alert) => !alert.readAt)
+        : data.alerts.filter((alert) => alert.severity === alertFilter);
 
   // The owner alert feed updates instantly over the live event stream, with a
   // slow poll as a fallback for a dropped connection.
@@ -463,7 +526,9 @@ export function AdminConsole({
       const response = await fetch('/api/admin/actions', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify(body),
+        // Send the current search so the refreshed summary stays on the same
+        // filtered list instead of jumping back to every account.
+        body: JSON.stringify({ ...body, search: query }),
       });
       const json = await response.json().catch(() => ({}));
       if (!response.ok) {
@@ -511,7 +576,10 @@ export function AdminConsole({
       setBanHours('');
       setDeviceHours('');
     } else {
-      setReason(next.user.statusReason ?? '');
+      // Warnings and adjustments start with an empty message; bans and
+      // freezes keep the existing reason if there is one.
+      const keepExisting = next.kind === 'ban' || next.kind === 'freeze';
+      setReason(keepExisting ? next.user.statusReason ?? '' : '');
       setBanHours('');
       setAmount('');
       setRole(next.user.role === 'mod' ? 'mod' : 'user');
@@ -557,10 +625,27 @@ export function AdminConsole({
         { action: dialog.kind, accountId: dialog.user.id, reason, hours },
         `${dialog.user.username} ${dialog.kind === 'ban' ? 'banned' : 'frozen'}${hours ? ` for ${hours >= 24 ? `${Math.round(hours / 24)} day${hours >= 48 ? 's' : ''}` : `${hours}h`}` : ''}.`,
       );
+    } else if (dialog.kind === 'warn') {
+      if (!reason.trim()) {
+        setError('Write a short warning for the user.');
+        return;
+      }
+      ok = await run(
+        { action: 'warn', accountId: dialog.user.id, reason },
+        `Warning sent to ${dialog.user.username}.`,
+      );
     } else if (dialog.kind === 'credit') {
       const cents = Math.round(Number.parseFloat(amount) * 100);
       if (!Number.isFinite(cents) || cents === 0) {
         setError('Enter a dollar amount (use a minus sign to deduct).');
+        return;
+      }
+      if (dialog.user.balanceCents + cents < 0) {
+        setError('The new balance cannot go below $0.');
+        return;
+      }
+      if (!reason.trim()) {
+        setError('Add a short reason for the balance change.');
         return;
       }
       ok = await run(
@@ -595,6 +680,12 @@ export function AdminConsole({
   }
 
   const busyFor = (key: string) => busy === key;
+  const vpnAccounts = data.users.filter((user) => user.vpnSuspected).length;
+  const highRiskAccounts = data.users.filter((user) => user.riskScore >= 30).length;
+  const frozenAccounts = data.users.filter((user) => user.status === 'frozen').length;
+  const autoHolds = stats.autoHolds24h;
+  const creditCents = Math.round((Number.parseFloat(amount) || 0) * 100);
+  const nextBalance = dialog?.kind === 'credit' ? dialog.user.balanceCents + creditCents : 0;
 
   function refreshConsole() {
     setRefreshing(true);
@@ -604,7 +695,11 @@ export function AdminConsole({
 
   return (
     <div className="space-y-4">
-      <header className="relative overflow-hidden rounded-3xl border border-gold/20 bg-gradient-to-br from-gold/[0.10] via-ink-900/30 to-plum-500/[0.10] p-4 animate-rise sm:p-5">
+      <header className="relative isolate overflow-hidden rounded-3xl border border-gold/20 bg-gradient-to-br from-gold/[0.11] via-ink-900/40 to-plum-500/[0.11] p-4 shadow-[0_28px_80px_-52px_rgba(0,0,0,0.96)] animate-rise sm:p-5">
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-gold/70 to-transparent"
+        />
         <span
           aria-hidden="true"
           className="pointer-events-none absolute -right-12 -top-20 h-48 w-48 rounded-full bg-gold/[0.12] blur-3xl"
@@ -616,7 +711,7 @@ export function AdminConsole({
         <div className="relative flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
             <span className="inline-flex items-center gap-1.5 rounded-full border border-gold/25 bg-gold/10 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.18em] text-gold">
-              <Crown className="h-3 w-3" /> Owner console
+              <ConsoleIcon className="h-3 w-3" /> {consoleLabel}
             </span>
             <h1 className="h-display mt-2.5 text-2xl font-semibold sm:text-3xl">Trust &amp; safety</h1>
             <p className="mt-1 max-w-xl text-[13px] leading-relaxed text-slate-400">
@@ -634,13 +729,14 @@ export function AdminConsole({
             {refreshing ? 'Refreshing' : 'Refresh'}
           </button>
         </div>
+        <div className="hairline relative mt-4 opacity-50" aria-hidden="true" />
       </header>
 
       {/* Swipeable segmented control: one row on a phone instead of six pills
           wrapping onto three lines. */}
       <div className="-mx-4 overflow-x-auto px-4 no-scrollbar sm:mx-0 sm:px-0">
         <div
-          className="flex w-max gap-1.5 rounded-2xl border border-white/[0.06] bg-ink-900/60 p-1 backdrop-blur-sm"
+          className="flex w-max gap-1.5 rounded-2xl border border-white/[0.07] bg-ink-900/60 p-1 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.04),0_16px_40px_-32px_rgba(0,0,0,0.9)] backdrop-blur-sm"
           role="tablist"
           aria-label="Owner console sections"
         >
@@ -729,27 +825,28 @@ export function AdminConsole({
                 ) : (
                   <span className="pill border-white/10 bg-white/[0.04] text-slate-500">all read</span>
                 )}
-                <div className="ml-auto flex items-center gap-3">
+                <div className="ml-auto flex flex-wrap items-center gap-1.5">
                   {data.alertCount.unread > 0 && (
                     <button
                       type="button"
                       onClick={() => void markAlertsRead()}
                       disabled={busy === 'alerts'}
-                      className="text-[11px] font-semibold text-slate-400 transition hover:text-white"
+                      className="btn-ghost btn-sm"
                     >
-                      Mark all read
+                      {busy === 'alerts' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <CheckCheck className="h-3.5 w-3.5" />}
+                      Mark read
                     </button>
                   )}
                   <button
                     type="button"
                     onClick={() => void clearAlerts()}
                     disabled={busy === 'alerts' || data.alerts.length === 0}
-                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-500 transition hover:text-coral disabled:opacity-40"
+                    className="btn-ghost btn-sm text-coral/80 hover:text-coral"
                   >
-                    <Trash2 className="h-3 w-3" /> Clear
+                    <Trash2 className="h-3.5 w-3.5" /> Clear
                   </button>
-                  <Link href="/dashboard/admin/alerts" className="text-[11px] font-semibold text-mint-300 hover:text-mint-200">
-                    All alerts
+                  <Link href="/dashboard/admin/alerts" className="btn-ghost btn-sm text-mint-300 hover:text-mint-200">
+                    All alerts <ChevronRight className="h-3 w-3" />
                   </Link>
                 </div>
               </div>
@@ -776,18 +873,67 @@ export function AdminConsole({
           <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 sm:gap-3">
             <Stat label="Accounts" value={String(stats.accounts)} hint={`${stats.active} active`} />
             <Stat label="Paid today" value={formatCents(stats.paidTodayCents)} hint={`${stats.offersToday} offers`} />
-            <Stat
-              label="Ad rewards"
-              value={formatCents(stats.adRewardsTodayCents)}
-              hint={`${stats.adBreaksToday} breaks today · ${formatCents(stats.adRewards7dCents)} / 7d · ${stats.adAccounts7d} earners`}
-              tone="text-gold"
-            />
             <Stat label="Banned" value={String(stats.banned)} hint={`${stats.frozen} frozen`} tone="text-coral" />
             <Stat label="IP bans" value={String(stats.ipBans)} hint={`${stats.deviceBans} devices blocked · ${stats.offerEvents24h} events / 24h`} tone="text-gold" />
             <Stat label="Signups today" value={String(stats.signupsToday)} />
             <Stat label="Float" value={formatCents(stats.balanceTotalCents)} hint="unpaid balances" tone="text-mint-300" />
             <Stat label="Payouts queued" value={String(stats.pendingWithdrawals)} />
             <Stat label="Owners" value={String(stats.owners)} hint="full access" tone="text-gold" />
+          </div>
+
+          <div className="grid gap-3 lg:grid-cols-[1.15fr_0.85fr]">
+            <div className="card overflow-hidden">
+              <div className="flex items-center justify-between gap-2 border-b border-white/[0.06] px-4 py-3">
+                <p className="flex items-center gap-2 text-sm font-semibold text-white">
+                  <ShieldAlert className="h-4 w-4 text-coral" /> Fraud overview
+                </p>
+                <Link href="/dashboard/admin/reports" className="text-[11px] font-semibold text-mint-300 hover:text-mint-200">
+                  Open reports
+                </Link>
+              </div>
+              <div className="grid grid-cols-2 gap-2 p-4 sm:grid-cols-5">
+                {[
+                  { label: 'Shared networks', value: data.reports.length, tone: 'text-coral' },
+                  { label: 'High risk', value: highRiskAccounts, tone: 'text-coral' },
+                  { label: 'VPN / proxy', value: vpnAccounts, tone: 'text-gold' },
+                  { label: 'Frozen', value: frozenAccounts, tone: 'text-sky-300' },
+                  { label: 'Auto-holds', value: autoHolds, tone: 'text-plum-200' },
+                ].map((item) => (
+                  <div key={item.label} className="rounded-xl border border-white/[0.06] bg-white/[0.02] px-3 py-2.5">
+                    <p className="text-[9px] font-semibold uppercase tracking-[0.12em] text-slate-600">{item.label}</p>
+                    <p className={`num mt-1 text-xl font-semibold ${item.tone}`}>{item.value}</p>
+                  </div>
+                ))}
+              </div>
+              <p className="border-t border-white/[0.06] px-4 py-2.5 text-[10px] leading-relaxed text-slate-500">
+                Auto-hold freezes a user for 24 hours after 3 shared-network offer flags in one day. Staff accounts are never auto-held. Every hold raises a critical owner alert.
+              </p>
+            </div>
+
+            <div className="card p-4">
+              <p className="flex items-center gap-2 text-sm font-semibold text-white">
+                <Flag className="h-4 w-4 text-gold" /> Quick actions
+              </p>
+              <div className="mt-3 grid gap-2">
+                {[
+                  { href: '/dashboard/admin/reports', label: 'Review fraud reports', hint: `${data.reports.length} shared network${data.reports.length === 1 ? '' : 's'}` },
+                  { href: '/dashboard/admin/ip-bans', label: 'Block a network', hint: `${data.ipBans.length} active IP ban${data.ipBans.length === 1 ? '' : 's'}` },
+                  { href: '/dashboard/admin/users', label: 'Find an account', hint: 'Search, freeze or adjust' },
+                ].map((item) => (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    className="group flex items-center gap-2 rounded-xl border border-white/[0.07] bg-white/[0.02] px-3 py-2.5 transition hover:border-mint-400/30 hover:bg-white/[0.04]"
+                  >
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-[11px] font-semibold text-slate-200">{item.label}</span>
+                      <span className="block truncate text-[10px] text-slate-600">{item.hint}</span>
+                    </span>
+                    <ChevronRight className="h-3.5 w-3.5 shrink-0 text-slate-600 transition group-hover:text-mint-300" />
+                  </Link>
+                ))}
+              </div>
+            </div>
           </div>
 
           <AdMonetization
@@ -902,23 +1048,76 @@ export function AdminConsole({
             </div>
           </div>
 
+          <div className="grid grid-cols-2 gap-2 border-b border-white/[0.06] bg-white/[0.015] px-4 py-3 sm:grid-cols-4">
+            {([
+              { key: 'critical', label: 'Critical', tone: 'text-coral', dot: 'bg-coral' },
+              { key: 'warning', label: 'Warning', tone: 'text-gold', dot: 'bg-gold' },
+              { key: 'info', label: 'Info', tone: 'text-sky-300', dot: 'bg-sky-300' },
+              { key: 'success', label: 'Success', tone: 'text-mint-300', dot: 'bg-mint-300' },
+            ] as const).map((item) => (
+              <div key={item.key} className="rounded-xl border border-white/[0.06] bg-white/[0.02] px-3 py-2">
+                <p className="flex items-center gap-1.5 text-[9px] font-semibold uppercase tracking-[0.12em] text-slate-600">
+                  <span className={`h-1.5 w-1.5 rounded-full ${item.dot}`} />
+                  {item.label}
+                </p>
+                <p className={`num mt-1 text-lg font-semibold ${item.tone}`}>{severityCounts[item.key]}</p>
+              </div>
+            ))}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-1.5 border-b border-white/[0.06] bg-white/[0.015] px-4 py-2.5">
+            {(['all', 'unread', 'critical', 'warning'] as const).map((option) => (
+              <button
+                key={option}
+                type="button"
+                onClick={() => setAlertFilter(option)}
+                aria-pressed={alertFilter === option}
+                className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[10px] font-semibold capitalize transition ${
+                  alertFilter === option
+                    ? 'border-gold/40 bg-gold/10 text-gold'
+                    : 'border-white/[0.07] bg-white/[0.02] text-slate-400 hover:border-white/20 hover:text-white'
+                }`}
+              >
+                {option}
+                <span className={`rounded-full px-1.5 py-px text-[9px] tabular-nums ${alertFilter === option ? 'bg-gold/15' : 'bg-white/[0.05]'}`}>
+                  {alertCounts[option]}
+                </span>
+              </button>
+            ))}
+          </div>
+
           {data.alerts.length === 0 ? (
-            <div className="px-5 py-14 text-center">
-              <span className="mx-auto grid h-12 w-12 place-items-center rounded-2xl border border-dashed border-white/15 bg-white/[0.02] text-slate-500">
+            <div className="px-5 py-10 text-center">
+              <span className="mx-auto grid h-11 w-11 place-items-center rounded-2xl border border-dashed border-white/15 bg-white/[0.02] text-slate-500">
                 <BellOff className="h-5 w-5" />
               </span>
               <p className="mt-3 text-sm font-medium text-white">No owner alerts yet</p>
               <p className="mx-auto mt-1 max-w-sm text-xs leading-relaxed text-slate-500">
-                Every new signup, cashout request, failed payout and cross-account IP flag will appear here
-                automatically.
+                The feed is live. New activity appears here without a reload.
               </p>
-              <Link href="/dashboard/admin" className="btn-ghost btn-sm mt-4">
-                Back to overview
-              </Link>
+              <div className="mx-auto mt-3 flex max-w-md flex-wrap justify-center gap-1.5">
+                {['Signups', 'Cashout requests', 'Failed payouts', 'Shared networks', 'Moderator actions'].map((item) => (
+                  <span key={item} className="rounded-full border border-white/[0.07] bg-white/[0.02] px-2.5 py-1 text-[10px] text-slate-500">
+                    {item}
+                  </span>
+                ))}
+              </div>
+              <div className="mt-4 flex flex-wrap justify-center gap-2">
+                <Link href="/dashboard/admin" className="btn-ghost btn-sm">
+                  Back to overview
+                </Link>
+                <Link href="/dashboard/admin/reports" className="btn-ghost btn-sm">
+                  Review fraud reports
+                </Link>
+              </div>
+            </div>
+          ) : filteredAlerts.length === 0 ? (
+            <div className="px-5 py-10 text-center text-xs text-slate-500">
+              No {alertFilter === 'unread' ? 'unread' : alertFilter} alerts right now.
             </div>
           ) : (
             <div className="divide-y divide-white/[0.05]">
-              {data.alerts.map((alert) => (
+              {filteredAlerts.map((alert) => (
                 <AlertRow key={alert.id} alert={alert} showKind onRead={() => void markAlertsRead([alert.id])} />
               ))}
             </div>
@@ -928,27 +1127,43 @@ export function AdminConsole({
 
       {section === 'users' && (
         <div className="space-y-3">
-          <form onSubmit={search} className="flex gap-2">
+          <form onSubmit={search} className="card flex items-center gap-2 p-2 focus-within:border-mint-400/30">
             <div className="relative min-w-0 flex-1">
-              <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
               <input
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
-                className="input pl-10"
+                className="w-full rounded-xl bg-transparent py-2 pl-9 pr-2 text-base text-white outline-none placeholder:text-slate-600 sm:text-sm"
                 placeholder="Search email, username or account id"
                 aria-label="Search accounts"
               />
             </div>
-            <button type="submit" className="btn-ghost btn-sm shrink-0" disabled={searching}>
-              {searching ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : 'Search'}
+            {query && (
+              <button
+                type="button"
+                onClick={() => setQuery('')}
+                aria-label="Clear search"
+                className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-slate-500 transition hover:bg-white/[0.06] hover:text-white"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
+            <button type="submit" className="btn-primary btn-sm shrink-0 px-4" disabled={searching}>
+              {searching ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Search className="h-3.5 w-3.5" />}
+              <span className="hidden sm:inline">Search</span>
             </button>
           </form>
 
           <div className="card overflow-hidden">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.06] px-4 py-3">
-              <p className="text-sm font-semibold text-white">
-                {filteredUsers.length} of {data.users.length} account{data.users.length === 1 ? '' : 's'}
-              </p>
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.06] bg-gradient-to-r from-white/[0.025] to-transparent px-4 py-3.5">
+              <div className="min-w-0">
+                <p className="text-sm font-semibold text-white">
+                  {filteredUsers.length} of {data.users.length} account{data.users.length === 1 ? '' : 's'}
+                </p>
+                <p className="mt-0.5 truncate text-[10px] text-slate-500">
+                  {data.search ? `Matches for “${data.search}”` : 'All accounts shown by newest activity'}
+                </p>
+              </div>
               <div className="flex flex-wrap items-center gap-1">
                 {(['all', 'active', 'frozen', 'banned'] as const).map((option) => (
                   <button
@@ -956,73 +1171,134 @@ export function AdminConsole({
                     type="button"
                     onClick={() => setUserFilter(option)}
                     aria-pressed={userFilter === option}
-                    className={`rounded-full border px-2.5 py-1 text-[10px] font-semibold capitalize transition ${
+                    className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[10px] font-semibold capitalize transition ${
                       userFilter === option
                         ? 'border-mint-400/40 bg-mint-400/10 text-mint-300'
-                        : 'border-white/[0.07] bg-white/[0.02] text-slate-400 hover:text-white'
+                        : 'border-white/[0.07] bg-white/[0.02] text-slate-400 hover:border-white/20 hover:text-white'
                     }`}
                   >
-                    {option} {userCounts[option]}
+                    {option}
+                    <span className={`rounded-full px-1.5 py-px text-[9px] tabular-nums ${userFilter === option ? 'bg-mint-400/15' : 'bg-white/[0.05]'}`}>
+                      {userCounts[option]}
+                    </span>
                   </button>
                 ))}
               </div>
             </div>
             {filteredUsers.length === 0 ? (
-              <p className="px-4 py-8 text-sm text-slate-500">
-                {data.users.length === 0
-                  ? 'No accounts match that search.'
-                  : `No ${userFilter} accounts in this search.`}
-              </p>
+              <div className="flex flex-col items-center gap-2 px-4 py-12 text-center">
+                <span className="grid h-11 w-11 place-items-center rounded-2xl border border-dashed border-white/15 bg-white/[0.02] text-slate-500">
+                  <Search className="h-5 w-5" />
+                </span>
+                <p className="text-sm font-medium text-slate-300">No matching accounts</p>
+                <p className="max-w-xs text-xs leading-relaxed text-slate-500">
+                  {data.users.length === 0
+                    ? 'Try another email, username or account id.'
+                    : `There are no ${userFilter} accounts in this search. Pick another filter or clear the search.`}
+                </p>
+              </div>
             ) : (
               <div className="divide-y divide-white/[0.05]">
                 {filteredUsers.map((user) => (
-                  <div key={user.id} className="px-4 py-4">
-                    <div className="flex flex-wrap items-start gap-3">
-                      <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-plum-500/20 font-display text-sm font-semibold text-plum-200">
-                        {user.username.slice(0, 1).toUpperCase()}
-                      </span>
-                      <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <p className="max-w-full truncate text-sm font-semibold text-white">{user.username}</p>
-                          <StatusBadge status={user.status} />
-                          {user.status !== 'active' && user.statusUntil && (
-                            <span className="pill border-white/10 bg-white/[0.04] text-slate-400">
-                              until {fmtDate(user.statusUntil)}
-                            </span>
-                          )}
-                          {user.role !== 'user' && (
-                            <span className="pill border-gold/30 bg-gold/10 text-gold">
-                              {user.role === 'owner' && <Crown className="h-2.5 w-2.5" />}
-                              {user.role}
-                            </span>
-                          )}
-                        </div>
-                        <p className="truncate text-[11px] text-slate-500">{user.email}</p>
-                        <p className="mt-1 text-[11px] text-slate-500">
-                          {formatCents(user.balanceCents)} balance · {user.offersCompleted} offers · {user.sessions} sessions ·{' '}
-                          {formatCents(user.lifetimeEarnedCents)} lifetime
-                        </p>
-                        <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[10px] text-slate-600">
-                          <span>joined {fmtDate(user.createdAt)}</span>
-                          <span>last login {fmtDate(user.lastLoginAt)}</span>
-                          {user.lastIp && <span className="break-all font-mono">IP {user.lastIp}</span>}
-                          {user.devices > 0 && (
-                            <span className="break-all font-mono" title={user.fingerprint ?? undefined}>
-                              device {user.deviceId?.slice(0, 8)} · fp {user.fingerprint?.slice(0, 10)} · {user.devices}
-                            </span>
-                          )}
+                  <div key={user.id} className="group px-4 py-4 transition-colors hover:bg-white/[0.018] sm:px-5">
+                    <div className="flex flex-col gap-3.5 lg:flex-row lg:items-start lg:justify-between">
+                      <div className="flex min-w-0 flex-1 items-start gap-3">
+                        <span
+                          className={`relative grid h-10 w-10 shrink-0 place-items-center rounded-2xl font-display text-base font-semibold ${
+                            user.role === 'owner'
+                              ? 'bg-gradient-to-br from-gold/30 to-gold/5 text-gold ring-1 ring-gold/30'
+                              : user.status === 'banned'
+                                ? 'bg-coral/10 text-coral ring-1 ring-coral/20'
+                                : user.role === 'mod'
+                                  ? 'bg-gradient-to-br from-plum-500/40 to-plum-500/10 text-plum-200 ring-1 ring-plum-500/30'
+                                  : 'bg-plum-500/20 text-plum-200'
+                          }`}
+                        >
+                          {user.username.slice(0, 1).toUpperCase()}
                           {user.vpnSuspected && (
-                            <span className="pill border-coral/30 bg-coral/10 text-coral">VPN / proxy</span>
+                            <span
+                              className="absolute -right-1 -top-1 h-3 w-3 rounded-full border-2 border-ink-900 bg-coral"
+                              title="VPN or proxy suspected"
+                            />
+                          )}
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <p className="max-w-full truncate text-sm font-semibold text-white">{user.username}</p>
+                            <StatusBadge status={user.status} />
+                            {user.status !== 'active' && user.statusUntil && (
+                              <span className="pill border-white/10 bg-white/[0.04] text-slate-400">
+                                until {fmtDate(user.statusUntil)}
+                              </span>
+                            )}
+                            {user.role !== 'user' && (
+                              <span className="pill border-gold/30 bg-gold/10 text-gold">
+                                {user.role === 'owner' && <Crown className="h-2.5 w-2.5" />}
+                                {user.role}
+                              </span>
+                            )}
+                            {user.vpnSuspected && (
+                              <span className="pill border-coral/30 bg-coral/10 text-coral">
+                                <ShieldAlert className="h-2.5 w-2.5" /> VPN / proxy
+                              </span>
+                            )}
+                          </div>
+                          <p className="truncate text-[11px] text-slate-500">{user.email || 'No email on file'}</p>
+
+                          <div className="mt-2.5 flex flex-wrap gap-1.5">
+                            <span className={`admin-chip ${user.balanceCents > 0 ? 'border-mint-400/20 text-mint-300' : ''}`}>
+                              <Wallet className="h-3 w-3" />
+                              <span className="font-semibold text-slate-200">{formatCents(user.balanceCents)}</span> balance
+                            </span>
+                            <span className="admin-chip">
+                              <span className="font-semibold text-slate-300">{formatCents(user.lifetimeEarnedCents)}</span> lifetime
+                            </span>
+                            <span className="admin-chip">{user.offersCompleted} offers</span>
+                            <span className="admin-chip">{user.sessions} sessions</span>
+                            {user.xp > 0 && <span className="admin-chip">{user.xp} XP</span>}
+                            {user.riskScore > 0 && (
+                              <span
+                                className={`admin-chip ${
+                                  user.riskScore >= 30
+                                    ? 'border-coral/25 text-coral'
+                                    : 'border-gold/25 text-gold'
+                                }`}
+                                title="Fraud risk score from shared-network and VPN signals"
+                              >
+                                <ShieldAlert className="h-3 w-3" /> risk {user.riskScore}
+                              </span>
+                            )}
+                          </div>
+
+                          <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] text-slate-600">
+                            <span className="inline-flex items-center gap-1">
+                              <Clock className="h-3 w-3 shrink-0" /> Joined {fmtDate(user.createdAt)}
+                            </span>
+                            <span>Last login {fmtDate(user.lastLoginAt)}</span>
+                            {user.lastIp && (
+                              <span className="inline-flex items-center gap-1 break-all font-mono">
+                                <Globe className="h-3 w-3 shrink-0" /> {user.lastIp}
+                              </span>
+                            )}
+                            {user.devices > 0 && (
+                              <span className="inline-flex items-center gap-1 break-all font-mono" title={user.fingerprint ?? undefined}>
+                                <Laptop className="h-3 w-3 shrink-0" /> {user.deviceId?.slice(0, 8) ?? 'unknown'}
+                                {user.fingerprint ? ` · fp ${user.fingerprint.slice(0, 10)}` : ''} · {user.devices}
+                              </span>
+                            )}
+                          </div>
+                          {user.statusReason && (
+                            <p className="mt-2 inline-flex max-w-full items-start gap-1.5 rounded-lg border border-coral/20 bg-coral/[0.06] px-2 py-1 text-[11px] text-coral/90">
+                              <ShieldAlert className="mt-0.5 h-3 w-3 shrink-0" />
+                              <span className="min-w-0 break-words">Reason: {user.statusReason}</span>
+                            </p>
                           )}
                         </div>
-                        {user.statusReason && (
-                          <p className="mt-1 break-words text-[11px] text-coral/80">Reason: {user.statusReason}</p>
-                        )}
                       </div>
 
-                      <div className="flex w-full flex-nowrap items-stretch gap-1 sm:w-auto sm:flex-wrap sm:justify-end sm:gap-1.5">
+                      <div className="flex flex-wrap items-center gap-1.5 border-t border-white/[0.05] pt-3 lg:w-[17.5rem] lg:shrink-0 lg:justify-end lg:border-0 lg:pt-0">
                         {user.role === 'owner' ? (
-                          <span className="pill border-gold/25 bg-gold/10 text-gold">
+                          <span className="pill w-full justify-center border-gold/25 bg-gold/10 text-gold lg:w-auto">
                             <Crown className="h-3 w-3" /> Owner protected
                           </span>
                         ) : (
@@ -1030,7 +1306,7 @@ export function AdminConsole({
                             {user.status === 'banned' ? (
                               <button
                                 type="button"
-                                className="admin-action text-mint-300"
+                                className="admin-action admin-action-mint flex-1 basis-[calc(50%-0.375rem)] sm:flex-none sm:basis-auto"
                                 disabled={busyFor(`unban${user.id}`)}
                                 onClick={() => run({ action: 'unban', accountId: user.id }, `${user.username} restored.`)}
                               >
@@ -1039,13 +1315,17 @@ export function AdminConsole({
                               </button>
                             ) : (
                               <>
-                                <button type="button" className="admin-action" onClick={() => openDialog({ kind: 'ban', user })}>
+                                <button
+                                  type="button"
+                                  className="admin-action admin-action-danger flex-1 basis-[calc(50%-0.375rem)] sm:flex-none sm:basis-auto"
+                                  onClick={() => openDialog({ kind: 'ban', user })}
+                                >
                                   <Ban className="h-3 w-3" /> Ban
                                 </button>
                                 {user.status === 'frozen' ? (
                                   <button
                                     type="button"
-                                    className="admin-action text-mint-300"
+                                    className="admin-action admin-action-mint flex-1 basis-[calc(50%-0.375rem)] sm:flex-none sm:basis-auto"
                                     disabled={busyFor(`unfreeze${user.id}`)}
                                     onClick={() => run({ action: 'unfreeze', accountId: user.id }, `${user.username} unfrozen.`)}
                                   >
@@ -1053,37 +1333,58 @@ export function AdminConsole({
                                     Unfreeze
                                   </button>
                                 ) : (
-                                  <button type="button" className="admin-action" onClick={() => openDialog({ kind: 'freeze', user })}>
+                                  <button
+                                    type="button"
+                                    className="admin-action admin-action-sky flex-1 basis-[calc(50%-0.375rem)] sm:flex-none sm:basis-auto"
+                                    onClick={() => openDialog({ kind: 'freeze', user })}
+                                  >
                                     <Snowflake className="h-3 w-3" /> Freeze
                                   </button>
                                 )}
                               </>
                             )}
-                            <button type="button" className="admin-action" onClick={() => openDialog({ kind: 'credit', user })}>
+                            {user.status !== 'banned' && (
+                              <button
+                                type="button"
+                                className="admin-action admin-action-gold flex-1 basis-[calc(50%-0.375rem)] sm:flex-none sm:basis-auto"
+                                title={`Send ${user.username} a warning`}
+                                onClick={() => openDialog({ kind: 'warn', user })}
+                              >
+                                <MessageSquare className="h-3 w-3" /> Warn
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              className="admin-action admin-action-gold flex-1 basis-[calc(50%-0.375rem)] sm:flex-none sm:basis-auto"
+                              onClick={() => openDialog({ kind: 'credit', user })}
+                            >
                               <Wallet className="h-3 w-3" /> Adjust
                             </button>
                             {canManageRoles && (
-                              <button type="button" className="admin-action" onClick={() => openDialog({ kind: 'role', user })}>
+                              <button
+                                type="button"
+                                className="admin-action flex-1 basis-[calc(50%-0.375rem)] sm:flex-none sm:basis-auto"
+                                onClick={() => openDialog({ kind: 'role', user })}
+                              >
                                 <Crown className="h-3 w-3" /> Role
                               </button>
                             )}
                             {canManageRoles && user.deviceId && (
                               <button
                                 type="button"
-                                className="admin-action text-coral"
+                                className="admin-action admin-action-danger flex-1 basis-[calc(50%-0.375rem)] sm:flex-none sm:basis-auto"
                                 title={`Block device ${user.deviceId}`}
                                 aria-label={`Block the device used by ${user.username}`}
                                 // A one-click hardware block is too easy to fire by
                                 // mistake; the dialog shows which device it is.
                                 onClick={() => openDialog({ kind: 'ban_device', user })}
                               >
-                                <Laptop className="h-3 w-3" />
-                                Device
+                                <Laptop className="h-3 w-3" /> Device
                               </button>
                             )}
                             <button
                               type="button"
-                              className="admin-action"
+                              className="admin-action flex-1 basis-[calc(50%-0.375rem)] sm:flex-none sm:basis-auto"
                               title="Revoke all sessions"
                               aria-label={`Revoke sessions for ${user.username}`}
                               disabled={busyFor(`revoke_sessions${user.id}`)}
@@ -1126,7 +1427,7 @@ export function AdminConsole({
       {section === 'ip-bans' && (
         <div className="space-y-3">
           <form
-            className="card space-y-2.5 p-4"
+            className="card space-y-3 p-4"
             onSubmit={(event) => {
               event.preventDefault();
               void run(
@@ -1146,39 +1447,50 @@ export function AdminConsole({
               });
             }}
           >
-            <p className="text-sm font-semibold text-white">Block a network</p>
-            <div className="grid gap-2 sm:grid-cols-2">
-              <input
-                value={newIp}
-                onChange={(event) => setNewIp(event.target.value)}
-                className="input font-mono text-xs"
-                placeholder="203.0.113.7 or IPv6"
-                aria-label="IP address to ban"
-                required
-              />
-              <input
-                value={ipReason}
-                onChange={(event) => setIpReason(event.target.value)}
-                className="input text-xs"
-                placeholder="Reason (shown in logs)"
-                aria-label="Ban reason"
-                maxLength={200}
-              />
-              <input
-                value={ipHours}
-                onChange={(event) => setIpHours(event.target.value.replace(/[^0-9]/g, ''))}
-                className="input text-xs sm:max-w-[12rem]"
-                placeholder="Hours (blank = permanent)"
-                aria-label="Ban duration in hours"
-                inputMode="numeric"
-              />
-              <button type="submit" className="btn-ghost justify-center text-xs text-coral" disabled={!newIp}>
-                <Ban className="h-3.5 w-3.5" /> Block IP
-              </button>
+            <div className="flex items-start gap-3">
+              <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-coral/10 text-coral">
+                <Globe className="h-4 w-4" />
+              </span>
+              <div>
+                <p className="text-sm font-semibold text-white">Block a network</p>
+                <p className="mt-0.5 text-[11px] leading-relaxed text-slate-500">
+                  Blocked networks cannot sign in, sign up, start offers or cash out. Existing sessions stay readable but
+                  lose every earning route.
+                </p>
+              </div>
             </div>
-            <p className="text-[10px] leading-relaxed text-slate-600">
-              Blocked networks cannot sign in, sign up, start offers or cash out. Existing sessions stay readable but lose every earning route.
-            </p>
+            <div className="grid gap-2.5 sm:grid-cols-2">
+              <label className="block">
+                <span className="label mb-1.5 block">IP address</span>
+                <input
+                  value={newIp}
+                  onChange={(event) => setNewIp(event.target.value)}
+                  className="input font-mono text-xs"
+                  placeholder="203.0.113.7 or IPv6"
+                  required
+                />
+              </label>
+              <label className="block">
+                <span className="label mb-1.5 block">Reason</span>
+                <input
+                  value={ipReason}
+                  onChange={(event) => setIpReason(event.target.value)}
+                  className="input text-xs"
+                  placeholder="Shown in the mod log"
+                  maxLength={200}
+                />
+              </label>
+            </div>
+            <div className="rounded-xl border border-white/[0.06] bg-white/[0.015] p-3">
+              <DurationPicker value={ipHours} onChange={setIpHours} />
+            </div>
+            <button
+              type="submit"
+              className="btn w-full justify-center bg-coral py-2.5 text-xs text-ink-950 hover:bg-coral/90"
+              disabled={!newIp || Boolean(busy)}
+            >
+              <Ban className="h-3.5 w-3.5" /> Block IP
+            </button>
           </form>
 
           <div className="card overflow-hidden">
@@ -1199,7 +1511,7 @@ export function AdminConsole({
           {canManageRoles && (
             <>
               <form
-                className="card space-y-2.5 p-4"
+                className="card space-y-3 p-4"
                 onSubmit={(event) => {
                   event.preventDefault();
                   void run(
@@ -1219,41 +1531,50 @@ export function AdminConsole({
                   });
                 }}
               >
-                <p className="flex items-center gap-1.5 text-sm font-semibold text-white">
-                  <Laptop className="h-4 w-4 text-coral" /> Block a device
-                </p>
-                <div className="grid gap-2 sm:grid-cols-2">
-                  <input
-                    value={newDevice}
-                    onChange={(event) => setNewDevice(event.target.value.trim())}
-                    className="input font-mono text-xs"
-                    placeholder="Device id, e.g. d_1a2b3c4d5e6f"
-                    aria-label="Device id to block"
-                    required
-                  />
-                  <input
-                    value={deviceReason}
-                    onChange={(event) => setDeviceReason(event.target.value)}
-                    className="input text-xs"
-                    placeholder="Reason (shown in logs)"
-                    aria-label="Device ban reason"
-                    maxLength={200}
-                  />
-                  <input
-                    value={deviceHours}
-                    onChange={(event) => setDeviceHours(event.target.value.replace(/[^0-9]/g, ''))}
-                    className="input text-xs sm:max-w-[12rem]"
-                    placeholder="Hours (blank = permanent)"
-                    aria-label="Device ban duration in hours"
-                    inputMode="numeric"
-                  />
-                  <button type="submit" className="btn-ghost justify-center text-xs text-coral" disabled={!newDevice}>
-                    <Laptop className="h-3.5 w-3.5" /> Block device
-                  </button>
+                <div className="flex items-start gap-3">
+                  <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-coral/10 text-coral">
+                    <Laptop className="h-4 w-4" />
+                  </span>
+                  <div>
+                    <p className="text-sm font-semibold text-white">Block a device</p>
+                    <p className="mt-0.5 text-[11px] leading-relaxed text-slate-500">
+                      Device bans are owner-only, survive sign-out and follow the browser fingerprint when one is stored.
+                      Use the Device button on an account to block its known hardware.
+                    </p>
+                  </div>
                 </div>
-                <p className="text-[10px] leading-relaxed text-slate-600">
-                  Device bans are owner-only, survive sign-out and follow the browser fingerprint when one is stored. Use the Device button on an account to block its known hardware.
-                </p>
+                <div className="grid gap-2.5 sm:grid-cols-2">
+                  <label className="block">
+                    <span className="label mb-1.5 block">Device id</span>
+                    <input
+                      value={newDevice}
+                      onChange={(event) => setNewDevice(event.target.value.trim())}
+                      className="input font-mono text-xs"
+                      placeholder="e.g. d_1a2b3c4d5e6f"
+                      required
+                    />
+                  </label>
+                  <label className="block">
+                    <span className="label mb-1.5 block">Reason</span>
+                    <input
+                      value={deviceReason}
+                      onChange={(event) => setDeviceReason(event.target.value)}
+                      className="input text-xs"
+                      placeholder="Shown in the mod log"
+                      maxLength={200}
+                    />
+                  </label>
+                </div>
+                <div className="rounded-xl border border-white/[0.06] bg-white/[0.015] p-3">
+                  <DurationPicker value={deviceHours} onChange={setDeviceHours} />
+                </div>
+                <button
+                  type="submit"
+                  className="btn w-full justify-center bg-coral py-2.5 text-xs text-ink-950 hover:bg-coral/90"
+                  disabled={!newDevice || Boolean(busy)}
+                >
+                  <Laptop className="h-3.5 w-3.5" /> Block device
+                </button>
               </form>
 
               <div className="card overflow-hidden">
@@ -1288,16 +1609,50 @@ export function AdminConsole({
               <p className="px-4 py-6 text-sm text-slate-500">No actions yet.</p>
             ) : (
               <div className="divide-y divide-white/[0.05]">
-                {data.audit.map((entry) => (
-                  <div key={entry.id} className="px-4 py-3">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="pill border-gold/30 bg-gold/10 text-gold">{entry.action.replace(/_/g, ' ')}</span>
-                      <span className="text-[11px] text-slate-500">{entry.admin ?? 'system'} → {entry.target ?? '—'}</span>
-                      <span className="ml-auto text-[10px] text-slate-600">{fmtDate(entry.createdAt)}</span>
+                {data.audit.map((entry) => {
+                  const meta = entry.meta ?? {};
+                  const details = [
+                    typeof meta.status === 'string' ? `status ${meta.status}` : null,
+                    typeof meta.until === 'string' ? `until ${fmtDate(meta.until)}` : null,
+                    typeof meta.deviceId === 'string' ? `device ${meta.deviceId.slice(0, 12)}` : null,
+                    typeof meta.amountCents === 'number' ? formatCents(meta.amountCents) : null,
+                    typeof meta.expiresAt === 'string' ? `expires ${fmtDate(meta.expiresAt)}` : null,
+                  ].filter(Boolean) as string[];
+                  return (
+                    <div key={entry.id} className="px-4 py-3.5">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="pill border-gold/30 bg-gold/10 text-gold">{entry.action.replace(/_/g, ' ')}</span>
+                        <span className="inline-flex items-center gap-1 rounded-md border border-white/[0.06] bg-white/[0.03] px-1.5 py-0.5 text-[10px] text-slate-400">
+                          by <span className="font-semibold text-slate-200">{entry.admin ?? 'system'}</span>
+                        </span>
+                        <span className="text-[10px] text-slate-600">→</span>
+                        <span className="inline-flex items-center gap-1 rounded-md border border-white/[0.06] bg-white/[0.03] px-1.5 py-0.5 text-[10px] text-slate-400">
+                          target <span className="font-semibold text-slate-200">{entry.target ?? 'none'}</span>
+                        </span>
+                        <span className="ml-auto text-[10px] text-slate-600">{fmtDate(entry.createdAt)}</span>
+                      </div>
+                      {entry.reason && (
+                        <p className="mt-1.5 break-words text-[11px] leading-relaxed text-slate-400">
+                          <span className="font-semibold text-slate-500">Why:</span> {entry.reason}
+                        </p>
+                      )}
+                      {(entry.ip || details.length > 0) && (
+                        <div className="mt-1.5 flex flex-wrap gap-1.5">
+                          {entry.ip && (
+                            <code className="rounded-md border border-white/[0.06] bg-white/[0.02] px-1.5 py-0.5 font-mono text-[9.5px] text-slate-500">
+                              IP {entry.ip}
+                            </code>
+                          )}
+                          {details.map((detail) => (
+                            <span key={detail} className="rounded-md border border-white/[0.06] bg-white/[0.02] px-1.5 py-0.5 text-[9.5px] text-slate-500">
+                              {detail}
+                            </span>
+                          ))}
+                        </div>
+                      )}
                     </div>
-                    {entry.reason && <p className="mt-1 break-words text-xs text-slate-400">{entry.reason}</p>}
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </div>
@@ -1322,31 +1677,45 @@ export function AdminConsole({
         </div>
       )}
 
+      {section === 'maintenance' && canManageMaintenance && <MaintenancePanel />}
+
       {dialog && (
         <div className="fixed inset-0 z-[70] flex items-end justify-center sm:items-center sm:p-4" role="dialog" aria-modal="true" aria-label="Moderation action">
-          <button type="button" className="absolute inset-0 bg-ink-950/80 backdrop-blur-sm" onClick={() => setDialog(null)} aria-label="Cancel" />
-          <div className="relative max-h-[min(92dvh,46rem)] w-full max-w-md overflow-y-auto rounded-t-3xl border border-white/10 bg-ink-900 p-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] shadow-[0_30px_80px_-20px_rgba(0,0,0,0.95)] sm:rounded-2xl sm:pb-5">
+          <button type="button" className="absolute inset-0 bg-ink-950/85 backdrop-blur-sm" onClick={() => setDialog(null)} aria-label="Cancel" />
+          <form
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (!busy) void submitDialog();
+            }}
+            className="relative flex max-h-[min(92dvh,46rem)] w-full max-w-md flex-col overflow-hidden rounded-t-3xl border border-white/10 bg-ink-900 shadow-[0_30px_80px_-20px_rgba(0,0,0,0.95)] sm:rounded-2xl"
+          >
+            <div className="min-h-0 flex-1 overflow-y-auto p-5">
             <div className="flex items-start gap-3">
-              <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-xl ${dialog.kind === 'ban' || dialog.kind === 'ban_ip' || dialog.kind === 'ban_device' ? 'bg-coral/15 text-coral' : dialog.kind === 'freeze' ? 'bg-sky-400/15 text-sky-300' : 'bg-gold/15 text-gold'}`}>
-                {dialog.kind === 'ban' ? <Ban className="h-4 w-4" /> : dialog.kind === 'freeze' ? <Snowflake className="h-4 w-4" /> : dialog.kind === 'credit' ? <Wallet className="h-4 w-4" /> : dialog.kind === 'role' ? <Crown className="h-4 w-4" /> : dialog.kind === 'ban_device' ? <Laptop className="h-4 w-4" /> : <Ban className="h-4 w-4" />}
+              <span className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl ${dialog.kind === 'ban' || dialog.kind === 'ban_ip' || dialog.kind === 'ban_device' ? 'bg-coral/15 text-coral' : dialog.kind === 'freeze' ? 'bg-sky-400/15 text-sky-300' : dialog.kind === 'role' ? 'bg-plum-500/25 text-plum-200' : 'bg-gold/15 text-gold'}`}>
+                {dialog.kind === 'ban' ? <Ban className="h-4 w-4" /> : dialog.kind === 'freeze' ? <Snowflake className="h-4 w-4" /> : dialog.kind === 'credit' ? <Wallet className="h-4 w-4" /> : dialog.kind === 'role' ? <Crown className="h-4 w-4" /> : dialog.kind === 'ban_device' ? <Laptop className="h-4 w-4" /> : dialog.kind === 'warn' ? <MessageSquare className="h-4 w-4" /> : <Ban className="h-4 w-4" />}
               </span>
               <div className="min-w-0">
-                <p className="text-sm font-semibold text-white">
+                <p className="eyebrow">
+                  {dialog.kind === 'warn' ? 'Moderation notice' : dialog.kind === 'credit' ? 'Balance tool' : dialog.kind === 'role' ? 'Access' : dialog.kind === 'freeze' ? 'Temporary hold' : 'Restriction'}
+                </p>
+                <h2 className="mt-0.5 text-base font-semibold text-white">
                   {dialog.kind === 'ban' && `Ban ${dialog.user.username}`}
                   {dialog.kind === 'freeze' && `Freeze ${dialog.user.username}`}
-                  {dialog.kind === 'credit' && `Balance adjustment · ${dialog.user.username}`}
-                  {dialog.kind === 'role' && `Role · ${dialog.user.username}`}
+                  {dialog.kind === 'credit' && `Adjust balance · ${dialog.user.username}`}
+                  {dialog.kind === 'role' && `Change role · ${dialog.user.username}`}
                   {dialog.kind === 'ban_ip' && 'Block network'}
                   {dialog.kind === 'ban_device' && `Block device · ${dialog.user.username}`}
-                </p>
-                <p className="mt-1 text-xs text-slate-500">
+                  {dialog.kind === 'warn' && `Warn ${dialog.user.username}`}
+                </h2>
+                <p className="mt-1 text-xs leading-relaxed text-slate-500">
                   {dialog.kind === 'ban' && 'Blocks sign-in, offers and cashouts, signs them out everywhere, and shows your reason on their suspended page.'}
                   {dialog.kind === 'freeze' && 'Keeps them signed in but disables offers and payouts. A temporary freeze lifts itself when it expires.'}
-                  {dialog.kind === 'credit' && `Current balance ${formatCents(dialog.user.balanceCents)}. Negative values deduct.`}
+                  {dialog.kind === 'credit' && `Current balance ${formatCents(dialog.user.balanceCents)}. Negative values deduct. A reason is required.`}
                   {dialog.kind === 'role' && 'Only owners can change roles, and only between user and mod. Owner accounts are locked.'}
                   {dialog.kind === 'ban_ip' && 'Applies to sign-in, signup, offers and cashouts from this address.'}
                   {dialog.kind === 'ban_device' &&
                     'Signs this browser out now, blocks it from signing in or creating accounts, and drops its push subscription.'}
+                  {dialog.kind === 'warn' && 'Sends a warning now without blocking the account. They see it in notifications and by push.'}
                 </p>
               </div>
               <button type="button" onClick={() => setDialog(null)} className="ml-auto grid h-9 w-9 shrink-0 place-items-center rounded-xl text-slate-400 transition hover:bg-white/[0.06] hover:text-white" aria-label="Close">
@@ -1354,81 +1723,170 @@ export function AdminConsole({
               </button>
             </div>
 
-            <div className="mt-4 space-y-2.5">
+            <div className="mt-5 space-y-3">
               {dialog.kind === 'role' ? (
-                <div className="grid grid-cols-2 gap-1.5">
+                <div className="grid gap-2 sm:grid-cols-2">
                   {(['user', 'mod'] as const).map((option) => (
                     <button
                       key={option}
                       type="button"
                       onClick={() => setRole(option)}
-                      className={`rounded-xl border px-2 py-2 text-xs font-semibold capitalize transition ${role === option ? 'border-gold/50 bg-gold/10 text-gold' : 'border-white/10 bg-white/[0.02] text-slate-400'}`}
+                      aria-pressed={role === option}
+                      className={`rounded-xl border p-3 text-left transition ${role === option ? 'border-gold/50 bg-gold/10' : 'border-white/10 bg-white/[0.02] hover:border-white/20'}`}
                     >
-                      {option}
+                      <span className={`flex items-center gap-1.5 text-xs font-semibold capitalize ${role === option ? 'text-gold' : 'text-slate-200'}`}>
+                        {option === 'user' ? <Users className="h-3.5 w-3.5" /> : <ShieldHalf className="h-3.5 w-3.5" />}
+                        {option}
+                      </span>
+                      <span className="mt-1 block text-[10px] leading-relaxed text-slate-500">
+                        {option === 'user'
+                          ? 'Earn offers, cash out and use normal support.'
+                          : 'Review reports, ban or freeze users and block networks. Cannot change roles.'}
+                      </span>
                     </button>
                   ))}
                 </div>
               ) : dialog.kind === 'ban_ip' ? (
                 <>
-                  <input value={ipField} onChange={(event) => setIpField(event.target.value)} className="input font-mono text-xs" aria-label="IP address" placeholder="203.0.113.7" />
-                  <input value={ipReason} onChange={(event) => setIpReason(event.target.value)} className="input text-xs" aria-label="Reason" placeholder="Reason (optional)" maxLength={200} />
-                  <input
-                    value={ipHours}
-                    onChange={(event) => setIpHours(event.target.value.replace(/[^0-9]/g, ''))}
-                    className="input text-xs"
-                    aria-label="Hours"
-                    placeholder="Hours (blank = permanent)"
-                    inputMode="numeric"
-                  />
+                  <label className="block">
+                    <span className="label mb-1.5 block">IP address</span>
+                    <input value={ipField} onChange={(event) => setIpField(event.target.value)} className="input font-mono text-xs" placeholder="203.0.113.7" required />
+                  </label>
+                  <div>
+                    <label className="label mb-1.5 block" htmlFor="mod-ip-reason">Reason</label>
+                    <input id="mod-ip-reason" value={ipReason} onChange={(event) => setIpReason(event.target.value)} className="input text-xs" placeholder="Reason (optional, shown in mod log)" maxLength={200} />
+                    <div className="mt-1.5 flex flex-wrap gap-1.5">
+                      {REASON_PRESETS.ban.map((preset) => (
+                        <button
+                          key={preset}
+                          type="button"
+                          onClick={() => setIpReason(preset)}
+                          className={`preset-chip ${ipReason === preset ? '!border-coral/40 !bg-coral/10 !text-coral' : ''}`}
+                        >
+                          {preset}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <DurationPicker value={ipHours} onChange={setIpHours} />
                 </>
               ) : dialog.kind === 'ban_device' ? (
                 <>
                   <div className="rounded-xl border border-white/[0.07] bg-white/[0.02] px-3 py-2.5">
-                    <p className="label">Device id</p>
+                    <div className="flex items-start justify-between gap-2">
+                      <p className="label">Device id</p>
+                      <span className="pill border-white/10 bg-white/[0.04] text-slate-400">
+                        {dialog.user.devices} profile{dialog.user.devices === 1 ? '' : 's'}
+                      </span>
+                    </div>
                     <code className="mt-1 block break-all font-mono text-[11px] text-white">{dialog.user.deviceId}</code>
                     {dialog.user.fingerprint && (
                       <p className="mt-1 break-all font-mono text-[10px] text-slate-500">fp {dialog.user.fingerprint}</p>
                     )}
-                    <p className="mt-1.5 text-[10px] text-slate-500">
-                      {dialog.user.devices > 0 ? `${dialog.user.devices} device profile${dialog.user.devices === 1 ? '' : 's'} on this account` : ''}
-                    </p>
                   </div>
-                  <input
-                    value={deviceReason}
-                    onChange={(event) => setDeviceReason(event.target.value)}
-                    className="input text-xs"
-                    aria-label="Device ban reason"
-                    placeholder="Reason (shown in the mod log)"
-                    maxLength={200}
-                  />
+                  <div>
+                    <label className="label mb-1.5 block" htmlFor="mod-device-reason">Reason</label>
+                    <input
+                      id="mod-device-reason"
+                      value={deviceReason}
+                      onChange={(event) => setDeviceReason(event.target.value)}
+                      className="input text-xs"
+                      placeholder="Reason (shown in the mod log)"
+                      maxLength={200}
+                    />
+                    <div className="mt-1.5 flex flex-wrap gap-1.5">
+                      {REASON_PRESETS.ban_device.map((preset) => (
+                        <button
+                          key={preset}
+                          type="button"
+                          onClick={() => setDeviceReason(preset)}
+                          className={`preset-chip ${deviceReason === preset ? '!border-coral/40 !bg-coral/10 !text-coral' : ''}`}
+                        >
+                          {preset}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
                   <DurationPicker value={banHours} onChange={setBanHours} />
                 </>
               ) : (
                 <>
                   {dialog.kind === 'credit' && (
-                    <input
-                      value={amount}
-                      onChange={(event) => setAmount(event.target.value.replace(/[^0-9.-]/g, ''))}
-                      className="input text-sm"
-                      placeholder="Amount in USD, e.g. 5 or -2.50"
-                      aria-label="Amount in dollars"
-                      inputMode="decimal"
-                    />
+                    <div>
+                      <label className="label mb-1.5 block" htmlFor="mod-credit-amount">Amount (USD)</label>
+                      <input
+                        id="mod-credit-amount"
+                        value={amount}
+                        onChange={(event) => setAmount(event.target.value.replace(/[^0-9.-]/g, ''))}
+                        className="input text-sm"
+                        placeholder="e.g. 5 or -2.50"
+                        inputMode="decimal"
+                        required
+                      />
+                      <div className="mt-1.5 flex flex-wrap gap-1.5">
+                        {CREDIT_PRESETS.map((preset) => (
+                          <button
+                            key={preset.label}
+                            type="button"
+                            onClick={() => setAmount((preset.cents / 100).toFixed(2))}
+                            className={`preset-chip tabular-nums ${creditCents === preset.cents ? '!border-gold/40 !bg-gold/10 !text-gold' : ''}`}
+                          >
+                            {preset.label}
+                          </button>
+                        ))}
+                      </div>
+                      {amount.trim() !== '' && Number.isFinite(creditCents) && (
+                        <p className="mt-1.5 text-[10px] text-slate-500">
+                          Balance {formatCents(dialog.user.balanceCents)} →{' '}
+                          <span className={nextBalance < 0 ? 'font-semibold text-coral' : 'font-semibold text-mint-300'}>
+                            {formatCents(Math.max(0, nextBalance))}
+                          </span>
+                          {nextBalance < 0 && <span className="text-coral"> · cannot go below $0</span>}
+                        </p>
+                      )}
+                    </div>
                   )}
-                  <textarea
-                    value={reason}
-                    onChange={(event) => setReason(event.target.value)}
-                    className="input min-h-[72px] text-sm"
-                    placeholder={
-                      dialog.kind === 'credit'
-                        ? 'Reason (required, shown to the user)'
-                        : dialog.kind === 'freeze'
-                          ? 'Reason (shown on the frozen banner and status page)'
-                          : 'Reason (shown on the banned page)'
-                    }
-                    aria-label="Reason"
-                    maxLength={300}
-                  />
+                  <div>
+                    <label className="label mb-1.5 block" htmlFor="mod-reason">
+                      {dialog.kind === 'warn' ? 'Warning message' : 'Reason'}
+                      {(dialog.kind === 'warn' || dialog.kind === 'credit') && <span className="text-coral"> *</span>}
+                    </label>
+                    <textarea
+                      id="mod-reason"
+                      value={reason}
+                      onChange={(event) => setReason(event.target.value)}
+                      className="input min-h-[84px] text-sm"
+                      placeholder={
+                        dialog.kind === 'warn'
+                          ? 'Tell them what was wrong and what to do next'
+                          : dialog.kind === 'credit'
+                            ? 'Reason (required, shown to the user)'
+                            : dialog.kind === 'freeze'
+                              ? 'Reason (shown on the frozen banner and status page)'
+                              : 'Reason (shown on the banned page)'
+                      }
+                      maxLength={300}
+                    />
+                    {(REASON_PRESETS[dialog.kind] ?? []).length > 0 && (
+                      <div className="mt-1.5 flex flex-wrap gap-1.5">
+                        {(REASON_PRESETS[dialog.kind] ?? []).map((preset) => (
+                          <button
+                            key={preset}
+                            type="button"
+                            onClick={() => setReason(preset)}
+                            className={`preset-chip ${reason === preset ? '!border-gold/40 !bg-gold/10 !text-gold' : ''}`}
+                          >
+                            {preset}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                    {dialog.kind === 'warn' && (
+                      <p className="mt-1.5 text-[10px] leading-relaxed text-slate-500">
+                        The user gets this in notifications and by push. It is saved in the mod log.
+                      </p>
+                    )}
+                  </div>
                   {(dialog.kind === 'ban' || dialog.kind === 'freeze') && (
                     <DurationPicker value={banHours} onChange={setBanHours} />
                   )}
@@ -1442,39 +1900,56 @@ export function AdminConsole({
                 <span className="min-w-0 break-words">{error}</span>
               </div>
             )}
-
-            <div className="mt-4 flex gap-2">
-              <button type="button" onClick={() => setDialog(null)} className="btn-ghost flex-1 justify-center py-2.5">
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={() => void submitDialog()}
-                disabled={Boolean(busy)}
-                className={`flex-1 justify-center py-2.5 ${dialog.kind === 'credit' ? 'btn-primary' : dialog.kind === 'ban' || dialog.kind === 'ban_ip' || dialog.kind === 'ban_device' ? 'btn bg-coral text-ink-950 hover:bg-coral/90' : 'btn-violet'}`}
-              >
-                {busy ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                ) : dialog.kind === 'ban' ? (
-                  'Ban account'
-                ) : dialog.kind === 'freeze' ? (
-                  'Freeze account'
-                ) : dialog.kind === 'ban_ip' ? (
-                  'Block network'
-                ) : dialog.kind === 'ban_device' ? (
-                  'Block device'
-                ) : dialog.kind === 'credit' ? (
-                  'Apply adjustment'
-                ) : (
-                  'Save role'
-                )}
-              </button>
             </div>
-            <p className="mt-2 text-center text-[10px] text-slate-600">Logged with your account id, time and IP.</p>
-          </div>
+
+            <div className="border-t border-white/[0.07] bg-ink-950/60 px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-3 backdrop-blur">
+              <div className="flex gap-2">
+                <button type="button" onClick={() => setDialog(null)} className="btn-ghost flex-1 justify-center py-2.5">
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={Boolean(busy)}
+                  className={`flex-1 justify-center py-2.5 ${dialog.kind === 'credit' || dialog.kind === 'warn' ? 'btn-primary' : dialog.kind === 'ban' || dialog.kind === 'ban_ip' || dialog.kind === 'ban_device' ? 'btn bg-coral text-ink-950 hover:bg-coral/90' : dialog.kind === 'freeze' ? 'btn-violet' : 'btn-primary'}`}
+                >
+                  {busy ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : dialog.kind === 'ban' ? (
+                    'Ban account'
+                  ) : dialog.kind === 'freeze' ? (
+                    'Freeze account'
+                  ) : dialog.kind === 'ban_ip' ? (
+                    'Block network'
+                  ) : dialog.kind === 'ban_device' ? (
+                    'Block device'
+                  ) : dialog.kind === 'credit' ? (
+                    'Apply adjustment'
+                  ) : dialog.kind === 'warn' ? (
+                    <>
+                      <MessageSquare className="h-3.5 w-3.5" /> Send warning
+                    </>
+                  ) : (
+                    'Save role'
+                  )}
+                </button>
+              </div>
+              <p className="mt-2 text-center text-[10px] text-slate-600">Logged with your account id, time and IP.</p>
+            </div>
+          </form>
         </div>
       )}
     </div>
+  );
+}
+
+function AlertFact({ label, value, mono = false }: { label: string; value: string; mono?: boolean }) {
+  return (
+    <span className="inline-flex max-w-full items-center gap-1 rounded-lg border border-white/[0.07] bg-white/[0.025] px-2 py-1 text-[10px]">
+      <span className="shrink-0 text-slate-600">{label}</span>
+      <span className={`min-w-0 break-all font-medium text-slate-300 ${mono ? 'font-mono text-[9.5px]' : ''}`}>
+        {value}
+      </span>
+    </span>
   );
 }
 
@@ -1489,63 +1964,116 @@ function AlertRow({
 }) {
   const unread = !alert.readAt;
   const Icon = alertIcon(alert.kind);
-  const body = (
-    <div className={`flex min-w-0 flex-1 items-start gap-3 px-4 py-3.5 ${unread ? 'bg-gold/[0.025]' : ''}`}>
-      <span
-        className={`mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-xl border ${
-          SEVERITY_CHIP[alert.severity] ?? 'border-white/10 bg-white/[0.04] text-slate-400'
-        } ${unread ? '' : 'opacity-60'}`}
-      >
-        <Icon className="h-3.5 w-3.5" />
-      </span>
-      <div className="min-w-0 flex-1">
-        <div className="flex flex-wrap items-center gap-1.5">
-          <p className={`truncate text-xs font-semibold ${unread ? 'text-white' : 'text-slate-400'}`}>{alert.title}</p>
-          {showKind && (
-            <span className="rounded-md border border-white/[0.06] bg-white/[0.03] px-1.5 py-0.5 font-mono text-[9px] uppercase tracking-wide text-slate-500">
-              {alert.kind.replace(/_/g, ' ')}
-            </span>
-          )}
-          {unread && (
-            <span className="ml-auto flex items-center gap-1 text-[9px] font-bold uppercase tracking-wide text-gold">
-              <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-gold" />
-              new
-            </span>
-          )}
-        </div>
-        <p className={`mt-1 break-words text-[11px] leading-relaxed ${unread ? 'text-slate-400' : 'text-slate-600'}`}>
-          {alert.body}
-        </p>
-        <p className="mt-1 flex items-center gap-1.5 text-[10px] text-slate-600">
-          <span className={`h-1.5 w-1.5 rounded-full ${SEVERITY_TONE[alert.severity] ?? 'bg-slate-500'}`} />
-          <LiveTime iso={alert.createdAt} />
-        </p>
-      </div>
-    </div>
-  );
+  const meta = alert.meta ?? {};
+  const text = (key: string) => (typeof meta[key] === 'string' ? (meta[key] as string) : null);
+  const number = (key: string) => (typeof meta[key] === 'number' ? (meta[key] as number) : null);
+  const actor = text('actor');
+  const target = text('target');
+  const reason = text('reason');
+  const ip = text('ip');
+  const currency = text('currency');
+  const network = text('network');
+  const status = text('status');
+  const until = text('until');
+  const payoutId = text('payoutId');
+  const offer = text('offer');
+  const amountCents = number('amountCents');
+  const flagCount = number('flagCount');
+  const action = text('action') ?? alert.kind;
+  const facts = [
+    actor ? { label: 'By', value: actor } : null,
+    target ? { label: 'Target', value: target } : null,
+    amountCents != null ? { label: 'Amount', value: formatCents(amountCents) } : null,
+    currency ? { label: 'Asset', value: `${currency}${network ? ` · ${network}` : ''}` } : null,
+    status ? { label: 'Status', value: status } : null,
+    ip ? { label: 'IP', value: ip, mono: true } : null,
+    offer ? { label: 'Offer', value: offer } : null,
+    flagCount != null ? { label: 'Flags', value: String(flagCount) } : null,
+    payoutId ? { label: 'Payout ID', value: payoutId, mono: true } : null,
+    until ? { label: 'Until', value: fmtDate(until) } : null,
+  ].filter(Boolean) as Array<{ label: string; value: string; mono?: boolean }>;
 
   return (
-    <div className="flex items-stretch transition hover:bg-white/[0.025]">
-      {alert.url ? (
-        <Link href={alert.url} className="min-w-0 flex-1">
-          {body}
-        </Link>
-      ) : (
-        <div className="min-w-0 flex-1">{body}</div>
-      )}
-      {onRead && unread && (
-        <div className="flex items-center pr-3">
-          <button
-            type="button"
-            onClick={onRead}
-            aria-label={`Mark ${alert.title} as read`}
-            title="Mark read"
-            className="grid h-8 w-8 place-items-center rounded-lg border border-white/10 bg-white/[0.03] text-slate-500 transition hover:border-mint-400/40 hover:text-mint-300"
-          >
-            <Check className="h-3.5 w-3.5" />
-          </button>
+    <div className={`group relative transition ${unread ? 'bg-gold/[0.025]' : 'hover:bg-white/[0.02]'}`}>
+      <div className="flex items-start gap-3 px-4 py-4 sm:px-5">
+        <span
+          className={`mt-0.5 grid h-9 w-9 shrink-0 place-items-center rounded-xl border ${
+            SEVERITY_CHIP[alert.severity] ?? 'border-white/10 bg-white/[0.04] text-slate-400'
+          } ${unread ? '' : 'opacity-60'}`}
+        >
+          <Icon className="h-4 w-4" />
+        </span>
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span
+              className={`rounded-full border px-2 py-0.5 text-[9px] font-bold uppercase tracking-[0.12em] ${
+                SEVERITY_CHIP[alert.severity] ?? 'border-white/10 bg-white/[0.04] text-slate-400'
+              }`}
+            >
+              {alert.severity}
+            </span>
+            {(showKind || action !== alert.kind) && (
+              <span className="rounded-md border border-white/[0.06] bg-white/[0.03] px-1.5 py-0.5 font-mono text-[9px] uppercase tracking-wide text-slate-500">
+                {action.replace(/_/g, ' ')}
+              </span>
+            )}
+            {unread && (
+              <span className="flex items-center gap-1 text-[9px] font-bold uppercase tracking-wide text-gold">
+                <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-gold" />
+                new
+              </span>
+            )}
+            <span className="ml-auto flex items-center gap-1.5 text-[10px] text-slate-600">
+              <span className={`h-1.5 w-1.5 rounded-full ${SEVERITY_TONE[alert.severity] ?? 'bg-slate-500'}`} />
+              <LiveTime iso={alert.createdAt} />
+            </span>
+          </div>
+
+          <p className={`mt-1.5 break-words text-sm font-semibold leading-snug ${unread ? 'text-white' : 'text-slate-300'}`}>
+            {alert.title}
+          </p>
+          <p className={`mt-1 break-words text-[11px] leading-relaxed ${unread ? 'text-slate-400' : 'text-slate-600'}`}>
+            {alert.body}
+          </p>
+
+          {facts.length > 0 && (
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {facts.map((fact) => (
+                <AlertFact key={`${fact.label}-${fact.value}`} {...fact} />
+              ))}
+            </div>
+          )}
+
+          {reason && (
+            <p className="mt-2 flex items-start gap-1.5 rounded-lg border border-white/[0.06] bg-ink-950/30 px-2.5 py-2 text-[10px] leading-relaxed text-slate-400">
+              <span className="shrink-0 font-semibold text-slate-500">Why:</span>
+              <span className="min-w-0 break-words">{reason}</span>
+            </p>
+          )}
+
+          <div className="mt-2.5 flex flex-wrap items-center gap-2">
+            {alert.url && (
+              <Link
+                href={alert.url}
+                className="inline-flex items-center gap-1 rounded-lg border border-mint-400/20 bg-mint-400/[0.06] px-2.5 py-1.5 text-[10px] font-semibold text-mint-300 transition hover:bg-mint-400/[0.12]"
+              >
+                Open details
+                <ChevronRight className="h-3 w-3" />
+              </Link>
+            )}
+            {onRead && unread && (
+              <button
+                type="button"
+                onClick={onRead}
+                aria-label={`Mark ${alert.title} as read`}
+                className="inline-flex items-center gap-1 rounded-lg border border-white/10 bg-white/[0.03] px-2.5 py-1.5 text-[10px] font-medium text-slate-400 transition hover:border-mint-400/40 hover:text-mint-300"
+              >
+                <Check className="h-3 w-3" /> Mark read
+              </button>
+            )}
+          </div>
         </div>
-      )}
+      </div>
     </div>
   );
 }
@@ -1638,11 +2166,23 @@ function ReportCard({
   onBanUser: (user: AdminUser) => void;
   busy: string | null;
 }) {
+  const risk = report.accounts >= 4 || report.events >= 10 ? 'high' : report.accounts >= 3 ? 'medium' : 'low';
   return (
     <div className="card p-4">
       <div className="flex flex-wrap items-center gap-2">
         <code className="break-all font-mono text-sm text-white">{report.ip}</code>
         <span className="pill border-coral/25 bg-coral/10 text-coral">{report.accounts} accounts</span>
+        <span
+          className={`pill ${
+            risk === 'high'
+              ? 'border-coral/30 bg-coral/10 text-coral'
+              : risk === 'medium'
+                ? 'border-gold/30 bg-gold/10 text-gold'
+                : 'border-white/10 bg-white/[0.04] text-slate-400'
+          }`}
+        >
+          {risk} risk
+        </span>
         <span className="text-[11px] text-slate-500">{report.events} offer events · {fmtDate(report.lastSeen)}</span>
         <button type="button" onClick={onBanIp} className="btn-ghost btn-sm ml-auto text-coral">
           <Ban className="h-3 w-3" /> Block IP
@@ -1676,6 +2216,7 @@ function ReportCard({
                 fingerprint: null,
                 deviceCountry: null,
                 vpnSuspected: false,
+                riskScore: 0,
               })
             }
             className="pill border-white/10 bg-white/[0.04] text-slate-300 hover:border-coral/30 hover:text-coral"

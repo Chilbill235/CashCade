@@ -6,8 +6,12 @@ export default function DashboardError({ error, reset }: { error: Error & { dige
   const missingDb = /DATABASE_URL|relation|does not exist/i.test(error.message);
 
   return (
-    <div className="card mx-auto mt-10 max-w-lg p-7 text-center">
-      <span className="mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-coral/10 text-coral">
+    <div className="card glow-ring relative mx-auto mt-10 max-w-lg overflow-hidden p-7 text-center">
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-x-8 top-0 h-px bg-gradient-to-r from-transparent via-coral/50 to-transparent"
+      />
+      <span className="mx-auto grid h-12 w-12 place-items-center rounded-2xl border border-coral/25 bg-gradient-to-br from-coral/20 to-transparent text-coral shadow-[inset_0_1px_0_0_rgba(255,255,255,0.08)]">
         <AlertTriangle className="h-5 w-5" />
       </span>
       <h1 className="h-display mt-4 text-xl font-semibold">Dashboard could not load</h1>

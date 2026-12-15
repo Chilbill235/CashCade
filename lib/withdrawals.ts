@@ -212,6 +212,17 @@ export async function requestWithdrawal(input: {
     body: `${input.account.username} requested ${currency.ticker} (${currency.network}). Balance after: ${formatCents(prepared.balance)}.`,
     url: `/dashboard/withdrawals/${withdrawalId}`,
     accountId: input.account.id,
+    meta: {
+      actor: input.account.username,
+      actorId: input.account.id,
+      action: 'cashout_requested',
+      amountCents,
+      currency: currency.ticker,
+      network: currency.network,
+      balanceAfterCents: prepared.balance,
+      ip: input.ip,
+      withdrawalId,
+    },
     // The owner's phone must buzz even when the owner is the one cashing out.
     includeAccount: true,
   });
@@ -284,6 +295,17 @@ export async function requestWithdrawal(input: {
         body: `${input.account.username}'s payout batch ${payout.payoutId ?? '—'} was created but not verified. ${payout.verificationError ?? 'Add NOWPAYMENTS_2FA_SECRET so future payouts verify automatically.'}`,
         url: `/dashboard/withdrawals/${withdrawalId}`,
         accountId: input.account.id,
+        meta: {
+          actor: input.account.username,
+          actorId: input.account.id,
+          action: 'payout_verification',
+          amountCents,
+          currency: currency.ticker,
+          network: currency.network,
+          payoutId: payout.payoutId,
+          reason: payout.verificationError ?? null,
+          withdrawalId,
+        },
         dedupeKey: `payout-verification:${withdrawalId}`,
         includeAccount: true,
       });
@@ -321,6 +343,16 @@ export async function requestWithdrawal(input: {
       body: `${input.account.username}'s batch ${payout.payoutId ?? '—'} exists at the provider, but the local tracker could not be updated. Do not refund; reconcile it manually.`,
       url: `/dashboard/withdrawals/${withdrawalId}`,
       accountId: input.account.id,
+      meta: {
+        actor: input.account.username,
+        actorId: input.account.id,
+        action: 'payout_tracking_failed',
+        amountCents,
+        currency: currency.ticker,
+        network: currency.network,
+        payoutId: payout.payoutId,
+        withdrawalId,
+      },
       dedupeKey: `payout-tracking:${withdrawalId}`,
     }).catch(() => undefined);
     pendingVerification = true;
@@ -386,6 +418,10 @@ async function failAndRefund(withdrawalId: string, accountId: string, amountCent
     dedupeKey: `withdrawal-refunded:${withdrawalId}`,
     toastKey: `withdrawal-refunded:${withdrawalId}`,
   });
+  const actorRow = await one<{ username: string }>(
+    `select username from accounts where id = $1`,
+    [accountId],
+  ).catch(() => null);
   await raiseOwnerAlert({
     kind: 'payout_failed',
     severity: 'critical',
@@ -393,6 +429,14 @@ async function failAndRefund(withdrawalId: string, accountId: string, amountCent
     body: reason.slice(0, 300),
     url: `/dashboard/withdrawals/${withdrawalId}`,
     accountId,
+    meta: {
+      actor: actorRow?.username ?? null,
+      actorId: accountId,
+      action: 'payout_failed',
+      amountCents,
+      reason: reason.slice(0, 300),
+      withdrawalId,
+    },
     dedupeKey: `payout-failed:${withdrawalId}`,
   });
   await publish(accountId, 'withdrawal_failed', { id: withdrawalId, reason });
@@ -508,12 +552,16 @@ async function refreshWithdrawalRow(row: any): Promise<boolean> {
   );
 }
 
-export async function syncWithdrawal(accountId: string, id: string): Promise<WithdrawalDetailView | null> {
+export async function syncWithdrawal(
+  accountId: string,
+  id: string,
+  options: { force?: boolean } = {},
+): Promise<WithdrawalDetailView | null> {
   const row = await loadWithdrawal(accountId, id);
   if (!row) return null;
 
   const staleMs = Date.now() - new Date(row.updated_at).getTime();
-  if (!FINAL_STATUSES.has(row.status) && staleMs >= 5_000) {
+  if (!FINAL_STATUSES.has(row.status) && (options.force || staleMs >= 3_000)) {
     try {
       await refreshWithdrawalRow(row);
     } catch (error) {
@@ -522,6 +570,32 @@ export async function syncWithdrawal(accountId: string, id: string): Promise<Wit
   }
 
   return getWithdrawalDetail(accountId, id);
+}
+
+/**
+ * Refresh the newest in-flight payouts before the list is rendered. Without
+ * this the history could show "processing" after the wallet had already been
+ * credited, because only the detail page ever asked the provider for an update.
+ */
+export async function syncActiveWithdrawals(accountId: string, limit = 3): Promise<void> {
+  const rows = await query<any>(
+    `select * from withdrawals
+      where account_id = $1 and status in ('queued', 'processing', 'sent')
+      order by created_at desc
+      limit $2`,
+    [accountId, limit],
+  ).catch(() => [] as any[]);
+  await Promise.allSettled(
+    rows.map(async (row) => {
+      const staleMs = Date.now() - new Date(row.updated_at).getTime();
+      if (staleMs < 3_000) return;
+      try {
+        await refreshWithdrawalRow(row);
+      } catch (error) {
+        console.warn('[withdrawal] list sync failed', row.id, error);
+      }
+    }),
+  );
 }
 
 /**

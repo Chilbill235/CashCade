@@ -93,7 +93,10 @@ export function LiveProvider({ initial, children }: { initial: WalletSnapshot; c
     // required: an installed app that is visible but not focused still has the
     // user's eyes on it, and the service worker uses the same rule before it
     // decides not to show a system notification.
-    if (fromServer && document.visibilityState !== 'visible') return;
+    // Only the focused tab shows an in-app toast. The service worker shows the
+    // OS banner for every other case, so a visible-but-covered tab no longer
+    // produced both a banner and a toast for the same event.
+    if (fromServer && (document.visibilityState !== 'visible' || !document.hasFocus())) return;
     if (toastKey) {
       const now = Date.now();
       const last = recentToastKeys.current.get(toastKey);
@@ -328,6 +331,14 @@ export function LiveProvider({ initial, children }: { initial: WalletSnapshot; c
             return;
           }
 
+          if (payload.type === 'maintenance_updated') {
+            // Account-less broadcast: the root gate and admin panel reload the
+            // maintenance state at once, without a page reload.
+            window.dispatchEvent(new CustomEvent('cashcade:maintenance-changed', { detail: body }));
+            scheduleRefresh();
+            return;
+          }
+
           if (payload.type === 'ads_updated' || payload.type === 'prefs_updated') {
             // The owner's kill switch (a site-wide event) or this account's own
             // preference changed somewhere. Apply it on the spot, and tell any
@@ -361,6 +372,29 @@ export function LiveProvider({ initial, children }: { initial: WalletSnapshot; c
             // even when the tab is showing the user dashboard.
             if (payload.type === 'owner_alert') playChime('alert');
             window.dispatchEvent(new CustomEvent('cashcade:owner-alert'));
+            scheduleRefresh();
+            return;
+          }
+
+          if (
+            payload.type === 'withdrawal_created' ||
+            payload.type === 'withdrawal_updated' ||
+            payload.type === 'withdrawal_failed'
+          ) {
+            // The tracker and the history page listen for this instead of
+            // waiting for the next poll. It carries the new status so the UI
+            // can update before the follow-up fetch returns.
+            window.dispatchEvent(
+              new CustomEvent('cashcade:withdrawal', {
+                detail: {
+                  id: typeof body.id === 'string' ? body.id : null,
+                  status: typeof body.status === 'string' ? body.status : null,
+                  txHash: typeof body.txHash === 'string' ? body.txHash : null,
+                  amountCents: typeof body.amountCents === 'number' ? body.amountCents : null,
+                  reason: typeof body.reason === 'string' ? body.reason : null,
+                },
+              }),
+            );
             scheduleRefresh();
             return;
           }
@@ -624,21 +658,11 @@ export function LiveProvider({ initial, children }: { initial: WalletSnapshot; c
   useEffect(() => {
     if (!('serviceWorker' in navigator) || !('Notification' in window)) return;
     if (Notification.permission !== 'granted') return;
-    let cancelled = false;
-    void (async () => {
-      try {
-        if (window.sessionStorage.getItem('cashcade:push-identity')) return;
-        window.sessionStorage.setItem('cashcade:push-identity', '1');
-        // Also repairs a subscription created with an older VAPID key, which
-        // otherwise keeps reporting "push on" while every send is rejected.
-        await syncPushSubscription();
-      } catch {
-        /* the next session retries */
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
+    // Re-save this browser's subscription on every mount. Logout removes the
+    // server row, so the old once-per-session guard left push off after a
+    // user signed out and signed back in. The sync is silent (no welcome push)
+    // and repairs rotated VAPID keys too.
+    void syncPushSubscription();
   }, []);
 
   useEffect(() => {
@@ -667,50 +691,83 @@ export function LiveProvider({ initial, children }: { initial: WalletSnapshot; c
 
   // Toasts sit above every modal layer (sheet 70, palette 80, sponsored break
   // 90, approval 95): a reward confirmation must not be hidden behind the ad
-  // overlay that produced it.
+  // overlay that produced it. Both phone and desktop drop the stack in under
+  // the top header on the right, newest first, so it never covers the bottom
+  // tab bar, the ad-break card or the cashout actions.
   return (
     <LiveContext.Provider value={value}>
       {children}
       <div
         role="status"
         aria-live="polite"
-        className="pointer-events-none fixed inset-x-3 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-[120] flex flex-col gap-2 sm:inset-x-auto sm:bottom-6 sm:right-6 sm:w-[22rem]"
+        aria-atomic="false"
+        className="pointer-events-none fixed inset-x-3 top-[calc(env(safe-area-inset-top)+4.25rem)] z-[120] flex flex-col items-stretch gap-2.5 sm:inset-x-auto sm:left-auto sm:right-6 sm:top-20 sm:w-[24rem]"
       >
-        {toasts.map((toast) => {
+        {[...toasts].reverse().map((toast) => {
           const Icon = toast.tone === 'success' ? CheckCircle2 : toast.tone === 'error' ? AlertTriangle : Info;
           const tone =
             toast.tone === 'success'
               ? 'border-mint-400/30 text-mint-300'
               : toast.tone === 'error'
-                ? 'border-coral/30 text-coral'
-                : 'border-plum-500/30 text-plum-300';
-          // The card lets clicks through to the page; only its own controls
-          // capture them.
+                ? 'border-coral/35 text-coral'
+                : 'border-plum-500/35 text-plum-300';
+          const barTone =
+            toast.tone === 'success' ? 'bg-mint-400' : toast.tone === 'error' ? 'bg-coral' : 'bg-plum-400';
+          const iconTone =
+            toast.tone === 'success'
+              ? 'border-mint-400/25 bg-mint-400/10 text-mint-300'
+              : toast.tone === 'error'
+                ? 'border-coral/25 bg-coral/10 text-coral'
+                : 'border-plum-500/25 bg-plum-500/10 text-plum-300';
+          const duration = toast.tone === 'error' ? 8000 : 6000;
+          // The card lets clicks through to the page; only the card and its own
+          // controls capture them.
           return (
             <div
               key={toast.id}
-              className={`flex w-full animate-slide-in items-start gap-3 rounded-2xl border bg-ink-900/95 p-3.5 shadow-[0_24px_60px_-24px_rgba(0,0,0,0.95)] backdrop-blur-xl ${tone}`}
+              role={toast.tone === 'error' ? 'alert' : undefined}
+              className={`toast-card toast-${toast.tone} animate-toast-in ${tone}`}
             >
-              <span className="mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-white/[0.06]">
-                <Icon className="h-4 w-4" />
+              <span aria-hidden="true" className={`absolute inset-y-0 left-0 w-1 ${barTone}`} />
+              <span
+                className={`mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-xl border shadow-[inset_0_1px_0_0_rgba(255,255,255,0.08)] sm:h-9 sm:w-9 ${iconTone}`}
+              >
+                <Icon className="h-4 w-4 sm:h-[18px] sm:w-[18px]" />
               </span>
               <div className="min-w-0 flex-1">
-                {toast.title && <p className="text-xs font-semibold leading-snug text-white">{toast.title}</p>}
-                <p className="mt-0.5 line-clamp-3 text-[11px] leading-relaxed text-slate-400">{toast.message}</p>
+                <div className="flex items-start justify-between gap-2.5">
+                  <div className="min-w-0">
+                    {toast.title && (
+                      <p className="break-words text-[13px] font-semibold leading-snug text-white">{toast.title}</p>
+                    )}
+                    <p className={`break-words text-[12px] leading-relaxed text-slate-400 ${toast.title ? 'mt-1' : ''}`}>
+                      {toast.message}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    aria-label="Dismiss notification"
+                    onClick={() => setToasts((prev) => prev.filter((item) => item.id !== toast.id))}
+                    className="pointer-events-auto -mr-1.5 -mt-1.5 grid h-8 w-8 shrink-0 place-items-center rounded-lg text-slate-500 transition hover:bg-white/[0.07] hover:text-white active:scale-95"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
                 {toast.url && (
-                  <a href={toast.url} className="pointer-events-auto mt-1 inline-block text-[11px] font-medium text-mint-300 hover:underline">
-                    View →
+                  <a
+                    href={toast.url}
+                    className="pointer-events-auto mt-2 inline-flex min-h-9 w-full items-center justify-center gap-1.5 rounded-xl border border-white/[0.08] bg-white/[0.04] px-3 py-2 text-[11px] font-semibold text-mint-300 transition hover:border-mint-400/35 hover:bg-mint-400/10 hover:text-mint-200 sm:w-auto"
+                  >
+                    View details <span aria-hidden="true">→</span>
                   </a>
                 )}
+                <span className="toast-bar" aria-hidden="true">
+                  <span
+                    className={`animate-toast-progress ${barTone}`}
+                    style={{ animationDuration: `${duration}ms` }}
+                  />
+                </span>
               </div>
-              <button
-                type="button"
-                aria-label="Dismiss notification"
-                onClick={() => setToasts((prev) => prev.filter((item) => item.id !== toast.id))}
-                className="pointer-events-auto grid h-7 w-7 shrink-0 place-items-center rounded-lg text-slate-600 transition hover:bg-white/[0.06] hover:text-slate-300"
-              >
-                <X className="h-3.5 w-3.5" />
-              </button>
             </div>
           );
         })}

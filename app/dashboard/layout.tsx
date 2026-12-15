@@ -3,6 +3,8 @@ import { getSessionAccount } from '@/lib/auth';
 import { getWalletSnapshot } from '@/lib/wallet';
 import { LiveProvider } from '@/components/live-provider';
 import { DashboardShell } from '@/components/dashboard/shell';
+import { MaintenanceScreen } from '@/components/maintenance-gate';
+import { getMaintenanceSettings, isMaintenanceBypass } from '@/lib/maintenance';
 
 export const dynamic = 'force-dynamic';
 
@@ -10,6 +12,13 @@ export default async function DashboardLayout({ children }: { children: React.Re
   const account = await getSessionAccount();
   if (!account) redirect('/login?next=/dashboard');
   if (account.status === 'banned') redirect('/suspended');
+
+  // Server-side page guard: regular accounts and junior moderators see the
+  // maintenance screen before any dashboard data is rendered.
+  const maintenance = await getMaintenanceSettings();
+  if (maintenance.enabled && !(await isMaintenanceBypass(account, maintenance))) {
+    return <MaintenanceScreen settings={maintenance} />;
+  }
 
   const snapshot = await getWalletSnapshot(account.id);
 
@@ -26,6 +35,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
           statusReason: account.status_reason,
           statusUntil: account.status_until,
         }}
+        maintenanceOn={maintenance.enabled}
       >
         {children}
       </DashboardShell>

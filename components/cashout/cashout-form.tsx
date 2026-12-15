@@ -63,6 +63,113 @@ type Meta = {
   currencies: Currency[];
 };
 
+/** A light format check. It warns, but never blocks a valid address. */
+function addressFormatWarning(currency: Currency | undefined, value: string): string | null {
+  if (!currency || !value) return null;
+  const code = currency.code.toLowerCase();
+  if ((code.includes('trc20') || code === 'trx') && !/^T[1-9A-HJ-NP-Za-km-z]{33}$/.test(value)) {
+    return 'TRON addresses usually start with T and have 34 characters.';
+  }
+  if ((code.includes('erc20') || code === 'eth' || code.includes('bsc') || code === 'bnb') && !/^0x[a-fA-F0-9]{40}$/.test(value)) {
+    return 'Ethereum-style addresses start with 0x and have 42 characters.';
+  }
+  if (code === 'btc' && !/^(bc1[a-z0-9]{25,62}|[13][a-km-zA-HJ-NP-Z1-9]{25,34})$/.test(value)) {
+    return 'Bitcoin addresses start with bc1, 1 or 3.';
+  }
+  if (code === 'ltc' && !/^(ltc1[a-z0-9]{25,62}|[LM3][a-km-zA-HJ-NP-Z1-9]{26,33})$/.test(value)) {
+    return 'Litecoin addresses start with ltc1, L, M or 3.';
+  }
+  if (code === 'sol' && !/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(value)) {
+    return 'Solana addresses use 32 to 44 base58 characters.';
+  }
+  if (code === 'doge' && !/^D[5-9A-HJ-NP-U][1-9A-HJ-NP-Za-km-z]{32}$/.test(value)) {
+    return 'Dogecoin addresses start with D and have 34 characters.';
+  }
+  return null;
+}
+
+/**
+ * The destination is the one field a user must re-check before sending money.
+ * It stays visible in the form, in the desktop summary and in the mobile action
+ * bar, so it is never hidden below the fold or behind the review step.
+ */
+function DestinationPreview({
+  currency,
+  address,
+  compact = false,
+}: {
+  currency?: Currency;
+  address: string;
+  compact?: boolean;
+}) {
+  const value = address.trim();
+  const ready = value.length >= 20;
+  const warning = ready ? addressFormatWarning(currency, value) : null;
+  return (
+    <div
+      className={`rounded-2xl border ${
+        ready ? 'border-mint-400/25 bg-mint-400/[0.055]' : 'border-white/[0.08] bg-white/[0.02]'
+      } ${compact ? 'p-3' : 'p-3.5'}`}
+    >
+      <div className="flex items-center justify-between gap-2">
+        <p className="label">Destination preview</p>
+        <span
+          className={`pill ${
+            ready
+              ? 'border-mint-400/30 bg-mint-400/10 text-mint-300'
+              : 'border-white/10 bg-white/[0.04] text-slate-500'
+          }`}
+        >
+          <span className={`h-1.5 w-1.5 rounded-full ${ready ? 'bg-mint-400' : 'bg-slate-600'}`} />
+          {ready ? 'ready' : 'waiting'}
+        </span>
+      </div>
+      <div className="mt-2 flex items-center gap-2">
+        {currency ? (
+          <span
+            className="grid h-8 w-8 shrink-0 place-items-center rounded-full"
+            style={{ background: `${currency.brand}1f` }}
+          >
+            <CryptoIcon src={currency.iconPath} alt={`${currency.name} logo`} size={24} />
+          </span>
+        ) : (
+          <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-white/[0.05] text-slate-500">
+            <Wallet className="h-4 w-4" />
+          </span>
+        )}
+        <div className="min-w-0">
+          <p className="truncate text-xs font-semibold text-white">
+            {currency ? `${currency.ticker} · ${currency.network}` : 'Choose a network'}
+          </p>
+          <p className="truncate text-[10px] text-slate-500">
+            {currency ? `${currency.name} · ~${currency.arrivalMinutes} min` : 'Your payout destination appears here'}
+          </p>
+        </div>
+      </div>
+      <div className="mt-2">
+        {value ? (
+          <CopyField value={value} wrap />
+        ) : (
+          <p className="rounded-xl border border-dashed border-white/10 bg-ink-950/30 px-3 py-2.5 text-[11px] leading-relaxed text-slate-600">
+            Paste your wallet address above. The full address stays visible here while you withdraw.
+          </p>
+        )}
+      </div>
+      {warning && (
+        <p className="mt-2 flex items-start gap-1.5 rounded-lg border border-gold/25 bg-gold/[0.07] px-2 py-1.5 text-[10px] leading-relaxed text-gold">
+          <AlertTriangle className="mt-0.5 h-3 w-3 shrink-0" />
+          {warning}
+        </p>
+      )}
+      <p className={`mt-2 text-[10px] leading-relaxed ${ready ? 'text-mint-300/70' : 'text-slate-600'}`}>
+        {ready
+          ? 'This exact address receives the payout. Check the network before you confirm.'
+          : 'The preview updates as you type or pick a saved address.'}
+      </p>
+    </div>
+  );
+}
+
 export function CashoutForm() {
   const router = useRouter();
   const { snapshot, refresh, toast } = useLive();
@@ -75,6 +182,7 @@ export function CashoutForm() {
   const [amount, setAmount] = useState('');
   const [address, setAddress] = useState('');
   const [step, setStep] = useState<'form' | 'review' | 'sending'>('form');
+  const [destinationOpen, setDestinationOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [idempotencyKey, setIdempotencyKey] = useState('');
   const [savedAddresses, setSavedAddresses] = useState<
@@ -134,6 +242,16 @@ export function CashoutForm() {
     () => meta?.currencies.find((item) => item.code === currencyCode),
     [meta, currencyCode],
   );
+  const cheapestCode = useMemo(() => {
+    const list = meta?.currencies ?? [];
+    return list.length ? list.reduce((best, item) => (item.feeCents < best.feeCents ? item : best)).code : null;
+  }, [meta]);
+  const fastestCode = useMemo(() => {
+    const list = meta?.currencies ?? [];
+    return list.length
+      ? list.reduce((best, item) => (item.arrivalMinutes < best.arrivalMinutes ? item : best)).code
+      : null;
+  }, [meta]);
 
   useEffect(() => {
     let active = true;
@@ -168,6 +286,7 @@ export function CashoutForm() {
   const belowMin = amountCents > 0 && amountCents < effectiveMin;
   const overBalance = amountCents > balance;
   const addressLooksShort = address.trim().length < 20;
+  const destinationReady = !addressLooksShort;
   const feeCents = currency?.feeCents ?? 0;
   const receiveCents = Math.max(0, amountCents - feeCents);
   const currencyAddresses = savedAddresses.filter((item) => item.currency === currencyCode);
@@ -426,9 +545,17 @@ export function CashoutForm() {
               </div>
 
               <div className="space-y-2.5 px-4 py-3.5 text-[11px]">
-                <div className="flex items-start justify-between gap-3">
-                  <span className="shrink-0 text-slate-500">Destination</span>
-                  <span className="break-all text-right font-mono text-[10px] text-slate-300">{address.trim()}</span>
+                <div>
+                  <span className="text-slate-500">Destination</span>
+                  <div className="mt-1.5">
+                    <CopyField value={address.trim()} wrap />
+                  </div>
+                  {addressFormatWarning(currency, address.trim()) && (
+                    <p className="mt-1.5 flex items-start gap-1.5 text-[10px] leading-relaxed text-gold">
+                      <AlertTriangle className="mt-0.5 h-3 w-3 shrink-0" />
+                      {addressFormatWarning(currency, address.trim())}
+                    </p>
+                  )}
                 </div>
                 <div className="flex items-center justify-between">
                   <span className="text-slate-500">Network fee (est.)</span>
@@ -500,6 +627,17 @@ export function CashoutForm() {
                 </div>
               </div>
               <Progress value={progress} className="mt-2.5" />
+              <div className="mt-2 flex items-center gap-2 rounded-xl border border-white/[0.06] bg-ink-950/30 px-2.5 py-2">
+                {currency && <CryptoIcon src={currency.iconPath} alt="" size={16} />}
+                <span className="truncate text-[10px] font-medium text-slate-300">
+                  {currency ? `${currency.ticker} · ${currency.network}` : 'Choose a network'}
+                </span>
+                <span className="ml-auto max-w-[48%] truncate font-mono text-[10px] text-slate-500">
+                  {address.trim()
+                    ? `${address.trim().slice(0, 8)}…${address.trim().slice(-6)}`
+                    : 'Add address'}
+                </span>
+              </div>
               <p className="mt-2 text-[10px] leading-relaxed text-slate-600">
                 {ownerBypass
                   ? 'Owner account · withdraw any amount, any time.'
@@ -599,9 +737,11 @@ export function CashoutForm() {
                 </span>
                 <span className="text-[10px] text-slate-600">{meta.currencies.length} networks</span>
               </div>
-              <div className="mt-2 flex snap-x gap-2 overflow-x-auto pb-1 no-scrollbar sm:grid sm:grid-cols-2 sm:overflow-visible sm:pb-0">
+              <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">
                 {meta.currencies.map((item) => {
                   const active = item.code === currencyCode;
+                  const cheapest = item.code === cheapestCode;
+                  const fastest = item.code === fastestCode;
                   return (
                     <button
                       key={item.code}
@@ -612,47 +752,62 @@ export function CashoutForm() {
                           ? { borderColor: `${item.brand}66`, backgroundColor: `${item.brand}12` }
                           : undefined
                       }
-                      className={`group flex w-[13.5rem] shrink-0 snap-start items-center gap-2 rounded-2xl border px-2.5 py-2.5 text-left transition active:scale-[0.99] sm:w-auto sm:gap-2.5 sm:px-2.5 sm:py-2.5 ${
+                      className={`group relative flex min-h-[4.75rem] w-full items-start gap-2 rounded-2xl border p-2.5 text-left transition active:scale-[0.99] ${
                         active
                           ? 'ring-1 ring-inset ring-white/[0.04]'
                           : 'border-white/[0.08] bg-white/[0.02] hover:border-white/20 hover:bg-white/[0.035]'
                       }`}
                       aria-pressed={active}
+                      aria-label={`${item.name} on ${item.network}, fee ${formatCents(item.feeCents)}, about ${item.arrivalMinutes} minutes`}
                     >
                       <span
-                        className="grid h-8 w-8 shrink-0 place-items-center rounded-full sm:h-9 sm:w-9"
+                        className="grid h-9 w-9 shrink-0 place-items-center rounded-full"
                         style={{ background: `${item.brand}1f` }}
                       >
                         <CryptoIcon src={item.iconPath} alt={`${item.name} logo`} size={26} />
                       </span>
                       <span className="min-w-0 flex-1">
-                        <span className="flex items-baseline gap-1.5">
+                        <span className="flex items-center gap-1.5">
                           <span className="text-xs font-semibold text-white">{item.ticker}</span>
-                          <span className="truncate text-[10px] text-slate-500">{item.name}</span>
+                          {active && <Check className="h-3 w-3 shrink-0 text-mint-300" />}
                         </span>
-                        <span className="mt-1 flex flex-wrap items-center gap-1.5">
+                        <span className="mt-0.5 block truncate text-[10px] text-slate-500">{item.name}</span>
+                        <span className="mt-1 flex flex-wrap items-center gap-1">
                           <span
                             className="rounded-md px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide"
                             style={{ background: `${item.brand}1f`, color: item.brand }}
                           >
                             {item.network}
                           </span>
-                          <span className="text-[9px] text-slate-600">~{formatCents(item.feeCents)} fee</span>
-                          <span className="text-[9px] text-slate-600">· {item.arrivalMinutes}m</span>
+                          {cheapest && (
+                            <span className="rounded-md bg-mint-400/10 px-1.5 py-0.5 text-[9px] font-semibold text-mint-300">
+                              low fee
+                            </span>
+                          )}
+                          {fastest && !cheapest && (
+                            <span className="rounded-md bg-sky-400/10 px-1.5 py-0.5 text-[9px] font-semibold text-sky-300">
+                              fast
+                            </span>
+                          )}
+                        </span>
+                        <span className="mt-1 block text-[9px] text-slate-600">
+                          ~{formatCents(item.feeCents)} · {item.arrivalMinutes}m
                         </span>
                       </span>
-                      {active && (
-                        <span
-                          className="grid h-5 w-5 shrink-0 place-items-center rounded-full"
-                          style={{ background: `${item.brand}33`, color: item.brand }}
-                        >
-                          <Check className="h-3 w-3" />
-                        </span>
-                      )}
                     </button>
                   );
                 })}
               </div>
+              {currency && (
+                <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-white/[0.06] bg-white/[0.02] px-3 py-2 text-[10px] text-slate-500">
+                  <span className="inline-flex items-center gap-1.5 text-slate-300">
+                    <CryptoIcon src={currency.iconPath} alt="" size={14} />
+                    Selected {currency.ticker} on {currency.network}
+                  </span>
+                  <span>Fee ~{formatCents(currency.feeCents)}</span>
+                  <span>Arrives ~{currency.arrivalMinutes} min</span>
+                </div>
+              )}
             </div>
 
             <div>
@@ -771,6 +926,10 @@ export function CashoutForm() {
                   className="input mt-2 text-xs"
                 />
               )}
+
+              <div className="mt-3">
+                <DestinationPreview currency={currency} address={address} />
+              </div>
             </div>
 
             {error && (
@@ -832,6 +991,52 @@ export function CashoutForm() {
       </div>
 
       <div className="space-y-4">
+        {/* Desktop summary stays pinned while the form scrolls. The destination
+            is the first thing in it, so it is always visible before sending. */}
+        <div className="card hidden p-5 lg:sticky lg:top-20 lg:z-10 lg:block">
+          <div className="flex items-center justify-between gap-2">
+            <p className="label">Payout summary</p>
+            <Badge tone={destinationReady ? 'mint' : 'slate'}>
+              {destinationReady ? 'ready' : 'draft'}
+            </Badge>
+          </div>
+          <div className="mt-3 flex items-end justify-between gap-3">
+            <div className="min-w-0">
+              <p className="text-[10px] uppercase tracking-[0.14em] text-slate-500">You receive</p>
+              <p className="num text-2xl font-semibold leading-tight text-mint-300">{formatCents(receiveCents)}</p>
+            </div>
+            <div className="shrink-0 text-right">
+              <p className="text-[10px] uppercase tracking-[0.14em] text-slate-500">Sending</p>
+              <p className="num text-sm font-semibold text-white">{formatCents(amountCents)}</p>
+            </div>
+          </div>
+          <div className="mt-3">
+            <DestinationPreview currency={currency} address={address} compact />
+          </div>
+          <div className="mt-3 grid grid-cols-2 gap-2 text-[10px]">
+            <div className="rounded-xl border border-white/[0.06] bg-white/[0.02] px-2.5 py-2">
+              <p className="text-slate-600">Network fee</p>
+              <p className="mt-0.5 font-semibold text-slate-300">{formatCents(feeCents)}</p>
+            </div>
+            <div className="rounded-xl border border-white/[0.06] bg-white/[0.02] px-2.5 py-2">
+              <p className="text-slate-600">Arrival</p>
+              <p className="mt-0.5 font-semibold text-slate-300">~{currency?.arrivalMinutes ?? 5} min</p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={step === 'review' ? confirm : beginReview}
+            disabled={step === 'review' ? !providerReady : !canReview}
+            className="btn-primary mt-3 w-full py-2.5 text-xs disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {step === 'review' ? <Lock className="h-3.5 w-3.5" /> : <ArrowRight className="h-3.5 w-3.5" />}
+            {step === 'review' ? 'Confirm withdrawal' : 'Review withdrawal'}
+          </button>
+          <p className="mt-2 text-center text-[10px] text-slate-600">
+            {destinationReady ? 'Address locked in the summary above.' : 'Add a destination to continue.'}
+          </p>
+        </div>
+
         <div className="card p-5">
           <div className="flex items-center justify-between">
             <p className="label">Cashout readiness</p>
@@ -962,21 +1167,6 @@ export function CashoutForm() {
           </div>
         </div>
 
-        {currency && address && address.length > 20 && (
-          <div className="card p-5">
-            <p className="label">Destination preview</p>
-            <div className="mt-2 flex items-center gap-2">
-              <CryptoIcon src={currency.iconPath} alt={`${currency.name} logo`} size={22} />
-              <span className="text-[11px] font-medium text-slate-300">
-                {currency.ticker} · {currency.network}
-              </span>
-            </div>
-            <div className="mt-2">
-              <CopyField value={address.trim()} />
-            </div>
-          </div>
-        )}
-
         <p className="flex items-center justify-center gap-1.5 text-[10px] text-slate-600">
           <Sparkles className="h-3 w-3" /> Payouts are irreversible · always double-check the network
         </p>
@@ -984,10 +1174,19 @@ export function CashoutForm() {
 
       {/* Mobile-only sticky action: the primary CTA follows the thumb instead of
           sitting at the bottom of a long form. Hidden on large screens. */}
+      {destinationOpen && step !== 'sending' && (
+        <div
+          id="mobile-destination-preview"
+          className="fixed inset-x-3 bottom-[calc(8.75rem_+_env(safe-area-inset-bottom))] z-30 animate-fade-up lg:hidden"
+        >
+          <DestinationPreview currency={currency} address={address} compact />
+        </div>
+      )}
+
       {step !== 'sending' && (
         <div className="mobile-action-bar fixed inset-x-3 z-30 lg:hidden">
           <div className="flex items-center gap-3 rounded-2xl border border-white/10 bg-ink-900/95 px-3.5 py-2.5 shadow-[0_20px_50px_-22px_rgba(0,0,0,0.95)] backdrop-blur-xl">
-            <div className="min-w-0">
+            <div className="min-w-0 flex-1">
               <p className="text-[9px] uppercase tracking-[0.14em] text-slate-500">
                 {step === 'review' ? 'Arrives' : 'You receive'}
               </p>
@@ -995,6 +1194,24 @@ export function CashoutForm() {
                 {formatCents(step === 'review' ? receiveCents : Math.max(0, receiveCents))}
                 {currency ? <span className="ml-1 text-[10px] font-medium text-slate-500">{currency.ticker}</span> : null}
               </p>
+              <button
+                type="button"
+                onClick={() => setDestinationOpen((value) => !value)}
+                aria-expanded={destinationOpen}
+                aria-controls="mobile-destination-preview"
+                className="mt-0.5 flex w-full items-center gap-1 text-left"
+              >
+                <span className="truncate font-mono text-[9px] text-slate-500">
+                  {currency ? `${currency.ticker} · ${currency.network}` : 'Choose a network'}
+                  {' · '}
+                  {address.trim()
+                    ? `${address.trim().slice(0, 6)}…${address.trim().slice(-4)}`
+                    : 'Add address'}
+                </span>
+                <span className="ml-auto shrink-0 text-[9px] font-semibold text-mint-300/80">
+                  {destinationOpen ? 'Hide' : 'View'}
+                </span>
+              </button>
             </div>
             <button
               type="button"

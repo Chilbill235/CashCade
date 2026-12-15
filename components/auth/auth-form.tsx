@@ -59,6 +59,61 @@ function ButtonDots() {
   );
 }
 
+const APPROVAL_STORAGE_KEY = 'cashcade:pending-approval';
+
+type StoredApproval = {
+  token: string;
+  expiresAt: string;
+  requestedAt: string;
+  deviceLabel: string;
+  approverLabel: string | null;
+  ip: string | null;
+  email: string;
+  status: SignInLockStatus;
+};
+
+/**
+ * A phone can suspend or reload the waiting tab while the user opens the push
+ * notification. Keeping the token for the ten-minute window means the sign-in
+ * resumes instead of forcing the user to type the password again.
+ */
+function readStoredApproval(): StoredApproval | null {
+  try {
+    const raw = window.sessionStorage.getItem(APPROVAL_STORAGE_KEY);
+    if (!raw) return null;
+    const saved = JSON.parse(raw) as Partial<StoredApproval>;
+    if (
+      typeof saved.token !== 'string' ||
+      typeof saved.expiresAt !== 'string' ||
+      Date.parse(saved.expiresAt) <= Date.now()
+    ) {
+      window.sessionStorage.removeItem(APPROVAL_STORAGE_KEY);
+      return null;
+    }
+    return {
+      token: saved.token,
+      expiresAt: saved.expiresAt,
+      requestedAt: typeof saved.requestedAt === 'string' ? saved.requestedAt : new Date().toISOString(),
+      deviceLabel: typeof saved.deviceLabel === 'string' ? saved.deviceLabel : 'This device',
+      approverLabel: typeof saved.approverLabel === 'string' ? saved.approverLabel : null,
+      ip: typeof saved.ip === 'string' ? saved.ip : null,
+      email: typeof saved.email === 'string' ? saved.email : 'your account',
+      status: 'waiting',
+    };
+  } catch {
+    return null;
+  }
+}
+
+function storeApproval(value: StoredApproval | null) {
+  try {
+    if (value) window.sessionStorage.setItem(APPROVAL_STORAGE_KEY, JSON.stringify(value));
+    else window.sessionStorage.removeItem(APPROVAL_STORAGE_KEY);
+  } catch {
+    /* storage unavailable */
+  }
+}
+
 export function AuthForm({
   mode,
   nextPath,
@@ -122,7 +177,7 @@ export function AuthForm({
   const pendingToken = pendingApproval?.token ?? null;
   useEffect(() => {
     if (!pendingToken || !pendingApproval) return;
-    setApproval({
+    const next: StoredApproval = {
       token: pendingApproval.token,
       expiresAt: pendingApproval.expiresAt,
       requestedAt: new Date().toISOString(),
@@ -131,12 +186,21 @@ export function AuthForm({
       ip: pendingApproval.ip ?? null,
       email: 'your account',
       status: 'waiting',
-    });
+    };
+    setApproval(next);
+    storeApproval(next);
     const url = new URL(window.location.href);
     for (const key of ['approval', 'expires', 'device', 'approver', 'ip']) url.searchParams.delete(key);
     window.history.replaceState(null, '', url.toString());
     // Only the token identifies the request; the rest is static per redirect.
     // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pendingToken]);
+
+  // Resume a request after the browser suspended or reloaded the waiting tab.
+  useEffect(() => {
+    if (pendingToken) return;
+    const saved = readStoredApproval();
+    if (saved) setApproval(saved);
   }, [pendingToken]);
 
   // While a new device waits for confirmation, poll the approval token. The
@@ -146,19 +210,32 @@ export function AuthForm({
     const token = approval.token;
     const deadline = Date.parse(approval.expiresAt);
     let stopped = false;
-    let timer: ReturnType<typeof setTimeout>;
+    let inFlight = false;
+    let timer: ReturnType<typeof setTimeout> | null = null;
 
     function settle(status: SignInLockStatus) {
       setApproval((prev) => (prev ? { ...prev, status } : prev));
+      if (status !== 'waiting') storeApproval(null);
+    }
+
+    function target() {
+      return nextPath && nextPath.startsWith('/') && !nextPath.startsWith('//') ? nextPath : '/dashboard';
+    }
+
+    function schedule(delay: number) {
+      if (stopped) return;
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => void poll(), delay);
     }
 
     async function poll() {
+      if (stopped || inFlight) return;
       if (Date.now() >= deadline) {
-        if (!stopped) settle('expired');
+        settle('expired');
         return;
       }
-
-      let delay = 2_500;
+      inFlight = true;
+      let delay = 2_000;
       try {
         const response = await fetch(`/api/auth/approval/${encodeURIComponent(token)}`, {
           cache: 'no-store',
@@ -171,7 +248,7 @@ export function AuthForm({
           // first (the user just waited on this screen), then hard-navigate so
           // the dashboard is guaranteed to load with the new cookie.
           settle('approved');
-          window.setTimeout(() => window.location.replace(target()), 900);
+          window.setTimeout(() => window.location.replace(target()), 700);
           return;
         }
         if (data.status === 'denied') {
@@ -179,6 +256,7 @@ export function AuthForm({
           return;
         }
         if (data.status === 'cancelled') {
+          storeApproval(null);
           setApproval(null);
           return;
         }
@@ -189,27 +267,39 @@ export function AuthForm({
         }
         // Rate limiting and server blips are not answers. Keep waiting, just
         // slower, so a busy shared IP cannot cancel a legitimate approval.
-        if (response.status === 429) delay = 15_000;
-        else if (!response.ok) delay = 6_000;
+        if (response.status === 429) delay = 12_000;
+        else if (!response.ok) delay = 5_000;
       } catch {
-        delay = 7_500;
+        delay = 6_000;
+      } finally {
+        inFlight = false;
       }
-      if (!stopped) timer = setTimeout(poll, delay);
+      schedule(delay);
     }
 
-    function target() {
-      return nextPath && nextPath.startsWith('/') && !nextPath.startsWith('//') ? nextPath : '/dashboard';
-    }
+    // A phone pauses timers while the user is in the notification shade. Poll
+    // immediately when the tab becomes visible again, so approval signs in at
+    // once instead of waiting for the next throttled timer.
+    const wake = () => {
+      if (stopped || document.visibilityState !== 'visible') return;
+      if (timer) clearTimeout(timer);
+      void poll();
+    };
+    window.addEventListener('focus', wake);
+    document.addEventListener('visibilitychange', wake);
 
-    timer = setTimeout(poll, 1_200);
+    schedule(600);
     return () => {
       stopped = true;
-      clearTimeout(timer);
+      if (timer) clearTimeout(timer);
+      window.removeEventListener('focus', wake);
+      document.removeEventListener('visibilitychange', wake);
     };
   }, [approval, nextPath]);
 
   async function cancelApproval() {
     const pending = approval;
+    storeApproval(null);
     setApproval(null);
     if (!pending || pending.status !== 'waiting') return;
     await fetch(`/api/auth/approval/${encodeURIComponent(pending.token)}`, {
@@ -267,7 +357,7 @@ export function AuthForm({
       if (data.approvalRequired && data.approvalToken) {
         // Leave the form data alone and lock the whole page instead: no
         // dashboard request is made until the other device approves.
-        setApproval({
+        const next: StoredApproval = {
           token: data.approvalToken,
           expiresAt: data.expiresAt,
           requestedAt: new Date().toISOString(),
@@ -276,7 +366,9 @@ export function AuthForm({
           ip: data.ip ?? null,
           email: form.email,
           status: 'waiting',
-        });
+        };
+        setApproval(next);
+        storeApproval(next);
         setLoading(false);
         return;
       }
@@ -288,21 +380,11 @@ export function AuthForm({
     }
   }
 
-  if (approval) {
-    return (
-      <SignInLock
-        details={approval}
-        onCancel={() => void cancelApproval()}
-        onRetry={() => {
-          setApproval(null);
-          setError(null);
-        }}
-      />
-    );
-  }
-
   const isSignup = mode === 'signup';
 
+  // This hook must run before the approval early return below. Calling it after
+  // that return changed the hook count when the lock appeared and made React
+  // throw instead of finishing the approved sign-in.
   useEffect(() => {
     let active = true;
     const device = getClientDevice();
@@ -322,9 +404,31 @@ export function AuthForm({
     };
   }, []);
 
+  if (approval) {
+    return (
+      <SignInLock
+        details={approval}
+        onCancel={() => void cancelApproval()}
+        onRetry={() => {
+          storeApproval(null);
+          setApproval(null);
+          setError(null);
+        }}
+      />
+    );
+  }
+
   return (
-    <div className="rounded-[26px] border border-white/[0.08] bg-ink-900/70 p-4 shadow-[0_36px_100px_-50px_rgba(0,0,0,0.95)] backdrop-blur-xl sm:p-5">
-      <div className="flex rounded-2xl border border-white/[0.08] bg-ink-950/60 p-1" role="tablist" aria-label="Account access">
+    <div className="relative overflow-hidden rounded-[26px] border border-white/[0.09] bg-gradient-to-b from-ink-900/90 via-ink-900/75 to-ink-900/70 p-4 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.06),0_36px_100px_-50px_rgba(0,0,0,0.95)] backdrop-blur-xl sm:p-5">
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-x-8 top-0 h-px bg-gradient-to-r from-transparent via-mint-400/60 to-transparent"
+      />
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute -right-16 -top-20 h-40 w-40 rounded-full bg-mint-400/[0.07] blur-2xl"
+      />
+      <div className="relative flex rounded-2xl border border-white/[0.08] bg-ink-950/60 p-1 shadow-[inset_0_1px_2px_rgba(0,0,0,0.3)]" role="tablist" aria-label="Account access">
         {[
           { href: '/login', label: 'Sign in', active: !isSignup },
           { href: '/signup', label: 'Create account', active: isSignup },
@@ -364,7 +468,7 @@ export function AuthForm({
         </div>
       )}
 
-      <div className="mt-4">
+      <div className="relative mt-4">
         {googleEnabled ? (
           <a
             href={`/api/auth/google?next=${encodeURIComponent(nextPath && nextPath.startsWith('/') && !nextPath.startsWith('//') ? nextPath : '/dashboard')}`}
@@ -427,7 +531,7 @@ export function AuthForm({
         </Link>
       )}
 
-      <form onSubmit={onSubmit} className="space-y-3">
+      <form onSubmit={onSubmit} className="relative space-y-3">
         {isSignup && (
           <div>
             <label className="label" htmlFor="username">
@@ -559,7 +663,7 @@ export function AuthForm({
         </button>
       </form>
 
-      <div className="mt-3 grid grid-cols-3 gap-1.5">
+      <div className="relative mt-3 grid grid-cols-3 gap-1.5">
         {[
           { icon: ShieldCheck, label: 'Secure session' },
           { icon: Wallet, label: 'Crypto payouts' },
@@ -575,7 +679,7 @@ export function AuthForm({
         ))}
       </div>
 
-      <p className="mt-3 text-center text-[12.5px] text-slate-500">
+      <p className="relative mt-3 text-center text-[12.5px] text-slate-500">
         {isSignup ? (
           <>
             Already earning?{' '}

@@ -95,7 +95,7 @@ export function ApprovalActions({
         className={`btn-primary btn-xl justify-center ${compact ? 'btn-sm' : 'w-full'}`}
       >
         {busy === 'approve' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
-        Approve sign-in
+        {compact ? 'Approve' : 'Approve sign-in'}
       </button>
       <button
         type="button"

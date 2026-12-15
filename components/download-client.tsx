@@ -73,10 +73,18 @@ export function DownloadClient({
   return (
     <div className="relative min-h-dvh overflow-hidden">
       <div className="pointer-events-none absolute inset-x-0 top-0 h-[560px] grid-lines opacity-30" />
-      <div className="shell relative py-8">
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute left-1/2 top-[-6rem] h-80 w-80 -translate-x-1/2 rounded-full bg-mint-400/[0.12] blur-3xl"
+      />
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute -left-24 top-1/2 h-64 w-64 rounded-full bg-plum-500/[0.10] blur-3xl"
+      />
+      <div className="shell relative py-8 sm:py-10">
         <div className="flex items-center justify-between">
           <Link href="/" className="flex items-center gap-2.5">
-            <span className="grid h-9 w-9 place-items-center rounded-xl bg-mint-400 font-display text-lg font-bold text-ink-950">
+            <span className="grid h-9 w-9 place-items-center rounded-xl bg-gradient-to-br from-mint-300 to-mint-500 font-display text-lg font-bold text-ink-950 shadow-glow">
               C
             </span>
             <span className="h-display text-lg font-semibold">Cashcade</span>
@@ -87,12 +95,21 @@ export function DownloadClient({
         </div>
 
         <div className="mx-auto mt-14 max-w-md animate-fade-up">
-          <div className="card glow-ring p-6 text-center">
-            <span className="mx-auto grid h-16 w-16 place-items-center rounded-2xl bg-mint-400/15 text-mint-300">
+          <div className="card glow-ring relative overflow-hidden p-6 text-center sm:p-7">
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-x-8 top-0 h-px bg-gradient-to-r from-transparent via-mint-400/60 to-transparent"
+            />
+            <span
+              className="mx-auto grid h-16 w-16 place-items-center rounded-2xl border border-mint-400/25 bg-gradient-to-br from-mint-400/[0.25] via-mint-400/[0.1] to-plum-500/[0.2] text-mint-300 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.15),0_22px_48px_-26px_rgba(78,242,192,0.85)]"
+            >
               <Smartphone className="h-7 w-7" />
             </span>
-            <h1 className="h-display mt-4 text-2xl font-semibold">
-              Cashcade for {platform === 'ios' ? 'iOS' : platform === 'desktop' ? 'desktop' : 'Android'}
+            <h1 className="h-display mt-4 text-2xl font-semibold leading-tight sm:text-[1.75rem]">
+              Cashcade for{' '}
+              <span className="text-gradient">
+                {platform === 'ios' ? 'iOS' : platform === 'desktop' ? 'desktop' : 'Android'}
+              </span>
             </h1>
             <p className="mt-2 text-sm leading-relaxed text-slate-400">
               Install the app, then open it from your home screen. The install, every open and your offer progress are
@@ -131,8 +148,8 @@ export function DownloadClient({
                 ['2', 'Launch Cashcade from the home screen — a normal browser tab is not an install'],
                 ['3', 'The app posts install and open events; the $0.50 bonus lands on the first verified launch'],
               ].map(([step, body]) => (
-                <div key={step} className="flex items-start gap-2.5 rounded-xl border border-white/[0.06] bg-white/[0.02] px-3 py-2">
-                  <span className="grid h-5 w-5 shrink-0 place-items-center rounded-md bg-mint-400/15 text-[10px] font-semibold text-mint-300">
+                <div key={step} className="flex items-start gap-2.5 rounded-xl border border-white/[0.06] bg-white/[0.025] px-3 py-2.5 transition hover:border-white/[0.12] hover:bg-white/[0.04]">
+                  <span className="grid h-5 w-5 shrink-0 place-items-center rounded-md border border-mint-400/20 bg-mint-400/15 text-[10px] font-semibold text-mint-300">
                     {step}
                   </span>
                   <p className="text-[11px] text-slate-500">{body}</p>

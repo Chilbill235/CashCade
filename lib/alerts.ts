@@ -1,6 +1,5 @@
 import { one, query } from './db';
 import { sendPushToAccount } from './push';
-import { isAccountOnPage } from './presence';
 import { publish } from './realtime';
 
 export type OwnerAlertSeverity = 'info' | 'success' | 'warning' | 'critical';
@@ -15,6 +14,8 @@ export type OwnerAlert = {
   accountId: string | null;
   readAt: string | null;
   createdAt: string;
+  /** Structured facts behind the alert: actor, target, reason, amount, IP. */
+  meta: Record<string, unknown>;
 };
 
 const iso = (value: unknown) => new Date(value as string).toISOString();
@@ -30,6 +31,7 @@ function mapAlert(row: any): OwnerAlert {
     accountId: row.account_id ?? null,
     readAt: row.read_at ? iso(row.read_at) : null,
     createdAt: iso(row.created_at),
+    meta: row.meta && typeof row.meta === 'object' ? row.meta : {},
   };
 }
 
@@ -94,21 +96,23 @@ export async function raiseOwnerAlert(input: {
               title: input.title,
               severity: input.severity ?? 'info',
             });
-            // Critical payout/security alerts always push; routine owner alerts
-            // stay in-page when the console is focused.
-            if (input.severity !== 'critical' && (await isAccountOnPage(owner.id).catch(() => false))) {
-              return;
-            }
+            // Always send the push; the service worker suppresses the OS banner
+            // only when a Cashcade window is focused and shows the in-app toast
+            // instead. Server-side presence checks swallowed alerts on every
+            // other device (for example the phone) whenever a laptop tab was open.
             await sendPushToAccount(
               owner.id,
               {
                 title: input.title,
                 body: input.body,
                 url: input.url ?? '/dashboard/admin/alerts',
-                tag: 'owner-alert',
+                // Unique per alert so a second alert does not silently replace
+                // the first one on the phone's lock screen.
+                tag: `owner-alert-${id}`.slice(0, 32),
                 icon: '/icon.svg',
                 kind: 'system',
                 requireInteraction: input.severity === 'critical',
+                renotify: input.severity === 'critical',
                 actions: [{ action: 'open', title: input.includeAccount ? 'Open payout' : 'Open console' }],
               },
               { priority: input.severity === 'critical' || input.severity === 'warning' ? 'high' : 'normal' },
@@ -129,7 +133,7 @@ export async function raiseOwnerAlert(input: {
 
 export async function getOwnerAlerts(limit = 50): Promise<OwnerAlert[]> {
   const rows = await query<any>(
-    `select id::float8 as id, kind, severity, title, body, url, account_id, read_at, created_at
+    `select id::float8 as id, kind, severity, title, body, url, account_id, read_at, created_at, meta
        from owner_alerts
       order by created_at desc
       limit $1`,

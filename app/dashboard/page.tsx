@@ -18,7 +18,7 @@ import {
 } from 'lucide-react';
 import { useLive } from '@/components/live-provider';
 import { EarningsChart } from '@/components/charts/earnings-chart';
-import { Badge, Empty, Progress, StatCard } from '@/components/ui';
+import { Badge, Empty, PageHeader, Progress, StatCard } from '@/components/ui';
 import { formatCents } from '@/lib/format';
 import { LiveTime } from '@/components/ui/live-time';
 import type { OfferSummary } from '@/lib/offer-ui';
@@ -61,32 +61,40 @@ export default function DashboardOverview() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div className="min-w-0">
-          <p className="flex items-center gap-1.5">
-            <span className={`h-1.5 w-1.5 rounded-full ${connected ? 'animate-pulse bg-mint-400' : 'bg-slate-600'}`} />
-            <span className="label text-slate-400">{connected ? 'Live account' : 'Reconnecting'}</span>
-          </p>
-          <h1 className="h-display mt-1.5 text-[1.6rem] font-semibold leading-tight tracking-tight sm:text-3xl">
+      <PageHeader
+        eyebrow={connected ? 'Live account' : 'Reconnecting'}
+        title="Welcome"
+        titleNode={
+          <>
             {snapshot.lifetimeEarnedCents > 0 ? 'Welcome back' : 'Welcome to Cashcade'},{' '}
             <span className="text-gradient">{snapshot.account.username}</span>
-          </h1>
-          <p className="mt-1 text-[13px] text-slate-500 sm:text-sm">
+          </>
+        }
+        subtitle={
+          <>
             {snapshot.stats.offersAvailable} offers available · {snapshot.stats.pendingWithdrawals} payout
             {snapshot.stats.pendingWithdrawals === 1 ? '' : 's'} in flight
-          </p>
-        </div>
-        <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto">
-          <Link href="/dashboard/offers" className="btn-ghost btn-sm justify-center">
-            <Gift className="h-3.5 w-3.5" />
-            Browse offers
-          </Link>
-          <Link href="/dashboard/cashout" className="btn-primary btn-sm justify-center">
-            Cash out
-            <ArrowRight className="h-3.5 w-3.5" />
-          </Link>
-        </div>
-      </div>
+          </>
+        }
+        badge={
+          <Badge tone={connected ? 'mint' : 'slate'}>
+            <span className={`h-1.5 w-1.5 rounded-full ${connected ? 'animate-pulse bg-mint-400' : 'bg-slate-500'}`} />
+            {connected ? 'live' : 'syncing'}
+          </Badge>
+        }
+        actions={
+          <>
+            <Link href="/dashboard/offers" className="btn-ghost btn-sm justify-center">
+              <Gift className="h-3.5 w-3.5" />
+              Browse offers
+            </Link>
+            <Link href="/dashboard/cashout" className="btn-primary btn-sm justify-center">
+              Cash out
+              <ArrowRight className="h-3.5 w-3.5" />
+            </Link>
+          </>
+        }
+      />
 
       <OnboardingChecklist />
 

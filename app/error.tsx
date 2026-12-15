@@ -15,9 +15,18 @@ export default function AppError({ error, reset }: { error: Error & { digest?: s
   }, [error]);
 
   return (
-    <main className="flex min-h-dvh items-center justify-center px-4 py-10">
-      <div className="w-full max-w-md rounded-3xl border border-white/[0.08] bg-white/[0.03] p-6 text-center shadow-card">
-        <span className="mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-coral/10 text-coral">
+    <main className="relative flex min-h-dvh items-center justify-center overflow-hidden px-4 py-10">
+      <div className="pointer-events-none absolute inset-0 grid-lines opacity-20" aria-hidden="true" />
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute left-1/2 top-0 h-72 w-72 -translate-x-1/2 -translate-y-1/3 rounded-full bg-coral/[0.10] blur-3xl"
+      />
+      <div className="card glow-ring relative w-full max-w-md overflow-hidden p-6 text-center sm:p-7">
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-8 top-0 h-px bg-gradient-to-r from-transparent via-coral/50 to-transparent"
+        />
+        <span className="mx-auto grid h-12 w-12 place-items-center rounded-2xl border border-coral/25 bg-gradient-to-br from-coral/20 to-transparent text-coral shadow-[inset_0_1px_0_0_rgba(255,255,255,0.08)]">
           <AlertTriangle className="h-5 w-5" />
         </span>
         <h1 className="h-display mt-4 text-xl font-semibold text-white">That page hit a snag</h1>

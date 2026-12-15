@@ -193,12 +193,14 @@ export function OffersBrowser() {
       </div>
 
       {offers === null ? (
-        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+        <div className="grid gap-3 sm:gap-4 md:grid-cols-2 xl:grid-cols-3">
           {Array.from({ length: 6 }).map((_, index) => (
-            <div key={index} className="card h-52 animate-pulse p-5">
-              <div className="h-10 w-10 rounded-xl bg-white/[0.05]" />
-              <div className="mt-4 h-4 w-2/3 rounded bg-white/[0.05]" />
-              <div className="mt-2 h-3 w-full rounded bg-white/[0.03]" />
+            <div key={index} className="card h-56 p-5">
+              <div className="shimmer h-10 w-10 rounded-xl" />
+              <div className="shimmer mt-4 h-4 w-2/3 rounded-lg" />
+              <div className="shimmer mt-2.5 h-3 w-full rounded-lg" />
+              <div className="shimmer mt-2 h-3 w-4/5 rounded-lg" />
+              <div className="shimmer mt-6 h-9 w-full rounded-xl" />
             </div>
           ))}
         </div>
@@ -223,7 +225,7 @@ export function OffersBrowser() {
           }
         />
       ) : (
-        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+        <div className="grid gap-3 sm:gap-4 md:grid-cols-2 xl:grid-cols-3">
           {filtered.map((offer, cardIndex) => {
             const locked = offer.locked;
             const completed = offer.completed;
@@ -231,19 +233,25 @@ export function OffersBrowser() {
               <div
                 key={offer.slug}
                 data-tour={cardIndex === 0 ? 'offer-card' : undefined}
-                className="card card-hover group relative flex flex-col overflow-hidden p-4 sm:p-5"
+                style={{ animationDelay: `${Math.min(cardIndex, 8) * 35}ms` }}
+                className="card card-hover group relative flex animate-row-in flex-col overflow-hidden p-4 sm:p-5"
               >
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-x-0 top-0 h-24 opacity-0 transition duration-300 group-hover:opacity-100"
+                  style={{ background: `linear-gradient(180deg, ${offer.accent}18, transparent)` }}
+                />
                 {offer.hot && (
-                  <span className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-coral/60 to-transparent" aria-hidden="true" />
+                  <span className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-coral/70 to-transparent" aria-hidden="true" />
                 )}
                 {/* Icon and save button share a row; badges and the payout
                     each own a full-width line. That keeps the title from
                     fighting the price in a 320px column, which is what made
                     offer cards look ragged on phones. */}
-                <div className="flex items-start justify-between gap-2">
+                <div className="relative flex items-start justify-between gap-2">
                   <span
-                    className="grid h-10 w-10 place-items-center rounded-xl text-base sm:h-11 sm:w-11 sm:text-lg"
-                    style={{ background: `${offer.accent}1f`, color: offer.accent }}
+                    className="grid h-11 w-11 place-items-center rounded-xl text-lg shadow-[inset_0_1px_0_0_rgba(255,255,255,0.1)] ring-1 ring-white/[0.06] transition duration-300 group-hover:scale-105 sm:h-12 sm:w-12 sm:text-xl"
+                    style={{ background: `${offer.accent}24`, color: offer.accent }}
                   >
                     {offer.glyph}
                   </span>
@@ -261,7 +269,7 @@ export function OffersBrowser() {
                   </button>
                 </div>
 
-                <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+                <div className="relative mt-3 flex flex-wrap items-center gap-1.5">
                   <Badge tone="slate">{CATEGORY_LABEL[offer.category] ?? offer.category}</Badge>
                   <Badge tone={DIFFICULTY_TONE[offer.difficulty] ?? 'slate'}>{offer.difficulty}</Badge>
                   {offer.repeatable && <Badge tone="blue">Daily</Badge>}
@@ -269,10 +277,10 @@ export function OffersBrowser() {
                   {offer.hot && <Badge tone="coral">Hot</Badge>}
                 </div>
 
-                <h3 className="h-display mt-2.5 line-clamp-2 text-[15px] font-semibold leading-snug">{offer.title}</h3>
-                <p className="mt-1 line-clamp-2 text-[11px] leading-relaxed text-slate-500">{offer.tagline}</p>
+                <h3 className="h-display relative mt-2.5 line-clamp-2 text-[15px] font-semibold leading-snug sm:text-base">{offer.title}</h3>
+                <p className="relative mt-1 line-clamp-2 text-[11px] leading-relaxed text-slate-500 sm:text-xs">{offer.tagline}</p>
 
-                <div className="mt-auto flex items-end justify-between gap-3 pt-3.5">
+                <div className="relative mt-auto flex items-end justify-between gap-3 pt-4">
                   <div className="min-w-0">
                     <p className="num text-[19px] font-semibold leading-none text-mint-300">
                       {offer.variablePayout
@@ -298,7 +306,7 @@ export function OffersBrowser() {
                   )}
                 </div>
 
-                <div className="mt-3">
+                <div className="relative mt-3">
                   {completed ? (
                     <span className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-mint-400/20 bg-mint-400/[0.07] py-2.5 text-[11px] font-semibold text-mint-300">
                       <Check className="h-3.5 w-3.5" /> Credited

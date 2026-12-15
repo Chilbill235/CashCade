@@ -1,3 +1,6 @@
+/** Seconds a person should spend on one survey/quiz question before continuing. */
+export const QUESTION_SECONDS = 15;
+
 export const CATEGORY_FILTERS = [
   { id: 'all', label: 'All offers' },
   { id: 'survey', label: 'Surveys' },

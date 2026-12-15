@@ -51,9 +51,15 @@ export function InstallGuide() {
 
   return (
     <div className="space-y-5">
-      <div className="card p-5">
-        <div className="flex items-center gap-2">
-          <Download className="h-4 w-4 text-mint-300" />
+      <div className="card relative overflow-hidden p-5 sm:p-6">
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-6 top-0 h-px bg-gradient-to-r from-transparent via-mint-400/50 to-transparent"
+        />
+        <div className="flex items-center gap-2.5">
+          <span className="grid h-8 w-8 place-items-center rounded-xl border border-mint-400/20 bg-mint-400/10 text-mint-300">
+            <Download className="h-4 w-4" />
+          </span>
           <p className="text-sm font-semibold text-white">Install on your device</p>
         </div>
         <p className="mt-1 text-[11px] leading-relaxed text-slate-500">
@@ -73,13 +79,16 @@ export function InstallGuide() {
           className="mt-4"
         />
 
-        <ol className="mt-4 space-y-3">
+        <ol className="mt-4 space-y-2">
           {STEPS[platform].map((step, index) => (
-            <li key={step} className="flex gap-3">
-              <span className="grid h-6 w-6 shrink-0 place-items-center rounded-lg bg-mint-400/15 text-[10px] font-semibold text-mint-300">
+            <li
+              key={step}
+              className="flex gap-3 rounded-xl border border-white/[0.06] bg-white/[0.025] px-3 py-2.5 transition hover:border-white/[0.12] hover:bg-white/[0.04]"
+            >
+              <span className="grid h-6 w-6 shrink-0 place-items-center rounded-lg border border-mint-400/20 bg-gradient-to-br from-mint-400/25 to-plum-500/15 text-[10px] font-semibold text-mint-300">
                 {index + 1}
               </span>
-              <p className="text-xs leading-relaxed text-slate-400">{step}</p>
+              <p className="text-xs leading-relaxed text-slate-300">{step}</p>
             </li>
           ))}
         </ol>
@@ -102,7 +111,11 @@ export function InstallGuide() {
         </div>
       </div>
 
-      <div className="card p-5">
+      <div className="card relative overflow-hidden p-5 sm:p-6">
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-6 top-0 h-px bg-gradient-to-r from-transparent via-plum-400/50 to-transparent"
+        />
         <p className="text-sm font-semibold text-white">Is this device installed?</p>
         <div className="mt-3 flex items-center gap-2">
           <span className={`grid h-6 w-6 place-items-center rounded-full ${installed ? 'bg-mint-400/15 text-mint-300' : 'bg-white/[0.05] text-slate-500'}`}>

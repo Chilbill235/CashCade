@@ -46,6 +46,7 @@ export async function POST(req: Request) {
     assertSameOrigin(req);
     const account = await requireAccount();
     const body = deviceSchema.parse(await readJson(req));
+    const silent = body.silent === true;
     // Re-registering an existing endpoint is how a device picks up a stored
     // device id; it must not fire a fresh "push armed" welcome each time.
     const existing = await one(
@@ -86,7 +87,7 @@ export async function POST(req: Request) {
       );
     }
 
-    const result = pushConfigured() && !existing
+    const result = pushConfigured() && !existing && !silent
       ? await sendPushToAccount(account.id, {
           title: 'Push notifications armed',
           body: 'Cashout confirmations, offer credits and login alerts will land here, even when the site is closed.',

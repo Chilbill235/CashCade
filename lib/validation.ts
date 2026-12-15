@@ -84,6 +84,8 @@ export const deviceSchema = z.object({
   deviceId: z.string().trim().max(80).optional(),
   deviceLabel: z.string().trim().max(60).optional(),
   platform: z.string().trim().max(40).optional(),
+  /** Silent re-sync after login: save the device without a welcome push. */
+  silent: z.boolean().optional(),
 });
 
 export const appEventSchema = z.object({

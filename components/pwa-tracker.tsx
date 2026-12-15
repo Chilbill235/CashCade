@@ -9,7 +9,20 @@ const SESSION_OPEN_KEY = 'cashcade.pwa.openReported';
 function isStandalone(): boolean {
   if (typeof window === 'undefined') return false;
   const nav = window.navigator as Navigator & { standalone?: boolean };
-  return window.matchMedia('(display-mode: standalone)').matches || nav.standalone === true;
+  return (
+    window.matchMedia('(display-mode: standalone)').matches ||
+    window.matchMedia('(display-mode: window-controls-overlay)').matches ||
+    nav.standalone === true
+  );
+}
+
+function newInstallId(): string {
+  try {
+    if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') return crypto.randomUUID();
+  } catch {
+    /* insecure context */
+  }
+  return `pwa-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
 function platformOf(ua: string): 'ios' | 'android' | 'desktop' | 'web' {
@@ -32,10 +45,19 @@ export function PwaTracker() {
     if (reported.current) return;
     reported.current = true;
 
-    let installId = localStorage.getItem(INSTALL_ID_KEY);
+    let installId: string | null = null;
+    try {
+      installId = localStorage.getItem(INSTALL_ID_KEY);
+    } catch {
+      /* private mode / storage blocked */
+    }
     if (!installId) {
-      installId = crypto.randomUUID();
-      localStorage.setItem(INSTALL_ID_KEY, installId);
+      installId = newInstallId();
+      try {
+        localStorage.setItem(INSTALL_ID_KEY, installId);
+      } catch {
+        /* private mode: still track this session */
+      }
     }
 
     const standalone = isStandalone();
@@ -74,8 +96,18 @@ export function PwaTracker() {
 
     if (standalone) {
       void report('install');
-      if (sessionStorage.getItem(SESSION_OPEN_KEY) !== '1') {
-        sessionStorage.setItem(SESSION_OPEN_KEY, '1');
+      let openReported = false;
+      try {
+        openReported = sessionStorage.getItem(SESSION_OPEN_KEY) === '1';
+      } catch {
+        /* storage blocked */
+      }
+      if (!openReported) {
+        try {
+          sessionStorage.setItem(SESSION_OPEN_KEY, '1');
+        } catch {
+          /* storage blocked */
+        }
         void report('open');
       }
     }

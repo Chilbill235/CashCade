@@ -73,15 +73,20 @@ export function PushPrompt({ configured }: { configured: boolean }) {
   if (!visible) return null;
 
   return (
-    <div className="flex flex-col gap-3 rounded-2xl border border-mint-400/25 bg-mint-400/[0.07] px-4 py-3 sm:flex-row sm:items-center">
-      <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-mint-400/15 text-mint-300">
+    <div className="relative flex flex-col gap-3 overflow-hidden rounded-2xl border border-mint-400/25 bg-gradient-to-r from-mint-400/[0.10] via-ink-900/40 to-plum-500/[0.08] px-4 py-3.5 sm:flex-row sm:items-center">
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute -left-10 -top-12 h-28 w-28 rounded-full bg-mint-400/10 blur-2xl"
+      />
+      <span className="relative grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-mint-400/25 bg-mint-400/15 text-mint-300">
         <BellRing className="h-4 w-4" />
       </span>
-      <div className="min-w-0 flex-1">
+      <div className="relative min-w-0 flex-1">
         <p className="text-sm font-semibold text-mint-200">Get paid the second it happens</p>
-        <p className="text-[11px] leading-relaxed text-slate-400">
+        <p className="mt-0.5 text-[11px] leading-relaxed text-slate-400">
           Payout stages, offer credits and new-device alerts arrive instantly — even with the site closed.
         </p>
+        <p className="mt-1 text-[10px] text-slate-500">One tap to turn on · Change anytime in Settings</p>
       </div>
       <div className="flex shrink-0 items-center gap-2 sm:ml-auto">
         <button type="button" onClick={() => void turnOn()} disabled={busy} className="btn-primary btn-sm justify-center">

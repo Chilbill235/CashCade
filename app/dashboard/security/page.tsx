@@ -100,7 +100,7 @@ export default function SecurityPage() {
       if (active && data) setApprovals(data.approvals ?? []);
     }
 
-    const timer = setInterval(() => void loadApprovals(), 20_000);
+    const timer = setInterval(() => void loadApprovals(), 8_000);
     const onApproval = () => void loadApprovals();
     window.addEventListener('cashcade:approval', onApproval);
     return () => {
@@ -233,8 +233,8 @@ export default function SecurityPage() {
                 <Badge tone="slate">{approvals.length}</Badge>
               </div>
               <p className="mt-1 text-[11px] leading-relaxed text-slate-500">
-                A new device is waiting to sign in. Approve or deny it here, or straight from the notification
-                (long-press it on iPhone).
+                A new device is waiting to sign in. Approve or deny it here. Android and desktop show the same
+                buttons on the notification; on iPhone, tap the notification to open this screen.
               </p>
               <div className="mt-3 space-y-2">
                 {approvals.map((approval) => (
@@ -327,8 +327,8 @@ export default function SecurityPage() {
       </div>
 
       {showDelete && (
-        <div className="fixed inset-0 z-[70] flex items-center justify-center bg-ink-950/75 p-4 backdrop-blur-sm" role="dialog" aria-modal="true">
-          <div className="w-full max-w-sm animate-pop-in rounded-2xl border border-white/10 bg-ink-900 p-5">
+        <div className="fixed inset-0 z-[70] flex items-end justify-center overflow-y-auto bg-ink-950/75 p-4 backdrop-blur-sm sm:items-center" role="dialog" aria-modal="true">
+          <div className="max-h-[calc(100dvh-2rem)] w-full max-w-sm animate-pop-in overflow-y-auto rounded-2xl border border-white/10 bg-ink-900 p-5">
             <div className="flex items-start justify-between">
               <div>
                 <p className="text-sm font-semibold text-white">Close your account</p>

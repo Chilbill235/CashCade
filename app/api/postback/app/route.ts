@@ -100,6 +100,14 @@ async function handle(input: {
     body: `${account.username} was confirmed by a partner postback for ${formatCents(offer.payoutCents)}.`,
     url: '/dashboard/admin/users',
     accountId: account.id,
+    meta: {
+      actor: account.username,
+      actorId: account.id,
+      action: 'app_install_postback',
+      offer: offer.brand,
+      payoutCents: offer.payoutCents,
+      txid,
+    },
     dedupeKey: `app-postback:${session.id}`,
   });
 

@@ -45,7 +45,9 @@ export default async function LoginPage({
           <span className="h-1.5 w-1.5 rounded-full bg-mint-400 animate-blink" />
           Welcome back
         </span>
-        <h1 className="h-display mt-3 text-[1.75rem] font-semibold leading-tight sm:text-3xl">Sign in to Cashcade</h1>
+        <h1 className="h-display mt-3 text-[1.75rem] font-semibold leading-tight sm:text-3xl">
+          Sign in to <span className="text-gradient">Cashcade</span>
+        </h1>
         <p className="mt-1.5 text-[13px] leading-relaxed text-slate-400">
           Pick up your balance, offers and payouts right where you left off.
         </p>

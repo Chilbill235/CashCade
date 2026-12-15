@@ -28,7 +28,9 @@ export type PublicReceipt = {
   address: string;
   usdCents: number;
   cryptoAmount: number | null;
+  feeCents: number;
   createdAt: string;
+  updatedAt: string;
   completedAt: string | null;
   demo: boolean;
 };
@@ -36,7 +38,7 @@ export type PublicReceipt = {
 export async function getPublicReceipt(withdrawalId: string): Promise<PublicReceipt | null> {
   const row = await one<any>(
     `select id, amount_cents::float8 as amount_cents, currency, network, address, status, tx_hash,
-            crypto_amount, created_at, completed_at, demo
+            crypto_amount, fee_cents, created_at, updated_at, completed_at, demo
        from withdrawals where id = $1`,
     [withdrawalId],
   );
@@ -54,7 +56,9 @@ export async function getPublicReceipt(withdrawalId: string): Promise<PublicRece
     address: maskAddress(String(row.address)),
     usdCents: Number(row.amount_cents),
     cryptoAmount: row.crypto_amount != null ? Number(row.crypto_amount) : null,
+    feeCents: Number(row.fee_cents ?? 0),
     createdAt: new Date(row.created_at).toISOString(),
+    updatedAt: row.updated_at ? new Date(row.updated_at).toISOString() : new Date(row.created_at).toISOString(),
     completedAt: row.completed_at ? new Date(row.completed_at).toISOString() : null,
     demo: Boolean(row.demo),
   };

@@ -201,6 +201,11 @@ OPTIONAL — sponsored ad breaks
   AD_REVENUE_PER_BREAK_CENTS   Estimated cents one ad impression earns. Default 1.
                                Only drives the owner's net figure; set it from your
                                Monetag dashboard (weekly report + console).
+  NEXT_PUBLIC_MONETAG_ZONE_ID  Main Monetag zone ID. Optional. When set with the
+                               SDK URL below, the sponsored break opens the real
+                               Monetag ad. Without it, the built-in sponsor card is used.
+  NEXT_PUBLIC_MONETAG_SDK_URL  Monetag SDK script URL from the dashboard. Optional.
+                               The app loads it once and calls show_<zone>.
   Lower the reward or raise the watch time if ad revenue per user is thinner
   than the payout. Both are stamped on each break, so changing them is safe.
 

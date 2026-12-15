@@ -15,12 +15,24 @@ export class HttpError extends Error {
   }
 }
 
+function apiHeaders(init?: ResponseInit): Headers {
+  const headers = new Headers(init?.headers);
+  // Account, balance and moderation data must never be served from a browser
+  // or CDN cache. The live stream is the only place that keeps state fresh.
+  if (!headers.has('cache-control')) headers.set('cache-control', 'no-store, max-age=0');
+  headers.set('x-content-type-options', 'nosniff');
+  return headers;
+}
+
 export function ok<T>(data: T, init?: ResponseInit) {
-  return NextResponse.json(data, init);
+  return NextResponse.json(data, { ...init, headers: apiHeaders(init) });
 }
 
 export function fail(message: string, status = 400, code = 'error', details?: unknown) {
-  return NextResponse.json({ error: message, code, details }, { status });
+  return NextResponse.json(
+    { error: message, code, details },
+    { status, headers: apiHeaders() },
+  );
 }
 
 export async function handler(fn: () => Promise<Response>): Promise<Response> {

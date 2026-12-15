@@ -1,6 +1,8 @@
 import type { Metadata, Viewport } from 'next';
 import { Space_Grotesk } from 'next/font/google';
 import { ChunkRecovery } from '@/components/chunk-recovery';
+import { PwaBootstrap } from '@/components/pwa-bootstrap';
+import { MaintenanceGate } from '@/components/maintenance-gate';
 import './globals.css';
 
 // Self-hosted at build time: no third-party CSS fetch, no extra preconnects,
@@ -49,7 +51,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: '#05060a',
+  themeColor: '#04050a',
   width: 'device-width',
   initialScale: 1,
   maximumScale: 5,
@@ -61,7 +63,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="en" className={displayFont.variable} suppressHydrationWarning>
       <body>
         <ChunkRecovery />
-        {children}
+        <PwaBootstrap />
+        <MaintenanceGate>{children}</MaintenanceGate>
       </body>
     </html>
   );

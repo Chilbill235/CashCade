@@ -59,9 +59,15 @@ export function evaluateSubmission(
       return { ok: false, reason: 'One or more quiz answers were incorrect. Give it another try.' };
     }
   }
-  const minimum = requiredSeconds(offer) * 1000 * 0.6;
+  // 80% of the stated read time: the runner also holds each question for
+  // QUESTION_SECONDS, so a fast click-through cannot pass and a real read-through
+  // always clears the bar even with a slow network.
+  const minimum = requiredSeconds(offer) * 1000 * 0.8;
   if (elapsedMs < minimum) {
-    return { ok: false, reason: 'That was a little too fast to be a real read-through. Slow down and retry.' };
+    return {
+      ok: false,
+      reason: 'That was a little too fast to be a real read-through. Take your time and retry.',
+    };
   }
   return { ok: true };
 }
@@ -363,8 +369,9 @@ export async function submitOffer(input: {
     meta: { payoutCents, sameNetworkAccounts },
   });
   if (sameNetworkAccounts > 0) {
-    // Shared connections are common (families, campuses), so this raises the
-    // risk score and surfaces in the owner console instead of auto-banning.
+    // Shared connections are common (families, campuses), so one flag only
+    // raises the risk score. Repeated flags in one day trigger a short hold for
+    // review instead of a permanent ban.
     await query(`update accounts set risk_score = risk_score + 10, updated_at = now() where id = $1`, [
       input.account.id,
     ]).catch(() => undefined);
@@ -375,8 +382,79 @@ export async function submitOffer(input: {
       body: `${input.account.username} completed ${offer.slug} from ${input.ip}, which ${sameNetworkAccounts} other account${sameNetworkAccounts === 1 ? '' : 's'} used in the last 24h.`,
       url: '/dashboard/admin/reports',
       accountId: input.account.id,
+      meta: {
+        actor: input.account.username,
+        actorId: input.account.id,
+        action: 'shared_network_offer',
+        offer: offer.title,
+        offerSlug: offer.slug,
+        ip: input.ip,
+        sameNetworkAccounts,
+        payoutCents,
+      },
       dedupeKey: `fraud:${input.ip}:${offer.slug}:${new Date().toISOString().slice(0, 10)}`,
     });
+
+    const flagRow = await one<{ count: number }>(
+      `select count(*)::int as count from offer_events
+        where account_id = $1 and kind = 'fraud_flag'
+          and created_at > now() - interval '24 hours'`,
+      [input.account.id],
+    ).catch(() => null);
+    const flagCount = Number(flagRow?.count ?? 0);
+    if (flagCount >= 3) {
+      const hold = await one<{ id: string; username: string; status_until: string }>(
+        `update accounts
+            set status = 'frozen',
+                status_reason = $2,
+                status_until = now() + interval '24 hours',
+                updated_at = now()
+          where id = $1 and status = 'active' and role = 'user'
+          returning id, username, status_until`,
+        [input.account.id, 'Automatic 24-hour hold: repeated shared-network offer flags'],
+      ).catch(() => null);
+      if (hold) {
+        const until = new Date(hold.status_until).toISOString();
+        const reason = 'Automatic 24-hour hold: repeated shared-network offer flags';
+        await publish(input.account.id, 'account_status', { status: 'frozen', reason, until });
+        await notify({
+          accountId: input.account.id,
+          type: 'system',
+          title: 'Account on a 24-hour hold',
+          body: `${reason}. Offers and cashouts are paused while we review the shared network. This lifts automatically.`,
+          url: '/suspended?state=frozen',
+          priority: 'high',
+          toastKey: 'account-status:frozen',
+          bypassPrefs: true,
+        });
+        await raiseOwnerAlert({
+          kind: 'fraud',
+          severity: 'critical',
+          title: `Auto-hold · ${hold.username}`,
+          body: `${flagCount} shared-network offer flags in 24h. The account is frozen until ${until}. Review the IP and device before lifting the hold.`,
+          url: '/dashboard/admin/users',
+          accountId: input.account.id,
+          meta: {
+            actor: hold.username,
+            actorId: input.account.id,
+            action: 'auto_hold',
+            reason,
+            flagCount,
+            until,
+            ip: input.ip,
+            offer: offer.slug,
+          },
+          dedupeKey: `auto-hold:${input.account.id}:${new Date().toISOString().slice(0, 10)}`,
+        });
+        await logAudit(input.account.id, 'auto_hold', {
+          ip: input.ip,
+          userAgent: input.userAgent,
+          offer: offer.slug,
+          flagCount,
+          until,
+        });
+      }
+    }
   }
 
   await publish(input.account.id, 'offer_completed', {

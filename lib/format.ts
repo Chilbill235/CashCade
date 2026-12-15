@@ -29,6 +29,15 @@ export function shortId(id: string): string {
   return id.replace(/-/g, '').slice(0, 8).toUpperCase();
 }
 
+/** Crypto amounts are often tiny; keep enough precision without a long tail. */
+export function formatCryptoAmount(value: number | null | undefined, ticker: string): string {
+  if (value == null || !Number.isFinite(Number(value))) return 'Not recorded';
+  const amount = Number(value);
+  return `${amount.toLocaleString('en-US', {
+    maximumFractionDigits: amount >= 1 ? 6 : 8,
+  })} ${ticker}`;
+}
+
 const two = (value: number) => (value < 10 ? `0${value}` : String(value));
 
 /**

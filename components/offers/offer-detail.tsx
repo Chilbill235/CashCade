@@ -19,7 +19,7 @@ import { useLive } from '@/components/live-provider';
 import { Badge } from '@/components/ui';
 import { Confetti } from '@/components/confetti';
 import { AppInstallPanel, VideoOfferPanel } from '@/components/offers/special-offer-panels';
-import { CATEGORY_LABEL, DIFFICULTY_TONE, type PublicOffer, type PublicStep } from '@/lib/offer-ui';
+import { CATEGORY_LABEL, DIFFICULTY_TONE, QUESTION_SECONDS, type PublicOffer, type PublicStep } from '@/lib/offer-ui';
 import { formatCents } from '@/lib/format';
 
 type Stage = 'idle' | 'running' | 'submitting' | 'done';
@@ -43,6 +43,7 @@ export function OfferDetail({ slug }: { slug: string }) {
   const [answers, setAnswers] = useState<Record<string, number>>({});
   const [startedAt, setStartedAt] = useState<number | null>(null);
   const [remaining, setRemaining] = useState(0);
+  const [readLeft, setReadLeft] = useState(QUESTION_SECONDS);
   const [error, setError] = useState<string | null>(null);
   const [resumed, setResumed] = useState(false);
   const restoredRef = useRef(false);
@@ -119,12 +120,24 @@ export function OfferDetail({ slug }: { slug: string }) {
   useEffect(() => {
     if (stage !== 'running') return;
     const current = steps[stepIndex];
-    if (!current || current.type !== 'wait') return;
-    setRemaining(current.seconds);
+    if (!current) return;
+    if (current.type === 'wait') {
+      setRemaining(current.seconds);
+      const started = Date.now();
+      const timer = setInterval(() => {
+        const left = Math.max(0, current.seconds - Math.floor((Date.now() - started) / 1000));
+        setRemaining(left);
+        if (left === 0) clearInterval(timer);
+      }, 250);
+      return () => clearInterval(timer);
+    }
+    // Every question holds for a short read-through so a quiz really takes the
+    // time the offer card states instead of letting fast click-throughs pass.
+    setReadLeft(QUESTION_SECONDS);
     const started = Date.now();
     const timer = setInterval(() => {
-      const left = Math.max(0, current.seconds - Math.floor((Date.now() - started) / 1000));
-      setRemaining(left);
+      const left = Math.max(0, QUESTION_SECONDS - Math.floor((Date.now() - started) / 1000));
+      setReadLeft(left);
       if (left === 0) clearInterval(timer);
     }, 250);
     return () => clearInterval(timer);
@@ -133,8 +146,8 @@ export function OfferDetail({ slug }: { slug: string }) {
   const canAdvance = useMemo(() => {
     if (!step) return false;
     if (step.type === 'wait') return remaining === 0;
-    return answers[step.id] !== undefined;
-  }, [step, remaining, answers]);
+    return answers[step.id] !== undefined && readLeft === 0;
+  }, [step, remaining, readLeft, answers]);
 
   async function start() {
     setError(null);
@@ -234,38 +247,50 @@ export function OfferDetail({ slug }: { slug: string }) {
         <ArrowLeft className="h-3.5 w-3.5" /> Offer wall
       </Link>
 
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
-        <div className="flex min-w-0 items-start gap-3 sm:gap-4">
-          <span
-            className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl text-xl sm:h-14 sm:w-14 sm:text-2xl"
-            style={{ background: `${offer.accent}1f`, color: offer.accent }}
-          >
-            {offer.glyph}
-          </span>
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-1.5">
-              <Badge tone="slate">{CATEGORY_LABEL[offer.category] ?? offer.category}</Badge>
-              <Badge tone={DIFFICULTY_TONE[offer.difficulty] ?? 'slate'}>{offer.difficulty}</Badge>
-              {offer.repeatable && <Badge tone="blue">Daily</Badge>}
-              {offer.premium && <Badge tone="gold">Premium</Badge>}
-              {alreadyCompleted && <Badge tone="mint">Credited</Badge>}
+      <div className="card relative overflow-hidden p-4 sm:p-5">
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute -right-16 -top-20 h-48 w-48 rounded-full opacity-25 blur-3xl"
+          style={{ background: offer.accent }}
+        />
+        <div className="relative flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between sm:gap-5">
+          <div className="flex min-w-0 items-start gap-3.5 sm:gap-4">
+            <span
+              className="grid h-14 w-14 shrink-0 place-items-center rounded-2xl text-2xl shadow-[inset_0_1px_0_0_rgba(255,255,255,0.12)] ring-1 ring-white/10 sm:h-16 sm:w-16 sm:text-3xl"
+              style={{ background: `${offer.accent}24`, color: offer.accent }}
+            >
+              {offer.glyph}
+            </span>
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <Badge tone="slate">{CATEGORY_LABEL[offer.category] ?? offer.category}</Badge>
+                <Badge tone={DIFFICULTY_TONE[offer.difficulty] ?? 'slate'}>{offer.difficulty}</Badge>
+                {offer.repeatable && <Badge tone="blue">Daily</Badge>}
+                {offer.premium && <Badge tone="gold">Premium</Badge>}
+                {offer.hot && <Badge tone="coral">Hot</Badge>}
+                {alreadyCompleted && <Badge tone="mint">Credited</Badge>}
+              </div>
+              <h1 className="h-display mt-2 text-xl font-semibold leading-tight sm:text-[1.75rem]">{offer.title}</h1>
+              <p className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] text-slate-500 sm:text-sm">
+                <span>{offer.brand}</span>
+                <span className="h-1 w-1 rounded-full bg-slate-700" aria-hidden="true" />
+                <span className="inline-flex items-center gap-1"><Clock className="h-3.5 w-3.5" /> {offer.minutes} min</span>
+                <span className="h-1 w-1 rounded-full bg-slate-700" aria-hidden="true" />
+                <span>{offer.platform}</span>
+              </p>
             </div>
-            <h1 className="h-display mt-1.5 text-xl font-semibold leading-tight sm:mt-2 sm:text-3xl">{offer.title}</h1>
-            <p className="mt-1 truncate text-[12px] text-slate-500 sm:text-sm">
-              {offer.brand} · {offer.minutes} min · {offer.platform}
-            </p>
           </div>
-        </div>
 
-        {/* The payout sits in its own bordered row on phones instead of being
-            squeezed beside the title, so the amount never truncates. */}
-        <div className="flex items-center justify-between gap-3 rounded-2xl border border-white/[0.07] bg-white/[0.025] px-3.5 py-2.5 sm:block sm:rounded-none sm:border-0 sm:bg-transparent sm:p-0 sm:text-right">
-          <p className="label">Payout</p>
-          <div className="text-right">
-            <p className="num text-2xl font-semibold leading-none text-mint-300 sm:text-3xl">{payoutLabel}</p>
-            <p className="mt-1 text-[10px] text-slate-600 sm:text-[11px]">
-              {offer.kind === 'video' ? '3¢ per second watched' : `+${Math.round(offer.payoutCents / 10)} XP`}
-            </p>
+          {/* The payout sits in its own bordered row on phones instead of being
+              squeezed beside the title, so the amount never truncates. */}
+          <div className="flex items-center justify-between gap-3 rounded-2xl border border-mint-400/15 bg-gradient-to-br from-mint-400/[0.09] to-transparent px-4 py-3 sm:min-w-[9.5rem] sm:flex-col sm:items-end sm:justify-center sm:rounded-2xl sm:border sm:px-4 sm:py-3 sm:text-right">
+            <p className="label">Payout</p>
+            <div className="text-right">
+              <p className="num text-2xl font-semibold leading-none text-mint-300 sm:text-[1.9rem]">{payoutLabel}</p>
+              <p className="mt-1.5 text-[10px] text-slate-500 sm:text-[11px]">
+                {offer.kind === 'video' ? '3¢ per second watched' : `+${Math.round(offer.payoutCents / 10)} XP`}
+              </p>
+            </div>
           </div>
         </div>
       </div>
@@ -345,7 +370,14 @@ export function OfferDetail({ slug }: { slug: string }) {
             </span>
           </div>
 
-          {stage === 'running' && <div className="h-0.5 bg-white/[0.06]"><div className="h-full bg-mint-400 transition-all" style={{ width: `${progressPercent}%` }} /></div>}
+          {stage === 'running' && (
+            <div className="h-1 bg-white/[0.05]">
+              <div
+                className="h-full rounded-r-full bg-gradient-to-r from-mint-500 via-mint-300 to-plum-300 transition-[width] duration-500 ease-out"
+                style={{ width: `${Math.max(5, progressPercent)}%` }}
+              />
+            </div>
+          )}
 
           <div className="p-5">
             {stage === 'idle' && (
@@ -407,32 +439,46 @@ export function OfferDetail({ slug }: { slug: string }) {
                   </p>
                 )}
 
-                {/* Step rail: every stage of the task stays visible while it runs. */}
-                <div className="flex items-center gap-1.5" aria-hidden="true">
+                {/* Step rail: numbered dots show progress through the whole task. */}
+                <div className="flex items-center" aria-hidden="true">
                   {steps.map((item, index) => (
-                    <span
-                      key={item.id}
-                      className={`h-1 flex-1 rounded-full transition-all duration-500 ${
-                        index < stepIndex
-                          ? 'bg-mint-400/60'
-                          : index === stepIndex
-                            ? 'bg-mint-400 animate-glow'
-                            : 'bg-white/10'
-                      }`}
-                    />
+                    <div key={item.id} className="flex flex-1 items-center last:flex-none">
+                      <span
+                        className={`grid h-6 w-6 shrink-0 place-items-center rounded-full border text-[10px] font-semibold transition-all duration-300 ${
+                          index < stepIndex
+                            ? 'border-mint-400/60 bg-mint-400/20 text-mint-300'
+                            : index === stepIndex
+                              ? 'border-mint-400 bg-mint-400 text-ink-950 shadow-[0_0_0_4px_rgba(78,242,192,0.14)]'
+                              : 'border-white/10 bg-white/[0.03] text-slate-600'
+                        }`}
+                      >
+                        {index < stepIndex ? <Check className="h-3 w-3" /> : index + 1}
+                      </span>
+                      {index < steps.length - 1 && (
+                        <span
+                          className={`mx-1.5 h-px flex-1 transition-colors duration-500 ${
+                            index < stepIndex ? 'bg-mint-400/50' : 'bg-white/10'
+                          }`}
+                        />
+                      )}
+                    </div>
                   ))}
                 </div>
 
-                <div className="mt-3 flex items-center gap-2 text-[11px] text-slate-500">
+                <div className="mt-3.5 flex items-center gap-2 text-[11px] text-slate-500">
                   {step.type === 'wait' ? <Clock className="h-3.5 w-3.5" /> : <BadgeCheck className="h-3.5 w-3.5" />}
                   Step {stepIndex + 1} of {totalSteps}
                   <span className="ml-auto text-[10px] text-slate-600">saved automatically</span>
                 </div>
-                <h2 className="mt-2 text-base font-medium leading-snug text-white">{step.prompt}</h2>
+                <h2 className="mt-2 text-[15px] font-medium leading-snug text-white sm:text-base">{step.prompt}</h2>
 
                 {step.type === 'wait' ? (
                   <div className="mt-6 flex flex-col items-center">
-                    <div className="relative grid h-28 w-28 place-items-center">
+                    <div className="relative grid h-32 w-32 place-items-center">
+                      <span
+                        aria-hidden="true"
+                        className="absolute inset-3 rounded-full bg-mint-400/10 blur-xl animate-glow-breathe"
+                      />
                       <svg viewBox="0 0 100 100" className="absolute inset-0 -rotate-90">
                         <circle cx="50" cy="50" r="44" fill="none" stroke="rgba(255,255,255,0.08)" strokeWidth="5" />
                         <circle
@@ -445,42 +491,49 @@ export function OfferDetail({ slug }: { slug: string }) {
                           strokeLinecap="round"
                           strokeDasharray={2 * Math.PI * 44}
                           strokeDashoffset={2 * Math.PI * 44 * (1 - (step.seconds - remaining) / step.seconds)}
-                          className="transition-all duration-300"
+                          className="transition-all duration-300 ease-linear"
                         />
                       </svg>
-                      <span className="num text-2xl font-semibold text-white">{remaining}s</span>
+                      <span className="num relative text-3xl font-semibold text-white">{remaining}s</span>
                     </div>
                     <p className="mt-4 text-center text-[11px] text-slate-500">
                       {remaining > 0 ? 'Keep this tab open — tracking is active.' : 'Verified. Continue when ready.'}
                     </p>
                   </div>
                 ) : (
-                  <div className="mt-4 space-y-2">
-                    {step.options.map((option, index) => {
-                      const selected = answers[step.id] === index;
-                      return (
-                        <button
-                          key={option}
-                          type="button"
-                          onClick={() => setAnswers((prev) => ({ ...prev, [step.id]: index }))}
-                          className={`flex w-full items-center gap-3 rounded-xl border px-3.5 py-3 text-left text-sm transition ${
-                            selected
-                              ? 'border-mint-400/60 bg-mint-400/10 text-white'
-                              : 'border-white/[0.08] bg-white/[0.02] text-slate-300 hover:border-white/20'
-                          }`}
-                        >
-                          <span
-                            className={`grid h-5 w-5 shrink-0 place-items-center rounded-full border text-[10px] ${
-                              selected ? 'border-mint-400 bg-mint-400 text-ink-950' : 'border-white/20 text-transparent'
-                            }`}
+                  <>
+                    <div className="mt-4 space-y-2">
+                      {step.options.map((option, index) => {
+                        const selected = answers[step.id] === index;
+                        return (
+                          <button
+                            key={option}
+                            type="button"
+                            aria-pressed={selected}
+                            onClick={() => setAnswers((prev) => ({ ...prev, [step.id]: index }))}
+                            className={`quiz-option ${selected ? 'quiz-option-active' : 'quiz-option-idle'}`}
                           >
-                            <Check className="h-3 w-3" />
-                          </span>
-                          {option}
-                        </button>
-                      );
-                    })}
-                  </div>
+                            <span className={`quiz-check ${selected ? 'quiz-check-on' : 'quiz-check-off'}`}>
+                              <Check className="h-3 w-3" />
+                            </span>
+                            <span className="min-w-0 flex-1">{option}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                    {readLeft > 0 && (
+                      <div className="mt-3 flex items-center gap-2 rounded-xl border border-white/[0.07] bg-white/[0.025] px-3 py-2 text-[11px] text-slate-400">
+                        <Clock className="h-3.5 w-3.5 shrink-0 text-mint-300/80" />
+                        <span className="min-w-0 flex-1">Take a moment to read — {readLeft}s</span>
+                        <span className="h-1 w-16 overflow-hidden rounded-full bg-white/10">
+                          <span
+                            className="block h-full rounded-full bg-mint-400 transition-[width] duration-300"
+                            style={{ width: `${Math.round(((QUESTION_SECONDS - readLeft) / QUESTION_SECONDS) * 100)}%` }}
+                          />
+                        </span>
+                      </div>
+                    )}
+                  </>
                 )}
 
                 {error && (
@@ -489,8 +542,13 @@ export function OfferDetail({ slug }: { slug: string }) {
                   </div>
                 )}
 
-                <button type="button" onClick={next} disabled={!canAdvance} className="btn-primary mt-5 w-full py-2.5">
-                  {stepIndex + 1 >= totalSteps ? (
+                <button type="button" onClick={next} disabled={!canAdvance} className="btn-primary mt-5 w-full py-3">
+                  {step.type !== 'wait' && readLeft > 0 ? (
+                    <>
+                      <Clock className="h-4 w-4" />
+                      Read for {readLeft}s
+                    </>
+                  ) : stepIndex + 1 >= totalSteps ? (
                     <>
                       Submit for review
                       <ArrowRight className="h-4 w-4" />

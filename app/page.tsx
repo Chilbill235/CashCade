@@ -86,7 +86,7 @@ export default function LandingPage() {
         aria-hidden="true"
       />
 
-      <header className="sticky top-0 z-30 border-b border-white/[0.06] bg-ink-950/70 backdrop-blur-xl">
+      <header className="sticky top-0 z-30 border-b border-white/[0.07] bg-ink-950/75 shadow-[0_18px_50px_-42px_rgba(0,0,0,0.95)] backdrop-blur-xl">
         <div className="shell flex h-16 items-center justify-between gap-3">
           <Link href="/" className="flex items-center gap-2.5">
             <span className="grid h-9 w-9 place-items-center rounded-xl bg-gradient-to-br from-mint-300 to-mint-500 font-display text-lg font-bold text-ink-950 shadow-glow">
@@ -165,8 +165,12 @@ export default function LandingPage() {
               {stats.map((stat) => (
                 <div
                   key={stat.label}
-                  className="rounded-2xl border border-white/[0.07] bg-white/[0.025] px-3.5 py-3 transition hover:border-white/15"
+                  className="relative overflow-hidden rounded-2xl border border-white/[0.075] bg-gradient-to-b from-white/[0.045] to-white/[0.015] px-3.5 py-3 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.055)] transition duration-200 hover:-translate-y-0.5 hover:border-mint-400/25"
                 >
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-x-3 top-0 h-px bg-gradient-to-r from-transparent via-mint-400/60 to-transparent"
+                  />
                   <dd className="num text-[1.35rem] font-semibold leading-none text-white">{stat.value}</dd>
                   <dt className="mt-1.5 text-[11px] font-medium text-slate-400">{stat.label}</dt>
                   <p className="mt-0.5 truncate text-[10px] text-slate-600">{stat.hint}</p>

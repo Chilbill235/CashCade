@@ -22,6 +22,8 @@ export type PushPayload = {
   navigate?: string;
   /** Unread count for the app-icon badge, so it stays right while closed. */
   badgeCount?: number;
+  /** Test pushes must be visible even when the sending tab is focused. */
+  forceShow?: boolean;
 };
 
 export type PushResult = {
@@ -374,6 +376,7 @@ export async function sendPushToAccount(
     // the ad worker's payloads, which must not be rendered by our handler.
     kind: payload.kind ?? 'system',
     badgeCount: payload.badgeCount,
+    forceShow: Boolean(payload.forceShow),
     timestamp: Date.now(),
   });
 

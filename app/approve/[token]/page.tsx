@@ -52,9 +52,17 @@ export default async function ApprovePage({ params }: { params: Promise<{ token:
           Back to dashboard
         </Link>
 
-        <div className="animate-pop-in rounded-[26px] border border-white/[0.08] bg-ink-900/85 p-5 shadow-[0_36px_100px_-46px_rgba(0,0,0,0.95)] backdrop-blur-xl">
-          <div className="flex items-center gap-2.5">
-            <span className="grid h-10 w-10 place-items-center rounded-xl bg-mint-400/10 text-mint-300">
+        <div className="relative animate-pop-in overflow-hidden rounded-[26px] border border-white/[0.09] bg-gradient-to-b from-ink-900/95 via-ink-900/85 to-ink-900/80 p-5 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.06),0_36px_100px_-46px_rgba(0,0,0,0.95)] backdrop-blur-xl">
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-8 top-0 h-px bg-gradient-to-r from-transparent via-mint-400/60 to-transparent"
+          />
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute -right-16 -top-20 h-44 w-44 rounded-full bg-mint-400/[0.09] blur-2xl"
+          />
+          <div className="relative flex items-center gap-2.5">
+            <span className="grid h-10 w-10 place-items-center rounded-xl border border-mint-400/20 bg-gradient-to-br from-mint-400/20 to-transparent text-mint-300 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.1)]">
               <ShieldCheck className="h-5 w-5" />
             </span>
             <div className="min-w-0">

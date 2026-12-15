@@ -16,7 +16,10 @@ export async function GET() {
   return handler(async () =>
     ok(
       {
-        key: (process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY ?? '').trim() || null,
+        // Only hand out a key when the server can actually sign with it. A
+        // mismatched or missing key pair reports configured:false and no key,
+        // so the browser does not subscribe to a channel that always fails.
+        key: pushConfigured() ? (process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY ?? '').trim() || null : null,
         configured: pushConfigured(),
         keyPair: pushDiagnostics().keyPair,
       },

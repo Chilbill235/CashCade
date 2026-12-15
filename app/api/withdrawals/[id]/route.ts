@@ -4,11 +4,12 @@ import { getWithdrawalDetail, syncWithdrawal } from '@/lib/withdrawals';
 
 export const dynamic = 'force-dynamic';
 
-export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {
+export async function GET(req: Request, { params }: { params: Promise<{ id: string }> }) {
   return handler(async () => {
     const account = await requireAccount();
     const { id } = await params;
-    const synced = await syncWithdrawal(account.id, id);
+    const force = new URL(req.url).searchParams.get('force') === '1';
+    const synced = await syncWithdrawal(account.id, id, { force });
     if (!synced) throw new HttpError(404, 'Withdrawal not found.', 'not_found');
     return ok({ withdrawal: synced });
   });
@@ -18,7 +19,7 @@ export async function POST(_req: Request, { params }: { params: Promise<{ id: st
   return handler(async () => {
     const account = await requireAccount();
     const { id } = await params;
-    const synced = await syncWithdrawal(account.id, id);
+    const synced = await syncWithdrawal(account.id, id, { force: true });
     if (!synced) throw new HttpError(404, 'Withdrawal not found.', 'not_found');
     return ok({ withdrawal: synced });
   });

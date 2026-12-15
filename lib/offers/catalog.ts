@@ -1,3 +1,5 @@
+import { QUESTION_SECONDS } from '../offer-ui';
+
 export type OfferCategory = 'survey' | 'shopping' | 'gaming' | 'finance' | 'apps' | 'daily';
 
 export type SurveyStep = { id: string; type: 'survey'; prompt: string; options: string[] };
@@ -57,17 +59,20 @@ export const OFFERS: Offer[] = [
     accent: '#22d3a0',
     category: 'survey',
     payoutCents: 125,
-    minutes: 4,
+    minutes: 2,
     difficulty: 'Easy',
     tagline: 'Five quick questions about what you stream.',
     description:
       'Panel researchers want a snapshot of how people discover and pay for streaming services. Answers are aggregated, never sold individually.',
-    requirements: ['Answer all 3 questions', 'No VPN or ad-blockers during the study'],
+    requirements: ['Answer all 5 questions', 'No VPN or ad-blockers during the study', 'One submission per account'],
     platform: 'Web',
     steps: [
       { id: 'q1', type: 'survey', prompt: 'How many streaming services do you pay for?', options: ['None', '1', '2–3', '4+'] },
       { id: 'q2', type: 'survey', prompt: 'How do you usually find something new to watch?', options: ['Home page feed', 'Friends & family', 'Social clips', 'Search'] },
       { id: 'q3', type: 'quiz', prompt: 'Which of these is a real streaming metric?', options: ['Watch time', 'Scroll depth', 'Bounce rate'], answer: 0 },
+      { id: 'q4', type: 'survey', prompt: 'What do you usually watch first in the evening?', options: ['Series', 'Live sport', 'Films', 'Documentaries'] },
+      { id: 'q5', type: 'survey', prompt: 'Would you cancel a service after a price rise?', options: ['Yes, straight away', 'I might downgrade', 'No, I would keep it'] },
+      { id: 'submit', type: 'wait', prompt: 'PulsePanel is saving your answers…', seconds: 30 },
     ],
   },
   {
@@ -78,17 +83,19 @@ export const OFFERS: Offer[] = [
     accent: '#a78bfa',
     category: 'shopping',
     payoutCents: 210,
-    minutes: 6,
+    minutes: 2,
     difficulty: 'Easy',
     tagline: 'Share how you shop online and get paid instantly.',
     description:
       'CartLab is rebuilding their checkout flow. Your answers decide which payment methods and delivery options ship next quarter.',
-    requirements: ['Complete all 3 steps', 'Real shopping preferences only'],
+    requirements: ['Complete all 4 questions', 'Real shopping preferences only', 'Finish in one sitting'],
     platform: 'Any',
     steps: [
       { id: 'q1', type: 'survey', prompt: 'How often do you buy physical goods online?', options: ['Weekly', 'Monthly', 'A few times a year', 'Rarely'] },
       { id: 'q2', type: 'survey', prompt: 'What makes you abandon a checkout?', options: ['Surprise fees', 'Forced account', 'Slow delivery', 'Too many steps'] },
-      { id: 'q3', type: 'survey', prompt: 'Do you want a follow-up study invite?', options: ['Yes, invite me', 'No, just this one'] },
+      { id: 'q3', type: 'survey', prompt: 'Which checkout extra wins you over?', options: ['Free returns', 'Express delivery', 'Buy now, pay later', 'Loyalty points'] },
+      { id: 'q4', type: 'survey', prompt: 'Do you want a follow-up study invite?', options: ['Yes, invite me', 'No, just this one'] },
+      { id: 'verify', type: 'wait', prompt: 'CartLab is saving your responses…', seconds: 25 },
     ],
   },
   {
@@ -99,7 +106,7 @@ export const OFFERS: Offer[] = [
     accent: '#4ef2c0',
     category: 'survey',
     payoutCents: 85,
-    minutes: 3,
+    minutes: 1,
     difficulty: 'Easy',
     tagline: 'A 60-second memory test with a real payout.',
     description:
@@ -120,7 +127,7 @@ export const OFFERS: Offer[] = [
     accent: '#8b5cf6',
     category: 'gaming',
     payoutCents: 340,
-    minutes: 12,
+    minutes: 2,
     difficulty: 'Medium',
     tagline: 'Install, play to level 5, get paid.',
     description:
@@ -129,9 +136,10 @@ export const OFFERS: Offer[] = [
     platform: 'Android',
     hot: true,
     steps: [
-      { id: 'install', type: 'wait', prompt: 'Open the tracked install link and let the game download.', seconds: 10 },
+      { id: 'install', type: 'wait', prompt: 'Open the tracked install link and let the game download.', seconds: 30 },
       { id: 'q1', type: 'quiz', prompt: 'Which upgrade path clears level 5 fastest?', options: ['Shields first', 'Engines first', 'Cargo first'], answer: 1 },
       { id: 'q2', type: 'survey', prompt: 'Which device did you install on?', options: ['Android phone', 'Android tablet', 'Emulator'] },
+      { id: 'q3', type: 'quiz', prompt: 'What should you protect first on a long run?', options: ['Cargo', 'Shields', 'Speed'], answer: 1 },
     ],
   },
   {
@@ -142,17 +150,18 @@ export const OFFERS: Offer[] = [
     accent: '#4ef2c0',
     category: 'finance',
     payoutCents: 475,
-    minutes: 10,
+    minutes: 2,
     difficulty: 'Medium',
     tagline: 'Try the demo banking flow, answer 3 questions.',
     description:
       'Finch pays for completed onboarding walkthroughs. This demo version walks the identical funnel without touching your real credit file.',
-    requirements: ['Complete the 3-step walkthrough', 'US/EU residents only in live mode'],
+    requirements: ['Complete the 3-step walkthrough', 'Answer all 3 questions', 'US/EU residents only in live mode'],
     platform: 'Any',
     steps: [
       { id: 'q1', type: 'survey', prompt: 'What matters most in a bank app?', options: ['No fees', 'Instant transfers', 'Cashback', 'Savings tools'] },
-      { id: 'wait', type: 'wait', prompt: 'Finch is verifying the demo profile…', seconds: 8 },
+      { id: 'wait', type: 'wait', prompt: 'Finch is verifying the demo profile…', seconds: 30 },
       { id: 'q2', type: 'quiz', prompt: 'Which is an APY, not an APR?', options: ['Interest you earn on savings', 'Interest you pay on a loan', 'A monthly fee'], answer: 0 },
+      { id: 'q3', type: 'survey', prompt: 'Would you switch banks for a better savings rate?', options: ['Yes', 'Maybe', 'No'] },
     ],
   },
   {
@@ -163,17 +172,18 @@ export const OFFERS: Offer[] = [
     accent: '#f7c948',
     category: 'finance',
     payoutCents: 160,
-    minutes: 5,
+    minutes: 2,
     difficulty: 'Easy',
     tagline: 'Prove you know your keys from your seeds.',
     description:
       'Crypto safety basics matter before you cash out. Pass this quiz and we credit your balance immediately — it also unlocks a higher cashout trust tier.',
-    requirements: ['Score 3/3 on the safety quiz'],
+    requirements: ['Score 4/4 on the safety quiz', 'One submission per account'],
     platform: 'Web',
     steps: [
       { id: 'q1', type: 'quiz', prompt: 'Who can recover your funds if you lose a seed phrase?', options: ['The exchange', 'Nobody', 'Cashcade support'], answer: 1 },
       { id: 'q2', type: 'quiz', prompt: 'A legit support agent will ever ask for…', options: ['Your seed phrase', 'Your public address', 'Your ticket number'], answer: 1 },
       { id: 'q3', type: 'quiz', prompt: 'The safest place for a seed phrase is…', options: ['A screenshot', 'Cloud notes', 'Offline paper or steel'], answer: 2 },
+      { id: 'q4', type: 'quiz', prompt: 'What should you do before sending crypto to a new address?', options: ['Send a small test amount first', 'Share your seed to verify', 'Use a public Wi-Fi connection'], answer: 0 },
     ],
   },
   {
@@ -184,7 +194,7 @@ export const OFFERS: Offer[] = [
     accent: '#ff6b6b',
     category: 'shopping',
     payoutCents: 520,
-    minutes: 15,
+    minutes: 2,
     difficulty: 'Medium',
     tagline: 'Complete a first order and get a $5.20 reward.',
     description:
@@ -194,8 +204,9 @@ export const OFFERS: Offer[] = [
     hot: true,
     steps: [
       { id: 'q1', type: 'survey', prompt: 'Pick a cuisine for your demo order.', options: ['Ramen', 'Tacos', 'Pizza', 'Sushi'] },
-      { id: 'wait', type: 'wait', prompt: 'QuickBite is confirming the order postback…', seconds: 9 },
+      { id: 'wait', type: 'wait', prompt: 'QuickBite is confirming the order postback…', seconds: 40 },
       { id: 'q2', type: 'quiz', prompt: 'When does the reward land?', options: ['After the order is delivered', 'At checkout', 'After 30 days'], answer: 0 },
+      { id: 'q3', type: 'survey', prompt: 'How often do you order delivery?', options: ['A few times a week', 'Weekly', 'Monthly', 'Rarely'] },
     ],
   },
   {
@@ -206,7 +217,7 @@ export const OFFERS: Offer[] = [
     accent: '#22d3a0',
     category: 'apps',
     payoutCents: 650,
-    minutes: 20,
+    minutes: 3,
     difficulty: 'Hard',
     tagline: 'The highest-paying app offer on the wall.',
     description:
@@ -215,9 +226,11 @@ export const OFFERS: Offer[] = [
     platform: 'iOS',
     premium: true,
     steps: [
-      { id: 'install', type: 'wait', prompt: 'FitLoop is installing and syncing your demo profile…', seconds: 12 },
+      { id: 'install', type: 'wait', prompt: 'FitLoop is installing and syncing your demo profile…', seconds: 60 },
       { id: 'q1', type: 'survey', prompt: 'How many days a week do you train?', options: ['0–1', '2–3', '4–5', '6+'] },
       { id: 'q2', type: 'quiz', prompt: 'A 7-day streak requires…', options: ['One daily check-in per day', 'Seven check-ins on day 7', 'Any 7 workouts ever'], answer: 0 },
+      { id: 'q3', type: 'survey', prompt: 'What is your main fitness goal?', options: ['Build strength', 'Lose weight', 'Stay consistent', 'Improve endurance'] },
+      { id: 'q4', type: 'survey', prompt: 'Which reminder time suits you best?', options: ['Morning', 'Lunchtime', 'Evening'] },
     ],
   },
   {
@@ -233,11 +246,11 @@ export const OFFERS: Offer[] = [
     tagline: '30 seconds of video, credited instantly.',
     description:
       'A daily micro-offer that resets every 24 hours. Perfect for keeping a streak alive and stacking small balances.',
-    requirements: ['Watch the full 20-second reel'],
+    requirements: ['Watch the full reel', 'Answer one quick question'],
     platform: 'Any',
     repeatable: 'daily',
     steps: [
-      { id: 'watch', type: 'wait', prompt: 'Watching the sponsored reel…', seconds: 12 },
+      { id: 'watch', type: 'wait', prompt: 'Watching the sponsored reel…', seconds: 25 },
       { id: 'q1', type: 'survey', prompt: 'Did the reel load with sound?', options: ['Yes', 'No'] },
     ],
   },
@@ -267,17 +280,20 @@ export const OFFERS: Offer[] = [
     accent: '#4ef2c0',
     category: 'survey',
     payoutCents: 275,
-    minutes: 8,
+    minutes: 2,
     difficulty: 'Medium',
     tagline: 'Plan a dream trip, get $2.75.',
     description:
       'Travel brands use this panel to price packages. Longer surveys pay more, and every answer is verified for quality.',
-    requirements: ['Complete all 3 questions thoughtfully', 'One submission per account'],
+    requirements: ['Complete all 5 questions thoughtfully', 'One submission per account'],
     platform: 'Any',
     steps: [
       { id: 'q1', type: 'survey', prompt: 'Pick your next trip style.', options: ['City break', 'Beach', 'Mountains', 'Road trip'] },
       { id: 'q2', type: 'survey', prompt: 'What is your nightly budget?', options: ['Under $80', '$80–150', '$150–300', '$300+'] },
       { id: 'q3', type: 'quiz', prompt: 'Which month is typically peak season in Europe?', options: ['January', 'April', 'August'], answer: 2 },
+      { id: 'q4', type: 'survey', prompt: 'What matters most when booking?', options: ['Price', 'Flexible cancellation', 'Reviews', 'Location'] },
+      { id: 'q5', type: 'survey', prompt: 'How far ahead do you book trips?', options: ['Same week', '1–2 months', '3–6 months', '6+ months'] },
+      { id: 'verify', type: 'wait', prompt: 'Wanderly is saving your travel profile…', seconds: 25 },
     ],
   },
   {
@@ -288,19 +304,23 @@ export const OFFERS: Offer[] = [
     accent: '#f7c948',
     category: 'finance',
     payoutCents: 800,
-    minutes: 18,
+    minutes: 3,
     difficulty: 'Hard',
     tagline: 'Biggest payout on the wall: $8.00.',
     description:
       'A soft-pull pre-qualification flow. Live mode checks eligibility without affecting your score; this demo runs the same funnel with sample data.',
-    requirements: ['Complete the 3-step demo funnel', '18+ only', 'One payout per household'],
+    requirements: ['Complete the 5-question demo funnel', '18+ only', 'One payout per household'],
     platform: 'Web',
     premium: true,
     hot: true,
     steps: [
       { id: 'q1', type: 'survey', prompt: 'What do you want most from a card?', options: ['0% intro APR', 'Cashback', 'Travel points', 'No annual fee'] },
-      { id: 'wait', type: 'wait', prompt: 'Running a soft pre-qualification check…', seconds: 10 },
-      { id: 'q2', type: 'quiz', prompt: 'A soft credit pull…', options: ['Lowers your score', 'Does not affect your score', 'Requires a hard inquiry'], answer: 1 },
+      { id: 'q2', type: 'survey', prompt: 'Do you pay your balance in full each month?', options: ['Always', 'Usually', 'Sometimes', 'Rarely'] },
+      { id: 'wait', type: 'wait', prompt: 'Running a soft pre-qualification check…', seconds: 45 },
+      { id: 'q3', type: 'quiz', prompt: 'A soft credit pull…', options: ['Lowers your score', 'Does not affect your score', 'Requires a hard inquiry'], answer: 1 },
+      { id: 'q4', type: 'survey', prompt: 'Which perk would you use most?', options: ['Cashback', 'Travel points', '0% intro APR', 'Purchase protection'] },
+      { id: 'q5', type: 'quiz', prompt: 'Which fee should you compare first on a credit card?', options: ['Annual fee', 'ATM fee', 'Foreign transaction fee'], answer: 0 },
+      { id: 'final', type: 'wait', prompt: 'VaultCard is finalizing your pre-qualification…', seconds: 25 },
     ],
   },
   {
@@ -401,7 +421,7 @@ export const OFFERS: Offer[] = [
     accent: '#FF0033',
     category: 'daily',
     // A representative payout; the actual credit scales with the assigned clip
-    // length (20s → $0.60, 90s → $2.40).
+    // length (20s → $0.60, 90s → $2.70).
     payoutCents: 120,
     minutes: 2,
     difficulty: 'Easy',
@@ -441,8 +461,15 @@ export function publicOffer(offer: Offer): Omit<Offer, 'steps'> & { steps: TaskS
   };
 }
 
+/**
+ * Total time a task is expected to take: every timed wait step plus a real
+ * read-through allowance for each question. The runner has the same per-question
+ * hold, so the number shown on the card is the time the task actually takes.
+ */
 export function requiredSeconds(offer: Offer): number {
-  return offer.steps.reduce((total, step) => total + (step.type === 'wait' ? step.seconds : 4), 5);
+  const waits = offer.steps.reduce((total, step) => total + (step.type === 'wait' ? step.seconds : 0), 0);
+  const questions = offer.steps.filter((step) => step.type !== 'wait').length;
+  return waits + questions * QUESTION_SECONDS + (offer.steps.length ? 2 : 0);
 }
 
 export const CATEGORY_LABEL: Record<OfferCategory, string> = {

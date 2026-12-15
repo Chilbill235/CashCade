@@ -175,6 +175,14 @@ const DEFAULT_ACTIONS: Record<string, PushAction[]> = {
     { action: 'open', title: 'Open rewards' },
     { action: 'mark_read', title: 'Got it' },
   ],
+  system: [
+    { action: 'open', title: 'View message' },
+    { action: 'mark_read', title: 'Got it' },
+  ],
+  marketing: [
+    { action: 'open', title: 'Open' },
+    { action: 'mark_read', title: 'Dismiss' },
+  ],
 };
 
 export async function notify(input: NotifyInput): Promise<string | null> {
@@ -250,6 +258,7 @@ export async function notify(input: NotifyInput): Promise<string | null> {
         title: input.title,
         body: input.body,
         url: input.url ?? '/dashboard',
+        icon: input.icon,
         tag: `${input.type}-${row.id}`.slice(0, 32),
         notificationId: row.id,
         kind: input.type,

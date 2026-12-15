@@ -63,8 +63,8 @@ const config: Config = {
       },
       keyframes: {
         'fade-up': {
-          '0%': { opacity: '0', transform: 'translateY(10px)' },
-          '100%': { opacity: '1', transform: 'translateY(0)' },
+          '0%': { opacity: '0', transform: 'translateY(12px)', filter: 'blur(5px)' },
+          '100%': { opacity: '1', transform: 'translateY(0)', filter: 'blur(0)' },
         },
         shimmer: {
           '0%': { backgroundPosition: '-200% 0' },
@@ -88,12 +88,13 @@ const config: Config = {
           '100%': { transform: 'translateY(320px) rotate(540deg)', opacity: '0' },
         },
         'sheet-up': {
-          '0%': { transform: 'translateY(100%)' },
-          '100%': { transform: 'translateY(0)' },
+          '0%': { transform: 'translateY(100%)', opacity: '0.7' },
+          '100%': { transform: 'translateY(0)', opacity: '1' },
         },
         'pop-in': {
-          '0%': { opacity: '0', transform: 'scale(0.97)' },
-          '100%': { opacity: '1', transform: 'scale(1)' },
+          '0%': { opacity: '0', transform: 'scale(0.94)', filter: 'blur(6px)' },
+          '70%': { opacity: '1', transform: 'scale(1.008)', filter: 'blur(0)' },
+          '100%': { opacity: '1', transform: 'scale(1)', filter: 'blur(0)' },
         },
         aurora: {
           '0%, 100%': { transform: 'translate3d(-4%, -2%, 0) scale(1)' },
@@ -157,12 +158,30 @@ const config: Config = {
         // Route-level entrance used by app/dashboard/template.tsx. Short and
         // horizontal-free so it feels like the page settled, not slid.
         'page-in': {
-          '0%': { opacity: '0', transform: 'translateY(8px)' },
-          '100%': { opacity: '1', transform: 'translateY(0)' },
+          '0%': { opacity: '0', transform: 'translateY(10px) scale(0.996)', filter: 'blur(3px)' },
+          '100%': { opacity: '1', transform: 'translateY(0) scale(1)', filter: 'blur(0)' },
         },
         'row-in': {
-          '0%': { opacity: '0', transform: 'translateY(4px)' },
-          '100%': { opacity: '1', transform: 'translateY(0)' },
+          '0%': { opacity: '0', transform: 'translateY(6px)', filter: 'blur(2px)' },
+          '100%': { opacity: '1', transform: 'translateY(0)', filter: 'blur(0)' },
+        },
+        'toast-in': {
+          '0%': { opacity: '0', transform: 'translateY(-14px) scale(0.94)', filter: 'blur(8px)' },
+          '70%': { opacity: '1', transform: 'translateY(2px) scale(1.006)', filter: 'blur(0)' },
+          '100%': { opacity: '1', transform: 'translateY(0) scale(1)', filter: 'blur(0)' },
+        },
+        'toast-progress': {
+          '0%': { transform: 'scaleX(1)' },
+          '100%': { transform: 'scaleX(0)' },
+        },
+        'option-pop': {
+          '0%': { transform: 'scale(0.985)' },
+          '55%': { transform: 'scale(1.012)' },
+          '100%': { transform: 'scale(1)' },
+        },
+        'glow-breathe': {
+          '0%, 100%': { opacity: '0.55' },
+          '50%': { opacity: '1' },
         },
       },
       animation: {
@@ -188,10 +207,14 @@ const config: Config = {
         blink: 'blink 1.6s ease-in-out infinite',
         tick: 'tick 0.34s cubic-bezier(0.22,1,0.36,1) both',
         'bar-indeterminate': 'bar-indeterminate 1.5s ease-in-out infinite',
-        'page-in': 'page-in 0.28s cubic-bezier(0.22,1,0.36,1) both',
+        'page-in': 'page-in 0.34s cubic-bezier(0.22,1,0.36,1) both',
         // `backwards`, not `both`: filling forward would keep the final
         // transform on the element and cancel the :active press scale.
-        'row-in': 'row-in 0.22s cubic-bezier(0.22,1,0.36,1) backwards',
+        'row-in': 'row-in 0.26s cubic-bezier(0.22,1,0.36,1) backwards',
+        'toast-in': 'toast-in 0.42s cubic-bezier(0.22,1,0.36,1) both',
+        'toast-progress': 'toast-progress linear forwards',
+        'option-pop': 'option-pop 0.24s cubic-bezier(0.22,1,0.36,1)',
+        'glow-breathe': 'glow-breathe 3.4s ease-in-out infinite',
       },
     },
   },

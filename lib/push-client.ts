@@ -30,8 +30,10 @@ async function serverPublicKey(): Promise<string | null> {
     const response = await fetch('/api/push/key', { cache: 'no-store' });
     if (response.ok) {
       const data = (await response.json()) as { key?: string | null; configured?: boolean };
-      if (data?.key) return data.key;
+      // Check `configured` first: a mismatched key pair still returns a key,
+      // and subscribing with it makes every future push fail with 400/401.
       if (data?.configured === false) return null;
+      if (data?.key) return data.key;
     }
   } catch {
     /* offline: use the bundled key */
@@ -59,12 +61,12 @@ export async function syncPushSubscription(): Promise<void> {
   const key = await serverPublicKey();
   if (!key) return;
   try {
-    const registration = await navigator.serviceWorker.getRegistration(SW_PATH);
+    const registration = await navigator.serviceWorker.getRegistration('/');
     if (!registration) {
       // Permission exists but the worker is gone (storage cleared, update).
       await navigator.serviceWorker.register(SW_PATH, { scope: '/' });
     }
-    const active = await navigator.serviceWorker.getRegistration(SW_PATH);
+    const active = await navigator.serviceWorker.getRegistration('/');
     if (!active) return;
 
     let subscription = await active.pushManager.getSubscription();
@@ -81,7 +83,7 @@ export async function syncPushSubscription(): Promise<void> {
     });
 
     const device = getClientDevice();
-    await fetch('/api/push/subscribe', {
+    const response = await fetch('/api/push/subscribe', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({
@@ -89,20 +91,29 @@ export async function syncPushSubscription(): Promise<void> {
         deviceId: device.id || undefined,
         deviceLabel: clientDeviceLabel(),
         platform: device.platform || undefined,
+        // Re-save this browser after login without a fresh welcome push.
+        silent: true,
       }),
     });
+    if (response.ok) window.dispatchEvent(new Event('cashcade:push-synced'));
   } catch {
     /* the toggle in settings reports real errors; this path retries next visit */
   }
 }
 
 export async function enablePush(): Promise<{ ok: boolean; message: string }> {
+  if (!pushSupported()) return { ok: false, message: 'This browser does not support web push.' };
+  if (Notification.permission === 'denied') {
+    return {
+      ok: false,
+      message: 'Notifications are blocked for this site. Allow them in your browser site settings, then try again.',
+    };
+  }
   const key = await serverPublicKey();
   if (!key) return { ok: false, message: 'Push is not configured on this deployment (missing VAPID public key).' };
-  if (!pushSupported()) return { ok: false, message: 'This browser does not support web push.' };
 
   try {
-    const permission = await Notification.requestPermission();
+    const permission = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission();
     if (permission !== 'granted') {
       return { ok: false, message: 'Notification permission was denied. Enable it in your browser settings.' };
     }
@@ -175,7 +186,7 @@ export async function enablePush(): Promise<{ ok: boolean; message: string }> {
 export async function disablePush(): Promise<{ ok: boolean; message: string }> {
   if (!pushSupported()) return { ok: false, message: 'This browser does not support web push.' };
   try {
-    const registration = await navigator.serviceWorker.getRegistration(SW_PATH);
+    const registration = await navigator.serviceWorker.getRegistration('/');
     const subscription = await registration?.pushManager.getSubscription();
     if (subscription) {
       await fetch('/api/push/subscribe', {
@@ -196,7 +207,7 @@ export async function disablePush(): Promise<{ ok: boolean; message: string }> {
 export async function currentPushState(): Promise<boolean> {
   if (!pushSupported()) return false;
   try {
-    const registration = await navigator.serviceWorker.getRegistration(SW_PATH);
+    const registration = await navigator.serviceWorker.getRegistration('/');
     const subscription = await registration?.pushManager.getSubscription();
     return Boolean(subscription) && Notification.permission === 'granted';
   } catch {

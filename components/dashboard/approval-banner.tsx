@@ -54,7 +54,7 @@ export function ApprovalBanner() {
     async function tick() {
       if (!active) return;
       await load();
-      if (active) timer = setTimeout(tick, 20_000);
+      if (active) timer = setTimeout(tick, 8_000);
     }
 
     const onApproval = () => void load();

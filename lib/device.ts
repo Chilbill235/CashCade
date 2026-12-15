@@ -267,13 +267,28 @@ export async function recordDevice(
   ).catch(() => undefined);
 
   if (vpn) {
+    const actor = await one<{ username: string }>(
+      `select username from accounts where id = $1`,
+      [accountId],
+    ).catch(() => null);
     await raiseOwnerAlert({
       kind: 'vpn',
       severity: 'warning',
       title: `VPN / proxy detected · ${country ?? 'unknown country'}`,
-      body: `Account ${accountId.slice(0, 8)} used ${context.ip} through a VPN/proxy. ${strictBlocked() ? 'Earning is blocked by policy.' : 'Review if this becomes a pattern.'}`,
+      body: `Account ${actor?.username ?? accountId.slice(0, 8)} used ${context.ip} through a VPN/proxy. ${strictBlocked() ? 'Earning is blocked by policy.' : 'Review if this becomes a pattern.'}`,
       url: '/dashboard/admin/reports',
       accountId,
+      meta: {
+        actor: actor?.username ?? null,
+        actorId: accountId,
+        action: 'vpn_detected',
+        ip: context.ip,
+        country,
+        vpn: true,
+        hosting: Boolean(intel?.hosting),
+        proxy: Boolean(intel?.proxy),
+        riskScore: risk,
+      },
       dedupeKey: `vpn:${accountId}:${new Date().toISOString().slice(0, 10)}`,
     });
   }

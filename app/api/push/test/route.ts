@@ -4,6 +4,7 @@ import { createLoginApproval } from '@/lib/approvals';
 import { pushConfigured, sendPushToAccount, type PushPayload } from '@/lib/push';
 import { rateLimit } from '@/lib/rate-limit';
 import { formatCents } from '@/lib/format';
+import { publish } from '@/lib/realtime';
 
 export const dynamic = 'force-dynamic';
 
@@ -90,6 +91,9 @@ export async function POST(req: Request) {
           requireInteraction: true,
           renotify: true,
           approvalId: approval.id,
+          // A test must draw the notification even while this tab is focused,
+          // otherwise the user cannot check that Approve/Deny buttons exist.
+          forceShow: true,
           actions: [
             { action: 'approve', title: 'Approve' },
             { action: 'deny', title: 'Deny' },
@@ -97,6 +101,11 @@ export async function POST(req: Request) {
         },
         { priority: 'high' },
       );
+      // Also raise the in-app dialog immediately, so the test covers both paths.
+      await publish(account.id, 'approval_requested', {
+        id: approval.id,
+        label: `${deviceLabel(ua)} (test)`,
+      });
       return ok({ ...result, kind, approvalId: approval.id, approvalUrl: url });
     }
 
@@ -108,6 +117,7 @@ export async function POST(req: Request) {
           ? `${formatCents(body.amountCents)} was credited to your balance.`
           : base.body,
       tag: `${base.tag}-${Date.now()}`.slice(0, 32),
+      forceShow: true,
     };
 
     const result = await sendPushToAccount(account.id, payload, { priority: kind === 'login' ? 'high' : 'normal' });

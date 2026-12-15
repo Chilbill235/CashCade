@@ -31,17 +31,17 @@ export const NAV_GROUPS: NavGroup[] = [
   {
     label: 'Earn',
     items: [
-      { href: '/dashboard', label: 'Overview', icon: LayoutDashboard, exact: true },
-      { href: '/dashboard/offers', label: 'Offers', icon: Gift },
+      { href: '/dashboard', label: 'Home', icon: LayoutDashboard, exact: true },
+      { href: '/dashboard/offers', label: 'Offer wall', icon: Gift },
       { href: '/dashboard/rewards', label: 'Rewards', icon: Coins },
-      { href: '/dashboard/quests', label: 'Quests', icon: Target, badge: 'daily' },
+      { href: '/dashboard/quests', label: 'Daily quests', icon: Target, badge: 'daily' },
     ],
   },
   {
     label: 'Money',
     items: [
-      { href: '/dashboard/cashout', label: 'Cashout', icon: Banknote },
-      { href: '/dashboard/withdrawals', label: 'Withdrawals', icon: History, badge: 'pending' },
+      { href: '/dashboard/cashout', label: 'Cash out', icon: Banknote },
+      { href: '/dashboard/withdrawals', label: 'Payout history', icon: History, badge: 'pending' },
     ],
   },
   {
@@ -59,7 +59,7 @@ export const NAV_GROUPS: NavGroup[] = [
       { href: '/dashboard/notifications', label: 'Notifications', icon: Bell, badge: 'unread' },
       { href: '/dashboard/security', label: 'Security', icon: ShieldCheck },
       { href: '/dashboard/settings', label: 'Settings', icon: Settings },
-      { href: '/dashboard/support', label: 'Support', icon: LifeBuoy },
+      { href: '/dashboard/support', label: 'Help & support', icon: LifeBuoy },
     ],
   },
 ];

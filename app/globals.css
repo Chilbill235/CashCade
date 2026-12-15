@@ -14,10 +14,13 @@
   body {
     @apply bg-ink-950 font-sans text-slate-200 antialiased;
     background-image:
-      radial-gradient(1100px 620px at 48% -12%, rgba(34, 211, 160, 0.14), transparent 72%),
-      radial-gradient(900px 520px at 92% -4%, rgba(139, 92, 246, 0.14), transparent 70%);
+      radial-gradient(1100px 620px at 48% -12%, rgba(34, 211, 160, 0.15), transparent 72%),
+      radial-gradient(900px 520px at 92% -4%, rgba(139, 92, 246, 0.15), transparent 70%),
+      radial-gradient(700px 420px at 8% 108%, rgba(34, 211, 160, 0.06), transparent 72%);
     background-attachment: fixed;
     min-height: 100dvh;
+    -webkit-text-size-adjust: 100%;
+    text-rendering: optimizeLegibility;
   }
 
   ::selection {
@@ -88,23 +91,31 @@
      The single inset line is what makes the dark panels feel built rather than
      flat without adding a shadow per card. */
   .card {
-    @apply rounded-2xl border border-white/[0.08];
-    background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.04), rgba(255, 255, 255, 0.014));
-    box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.045);
+    @apply rounded-2xl border border-white/[0.085];
+    background-image:
+      linear-gradient(180deg, rgba(255, 255, 255, 0.05), rgba(255, 255, 255, 0.014)),
+      radial-gradient(120% 80% at 100% 0%, rgba(78, 242, 192, 0.035), transparent 55%);
+    box-shadow:
+      inset 0 1px 0 0 rgba(255, 255, 255, 0.065),
+      0 22px 54px -40px rgba(0, 0, 0, 0.95);
   }
 
   .card-hover {
-    @apply transition duration-200 hover:-translate-y-0.5 hover:border-white/[0.18];
+    @apply transition duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] hover:-translate-y-0.5 hover:border-white/[0.18];
   }
 
   .card-hover:hover {
-    background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.07), rgba(255, 255, 255, 0.025));
+    background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.075), rgba(255, 255, 255, 0.025));
+    box-shadow:
+      inset 0 1px 0 0 rgba(255, 255, 255, 0.08),
+      0 22px 52px -34px rgba(0, 0, 0, 0.95),
+      0 0 40px -26px rgba(78, 242, 192, 0.5);
   }
 
   /* Standard header strip inside a card. Pages that stack a title and a hint
      above a list use this so the divider and padding never drift page to page. */
   .card-head {
-    @apply flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-white/[0.06] px-4 py-3.5 sm:px-5;
+    @apply flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-white/[0.06] bg-white/[0.015] px-4 py-3.5 sm:px-5;
   }
 
   .card-title {
@@ -161,9 +172,9 @@
   }
 
   .btn-primary {
-    @apply inline-flex select-none items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition duration-150 disabled:cursor-not-allowed disabled:opacity-50;
-    @apply text-ink-950 shadow-[0_14px_44px_-18px_rgba(78,242,192,0.8)] hover:brightness-105 active:translate-y-px;
-    background-image: linear-gradient(180deg, #7df8d3, #4ef2c0 55%, #34dfa9);
+    @apply inline-flex select-none items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] disabled:cursor-not-allowed disabled:opacity-50;
+    @apply text-ink-950 shadow-[0_14px_44px_-18px_rgba(78,242,192,0.8)] hover:-translate-y-px hover:brightness-105 hover:shadow-[0_18px_50px_-18px_rgba(78,242,192,0.95)] active:translate-y-0 active:scale-[0.985];
+    background-image: linear-gradient(180deg, #8bfad9, #4ef2c0 55%, #34dfa9);
     position: relative;
     overflow: hidden;
     isolation: isolate;
@@ -198,13 +209,13 @@
   }
 
   .btn-violet {
-    @apply inline-flex select-none items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition duration-150 disabled:cursor-not-allowed disabled:opacity-50;
-    @apply bg-plum-500 text-white hover:bg-plum-400 active:translate-y-px;
+    @apply inline-flex select-none items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] disabled:cursor-not-allowed disabled:opacity-50;
+    @apply bg-plum-500 text-white hover:-translate-y-px hover:bg-plum-400 hover:shadow-[0_14px_38px_-18px_rgba(139,92,246,0.9)] active:translate-y-0 active:scale-[0.985];
   }
 
   .btn-ghost {
-    @apply inline-flex select-none items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition duration-150 disabled:cursor-not-allowed disabled:opacity-50;
-    @apply border border-white/10 bg-white/[0.03] text-slate-200 hover:border-white/20 hover:bg-white/[0.07];
+    @apply inline-flex select-none items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] disabled:cursor-not-allowed disabled:opacity-50;
+    @apply border border-white/10 bg-white/[0.03] text-slate-200 hover:-translate-y-px hover:border-white/20 hover:bg-white/[0.07] active:translate-y-0 active:scale-[0.985];
   }
 
   .btn-sm {
@@ -264,8 +275,15 @@
   }
 
   .input {
-    @apply w-full rounded-xl border border-white/10 bg-ink-900/80 px-3.5 py-2.5 text-sm text-white outline-none transition placeholder:text-slate-500 focus:border-mint-400/60 focus:bg-ink-900 focus:ring-2 focus:ring-mint-400/20;
-    box-shadow: inset 0 1px 2px 0 rgba(0, 0, 0, 0.35);
+    @apply w-full rounded-xl border border-white/10 bg-ink-900/80 px-3.5 py-2.5 text-base text-white outline-none transition duration-200 placeholder:text-slate-500 hover:border-white/20 focus:border-mint-400/60 focus:bg-ink-900 focus:ring-2 focus:ring-mint-400/20 sm:text-sm;
+    box-shadow: inset 0 1px 2px 0 rgba(0, 0, 0, 0.35), 0 1px 0 0 rgba(255, 255, 255, 0.03);
+    min-height: 2.75rem;
+  }
+
+  /* Native select popups are OS-rendered; keep the option rows dark. */
+  select.input option {
+    background-color: #0a0d16;
+    color: #e2e8f0;
   }
 
   .input:focus {
@@ -274,7 +292,7 @@
 
   /* Taller auth field with room for a leading icon and a trailing action. */
   .input-auth {
-    @apply min-h-[3.25rem] rounded-2xl border-white/10 bg-ink-950/60 pl-11 pr-11 text-[15px] shadow-[inset_0_1px_0_0_rgba(255,255,255,0.04)];
+    @apply min-h-[3.25rem] rounded-2xl border-white/10 bg-ink-950/60 pl-11 pr-11 text-base shadow-[inset_0_1px_0_0_rgba(255,255,255,0.04)] sm:text-[15px];
   }
 
   /* Chrome paints autofilled fields bright yellow-white, which breaks the dark
@@ -323,7 +341,17 @@
   /* Quick-action tile: icon chip, label, optional hint. Grid-friendly on
      phones, narrower on desktop. */
   .quick-tile {
-    @apply flex flex-col gap-2 rounded-2xl border border-white/[0.07] bg-white/[0.025] p-3 text-left transition duration-150 hover:border-mint-400/25 hover:bg-white/[0.045];
+    @apply flex flex-col gap-2 rounded-2xl border border-white/[0.075] p-3 text-left transition duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] hover:-translate-y-0.5 hover:border-mint-400/30;
+    background-image: linear-gradient(160deg, rgba(255, 255, 255, 0.045), rgba(255, 255, 255, 0.015));
+    box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.055), 0 14px 34px -28px rgba(0, 0, 0, 0.9);
+  }
+
+  .quick-tile:hover {
+    background-image: linear-gradient(160deg, rgba(255, 255, 255, 0.075), rgba(78, 242, 192, 0.035));
+    box-shadow:
+      inset 0 1px 0 0 rgba(255, 255, 255, 0.08),
+      0 18px 40px -28px rgba(0, 0, 0, 0.95),
+      0 0 30px -22px rgba(78, 242, 192, 0.6);
   }
 
   @media (hover: none) {
@@ -339,6 +367,7 @@
 
   .pill {
     @apply inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold leading-none;
+    box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.07);
   }
 
   .muted {
@@ -456,10 +485,88 @@
   .stagger > *:nth-child(4) { animation-delay: 135ms; }
   .stagger > *:nth-child(5) { animation-delay: 180ms; }
   .stagger > *:nth-child(6) { animation-delay: 225ms; }
+  .stagger > *:nth-child(7) { animation-delay: 270ms; }
+  .stagger > *:nth-child(8) { animation-delay: 315ms; }
+  .stagger > *:nth-child(n + 9) { animation-delay: 360ms; }
 
   /* Bottom-sheet grab handle. */
   .sheet-handle {
     @apply mx-auto h-1 w-10 rounded-full bg-white/15;
+  }
+
+  /* Quiz / survey option: a lift on hover, a clear mint outline when chosen,
+     and a tiny settle animation so selection feels tactile on phones. */
+  .quiz-option {
+    @apply relative flex w-full items-center gap-3 rounded-xl border px-3.5 py-3 text-left text-sm transition duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] active:scale-[0.992];
+  }
+
+  .quiz-option-idle {
+    @apply border-white/[0.08] bg-white/[0.02] text-slate-300 hover:border-white/20 hover:bg-white/[0.045];
+  }
+
+  .quiz-option-active {
+    @apply animate-option-pop border-mint-400/60 bg-gradient-to-r from-mint-400/[0.16] to-mint-400/[0.04] text-white shadow-[0_0_0_1px_rgba(78,242,192,0.18),0_14px_32px_-22px_rgba(78,242,192,0.75)];
+  }
+
+  .quiz-check {
+    @apply grid h-5 w-5 shrink-0 place-items-center rounded-full border transition duration-200;
+  }
+
+  .quiz-check-on {
+    @apply border-mint-400 bg-mint-400 text-ink-950 scale-105;
+  }
+
+  .quiz-check-off {
+    @apply border-white/20 text-transparent;
+  }
+
+  /* Toast card: solid dark surface, tone rail on the left, and a draining
+     time bar. No backdrop blur: it caused jank on phones while scrolling. */
+  .toast-card {
+    @apply pointer-events-auto relative flex w-full items-start gap-3 overflow-hidden rounded-2xl border bg-ink-900 p-3 pl-4 shadow-[0_20px_60px_-24px_rgba(0,0,0,0.96)] transition duration-200 sm:p-3.5 sm:pl-4;
+    background-image: linear-gradient(135deg, rgba(255, 255, 255, 0.055), rgba(255, 255, 255, 0.012) 55%);
+    isolation: isolate;
+  }
+
+  .toast-card::before {
+    content: '';
+    position: absolute;
+    inset: 0 0 auto;
+    height: 1px;
+    background: linear-gradient(90deg, rgba(255, 255, 255, 0.16), transparent 70%);
+    pointer-events: none;
+  }
+
+  .toast-success {
+    border-color: rgba(78, 242, 192, 0.28);
+    background-image: linear-gradient(135deg, rgba(78, 242, 192, 0.10), rgba(7, 9, 16, 0.96) 58%);
+    box-shadow: 0 28px 80px -30px rgba(0, 0, 0, 0.98), 0 0 42px -28px rgba(78, 242, 192, 0.65);
+  }
+
+  .toast-error {
+    border-color: rgba(255, 107, 107, 0.30);
+    background-image: linear-gradient(135deg, rgba(255, 107, 107, 0.10), rgba(7, 9, 16, 0.96) 58%);
+    box-shadow: 0 28px 80px -30px rgba(0, 0, 0, 0.98), 0 0 42px -28px rgba(255, 107, 107, 0.55);
+  }
+
+  .toast-info {
+    border-color: rgba(139, 92, 246, 0.30);
+    background-image: linear-gradient(135deg, rgba(139, 92, 246, 0.10), rgba(7, 9, 16, 0.96) 58%);
+    box-shadow: 0 28px 80px -30px rgba(0, 0, 0, 0.98), 0 0 42px -28px rgba(139, 92, 246, 0.55);
+  }
+
+  .toast-bar {
+    @apply mt-2.5 block h-1 w-full origin-left overflow-hidden rounded-full bg-white/[0.07];
+  }
+
+  .toast-bar > span {
+    @apply block h-full w-full origin-left rounded-full opacity-90;
+  }
+
+  @media (max-width: 640px) {
+    .toast-card {
+      border-radius: 1rem;
+    }
   }
 
   .shimmer {
@@ -484,9 +591,35 @@
     min-height: 2.75rem;
   }
 
-  /* Compact admin row actions: stacked icon + label on phones so a full set
-     of moderation buttons stays on one line, inline on larger screens. */
+  /* Admin moderation buttons: readable on phones (2-column grid) and inline
+     on desktop, with clear colour meaning for destructive vs restorative. */
   .admin-action {
-    @apply inline-flex flex-1 select-none flex-col items-center justify-center gap-0.5 rounded-xl border border-white/10 bg-white/[0.03] px-1 py-1.5 text-[9px] font-semibold leading-tight text-slate-200 transition duration-150 hover:border-white/20 hover:bg-white/[0.07] active:scale-[0.96] active:bg-white/[0.09] disabled:cursor-not-allowed disabled:opacity-50 sm:flex-none sm:flex-row sm:gap-1.5 sm:px-3 sm:py-1.5 sm:text-xs;
+    @apply inline-flex min-h-[2.25rem] select-none items-center justify-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.035] px-2.5 py-1.5 text-[11px] font-semibold leading-tight text-slate-200 transition duration-150 hover:-translate-y-px hover:border-white/25 hover:bg-white/[0.08] active:translate-y-0 active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-50;
+  }
+
+  .admin-action-danger {
+    @apply border-coral/25 bg-coral/[0.06] text-coral hover:border-coral/45 hover:bg-coral/[0.12];
+  }
+
+  .admin-action-mint {
+    @apply border-mint-400/25 bg-mint-400/[0.06] text-mint-300 hover:border-mint-400/45 hover:bg-mint-400/[0.12];
+  }
+
+  .admin-action-sky {
+    @apply border-sky-400/25 bg-sky-400/[0.06] text-sky-300 hover:border-sky-400/45 hover:bg-sky-400/[0.12];
+  }
+
+  .admin-action-gold {
+    @apply border-gold/25 bg-gold/[0.06] text-gold hover:border-gold/45 hover:bg-gold/[0.12];
+  }
+
+  /* Data chip in admin user rows: label + value, quiet but scannable. */
+  .admin-chip {
+    @apply inline-flex items-center gap-1.5 rounded-lg border border-white/[0.06] bg-white/[0.025] px-2 py-1 text-[10px] font-medium text-slate-400;
+  }
+
+  /* Preset suggestion pill used inside moderation dialogs. */
+  .preset-chip {
+    @apply inline-flex items-center rounded-lg border border-white/[0.08] bg-white/[0.03] px-2.5 py-1 text-[10px] font-medium text-slate-400 transition hover:border-white/20 hover:bg-white/[0.06] hover:text-slate-200 active:scale-[0.97];
   }
 }

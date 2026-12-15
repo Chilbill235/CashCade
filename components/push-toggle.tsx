@@ -14,6 +14,7 @@ export function PushToggle({ configured }: { configured: boolean }) {
   const [supported, setSupported] = useState(true);
   const [message, setMessage] = useState<string | null>(null);
   const [iosGate, setIosGate] = useState(false);
+  const [permission, setPermission] = useState<NotificationPermission | 'unsupported'>('default');
   const [devices, setDevices] = useState<
     Array<{ key: string; deviceId: string | null; label: string; lastUsedAt: string | null }>
   >([]);
@@ -46,6 +47,9 @@ export function PushToggle({ configured }: { configured: boolean }) {
 
   useEffect(() => {
     setSupported(pushSupported());
+    setPermission(
+      typeof Notification !== 'undefined' && 'permission' in Notification ? Notification.permission : 'unsupported',
+    );
     void currentPushState().then(setEnabled);
     void loadDevices();
     try {
@@ -60,6 +64,30 @@ export function PushToggle({ configured }: { configured: boolean }) {
       window.matchMedia('(display-mode: standalone)').matches ||
       (window.navigator as unknown as { standalone?: boolean }).standalone === true;
     setIosGate(isIos && !standalone);
+
+    // Returning from the browser's site settings or another tab should show
+    // the new permission state without a full page reload.
+    const sync = () => {
+      if (typeof Notification !== 'undefined' && 'permission' in Notification) {
+        setPermission(Notification.permission);
+      }
+      void currentPushState().then((on) => {
+        setEnabled(on);
+        if (on) void loadDevices();
+      });
+    };
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') sync();
+    };
+    const onSynced = () => void loadDevices();
+    window.addEventListener('focus', sync);
+    window.addEventListener('cashcade:push-synced', onSynced);
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      window.removeEventListener('focus', sync);
+      window.removeEventListener('cashcade:push-synced', onSynced);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
   }, []);
 
   async function toggle() {
@@ -76,6 +104,9 @@ export function PushToggle({ configured }: { configured: boolean }) {
         setMessage(result.message);
         setEnabled(result.ok);
         toast(result.message, result.ok ? 'success' : 'error');
+        if (typeof Notification !== 'undefined' && 'permission' in Notification) {
+          setPermission(Notification.permission);
+        }
         if (result.ok) {
           await refresh();
           await loadDevices();
@@ -133,6 +164,7 @@ export function PushToggle({ configured }: { configured: boolean }) {
   }
 
   const blocked = !configured || !supported;
+  const permissionDenied = permission === 'denied' && !enabled;
 
   return (
     <div className="card p-5">
@@ -170,6 +202,17 @@ export function PushToggle({ configured }: { configured: boolean }) {
         </p>
       )}
 
+      {permissionDenied && (
+        <div className="mt-4 rounded-xl border border-coral/25 bg-coral/[0.07] p-3">
+          <p className="text-[11px] font-semibold text-coral">Notifications are blocked in this browser</p>
+          <p className="mt-1 text-[11px] leading-relaxed text-slate-400">
+            Open this site&apos;s settings in your browser (the padlock or sliders icon in the address bar), change
+            Notifications to Allow, then come back and enable push again. On iPhone this is under Settings →
+            Notifications → Cashcade once the app is on your Home Screen.
+          </p>
+        </div>
+      )}
+
       {iosGate && (
         <div className="mt-4 rounded-xl border border-gold/25 bg-gold/[0.07] p-3">
           <p className="text-[11px] font-semibold text-gold">iOS needs the Home Screen app</p>
@@ -186,7 +229,12 @@ export function PushToggle({ configured }: { configured: boolean }) {
       )}
 
       <div className="mt-4 flex flex-wrap gap-2">
-        <button type="button" onClick={toggle} disabled={busy || blocked || iosGate} className={enabled ? 'btn-ghost btn-sm' : 'btn-primary btn-sm'}>
+        <button
+          type="button"
+          onClick={toggle}
+          disabled={busy || blocked || iosGate || permissionDenied}
+          className={enabled ? 'btn-ghost btn-sm' : 'btn-primary btn-sm'}
+        >
           {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
           {enabled ? 'Disable on this device' : 'Enable push'}
         </button>

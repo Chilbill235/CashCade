@@ -14,6 +14,7 @@ import {
   type DeviceInput,
 } from './device';
 import { accountStatusBody, assertAccountActive } from './account-status';
+import { getMaintenanceSettings, isMaintenanceBypass } from './maintenance';
 
 export const SESSION_COOKIE = 'cashcade_session';
 export const SESSION_TTL_DAYS = 30;
@@ -583,6 +584,17 @@ export async function requireAccount(): Promise<Account> {
       'account_banned',
       accountStatusBody(account.status, account.status_reason),
     );
+  }
+  // Server-wide maintenance blocks every account API for regular users and
+  // junior moderators. Owners and senior moderators keep access so they can
+  // turn maintenance off or check the site.
+  const maintenance = await getMaintenanceSettings();
+  if (maintenance.enabled && !(await isMaintenanceBypass(account, maintenance))) {
+    throw new HttpError(503, maintenance.message, 'maintenance', {
+      maintenance: true,
+      title: maintenance.title,
+      endsAt: maintenance.endsAt,
+    });
   }
   return account;
 }

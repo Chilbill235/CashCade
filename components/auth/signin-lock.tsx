@@ -271,8 +271,8 @@ export function SignInLock({
               </button>
 
               <p className="mt-3 text-[10px] leading-relaxed text-slate-600">
-                On iPhone, long-press the notification and tap <span className="text-slate-400">View</span> to reach the
-                approval screen.
+                On Android or desktop, use the Approve / Deny buttons on the notification. On iPhone, tap the
+                notification to open the approval screen.
               </p>
             </>
           )}
