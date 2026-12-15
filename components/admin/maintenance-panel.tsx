@@ -19,6 +19,17 @@ function fromLocalInput(value: string): string | null {
   return Number.isFinite(date.getTime()) ? date.toISOString() : null;
 }
 
+function remainingLabel(endsAt: string, now: number): string {
+  const total = Math.max(0, Math.ceil((Date.parse(endsAt) - now) / 1000));
+  const hours = Math.floor(total / 3600);
+  const minutes = Math.floor((total % 3600) / 60);
+  const seconds = total % 60;
+  if (total === 0) return 'window ended';
+  if (hours > 0) return `${hours}h ${String(minutes).padStart(2, '0')}m left`;
+  if (minutes > 0) return `${minutes}m ${String(seconds).padStart(2, '0')}s left`;
+  return `${seconds}s left`;
+}
+
 export function MaintenancePanel() {
   const [settings, setSettings] = useState<MaintenanceSettings | null>(null);
   const [title, setTitle] = useState('');
@@ -30,6 +41,22 @@ export function MaintenancePanel() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
+  const [now, setNow] = useState(() => Date.now());
+
+  useEffect(() => {
+    setNow(Date.now());
+    if (!settings?.endsAt) return;
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [settings?.endsAt]);
+
+  function setPreset(minutes: number) {
+    const date = new Date(Date.now() + minutes * 60_000);
+    const pad = (part: number) => String(part).padStart(2, '0');
+    setEndsAt(
+      `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`,
+    );
+  }
 
   function apply(next: MaintenanceSettings) {
     setSettings(next);
@@ -111,11 +138,16 @@ export function MaintenancePanel() {
       setError('Add a title and a message for the maintenance page.');
       return;
     }
+    const isoEnd = fromLocalInput(endsAt);
+    if (isoEnd && Date.parse(isoEnd) <= Date.now()) {
+      setError('The expected end time is already in the past. Pick a future time or clear the field.');
+      return;
+    }
     await save(
       {
         title: title.trim(),
         message: message.trim(),
-        endsAt: fromLocalInput(endsAt),
+        endsAt: isoEnd,
         allowStaff,
       },
       'Maintenance page details saved.',
@@ -212,8 +244,16 @@ export function MaintenancePanel() {
 
         {settings.enabled && (
           <div className="border-t border-gold/15 bg-gold/[0.05] px-4 py-2.5 text-[11px] leading-relaxed text-gold/90 sm:px-5">
-            Live now. Regular users are seeing the maintenance page. API calls from regular accounts return 503
-            maintenance.
+            <p>
+              Live now. Regular users see the maintenance page and regular API calls return 503 maintenance.
+            </p>
+            {settings.endsAt && (
+              <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-gold">
+                <Clock className="h-3 w-3 shrink-0" />
+                Ends {formatDateTime(settings.endsAt)} · {remainingLabel(settings.endsAt, now)}. Turns off automatically
+                when the timer reaches zero.
+              </p>
+            )}
           </div>
         )}
       </div>
@@ -274,8 +314,43 @@ export function MaintenancePanel() {
               className="input mt-1.5 w-full"
             />
             <span className="mt-1 block text-[10px] leading-relaxed text-slate-600">
-              Leave empty to show “no exact end time”. A set time shows a live countdown on the maintenance page.
+              Leave empty to show “no exact end time”. A set time shows a live countdown and turns maintenance off
+              automatically at that moment.
             </span>
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {[
+                { label: '15 min', minutes: 15 },
+                { label: '30 min', minutes: 30 },
+                { label: '1 hour', minutes: 60 },
+                { label: '2 hours', minutes: 120 },
+                { label: '4 hours', minutes: 240 },
+              ].map((preset) => (
+                <button
+                  key={preset.label}
+                  type="button"
+                  onClick={() => setPreset(preset.minutes)}
+                  className="preset-chip"
+                >
+                  +{preset.label}
+                </button>
+              ))}
+              {endsAt && (
+                <button type="button" onClick={() => setEndsAt('')} className="preset-chip text-slate-500">
+                  Clear end time
+                </button>
+              )}
+            </div>
+            {endsAt && fromLocalInput(endsAt) && (
+              <span
+                className={`mt-1.5 block text-[10px] ${
+                  Date.parse(fromLocalInput(endsAt)!) <= Date.now() ? 'text-coral' : 'text-mint-300/80'
+                }`}
+              >
+                {Date.parse(fromLocalInput(endsAt)!) <= Date.now()
+                  ? 'That time has already passed — choose a future time before saving.'
+                  : `Countdown preview: ${remainingLabel(fromLocalInput(endsAt)!, now)} · ends ${formatDateTime(fromLocalInput(endsAt)!)}`}
+              </span>
+            )}
           </label>
 
           <label className="flex items-start gap-2.5 rounded-xl border border-white/[0.07] bg-white/[0.02] px-3 py-2.5">
@@ -334,7 +409,14 @@ export function MaintenancePanel() {
               </p>
               <div className="mt-4 flex items-center gap-2 rounded-xl border border-white/[0.06] bg-white/[0.02] px-3 py-2 text-[10px] text-slate-500">
                 <Clock className="h-3.5 w-3.5 shrink-0 text-gold" />
-                {endsAt ? `Countdown to ${formatDateTime(fromLocalInput(endsAt) ?? new Date().toISOString())}` : 'No exact end time set'}
+                <span className="min-w-0 truncate">
+                  {endsAt ? `Countdown to ${formatDateTime(fromLocalInput(endsAt) ?? new Date().toISOString())}` : 'No exact end time set'}
+                </span>
+                {endsAt && fromLocalInput(endsAt) && Date.parse(fromLocalInput(endsAt)!) > now && (
+                  <span className="ml-auto shrink-0 font-semibold text-gold">
+                    {remainingLabel(fromLocalInput(endsAt)!, now)}
+                  </span>
+                )}
               </div>
             </div>
             <div className="relative mt-3 flex items-start gap-2 text-[10px] leading-relaxed text-slate-500">

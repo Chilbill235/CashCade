@@ -265,6 +265,7 @@ export async function notify(input: NotifyInput): Promise<string | null> {
         badgeCount: badgeCount > 0 ? badgeCount : undefined,
         requireInteraction: isUrgent,
         renotify: isUrgent,
+        important: isUrgent || input.type === 'cashout' || input.type === 'login',
         actions: input.actions ??
           DEFAULT_ACTIONS[input.type] ?? [
             { action: 'open', title: 'Open' },

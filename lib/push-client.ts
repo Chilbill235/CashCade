@@ -102,21 +102,35 @@ export async function syncPushSubscription(): Promise<void> {
 }
 
 export async function enablePush(): Promise<{ ok: boolean; message: string }> {
-  if (!pushSupported()) return { ok: false, message: 'This browser does not support web push.' };
+  const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent);
+  if (!pushSupported()) {
+    return {
+      ok: false,
+      message: isIos
+        ? 'On iPhone and iPad, add Cashcade to your Home Screen first, open it from there, then enable push.'
+        : 'This browser does not support web push.',
+    };
+  }
   if (Notification.permission === 'denied') {
     return {
       ok: false,
       message: 'Notifications are blocked for this site. Allow them in your browser site settings, then try again.',
     };
   }
-  const key = await serverPublicKey();
-  if (!key) return { ok: false, message: 'Push is not configured on this deployment (missing VAPID public key).' };
 
   try {
-    const permission = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission();
+    // iOS Safari only shows the permission prompt when requestPermission is
+    // called directly inside the tap. Fetching the VAPID key first lost that
+    // gesture and the prompt never appeared, so ask for permission before any
+    // network wait.
+    const permission =
+      Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission();
     if (permission !== 'granted') {
       return { ok: false, message: 'Notification permission was denied. Enable it in your browser settings.' };
     }
+
+    const key = await serverPublicKey();
+    if (!key) return { ok: false, message: 'Push is not configured on this deployment (missing VAPID public key).' };
 
     const registration = await navigator.serviceWorker.register(SW_PATH, { scope: '/' });
     await navigator.serviceWorker.ready;

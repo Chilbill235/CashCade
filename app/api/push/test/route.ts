@@ -17,7 +17,7 @@ const SAMPLES: Record<string, PushPayload> = {
     tag: 'test-offer',
     actions: [
       { action: 'open', title: 'View credit' },
-      { action: 'dismiss', title: 'Dismiss' },
+      { action: 'mark_read', title: 'Got it' },
     ],
   },
   cashout: {

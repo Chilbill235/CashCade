@@ -59,6 +59,9 @@ export async function POST(req: Request) {
     assertSameOrigin(req);
     const admin = await requireMaintenanceManager();
     const patch = schema.parse(await readJson(req));
+    if (patch.enabled === true && patch.endsAt && Date.parse(patch.endsAt) <= Date.now()) {
+      throw new HttpError(400, 'The expected end time must be in the future.', 'end_in_past');
+    }
     const next = await updateMaintenanceSettings(patch, admin);
 
     await logAudit(admin.id, 'maintenance_updated', {

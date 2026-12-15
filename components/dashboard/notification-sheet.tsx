@@ -4,6 +4,10 @@ import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, ExternalLink, Loader2, ShieldX, Trash2, X } from 'lucide-react';
+
+function ArrowRightGlyph() {
+  return <span aria-hidden="true">→</span>;
+}
 import { useLive } from '@/components/live-provider';
 import { formatDateTime } from '@/lib/format';
 import type { NotificationView } from '@/lib/types';
@@ -160,6 +164,14 @@ export function NotificationSheet({
 
   const rowClass =
     'flex min-h-11 w-full items-center gap-2.5 rounded-xl border border-white/[0.07] bg-white/[0.03] px-3 text-xs font-medium text-slate-200 transition hover:border-white/20 hover:bg-white/[0.06] disabled:opacity-50';
+  const primaryLabel =
+    notification.type === 'cashout'
+      ? 'Track payout'
+      : notification.type === 'offer'
+        ? 'View credit'
+        : notification.type === 'login'
+          ? 'Review session'
+          : 'Open notification';
 
   // Portalled to the body so the header's stacking context and the bell
   // popover's clipped scroll area cannot trap or clip the sheet.
@@ -217,16 +229,50 @@ export function NotificationSheet({
         )}
 
         <div className="mt-3 space-y-1.5">
-          {notification.url && (
+          {/* The two action buttons mirrored from the OS notification. iPhone
+              Safari ignores notification actions, so tapping the push opens
+              this sheet with the same primary action + "Got it". */}
+          {notification.url && !notification.readAt ? (
+            <div className="grid grid-cols-2 gap-2">
+              <Link
+                href={notification.url}
+                onClick={() => {
+                  fetch('/api/notifications', {
+                    method: 'PATCH',
+                    headers: { 'content-type': 'application/json' },
+                    body: JSON.stringify({ ids: [notification.id] }),
+                  })
+                    .catch(() => undefined)
+                    .finally(() => {
+                      onClose();
+                      void refresh();
+                    });
+                }}
+                className="btn-primary btn-sm min-h-11 justify-center"
+              >
+                {primaryLabel}
+                <ArrowRightGlyph />
+              </Link>
+              <button
+                type="button"
+                onClick={() => void markRead()}
+                disabled={busy !== null}
+                className="btn-ghost btn-sm min-h-11 justify-center"
+              >
+                {busy === 'read' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5 text-mint-300" />}
+                Got it
+              </button>
+            </div>
+          ) : notification.url ? (
             <Link href={notification.url} onClick={onClose} className={rowClass}>
               <ExternalLink className="h-3.5 w-3.5 text-mint-300" />
-              Open {notification.type === 'login' ? 'security center' : 'notification'}
+              {primaryLabel}
             </Link>
-          )}
-          {!notification.readAt && (
+          ) : null}
+          {!notification.readAt && !notification.url && (
             <button type="button" onClick={() => void markRead()} disabled={busy !== null} className={rowClass}>
               {busy === 'read' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5 text-slate-400" />}
-              Mark as read
+              Got it · Mark as read
             </button>
           )}
           <button

@@ -40,7 +40,7 @@ type AppOffer = {
   difficulty: string;
   tagline: string;
   platform: string;
-  kind: 'app_store' | 'video';
+  kind: 'app_store' | 'video' | 'game';
   storeName: string | null;
   storeUrl: string | null;
   verifySeconds: number | null;
@@ -114,6 +114,7 @@ export default function AppsPage() {
 
   const installBonus = pwa.reduce((sum, device) => sum + device.awardedCents, 0);
   const appOffers = offers.filter((offer) => offer.kind === 'app_store');
+  const gameOffers = offers.filter((offer) => offer.kind === 'game');
   const videoOffer = offers.find((offer) => offer.kind === 'video');
   const todayUtc = new Date().toISOString().slice(0, 10);
   const videoDoneToday =
@@ -288,10 +289,10 @@ export default function AppsPage() {
       <div>
         <div className="flex items-end justify-between">
           <div>
-            <h2 className="h-display text-lg font-semibold">App Store offers</h2>
+            <h2 className="h-display text-lg font-semibold">Tracked offers</h2>
             <p className="mt-1 text-sm text-slate-500">
-              Real listings. Cashcade records the tracked store click, then verifies from the app&apos;s signed report or
-              your confirmed return visit — a click or a timer alone never pays.
+              App Store listings use a tracked store click plus your confirmed return visit. Built-in games are verified
+              by Cashcade&apos;s own server — no store or SDK required.
             </p>
           </div>
           <Link href="/dashboard/offers" className="text-xs text-mint-300 hover:underline">
@@ -345,6 +346,41 @@ event-verified payout
                     className="btn-ghost btn-sm mt-3 w-full justify-center"
                   >
                     {done ? 'View credit' : offer.progress ? 'Continue install' : 'Start tracked install'}
+                    <ArrowRight className="h-3 w-3" />
+                  </Link>
+                </div>
+              );
+            })}
+
+            {gameOffers.map((offer) => {
+              const done = offer.progress?.status === 'completed';
+              return (
+                <div key={offer.slug} className="card card-hover flex flex-col border-plum-500/20 p-4">
+                  <div className="flex items-start gap-3">
+                    <span
+                      className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl text-lg"
+                      style={{ background: `${offer.accent}1f`, color: offer.accent }}
+                    >
+                      {offer.glyph}
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-1.5">
+                        <p className="truncate text-sm font-semibold text-white">{offer.title}</p>
+                        {done && <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-mint-300" />}
+                      </div>
+                      <p className="truncate text-[11px] text-slate-500">{offer.brand}</p>
+                    </div>
+                    <span className="num text-sm font-semibold text-mint-300">{formatCents(offer.payoutCents)}</span>
+                  </div>
+                  <p className="mt-2 line-clamp-2 text-[11px] leading-relaxed text-slate-500">{offer.tagline}</p>
+                  <div className="mt-3 flex flex-wrap items-center gap-1.5">
+                    <span className="inline-flex items-center gap-1 rounded-md border border-plum-500/25 bg-plum-500/10 px-1.5 py-0.5 text-[9px] font-semibold text-plum-200">
+                      <PlayCircle className="h-2.5 w-2.5" /> Built-in game
+                    </span>
+                    <span className="text-[9px] text-slate-600">no store · server-tracked</span>
+                  </div>
+                  <Link href={`/dashboard/offers/${offer.slug}`} className="btn-ghost btn-sm mt-3 w-full justify-center">
+                    {done ? 'View credit' : offer.progress ? 'Continue game' : 'Play & earn'}
                     <ArrowRight className="h-3 w-3" />
                   </Link>
                 </div>

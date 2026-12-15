@@ -991,9 +991,10 @@ export function CashoutForm() {
       </div>
 
       <div className="space-y-4">
-        {/* Desktop summary stays pinned while the form scrolls. The destination
-            is the first thing in it, so it is always visible before sending. */}
-        <div className="card hidden p-5 lg:sticky lg:top-20 lg:z-10 lg:block">
+        {/* Desktop summary sits in normal flow above the other cards. It used
+            to be sticky and taller than the viewport, which made the next cards
+            scroll underneath it and look overlapped. */}
+        <div className="card hidden p-5 lg:block">
           <div className="flex items-center justify-between gap-2">
             <p className="label">Payout summary</p>
             <Badge tone={destinationReady ? 'mint' : 'slate'}>
@@ -1177,7 +1178,7 @@ export function CashoutForm() {
       {destinationOpen && step !== 'sending' && (
         <div
           id="mobile-destination-preview"
-          className="fixed inset-x-3 bottom-[calc(8.75rem_+_env(safe-area-inset-bottom))] z-30 animate-fade-up lg:hidden"
+          className="fixed inset-x-3 bottom-[calc(8.75rem_+_env(safe-area-inset-bottom))] z-30 animate-fade-up rounded-2xl bg-ink-900/95 shadow-[0_24px_60px_-24px_rgba(0,0,0,0.96)] ring-1 ring-white/10 backdrop-blur-xl lg:hidden"
         >
           <DestinationPreview currency={currency} address={address} compact />
         </div>

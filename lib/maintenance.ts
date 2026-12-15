@@ -83,7 +83,14 @@ export function clearMaintenanceCache() {
 }
 
 export async function getMaintenanceSettings(): Promise<MaintenanceSettings> {
-  if (cache && cache.expiresAt > Date.now()) return cache.value;
+  if (cache && cache.expiresAt > Date.now()) {
+    const cached = cache.value;
+    // A cached window can pass its end time too; never serve a stale ON value.
+    if (!(cached.enabled && cached.endsAt && Date.parse(cached.endsAt) <= Date.now())) {
+      return cached;
+    }
+    cache = null;
+  }
   try {
     await ensureStateTable();
     const row = await one<{ value: Partial<MaintenanceSettings> | null }>(
@@ -91,6 +98,28 @@ export async function getMaintenanceSettings(): Promise<MaintenanceSettings> {
       [MAINTENANCE_KEY],
     );
     const value = normalise(row?.value);
+    // A scheduled maintenance window ends by itself. Without this check the
+    // flag stayed on forever after the countdown hit zero and every user kept
+    // seeing the maintenance page until an admin turned it off by hand.
+    if (value.enabled && value.endsAt && Date.parse(value.endsAt) <= Date.now()) {
+      const ended: MaintenanceSettings = {
+        ...value,
+        enabled: false,
+        updatedAt: new Date().toISOString(),
+        updatedBy: value.updatedBy ? `${value.updatedBy} · auto-ended` : 'auto-ended',
+      };
+      cache = { value: ended, expiresAt: Date.now() + SETTINGS_TTL_MS };
+      try {
+        await query(
+          `update provider_state set value = $2::jsonb, updated_at = now() where key = $1`,
+          [MAINTENANCE_KEY, JSON.stringify(ended)],
+        );
+        await publish(null, 'maintenance_updated', { ...ended });
+      } catch {
+        /* the normalised value still unblocks users */
+      }
+      return ended;
+    }
     cache = { value, expiresAt: Date.now() + SETTINGS_TTL_MS };
     return value;
   } catch {
@@ -113,6 +142,10 @@ export async function updateMaintenanceSettings(
     updatedBy: actor.username,
     updatedById: actor.id,
   };
+  // Never store an enabled window whose end time has already passed.
+  if (next.enabled && next.endsAt && Date.parse(next.endsAt) <= Date.now()) {
+    next.enabled = false;
+  }
 
   await ensureStateTable();
   await query(

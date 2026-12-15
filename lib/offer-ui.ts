@@ -31,6 +31,7 @@ export const OFFER_OPTIONS = [
   { slug: 'cart-checkout', title: 'Retail checkout study' },
   { slug: 'brand-recall', title: 'Brand recall sprint' },
   { slug: 'galaxy-run', title: 'Galaxy Run — reach level 5' },
+  { slug: 'pixel-dash', title: 'Pixel Dash — reach level 3' },
   { slug: 'finch-bank', title: 'Finch Bank account demo' },
   { slug: 'wallet-101', title: 'Self-custody wallet 101' },
   { slug: 'quickbite-trial', title: 'QuickBite trial order' },
@@ -94,10 +95,11 @@ export type PublicOffer = {
   repeatable?: string;
   premium?: boolean;
   hot?: boolean;
-  kind?: 'task' | 'app_store' | 'video';
+  kind?: 'task' | 'app_store' | 'video' | 'game';
   storeUrl?: string;
   storeName?: string;
   verifySeconds?: number;
   videoSeconds?: number;
+  game?: { levels: number; secondsPerLevel: number; instructions: string };
   steps: PublicStep[];
 };

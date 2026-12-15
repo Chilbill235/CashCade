@@ -1,11 +1,12 @@
 'use client';
 
 import Link from 'next/link';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Bell, BellRing, CheckCheck, CheckCircle2, Loader2, Send, Settings2, Smartphone, Sparkles, Trash2, XCircle } from 'lucide-react';
 import { useLive } from '@/components/live-provider';
 import { Badge, Empty, PageHeader, Segmented } from '@/components/ui';
 import { NotificationRow } from '@/components/dashboard/notification-row';
+import { NotificationSheet } from '@/components/dashboard/notification-sheet';
 import { PushToggle } from '@/components/push-toggle';
 import { formatDate } from '@/lib/format';
 import { LiveTime } from '@/components/ui/live-time';
@@ -37,6 +38,22 @@ export default function NotificationsPage() {
   const [sending, setSending] = useState<string | null>(null);
   const [pushMessage, setPushMessage] = useState<string | null>(null);
   const [clearing, setClearing] = useState(false);
+  const [sheetFor, setSheetFor] = useState<NotificationView | null>(null);
+  const openedFromPush = useRef(false);
+
+  // Safari on iPhone ignores OS notification action buttons. The service worker
+  // sends taps here with ?open=<id>, so the same two actions open in-app.
+  useEffect(() => {
+    if (openedFromPush.current || !notifications) return;
+    const id = new URLSearchParams(window.location.search).get('open');
+    if (!id) return;
+    openedFromPush.current = true;
+    const match = notifications.find((item) => item.id === id);
+    if (match) setSheetFor(match);
+    const url = new URL(window.location.href);
+    url.searchParams.delete('open');
+    window.history.replaceState(null, '', url.toString());
+  }, [notifications]);
 
   useEffect(() => {
     let active = true;
@@ -351,6 +368,14 @@ export default function NotificationsPage() {
           </div>
         </div>
       </div>
+
+      {sheetFor && (
+        <NotificationSheet
+          notification={sheetFor}
+          onClose={() => setSheetFor(null)}
+          onChanged={() => void reload()}
+        />
+      )}
     </div>
   );
 }

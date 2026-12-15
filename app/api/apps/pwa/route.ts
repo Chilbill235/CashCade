@@ -13,6 +13,7 @@ const schema = z.object({
   installId: z.string().trim().min(8).max(80),
   platform: z.enum(['ios', 'android', 'desktop', 'web']).default('web'),
   standalone: z.boolean().default(false),
+  installed: z.boolean().optional(),
 });
 
 export async function POST(req: Request) {
@@ -27,7 +28,7 @@ export async function POST(req: Request) {
     await rateLimit(`pwa:${account.id}`, 30, 300);
 
     const body = schema.parse(await readJson(req));
-    if (body.event === 'install' && !body.standalone) {
+    if (body.event === 'install' && !body.standalone && !body.installed) {
       throw new HttpError(
         400,
         'Open Cashcade from your Home Screen or installed app window before reporting an install.',
@@ -41,6 +42,7 @@ export async function POST(req: Request) {
       platform: body.platform,
       event: body.event,
       standalone: body.standalone,
+      installed: body.installed,
       userAgent: userAgent(req),
     });
 

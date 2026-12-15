@@ -11,10 +11,10 @@ import { DailyReset } from '@/components/ui/live-time';
 
 type Sort = 'payout' | 'fastest' | 'easiest';
 
-export function OffersBrowser() {
+export function OffersBrowser({ initialCategory = 'all' }: { initialCategory?: string } = {}) {
   const { tick } = useLive();
   const [offers, setOffers] = useState<OfferSummary[] | null>(null);
-  const [category, setCategory] = useState<string>('all');
+  const [category, setCategory] = useState<string>(initialCategory);
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState<Sort>('payout');
   const [hideDone, setHideDone] = useState(false);

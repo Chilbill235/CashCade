@@ -2,6 +2,7 @@ import {
   Banknote,
   Bell,
   Coins,
+  Gamepad2,
   Gift,
   Handshake,
   History,
@@ -33,6 +34,7 @@ export const NAV_GROUPS: NavGroup[] = [
     items: [
       { href: '/dashboard', label: 'Home', icon: LayoutDashboard, exact: true },
       { href: '/dashboard/offers', label: 'Offer wall', icon: Gift },
+      { href: '/dashboard/games', label: 'Games', icon: Gamepad2 },
       { href: '/dashboard/rewards', label: 'Rewards', icon: Coins },
       { href: '/dashboard/quests', label: 'Daily quests', icon: Target, badge: 'daily' },
     ],

@@ -218,9 +218,10 @@ export function PushToggle({ configured }: { configured: boolean }) {
           <p className="text-[11px] font-semibold text-gold">iOS needs the Home Screen app</p>
           <p className="mt-1 text-[11px] leading-relaxed text-slate-400">
             Apple only delivers web push to apps installed from Safari 16.4+. Add Cashcade to your Home Screen, open it
-            from there, then enable push — it will arrive even when the app is closed. iOS never draws Approve/Deny
-            buttons on a notification (that is a native-app feature), so tapping it opens the approval screen, where one
-            tap confirms. Android and desktop browsers do show the buttons.
+            from there, then enable push — it will arrive even when the app is closed. iOS Safari does not draw action
+            buttons on notifications, so tapping one opens the matching Cashcade screen with the same two buttons
+            (Approve/Deny, Track payout/Got it). Android and desktop browsers show the buttons on the notification
+            itself.
           </p>
           <Link href="/install" className="btn-primary btn-sm mt-2.5">
             <Download className="h-3.5 w-3.5" /> Add to Home Screen

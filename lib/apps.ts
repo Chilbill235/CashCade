@@ -64,9 +64,12 @@ export async function markAppStoreClick(token: string) {
   return rows[0] ?? null;
 }
 
-export type AppEventSource = 'client' | 'sdk' | 'postback' | 'store';
+export type AppEventSource = 'client' | 'sdk' | 'postback' | 'store' | 'game';
 
-export const TRUSTED_EVENT_SOURCES = ['sdk', 'postback'];
+// 'game' is Cashcade's own built-in arcade: the server issues the session and
+// validates each level in order with real elapsed play time, so it is trusted
+// evidence without any Apple SDK or partner postback.
+export const TRUSTED_EVENT_SOURCES = ['sdk', 'postback', 'game'];
 const TRUSTED_SOURCE_SET = new Set<string>(TRUSTED_EVENT_SOURCES);
 
 /**
@@ -261,12 +264,14 @@ export async function recordPwaEvent(input: {
   platform: PwaPlatform;
   event: 'install' | 'open';
   standalone: boolean;
+  /** The browser fired `appinstalled`, a real install event. */
+  installed?: boolean;
   userAgent?: string | null;
 }) {
   const install = input.event === 'install';
-  // A standalone window is only possible for an installed app, so that — not a
-  // client boolean alone — is what makes an install signal trustworthy here.
-  const installed = input.standalone;
+  // A standalone window is only possible for an installed app; the browser's
+  // `appinstalled` event is the other real install signal.
+  const installed = input.standalone || input.installed === true;
 
   const outcome = await tx(async (client) => {
     const locked = await client.query(`select id, status, status_reason from accounts where id = $1 for update`, [

@@ -43,13 +43,17 @@ export async function GET() {
       ),
     ]);
 
-    const trackedOffers = OFFERS.filter((offer) => offer.kind === 'app_store' || offer.kind === 'video').map(
+    const trackedOffers = OFFERS.filter(
+      (offer) => offer.kind === 'app_store' || offer.kind === 'video' || offer.kind === 'game',
+    ).map(
       (offer) => {
         const required =
-          offer.kind === 'app_store'
+          offer.kind === 'app_store' || offer.kind === 'game'
             ? offer.requiredEvents?.length
               ? offer.requiredEvents
-              : ['install']
+              : offer.kind === 'game'
+                ? ['install', 'open', 'level_complete']
+                : ['install']
             : [];
         const reported = campaignEvents.filter((row) => row.campaign === offer.slug);
         const seen = new Set(reported.map((row) => row.event));

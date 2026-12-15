@@ -63,14 +63,14 @@ export function PwaTracker() {
     const standalone = isStandalone();
     const platform = platformOf(window.navigator.userAgent);
 
-    async function report(event: 'install' | 'open') {
+    async function report(event: 'install' | 'open', installedEvent = false) {
       try {
         const response = await fetch('/api/apps/pwa', {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
-          // Report the real display mode. The server only credits an install
-          // from a standalone launch, so never claim it from a browser tab.
-          body: JSON.stringify({ event, installId, platform, standalone }),
+          // standalone covers launches from the Home Screen; installedEvent is
+          // the browser's real `appinstalled` signal from an install button.
+          body: JSON.stringify({ event, installId, platform, standalone, installed: installedEvent }),
         });
         if (!response.ok) return;
         const data = await response.json().catch(() => ({}));
@@ -90,7 +90,7 @@ export function PwaTracker() {
     }
 
     function onInstalled() {
-      void report('install');
+      void report('install', true);
     }
     window.addEventListener('appinstalled', onInstalled);
 

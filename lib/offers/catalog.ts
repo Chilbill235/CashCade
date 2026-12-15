@@ -7,7 +7,7 @@ export type QuizStep = { id: string; type: 'quiz'; prompt: string; options: stri
 export type WaitStep = { id: string; type: 'wait'; prompt: string; seconds: number };
 export type TaskStep = SurveyStep | QuizStep | WaitStep;
 
-export type OfferKind = 'task' | 'app_store' | 'video';
+export type OfferKind = 'task' | 'app_store' | 'video' | 'game';
 
 export type Offer = {
   slug: string;
@@ -38,6 +38,8 @@ export type Offer = {
   requiredEvents?: string[];
   /** Required watched seconds for video offers. */
   videoSeconds?: number;
+  /** Built-in Cashcade game tracking config (no external store or SDK needed). */
+  game?: { levels: number; secondsPerLevel: number; instructions: string };
 };
 
 export const CATEGORIES: Array<{ id: OfferCategory | 'all'; label: string }> = [
@@ -122,25 +124,51 @@ export const OFFERS: Offer[] = [
   {
     slug: 'galaxy-run',
     title: 'Galaxy Run — reach level 5',
-    brand: 'Nebula Games',
+    brand: 'Cashcade Arcade',
     glyph: '🚀',
     accent: '#8b5cf6',
     category: 'gaming',
     payoutCents: 340,
     minutes: 2,
     difficulty: 'Medium',
-    tagline: 'Install, play to level 5, get paid.',
+    tagline: 'Play Cashcade\'s own Galaxy Run and reach level 5 to get paid.',
     description:
-      'Nebula Games pays for qualified installs that reach level 5. Run the demo flow here to see exactly how install and level tracking works end to end.',
-    requirements: ['Install the app from the tracked link', 'Reach level 5 within 7 days', 'Keep the app installed for 24h'],
-    platform: 'Android',
+      'Galaxy Run runs right here in Cashcade — no App Store download and no Apple SDK needed. Dodge the falling meteors with taps or the arrow keys. Every level is verified on our server, and the payout lands the moment you clear level 5.',
+    requirements: ['Start the game to log install + open', 'Clear levels 1 to 5 in order', 'Real play time is checked by the server'],
+    platform: 'Any',
     hot: true,
-    steps: [
-      { id: 'install', type: 'wait', prompt: 'Open the tracked install link and let the game download.', seconds: 30 },
-      { id: 'q1', type: 'quiz', prompt: 'Which upgrade path clears level 5 fastest?', options: ['Shields first', 'Engines first', 'Cargo first'], answer: 1 },
-      { id: 'q2', type: 'survey', prompt: 'Which device did you install on?', options: ['Android phone', 'Android tablet', 'Emulator'] },
-      { id: 'q3', type: 'quiz', prompt: 'What should you protect first on a long run?', options: ['Cargo', 'Shields', 'Speed'], answer: 1 },
-    ],
+    kind: 'game',
+    requiredEvents: ['install', 'open', 'level_complete'],
+    game: {
+      levels: 5,
+      secondsPerLevel: 2,
+      instructions: 'Move your ship between the 4 lanes and avoid the flashing meteor lane before it lands.',
+    },
+    steps: [],
+  },
+  {
+    slug: 'pixel-dash',
+    title: 'Pixel Dash — reach level 3',
+    brand: 'Cashcade Arcade',
+    glyph: '🎮',
+    accent: '#4ef2c0',
+    category: 'gaming',
+    payoutCents: 220,
+    minutes: 1,
+    difficulty: 'Easy',
+    tagline: 'A quick built-in arcade run with tracked progress.',
+    description:
+      'Pixel Dash is a fast Cashcade game with tracked install, open and level events. Clear 3 levels by dodging incoming blocks to unlock the payout.',
+    requirements: ['Start the game to log install + open', 'Clear levels 1 to 3 in order', 'Real play time is checked by the server'],
+    platform: 'Any',
+    kind: 'game',
+    requiredEvents: ['install', 'open', 'level_complete'],
+    game: {
+      levels: 3,
+      secondsPerLevel: 2,
+      instructions: 'Move between the 4 lanes and dodge 3 incoming blocks per level.',
+    },
+    steps: [],
   },
   {
     slug: 'finch-bank',

@@ -19,6 +19,7 @@ import { useLive } from '@/components/live-provider';
 import { Badge } from '@/components/ui';
 import { Confetti } from '@/components/confetti';
 import { AppInstallPanel, VideoOfferPanel } from '@/components/offers/special-offer-panels';
+import { GameOfferPanel } from '@/components/offers/game-offer-panel';
 import { CATEGORY_LABEL, DIFFICULTY_TONE, QUESTION_SECONDS, type PublicOffer, type PublicStep } from '@/lib/offer-ui';
 import { formatCents } from '@/lib/format';
 
@@ -317,7 +318,14 @@ export function OfferDetail({ slug }: { slug: string }) {
           <div className="card p-5">
             <p className="label">How verification works</p>
             <div className="mt-3 space-y-3">
-              {(offer.kind === 'app_store'
+              {(offer.kind === 'game'
+                ? [
+                    ['Built-in game', 'The game runs inside Cashcade — no App Store download or Apple SDK is needed.'],
+                    ['Server-tracked progress', 'Install, open and every level completion are recorded by our server with real elapsed play time.'],
+                    ['Ordered levels', 'Levels must be completed in order; skipped or instant levels are rejected.'],
+                    ['Idempotent credit', 'One credit per offer, enforced in Postgres.'],
+                  ]
+                : offer.kind === 'app_store'
                 ? [
                     ['Tracked redirect', 'The App Store link is issued by Cashcade and logs the click before leaving.'],
                     [
@@ -360,7 +368,9 @@ export function OfferDetail({ slug }: { slug: string }) {
               <p className="text-sm font-semibold text-white">Task runner</p>
             </div>
             <span className="text-[11px] text-slate-500">
-              {offer.kind === 'app_store'
+              {offer.kind === 'game'
+                ? 'Built-in game'
+                : offer.kind === 'app_store'
                 ? 'Tracked install'
                 : offer.kind === 'video'
                   ? 'Tracked watch'
@@ -396,6 +406,8 @@ export function OfferDetail({ slug }: { slug: string }) {
                       Find another offer
                     </Link>
                   </div>
+                ) : offer.kind === 'game' ? (
+                  <GameOfferPanel offer={offer} />
                 ) : offer.kind === 'app_store' ? (
                   <AppInstallPanel offer={offer} />
                 ) : offer.kind === 'video' ? (

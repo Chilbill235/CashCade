@@ -5,6 +5,7 @@ import { usePathname } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { ArrowRight, Clock, ShieldHalf, Wrench } from 'lucide-react';
 import type { MaintenanceSettings } from '@/lib/maintenance';
+import { formatDateTime } from '@/lib/format';
 
 type MaintenanceStatus = MaintenanceSettings & {
   bypass: boolean;
@@ -49,6 +50,14 @@ export function MaintenanceScreen({
   const remaining =
     settings.endsAt && now !== null ? Math.max(0, new Date(settings.endsAt).getTime() - now) : null;
   const parts = remaining !== null ? remainingParts(remaining) : null;
+
+  // When the countdown reaches zero the server flips maintenance off. Reload
+  // shortly after so the visitor lands on the live site instead of a dead 00:00.
+  useEffect(() => {
+    if (!settings.endsAt || remaining !== 0) return;
+    const timer = window.setTimeout(() => window.location.reload(), 1800);
+    return () => window.clearTimeout(timer);
+  }, [remaining, settings.endsAt]);
 
   if (!settings.enabled) {
     return (
@@ -135,7 +144,9 @@ export function MaintenanceScreen({
                 <TimeBox value={parts.seconds} label="Seconds" />
               </div>
               <p className="mt-2.5 text-[11px] text-slate-500">
-                This is an estimate. The page will update the moment maintenance ends.
+                {remaining === 0
+                  ? 'The maintenance window has ended. Refreshing to check the live site…'
+                  : `Ends at ${formatDateTime(settings.endsAt)}. This page checks automatically and reopens the site when the timer finishes.`}
               </p>
             </div>
           ) : (
@@ -208,8 +219,31 @@ export function MaintenanceGate({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
-  const covered = Boolean(status?.enabled && !status.bypass && pathname !== '/maintenance');
-  const staffPill = Boolean(status?.enabled && status.bypass && status.canManage && pathname !== '/maintenance');
+  // Keep the sign-in and approval pages reachable during maintenance so staff
+  // can actually sign in. Covering /login was why "Staff sign in" only ever
+  // bounced back to the maintenance screen.
+  const publicPath =
+    pathname === '/maintenance' ||
+    pathname.startsWith('/login') ||
+    pathname.startsWith('/signup') ||
+    pathname.startsWith('/approve');
+  const covered = Boolean(status?.enabled && !status.bypass && !publicPath);
+  const staffPill = Boolean(status?.enabled && status.bypass && status.canManage && !publicPath);
+
+  // Re-check the exact moment a scheduled window ends, without waiting for the
+  // 15s poll or a manual refresh.
+  useEffect(() => {
+    if (!status?.enabled || !status.endsAt) return;
+    const end = Date.parse(status.endsAt);
+    if (!Number.isFinite(end)) return;
+    const delay = end - Date.now();
+    if (delay <= 0) {
+      window.location.reload();
+      return;
+    }
+    const timer = window.setTimeout(() => window.location.reload(), delay + 700);
+    return () => window.clearTimeout(timer);
+  }, [status?.enabled, status?.endsAt]);
 
   useEffect(() => {
     if (!covered) return;
@@ -231,7 +265,7 @@ export function MaintenanceGate({ children }: { children: React.ReactNode }) {
       {staffPill && (
         <Link
           href="/dashboard/admin/maintenance"
-          className="fixed bottom-[calc(env(safe-area-inset-bottom)+5.25rem)] left-4 z-[130] inline-flex items-center gap-1.5 rounded-full border border-gold/30 bg-ink-900/95 px-3 py-1.5 text-[10px] font-semibold text-gold shadow-[0_16px_40px_-18px_rgba(0,0,0,0.95)] transition hover:border-gold/50 hover:bg-gold/10 lg:bottom-5"
+          className="fixed bottom-[calc(env(safe-area-inset-bottom)+5.25rem)] right-4 z-[130] inline-flex items-center gap-1.5 rounded-full border border-gold/30 bg-ink-900/95 px-3 py-1.5 text-[10px] font-semibold text-gold shadow-[0_16px_40px_-18px_rgba(0,0,0,0.95)] transition hover:border-gold/50 hover:bg-gold/10 lg:bottom-5"
         >
           <Wrench className="h-3.5 w-3.5" /> Maintenance ON
         </Link>

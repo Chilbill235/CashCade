@@ -6,7 +6,7 @@
  * off in settings. Every notification this worker shows is now one of our own
  * pushes, and the app's rewarded break is in-app only.
  */
-const VERSION = 'cashcade-v15';
+const VERSION = 'cashcade-v16';
 const SHELL = ['/offline', '/icon.svg', '/manifest.webmanifest'];
 
 self.addEventListener('install', (event) => {
@@ -146,8 +146,31 @@ self.addEventListener('push', (event) => {
   const bodyText = payload.body || proposed?.body || 'New activity on your account.';
   // `navigate` is what Safari 18.4+ opens on tap and is the only way an iPhone
   // reaches the approval screen, because notificationclick is unreliable there.
-  const target = absoluteUrl(payload.navigate) || absoluteUrl(payload.url) || absoluteUrl('/dashboard');
+  const baseTarget = absoluteUrl(payload.url) || absoluteUrl('/dashboard');
+  let target = absoluteUrl(payload.navigate) || baseTarget;
   const icon = absoluteUrl(payload.icon) || absoluteUrl('/icons/icon-192.png');
+  const ua = self.navigator.userAgent || '';
+  const appleSafari = /safari/i.test(ua) && !/chrome|chromium|crios|edg|firefox/i.test(ua);
+  // Safari ignores notification action buttons. For those devices, open the
+  // notification sheet on tap so the same two actions (Track payout / Got it,
+  // Approve / Deny, etc.) are still one tap away inside the app.
+  if (appleSafari && payload.notificationId && !payload.approvalId && baseTarget) {
+    try {
+      const sheet = new URL('/dashboard/notifications', self.location.origin);
+      sheet.searchParams.set('open', String(payload.notificationId));
+      target = sheet.href;
+    } catch (error) {
+      /* keep the deep link */
+    }
+  }
+  const important = Boolean(
+    payload.important ||
+      payload.approvalId ||
+      payload.requireInteraction ||
+      payload.kind === 'cashout' ||
+      payload.kind === 'login' ||
+      payload.kind === 'security',
+  );
 
   const actions = notificationActions(payload.actions, payload.approvalId);
   const options = {
@@ -158,10 +181,12 @@ self.addEventListener('push', (event) => {
     renotify: Boolean(payload.renotify),
     requireInteraction: Boolean(payload.requireInteraction),
     data: {
-      url: target,
+      url: baseTarget || target,
+      sheetUrl: target,
       notificationId: payload.notificationId || null,
       approvalId: payload.approvalId || null,
       kind: payload.kind || 'system',
+      important,
       timestamp: payload.timestamp || Date.now(),
     },
     vibrate: payload.approvalId ? [120, 60, 120, 60, 120] : [90, 40, 90],
@@ -174,8 +199,6 @@ self.addEventListener('push', (event) => {
   // `navigate` is a Safari extension. Keeping it out of Chrome/Firefox options
   // avoids any chance that one unsupported member makes showNotification throw
   // and fall back to a notification without the Approve/Deny buttons.
-  const ua = self.navigator.userAgent || '';
-  const appleSafari = /safari/i.test(ua) && !/chrome|chromium|crios|edg|firefox/i.test(ua);
   if (appleSafari) options.navigate = target;
 
   event.waitUntil(
@@ -186,15 +209,21 @@ self.addEventListener('push', (event) => {
       for (const client of clientList) {
         client.postMessage({ type: 'PUSH_RECEIVED', title, body: options.body, url: target });
       }
-      // Suppress the OS banner only when a Cashcade window is actually focused.
-      // A visible-but-covered desktop tab still counts as visible, and treating
-      // it as "on screen" silently swallowed notifications whenever another
-      // window sat on top. Focused windows already show the in-app toast, so
-      // those keep avoiding a duplicate system banner.
-      const onScreen = clientList.some((client) => client.focused);
-      // Test pushes opt out so the user can verify the action buttons while the
-      // settings page is focused. Real pushes still avoid a duplicate banner.
-      if (onScreen && !payload.forceShow) return;
+      // Notification policy, identical on phone and desktop:
+      //  - A focused app tab/sheet already shows the in-app toast, so no OS
+      //    banner is drawn (that was the double notification).
+      //  - An app that is visible but not focused (e.g. open on another tab or
+      //    home screen in the background) only gets a system banner for
+      //    important events: payouts, security and sign-in approvals.
+      //  - Offer credits, bonuses and marketing only ring the OS when the app
+      //    is closed or hidden.
+      // Test pushes opt out with forceShow so buttons can be checked.
+      const focused = clientList.some((client) => client.focused);
+      const visible = clientList.some((client) => client.visibilityState === 'visible');
+      if (!payload.forceShow) {
+        if (focused) return;
+        if (visible && !important) return;
+      }
       try {
         await self.registration.showNotification(title, options);
       } catch (error) {
@@ -210,6 +239,7 @@ self.addEventListener('push', (event) => {
             data: options.data,
             actions,
             requireInteraction: options.requireInteraction,
+            ...(appleSafari ? { navigate: target } : {}),
           })
           .catch(() => undefined);
       }
@@ -362,7 +392,11 @@ self.addEventListener('notificationclick', (event) => {
   // bell badge honest even when the tap only resumes a suspended app.
   event.waitUntil(
     (async () => {
-      if (data.notificationId) {
+      // When Safari is routed to the in-app action sheet, leave the row unread
+      // until the user taps one of the two actions there (Got it / Track
+      // payout), so both buttons still render on arrival.
+      const opensSheet = Boolean(data.sheetUrl && data.url && data.sheetUrl !== data.url);
+      if (data.notificationId && !opensSheet) {
         await fetch('/api/notifications', {
           method: 'PATCH',
           headers: { 'content-type': 'application/json' },
@@ -370,7 +404,7 @@ self.addEventListener('notificationclick', (event) => {
           credentials: 'same-origin',
         }).catch(() => undefined);
       }
-      await focusOrOpen(data.url || '/dashboard');
+      await focusOrOpen(data.sheetUrl || data.url || '/dashboard');
       close();
     })(),
   );

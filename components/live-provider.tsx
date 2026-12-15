@@ -97,15 +97,24 @@ export function LiveProvider({ initial, children }: { initial: WalletSnapshot; c
     // OS banner for every other case, so a visible-but-covered tab no longer
     // produced both a banner and a toast for the same event.
     if (fromServer && (document.visibilityState !== 'visible' || !document.hasFocus())) return;
-    if (toastKey) {
-      const now = Date.now();
-      const last = recentToastKeys.current.get(toastKey);
-      if (last && now - last < 12_000) return;
-      recentToastKeys.current.set(toastKey, now);
-      if (recentToastKeys.current.size > 60) {
-        for (const [key, at] of recentToastKeys.current) {
-          if (now - at > 12_000) recentToastKeys.current.delete(key);
-        }
+    // Dedupe by explicit key AND by title/message text. A local action toast
+    // ("+$1.25 credited") and the server notification for the same credit often
+    // swap title and body, so matching either string catches the duplicate.
+    const now = Date.now();
+    const normalized = (value: string) => value.trim().toLowerCase().replace(/\s+/g, ' ');
+    const candidates: string[] = [];
+    if (toastKey) candidates.push(`k:${toastKey}`);
+    if (title) candidates.push(`t:${normalized(title)}`);
+    candidates.push(`m:${normalized(message)}`);
+    const duplicate = candidates.some((key) => {
+      const last = recentToastKeys.current.get(key);
+      return Boolean(last && now - last < 12_000);
+    });
+    if (duplicate) return;
+    for (const key of candidates) recentToastKeys.current.set(key, now);
+    if (recentToastKeys.current.size > 80) {
+      for (const [key, at] of recentToastKeys.current) {
+        if (now - at > 12_000) recentToastKeys.current.delete(key);
       }
     }
     // Every toast that survives the dedupe check gets a short synthesized cue.

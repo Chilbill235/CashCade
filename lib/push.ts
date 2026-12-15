@@ -24,6 +24,12 @@ export type PushPayload = {
   badgeCount?: number;
   /** Test pushes must be visible even when the sending tab is focused. */
   forceShow?: boolean;
+  /**
+   * High-signal events (payouts, security, approvals) may draw a system
+   * notification while the app is open in the background. Other pushes are
+   * only drawn when the app is closed or hidden.
+   */
+  important?: boolean;
 };
 
 export type PushResult = {
@@ -377,6 +383,15 @@ export async function sendPushToAccount(
     kind: payload.kind ?? 'system',
     badgeCount: payload.badgeCount,
     forceShow: Boolean(payload.forceShow),
+    important:
+      payload.important ??
+      Boolean(
+        payload.requireInteraction ||
+          options.priority === 'high' ||
+          payload.kind === 'login' ||
+          payload.kind === 'cashout' ||
+          payload.kind === 'security',
+      ),
     timestamp: Date.now(),
   });
 
