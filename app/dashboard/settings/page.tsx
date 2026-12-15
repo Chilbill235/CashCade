@@ -7,6 +7,7 @@ import {
   BellRing,
   Check,
   Copy,
+  Download,
   KeyRound,
   Loader2,
   LogOut,
@@ -28,6 +29,7 @@ import { Badge, CopyField, PageHeader, Segmented } from '@/components/ui';
 import { PushToggle } from '@/components/push-toggle';
 import { formatCents, formatDateTime } from '@/lib/format';
 import { isSoundMuted, setSoundMuted } from '@/lib/sound';
+import { getClientDevice } from '@/lib/device-client';
 import { LiveTime } from '@/components/ui/live-time';
 import { TIERS } from '@/lib/levels';
 
@@ -54,6 +56,15 @@ type Session = {
   current: boolean;
   label: string;
   ip: string;
+  deviceId?: string | null;
+  fingerprint?: string | null;
+  platform?: string | null;
+  timezone?: string | null;
+  language?: string | null;
+  screen?: string | null;
+  country?: string | null;
+  vpn?: boolean;
+  userAgent?: string | null;
   createdAt: string;
   lastSeenAt: string;
   expiresAt: string;
@@ -224,7 +235,11 @@ export default function SettingsPage() {
   async function startTotpSetup() {
     setTotpBusy('setup');
     try {
-      const response = await fetch('/api/security/totp/setup', { method: 'POST' });
+      const response = await fetch('/api/security/totp/setup', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ device: getClientDevice() }),
+      });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) {
         toast(data?.error ?? 'Could not start authenticator setup.', 'error');
@@ -249,7 +264,7 @@ export default function SettingsPage() {
       const response = await fetch('/api/security/totp/verify', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ code: totpCode.trim() }),
+        body: JSON.stringify({ code: totpCode.trim(), device: getClientDevice() }),
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) {
@@ -276,7 +291,7 @@ export default function SettingsPage() {
       const response = await fetch('/api/security/totp/disable', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ code: disableCode.trim() }),
+        body: JSON.stringify({ code: disableCode.trim(), device: getClientDevice() }),
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) {
@@ -302,7 +317,7 @@ export default function SettingsPage() {
       const response = await fetch('/api/security/totp/backup-codes', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ code: disableCode.trim() }),
+        body: JSON.stringify({ code: disableCode.trim(), device: getClientDevice() }),
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) {
@@ -318,13 +333,42 @@ export default function SettingsPage() {
     }
   }
 
+  function downloadBackupCodes() {
+    if (!backupCodes.length) return;
+    const lines = [
+      'Cashcade 2FA backup codes',
+      `Account: ${snapshot.account.email}`,
+      `Generated: ${new Date().toISOString()}`,
+      '',
+      ...backupCodes,
+      '',
+      'Each code works once. Keep this file private and offline.',
+    ];
+    const blob = new Blob([lines.join('\r\n')], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'cashcade-backup-codes.txt';
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+    toast('Backup codes downloaded. Store the file somewhere safe.', 'success', 'Saved');
+  }
+
+  function acknowledgeBackupCodes() {
+    setBackupCodes([]);
+    toast('Backup codes hidden. Generate new codes anytime with a current authenticator code.', 'success', 'Saved');
+    void refreshSecurity();
+  }
+
   async function sendPhoneCode() {
     setPhoneBusy('send');
     try {
       const response = await fetch('/api/security/phone/send', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ phone: phoneInput }),
+        body: JSON.stringify({ phone: phoneInput, device: getClientDevice() }),
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) {
@@ -349,7 +393,7 @@ export default function SettingsPage() {
       const response = await fetch('/api/security/phone/verify', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ phone: phoneSent?.phone ?? phoneInput, code: phoneCode.trim() }),
+        body: JSON.stringify({ phone: phoneSent?.phone ?? phoneInput, code: phoneCode.trim(), device: getClientDevice() }),
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) {
@@ -469,11 +513,12 @@ export default function SettingsPage() {
       const response = await fetch('/api/auth/password', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify(
-          firstPassword
+        body: JSON.stringify({
+          ...(firstPassword
             ? { nextPassword: passwords.next }
-            : { currentPassword: passwords.current, nextPassword: passwords.next },
-        ),
+            : { currentPassword: passwords.current, nextPassword: passwords.next }),
+          device: getClientDevice(),
+        }),
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) {
@@ -556,7 +601,7 @@ export default function SettingsPage() {
     };
   }, [tab]);
 
-  const referralUrl = origin ? `${origin}/signup?ref=${snapshot.account.referralCode}` : '';
+  const referralUrl = origin ? `${origin}/join/${snapshot.account.referralCode}` : '';
 
   return (
     <div className="space-y-5">
@@ -1145,16 +1190,23 @@ export default function SettingsPage() {
               )}
 
               {backupCodes.length > 0 && (
-                <div className="mt-4 rounded-2xl border border-gold/25 bg-gold/[0.06] p-3.5">
+                <div
+                  className="mt-4 rounded-2xl border border-gold/30 bg-gold/[0.07] p-3.5 animate-pop-in"
+                  aria-live="polite"
+                >
                   <p className="flex items-center gap-1.5 text-xs font-semibold text-gold">
                     <KeyRound className="h-3.5 w-3.5" /> Save these backup codes now
                   </p>
                   <p className="mt-1 text-[10px] leading-relaxed text-slate-400">
-                    Each code works once if you lose your authenticator app. They are shown only now.
+                    Each code works once if you lose your authenticator app. They stay on this screen until you confirm
+                    you saved them. You can also download or copy them.
                   </p>
                   <div className="mt-2.5 grid grid-cols-2 gap-1.5">
                     {backupCodes.map((code) => (
-                      <code key={code} className="rounded-lg border border-white/[0.08] bg-ink-950/60 px-2 py-1.5 text-center font-mono text-[11px] text-slate-200">
+                      <code
+                        key={code}
+                        className="rounded-lg border border-white/[0.08] bg-ink-950/60 px-2 py-1.5 text-center font-mono text-[11px] text-slate-200 select-all"
+                      >
                         {code}
                       </code>
                     ))}
@@ -1162,13 +1214,25 @@ export default function SettingsPage() {
                   <div className="mt-2.5">
                     <CopyField value={backupCodes.join(' ')} hint="Copies all backup codes." />
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => setBackupCodes([])}
-                    className="mt-2 text-[10px] font-medium text-gold/80 hover:text-gold"
-                  >
-                    I saved these codes
-                  </button>
+                  <div className="mt-3 flex flex-col gap-2 sm:flex-row">
+                    <button
+                      type="button"
+                      onClick={downloadBackupCodes}
+                      className="btn-ghost btn-sm flex-1 justify-center"
+                    >
+                      <Download className="h-3.5 w-3.5" /> Download .txt
+                    </button>
+                    <button
+                      type="button"
+                      onClick={acknowledgeBackupCodes}
+                      className="btn-primary btn-sm flex-1 justify-center"
+                    >
+                      <Check className="h-3.5 w-3.5" /> I saved these codes
+                    </button>
+                  </div>
+                  <p className="mt-1.5 text-center text-[9.5px] text-slate-500">
+                    Clicking &ldquo;I saved these codes&rdquo; hides them from this screen. They are never shown again.
+                  </p>
                 </div>
               )}
             </div>
@@ -1283,7 +1347,15 @@ export default function SettingsPage() {
                 <p className="flex flex-wrap items-center gap-1.5 text-[10px] font-semibold text-slate-300">
                   SMS provider
                   <span className="pill border-white/10 bg-white/[0.04] text-[9px] text-slate-400">
-                    {smsConfig ? `${smsConfig.provider} · ${smsConfig.mode === 'free-test' ? 'free test' : 'live'}` : 'checking…'}
+                    {smsConfig
+                      ? `${smsConfig.provider} · ${
+                          smsConfig.mode === 'free-test'
+                            ? 'free test'
+                            : smsConfig.provider === 'textbee'
+                              ? 'free tier'
+                              : 'live'
+                        }`
+                      : 'checking…'}
                   </span>
                 </p>
                 <p className="mt-1 text-[10px] leading-relaxed text-slate-600">
@@ -1419,8 +1491,15 @@ export default function SettingsPage() {
                       <p className="text-xs font-medium text-white">{session.label}</p>
                       {session.current && <Badge tone="mint">this device</Badge>}
                     </div>
+                    <p className="mt-0.5 break-all text-[10px] text-slate-600">
+                      {session.ip}
+                      {session.platform ? ` · ${session.platform}` : ''}
+                      {session.timezone ? ` · ${session.timezone}` : ''}
+                      {session.deviceId ? ` · ID ${session.deviceId.slice(0, 8)}…` : ''}
+                    </p>
                     <p className="mt-0.5 text-[10px] text-slate-600">
-                      {session.ip} · last active <LiveTime iso={session.lastSeenAt} /> · created {formatDateTime(session.createdAt)}
+                      last active <LiveTime iso={session.lastSeenAt} /> · created {formatDateTime(session.createdAt)}
+                      {session.fingerprint ? ` · fp ${session.fingerprint.slice(0, 10)}…` : ''}
                     </p>
                   </div>
                   {!session.current && (

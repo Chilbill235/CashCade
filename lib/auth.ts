@@ -11,10 +11,12 @@ import { decryptTotpSecret, verifyBackupCode, verifyTotp } from './totp';
 import {
   assertDeviceAllowed,
   assertNetworkAllowed,
+  auditDeviceFields,
   normalizeDevice,
   recordDevice,
   type DeviceInput,
 } from './device';
+import { queueSecurityEmail } from './account-emails';
 import { accountStatusBody, assertAccountActive } from './account-status';
 import { getMaintenanceSettings, isMaintenanceBypass } from './maintenance';
 
@@ -64,6 +66,47 @@ export function accountSelect(alias = 'a'): string {
 
 const iso = (value: unknown): string | null => (value ? new Date(value as string).toISOString() : null);
 
+/** Shared audit metadata: IP, user agent, readable label and full device identity. */
+export function requestAuditContext(ip: string, userAgentValue: string, device?: DeviceInput | null) {
+  return {
+    ip,
+    userAgent: userAgentValue,
+    deviceLabel: deviceLabel(userAgentValue),
+    ...auditDeviceFields(device),
+  };
+}
+
+/** Readable browser/device label from a user agent string, never blank. */
+export function deviceLabel(ua: string | null | undefined): string {
+  const value = (ua ?? '').trim();
+  if (!value) return 'Unknown browser';
+  const browser = /Edg\//i.test(value)
+    ? 'Edge'
+    : /OPR\/|Opera/i.test(value)
+      ? 'Opera'
+      : /Chrome\//i.test(value) && !/Chromium/i.test(value)
+        ? 'Chrome'
+        : /Firefox\//i.test(value)
+          ? 'Firefox'
+          : /Safari\//i.test(value) && /Version\//i.test(value)
+            ? 'Safari'
+            : /curl\//i.test(value)
+              ? 'curl'
+              : 'Browser';
+  const os = /Windows NT/i.test(value)
+    ? 'Windows'
+    : /Android/i.test(value)
+      ? 'Android'
+      : /iPhone|iPad|iPod/i.test(value)
+        ? 'iOS'
+        : /Mac OS X|Macintosh/i.test(value)
+          ? 'macOS'
+          : /Linux/i.test(value)
+            ? 'Linux'
+            : 'Unknown OS';
+  return `${browser} on ${os}`;
+}
+
 export function mapAccount(row: any): Account {
   return {
     id: row.id,
@@ -89,33 +132,6 @@ export function mapAccount(row: any): Account {
     last_login_at: iso(row.last_login_at),
     created_at: iso(row.created_at) ?? new Date().toISOString(),
   };
-}
-
-export function deviceLabel(userAgent: string): string {
-  const ua = userAgent || '';
-  const browser = /Edg\//.test(ua)
-    ? 'Edge'
-    : /OPR\//.test(ua)
-      ? 'Opera'
-      : /Chrome\//.test(ua)
-        ? 'Chrome'
-        : /Firefox\//.test(ua)
-          ? 'Firefox'
-          : /Safari\//.test(ua)
-            ? 'Safari'
-            : 'Browser';
-  const os = /Windows/.test(ua)
-    ? 'Windows'
-    : /Android/.test(ua)
-      ? 'Android'
-      : /iPhone|iPad|iPod/.test(ua)
-        ? 'iOS'
-        : /Mac OS X/.test(ua)
-          ? 'macOS'
-          : /Linux/.test(ua)
-            ? 'Linux'
-            : 'Unknown OS';
-  return `${browser} on ${os}`;
 }
 
 export async function logAudit(
@@ -327,9 +343,10 @@ export async function loginAccount(input: {
        from accounts where lower(email) = lower($1)`,
     [input.email.trim()],
   );
+  const auditBase = requestAuditContext(input.ip, input.userAgent, input.device);
   const valid = row ? await bcrypt.compare(input.password, row.password_hash) : false;
   if (!row || !valid) {
-    await logAudit(null, 'login_failed', { ip: input.ip, userAgent: input.userAgent, email: input.email });
+    await logAudit(null, 'login_failed', { ...auditBase, email: input.email });
     // A Google sign-up has no password to guess: point them at the right button
     // instead of "email or password is incorrect".
     if (row?.google_id) {
@@ -346,7 +363,7 @@ export async function loginAccount(input: {
   const restrictionExpired =
     row.status !== 'active' && row.status_until && new Date(row.status_until).getTime() <= Date.now();
   if (row.status === 'banned' && !restrictionExpired) {
-    await logAudit(row.id, 'login_blocked', { ip: input.ip, userAgent: input.userAgent, status: row.status });
+    await logAudit(row.id, 'login_blocked', { ...auditBase, status: row.status });
     const lift = row.status_until ? ` It lifts automatically on ${new Date(row.status_until).toISOString().slice(0, 16).replace('T', ' ')} UTC.` : '';
     throw new HttpError(
       403,
@@ -387,17 +404,24 @@ export async function loginAccount(input: {
       const hashes = Array.isArray(codes) ? codes.map(String) : [];
       const backupIndex = verifyBackupCode(code, hashes);
       if (backupIndex >= 0) {
-        valid = true;
         const remaining = hashes.filter((_, index) => index !== backupIndex);
-        await query(`update accounts set totp_backup_codes = $2::jsonb, updated_at = now() where id = $1`, [
-          row.id,
-          JSON.stringify(remaining),
-        ]);
-        await logAudit(row.id, 'login_backup_code_used', { ip: input.ip, userAgent: input.userAgent, remaining: remaining.length });
+        // Consume atomically: a concurrent second request with the same
+        // backup code must not also succeed after the first one removed it.
+        const consumed = await query<{ id: string }>(
+          `update accounts
+              set totp_backup_codes = $2::jsonb, updated_at = now()
+            where id = $1 and (totp_backup_codes::jsonb ->> $3::int) = $4
+            returning id`,
+          [row.id, JSON.stringify(remaining), backupIndex, hashes[backupIndex]],
+        );
+        if (consumed.length) {
+          valid = true;
+          await logAudit(row.id, 'login_backup_code_used', { ...auditBase, remaining: remaining.length });
+        }
       }
     }
     if (!valid) {
-      await logAudit(row.id, 'login_2fa_failed', { ip: input.ip, userAgent: input.userAgent });
+      await logAudit(row.id, 'login_2fa_failed', { ...auditBase });
       throw new HttpError(401, 'That authenticator code is not valid. Try the next code or a backup code.', 'invalid_totp', {
         twoFactorRequired: true,
       });
@@ -436,11 +460,14 @@ export async function loginAccount(input: {
   // the same network right now. This only kicks in for that concurrent
   // same-network case, so a user can never be locked out of their own account
   // by signing in from somewhere their other devices are not.
-  const approvalContext = known
-    ? ({ required: false, approverLabel: null, approverDeviceIds: [] } as const)
-    : await loginApprovalContext(row.id, input.ip).catch(() => null);
+  // 2FA accounts never use the device-approval popup: the valid TOTP/backup
+  // code above already proved possession on this device, so sign in directly.
+  const approvalContext =
+    row.totp_enabled || known
+      ? ({ required: false, approverLabel: null, approverDeviceIds: [] } as const)
+      : await loginApprovalContext(row.id, input.ip).catch(() => null);
 
-  if (!known && approvalContext?.required) {
+  if (!row.totp_enabled && !known && approvalContext?.required) {
     // If the approval table or push delivery is unavailable, fall through to a
     // normal sign-in rather than blocking a legitimate login.
     const approval = await createLoginApproval({
@@ -456,8 +483,7 @@ export async function loginAccount(input: {
 
     if (approval) {
       await logAudit(row.id, 'login_approval_requested', {
-        ip: input.ip,
-        userAgent: input.userAgent,
+        ...auditBase,
         approvalId: approval.id,
       });
 
@@ -504,7 +530,11 @@ export async function loginAccount(input: {
     sessionId: session.sessionId,
   });
   await query(`update accounts set last_login_at = now(), updated_at = now() where id = $1`, [row.id]);
-  await logAudit(row.id, 'login', { ip: input.ip, userAgent: input.userAgent, newDevice: !known });
+  await logAudit(row.id, 'login', {
+    ...auditBase,
+    newDevice: !known,
+    twoFactor: Boolean(row.totp_enabled),
+  });
 
   if (!known) {
     await notify({
@@ -518,6 +548,26 @@ export async function loginAccount(input: {
       // The device that just signed in does not need to be told it did.
       excludeDeviceId: device.id,
     });
+    // Security email includes the full device identity (UUID, fingerprint hash,
+    // platform, timezone, IP) so the owner can recognise or reject the sign-in.
+    const frozen = normalizeDevice(input.device);
+    void queueSecurityEmail({
+      accountId: row.id,
+      title: 'New device signed in to Cashcade',
+      message: `A new device signed in to your account${row.totp_enabled ? ' with 2FA' : ''}. If this was not you, change your password and sign out all sessions.`,
+      path: '/dashboard/security',
+      details: [
+        { label: 'Device', value: deviceLabel(input.userAgent) },
+        { label: 'Device UUID', value: frozen.id ?? 'not provided' },
+        { label: 'Fingerprint', value: frozen.fingerprint ? frozen.fingerprint.slice(0, 24) + '…' : 'not provided' },
+        { label: 'Platform', value: frozen.platform ?? 'unknown' },
+        { label: 'Timezone', value: frozen.timezone ?? 'unknown' },
+        { label: 'Language', value: frozen.language ?? 'unknown' },
+        { label: 'Screen', value: frozen.screen ?? 'unknown' },
+        { label: 'IP address', value: input.ip },
+        { label: 'Time', value: new Date().toUTCString() },
+      ],
+    }).catch(() => undefined);
   } else {
     await notify({
       accountId: row.id,
@@ -580,6 +630,10 @@ export const getSessionAccount = cache(async (): Promise<Account | null> => {
            where (b.expires_at is null or b.expires_at > now())
              and ((s.device_id is not null and b.device_id = s.device_id)
                   or (s.fingerprint is not null and b.fingerprint = s.fingerprint))
+        )
+        and not exists (
+          select 1 from ip_bans b
+           where b.ip = s.ip and (b.expires_at is null or b.expires_at > now())
         )
       limit 1`,
     [tokenHash],

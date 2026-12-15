@@ -44,6 +44,25 @@ export function normalizeDevice(input?: DeviceInput | null) {
   };
 }
 
+/**
+ * Device identity fields attached to audit metadata. Every auth/security event
+ * stores the UUID, fingerprint hash and client characteristics so logs never
+ * fall back to "unknown device" for new events.
+ */
+export function auditDeviceFields(input?: DeviceInput | null) {
+  const device = normalizeDevice(input);
+  return {
+    deviceId: device.id,
+    deviceFingerprint: device.fingerprint,
+    platform: device.platform,
+    timezone: device.timezone,
+    language: device.language,
+    screen: device.screen,
+    touch: device.touch,
+    memory: device.memory,
+  };
+}
+
 function isPublicIp(ip: string): boolean {
   if (!ip) return false;
   if (ip === '::1' || ip === '127.0.0.1' || ip.startsWith('::ffff:127.')) return false;

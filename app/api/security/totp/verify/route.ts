@@ -1,6 +1,8 @@
 import { z } from 'zod';
 import { handler, ok, readJson, assertSameOrigin, clientIp, HttpError } from '@/lib/api';
-import { logAudit, requireAccount } from '@/lib/auth';
+import { logAudit, requestAuditContext, requireAccount } from '@/lib/auth';
+import { clientDeviceSchema } from '@/lib/validation';
+import { queueSecurityEmail } from '@/lib/account-emails';
 import { query } from '@/lib/db';
 import { notify } from '@/lib/notify';
 import { rateLimit } from '@/lib/rate-limit';
@@ -14,7 +16,10 @@ import {
 
 export const dynamic = 'force-dynamic';
 
-const schema = z.object({ code: z.string().trim().min(6).max(16) });
+const schema = z.object({
+  code: z.string().trim().min(6).max(16),
+  device: clientDeviceSchema,
+});
 
 /** Confirms the first authenticator code and turns on 2FA. */
 export async function POST(req: Request) {
@@ -38,7 +43,8 @@ export async function POST(req: Request) {
         where id = $1`,
       [account.id, JSON.stringify(backupCodes.map(hashBackupCode))],
     );
-    await logAudit(account.id, 'totp_enabled', { ip: clientIp(req) });
+    const audit = requestAuditContext(clientIp(req), req.headers.get('user-agent') ?? '', body.device);
+    await logAudit(account.id, 'totp_enabled', { ...audit, backupCodesIssued: backupCodes.length });
     await notify({
       accountId: account.id,
       type: 'login',
@@ -48,6 +54,16 @@ export async function POST(req: Request) {
       priority: 'high',
       bypassPrefs: true,
     });
+    void queueSecurityEmail({
+      accountId: account.id,
+      title: 'Authenticator 2FA enabled',
+      message: 'Authenticator 2FA was turned on for your Cashcade account. Future sign-ins need a 6-digit app code or a backup code.',
+      details: [
+        { label: 'Device', value: audit.deviceLabel },
+        { label: 'Device UUID', value: audit.deviceId ?? 'not provided' },
+        { label: 'IP address', value: audit.ip },
+      ],
+    }).catch(() => undefined);
     return ok({ enabled: true, backupCodes });
   });
 }

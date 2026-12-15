@@ -51,10 +51,12 @@ export async function createAppInstallSession(input: {
       input.userAgent?.slice(0, 400) ?? null,
     ],
   );
+  const slug = encodeURIComponent(input.offer.slug.toLowerCase());
+  const trackingQuery = `utm_source=cashcade&utm_medium=app_store&utm_campaign=${slug}`;
   return {
     sessionId: rows[0].id,
     token,
-    trackingUrl: `${appBaseUrl()}/go/app/${token}`,
+    trackingUrl: `${appBaseUrl()}/go/app/${slug}/${token}?${trackingQuery}`,
     verifySeconds: Math.max(10, input.offer.verifySeconds ?? 30),
   };
 }

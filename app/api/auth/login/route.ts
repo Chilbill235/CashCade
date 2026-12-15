@@ -16,6 +16,7 @@ export async function POST(req: Request) {
     await rateLimit(`login:${ip}`, 10, 600);
 
     const body = loginSchema.parse(await readJson(req));
+    await rateLimit(`login-account:${body.email.trim().toLowerCase()}`, 20, 600);
     const result = await loginAccount({
       email: body.email,
       password: body.password,

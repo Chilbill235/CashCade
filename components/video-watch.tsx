@@ -249,6 +249,8 @@ export function VideoWatch({
         const response = await fetch(`/api/watch/${token}`, {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
+          cache: 'no-store',
+          keepalive: true,
           body: JSON.stringify({ action: 'heartbeat', position, playing: isPlaying, replay, resume }),
         });
         const data = await response.json().catch(() => ({}));
@@ -520,6 +522,7 @@ export function VideoWatch({
       const response = await fetch(`/api/watch/${token}`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
+        cache: 'no-store',
         body: JSON.stringify({ action: 'answer', questionId: question.id, optionIndex: index }),
       });
       const data = await response.json().catch(() => ({}));
@@ -605,7 +608,7 @@ export function VideoWatch({
 
   if (result) {
     return (
-      <div className="card glow-ring p-6 text-center">
+      <div className="card glow-ring animate-pop-in p-6 text-center">
         <span className="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-mint-400/15 text-mint-300">
           <CheckCircle2 className="h-7 w-7" />
         </span>
@@ -694,7 +697,7 @@ export function VideoWatch({
               the first choice so the answer is graded once on the server. */}
           {activeQuestion && (
             <div className="absolute inset-0 z-30 flex items-center justify-center bg-ink-950/90 p-3 backdrop-blur-md sm:p-5">
-              <div className="max-h-full w-full max-w-md overflow-y-auto rounded-2xl border border-plum-500/30 bg-ink-900/95 p-3.5 shadow-[0_24px_60px_-24px_rgba(0,0,0,0.95)] sm:p-4">
+              <div className="max-h-full w-full max-w-md animate-pop-in overflow-y-auto rounded-2xl border border-plum-500/30 bg-ink-900/95 p-3.5 shadow-[0_24px_60px_-24px_rgba(0,0,0,0.95)] sm:p-4">
                 <div className="flex items-center justify-between gap-2">
                   <span className="inline-flex items-center gap-1.5 rounded-full border border-plum-500/30 bg-plum-500/15 px-2.5 py-1 text-[9px] font-bold uppercase tracking-[0.16em] text-plum-200">
                     <HelpCircle className="h-3 w-3" /> Checkpoint {checkpoints.findIndex((item) => item.id === activeQuestion.id) + 1}/{checkpoints.length}
@@ -702,7 +705,7 @@ export function VideoWatch({
                   <span className="num text-[10px] text-slate-500">{activeQuestion.atSecond}s mark</span>
                 </div>
                 <p className="mt-2.5 text-sm font-semibold leading-snug text-white">{activeQuestion.prompt}</p>
-                <div className="mt-3 grid gap-1.5">
+                <div className="stagger mt-3 grid gap-1.5">
                   {activeQuestion.options.map((option, index) => {
                     const selected = quizChoice === index;
                     const locked = quizBusy || quizFeedback !== null || quizChoice !== null;
@@ -763,7 +766,7 @@ export function VideoWatch({
               type="button"
               onClick={togglePlayback}
               aria-label="Play video"
-              className="absolute left-1/2 top-1/2 z-20 grid h-16 w-16 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border border-mint-400/45 bg-ink-950/85 text-mint-300 shadow-[0_0_44px_-8px_rgba(78,242,192,0.7)] backdrop-blur-sm transition hover:scale-105 hover:bg-ink-900 active:scale-95"
+              className="absolute left-1/2 top-1/2 z-20 grid h-16 w-16 -translate-x-1/2 -translate-y-1/2 animate-pop-in place-items-center rounded-full border border-mint-400/45 bg-ink-950/85 text-mint-300 shadow-[0_0_44px_-8px_rgba(78,242,192,0.7)] backdrop-blur-sm transition hover:scale-105 hover:bg-ink-900 active:scale-95"
             >
               <PlayCircle className="h-9 w-9" />
             </button>
@@ -782,7 +785,7 @@ export function VideoWatch({
 
           {playing && !activeQuestion && (
             <span className="pointer-events-none absolute left-3 top-3 z-10 inline-flex items-center gap-1.5 rounded-full border border-mint-400/30 bg-ink-950/80 px-2 py-1 text-[9px] font-semibold uppercase tracking-[0.14em] text-mint-300 backdrop-blur-sm">
-              <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-mint-400" /> live tracking
+              <span className="live-dot h-1.5 w-1.5 rounded-full bg-mint-400" /> live tracking
             </span>
           )}
         </div>
@@ -819,7 +822,7 @@ export function VideoWatch({
               <span className="ml-2 text-[10px] font-semibold text-mint-300">{percent}%</span>
             </span>
           </div>
-          <div className="relative h-2 overflow-hidden rounded-full bg-white/[0.08]">
+          <div className={`relative h-2 overflow-hidden rounded-full bg-white/[0.08] ${playing && !buffering ? 'live-progress' : ''}`}>
             <div
               className="h-full rounded-full bg-gradient-to-r from-mint-500 via-mint-300 to-plum-300 transition-[width] duration-200 ease-linear"
               style={{ width: `${percent}%` }}
@@ -921,7 +924,7 @@ export function VideoWatch({
       )}
 
       {(warning || notice) && (
-        <div className="flex items-start gap-2 rounded-xl border border-gold/30 bg-gold/[0.07] px-4 py-3 text-[11px] leading-relaxed text-gold" role="status">
+        <div className="flex animate-rise items-start gap-2 rounded-xl border border-gold/30 bg-gold/[0.07] px-4 py-3 text-[11px] leading-relaxed text-gold" role="status">
           <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
           {warning || notice}
         </div>
@@ -934,7 +937,7 @@ export function VideoWatch({
       )}
 
       {error && (
-        <div className="rounded-xl border border-coral/30 bg-coral/[0.07] px-4 py-3 text-[11px] leading-relaxed text-coral">
+        <div className="animate-rise rounded-xl border border-coral/30 bg-coral/[0.07] px-4 py-3 text-[11px] leading-relaxed text-coral">
           {error}
         </div>
       )}

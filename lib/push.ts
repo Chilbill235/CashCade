@@ -2,7 +2,7 @@ import webpush from 'web-push';
 import { createECDH, createHash } from 'node:crypto';
 import { query } from './db';
 
-export type PushAction = { action: string; title: string };
+export type PushAction = { action: string; title: string; icon?: string };
 
 export type PushPayload = {
   title: string;
@@ -199,22 +199,58 @@ export function withinQuietHours(prefs: {
  * notification if one entry is malformed. Normalise once, server-side, so a
  * bad action can never cost the push its buttons (or the notification itself).
  */
-function normalizeActions(actions: PushAction[] | undefined, approvalId?: string): PushAction[] {
+function defaultOpenTitle(kind: string | undefined): string {
+  switch (kind) {
+    case 'cashout':
+      return 'Track payout';
+    case 'login':
+    case 'security':
+      return 'Review';
+    case 'offer':
+      return 'View credit';
+    case 'bonus':
+      return 'View bonus';
+    case 'marketing':
+      return 'Open offer';
+    default:
+      return 'Open';
+  }
+}
+
+function normalizeActions(payload: PushPayload): PushAction[] {
   const out: PushAction[] = [];
-  const add = (rawAction: unknown, rawTitle: unknown) => {
+  const fallbackIcon = absoluteUrl(payload.icon ?? '/icons/icon-192.png');
+  const add = (rawAction: unknown, rawTitle: unknown, rawIcon?: unknown, first = false) => {
     const action = String(rawAction ?? '').replace(/[^a-z_]/gi, '').slice(0, 24);
     const title = String(rawTitle ?? '').trim().slice(0, 40);
     if (!action || !title || out.some((item) => item.action === action)) return;
-    out.push({ action, title });
+    const icon = absoluteUrl(typeof rawIcon === 'string' ? rawIcon : undefined) ?? fallbackIcon;
+    const entry: PushAction = icon ? { action, title, icon } : { action, title };
+    if (first) out.unshift(entry);
+    else out.push(entry);
   };
 
   // A sign-in approval without Approve/Deny would be a dead end on Android.
-  if (approvalId) {
+  if (payload.approvalId) {
     add('approve', 'Approve');
     add('deny', 'Deny');
   }
-  for (const item of actions ?? []) add(item?.action, item?.title);
-  if (!out.length) add('open', 'Open');
+  for (const item of payload.actions ?? []) add(item?.action, item?.title, item?.icon);
+
+  // Every other push gets two real actions: a deep-link action first and a
+  // second action that marks the row read (or dismisses a push with no row).
+  // Android shows both on long-press; without them a notification was only a
+  // title and body with nothing to tap.
+  if (!payload.approvalId && !out.some((item) => item.action === 'open')) {
+    add('open', defaultOpenTitle(payload.kind), undefined, true);
+  }
+  if (!payload.approvalId && out.length < 2) {
+    if (payload.notificationId) {
+      add('mark_read', payload.kind === 'login' ? 'That was me' : 'Got it');
+    } else {
+      add('dismiss', 'Dismiss');
+    }
+  }
   return out.slice(0, 2);
 }
 
@@ -375,7 +411,7 @@ export async function sendPushToAccount(
     // Chrome throws when renotify is set without a tag, which used to drop the
     // whole notification and its buttons.
     renotify: Boolean(payload.renotify && payload.tag),
-    actions: normalizeActions(payload.actions, payload.approvalId),
+    actions: normalizeActions(payload),
     notificationId: payload.notificationId,
     approvalId: payload.approvalId,
     // Always present: the service worker uses `kind` to tell app pushes from

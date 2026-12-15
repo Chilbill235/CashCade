@@ -255,6 +255,12 @@ export function PushToggle({ configured }: { configured: boolean }) {
         </button>
       </div>
 
+      <p className="mt-3 text-[10px] leading-relaxed text-slate-500">
+        Tip: after tapping <span className="text-slate-300">Send test</span>, press and hold the notification on
+        Android (or expand it on desktop) to see its action buttons. iOS Safari does not draw action buttons; tapping
+        the push opens the matching screen with the same actions.
+      </p>
+
       {devices.length > 0 && (
         <div className="mt-4 rounded-xl border border-white/[0.06] bg-white/[0.02] p-3">
           <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-500">

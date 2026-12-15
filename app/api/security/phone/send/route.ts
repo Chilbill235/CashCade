@@ -1,7 +1,8 @@
 import { randomInt } from 'node:crypto';
 import { z } from 'zod';
 import { handler, ok, readJson, assertSameOrigin, clientIp, HttpError } from '@/lib/api';
-import { logAudit, requireAccount } from '@/lib/auth';
+import { logAudit, requestAuditContext, requireAccount } from '@/lib/auth';
+import { clientDeviceSchema } from '@/lib/validation';
 import { query } from '@/lib/db';
 import { sha256 } from '@/lib/crypto';
 import { rateLimit } from '@/lib/rate-limit';
@@ -10,7 +11,10 @@ import { normalizePhone, sendSms, smsConfigStatus } from '@/lib/sms';
 
 export const dynamic = 'force-dynamic';
 
-const schema = z.object({ phone: z.string().trim().min(6).max(24) });
+const schema = z.object({
+  phone: z.string().trim().min(6).max(24),
+  device: clientDeviceSchema,
+});
 
 export async function POST(req: Request) {
   return handler(async () => {
@@ -39,7 +43,13 @@ export async function POST(req: Request) {
     const id = rows[0]?.id;
     try {
       const sent = await sendSms(phone, `Cashcade verification code: ${code}. It expires in 10 minutes. Never share it.`);
-      await logAudit(account.id, 'phone_code_sent', { ip: clientIp(req), phone, provider: sent.provider });
+      const audit = requestAuditContext(clientIp(req), req.headers.get('user-agent') ?? '', body.device);
+      await logAudit(account.id, 'phone_code_sent', {
+        ...audit,
+        phoneSuffix: phone.slice(-4),
+        provider: sent.provider,
+        smsId: sent.id,
+      });
       return ok({
         ok: true,
         phone,
@@ -47,9 +57,12 @@ export async function POST(req: Request) {
         mode: status.mode,
         limited: status.limited,
         expiresInSeconds: 600,
-        message: status.limited
-          ? 'Code sent using the free Textbelt test mode. It allows 1 SMS per day per IP.'
-          : 'Code sent by SMS.',
+        message:
+          status.provider === 'textbee'
+            ? 'Code sent by SMS through TextBee. Free plan allows 50 SMS/day and 300/month — if today\'s limit is reached, use another SMS provider or try tomorrow.'
+            : status.limited
+              ? 'Code sent using the free Textbelt test mode. It allows 1 SMS per day per IP. Add TextBee for 50 free SMS/day.'
+              : 'Code sent by SMS.',
       });
     } catch (error) {
       if (id) await query(`delete from phone_verifications where id = $1`, [id]).catch(() => undefined);

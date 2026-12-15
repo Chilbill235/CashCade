@@ -535,8 +535,8 @@ never pays. Two ways to get those events in:
   "waiting for events" instead of paying on a timer. That is intentional.
 
 
-10. PROMO EMAIL + 2FA / PHONE VERIFICATION
-------------------------------------------
+10. EMAIL + SMS + PASSWORD RESET + 2FA
+---------------------------------------
 EMAIL (Brevo - free 300 emails/day, no time limit)
   1. Create a free account: https://onboarding.brevo.com/account/register
   2. Verify a sender email or domain under Senders & Domains.
@@ -546,34 +546,77 @@ EMAIL (Brevo - free 300 emails/day, no time limit)
        BREVO_FROM_EMAIL=you@yourdomain.com
        BREVO_FROM_NAME=Cashcade
        BREVO_REPLY_TO=you@yourdomain.com   (optional)
-  Users turn promo emails on/off in Settings -> Notifications -> Promotional emails.
-  The owner console Overview has a promo email panel (test send + send to
-  opted-in users).
+  Used for: password reset links, security alerts (new device sign-in,
+  2FA enabled/disabled, backup codes regenerated, phone verified, password
+  changed/reset), withdrawal updates (submitted, broadcast, confirmed,
+  refunded), and promo emails.
+  Optional: PASSWORD_RESET_TTL_MINUTES=30 (5-120).
 
-PHONE / SMS VERIFICATION
-The app auto-detects the provider. Pick one:
+PROMO EMAILS
+  Owner console -> Promo emails tab (/dashboard/admin/emails).
+  - Selected users: search and tick exact users, then send to only them.
+  - Opted-in: active users with Promotional emails enabled in Settings.
+  - Test send first, preview the message, and see per-send failure details.
+  - The send API is POST /api/admin/email (owner-only).
 
-  A) Twilio trial (real SMS; free 100 SMS / 40 verifications for 30 days)
+PHONE / SMS VERIFICATION (free-first)
+  The app auto-detects TextBee first when TEXTBEE_API_KEY is set.
+
+  A) TextBee - RECOMMENDED FREE OPTION (50 SMS/day, 300/month)
+     1. Create a free account: https://textbee.dev
+     2. Install the TextBee Android app on a phone, sign in, and enable the
+        SMS gateway. Copy the Device ID from the dashboard.
+     3. Create an API key in the TextBee dashboard.
+     4. Add to .env and Vercel, then redeploy:
+          TEXTBEE_API_KEY=your-textbee-api-key
+          TEXTBEE_DEVICE_ID=your-android-device-id   (optional if one device)
+          TEXTBEE_BASE_URL=https://api.textbee.dev/api/v1   (optional)
+          SMS_PROVIDER=textbee                       (optional force)
+     Endpoint used: POST /gateway/send-sms with x-api-key header.
+     The Android phone must stay online with SMS permission and credit.
+
+  B) Twilio trial (real SMS; free 100 SMS / 40 verifications for 30 days)
      1. Sign up: https://www.twilio.com/try-twilio
      2. Verify your own phone and get a trial number.
      3. Add: TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_FROM (+1555...).
      Trial accounts can send only to verified recipient numbers.
 
-  B) Vonage (trial credit, no card):
+  C) Vonage (trial credit, no card):
      1. Sign up: https://dashboard.nexmo.com/sign-up
      2. Add: VONAGE_API_KEY, VONAGE_API_SECRET, VONAGE_FROM.
 
-  C) Textbelt free test mode (no signup, 1 SMS per day per IP):
-     Leave TWILIO_* and VONAGE_* empty. The app uses Textbelt key=textbelt.
-     For production reliability add TWILIO_* or VONAGE_*, or set TEXTBELT_KEY
+  D) Textbelt free test mode (no signup, only 1 SMS per day per IP):
+     Leave TEXTBEE_* / TWILIO_* / VONAGE_* empty. The app uses key=textbelt.
+     For production reliability add TextBee or Twilio, or set TEXTBELT_KEY
      to a paid Textbelt key.
-  Optional: set SMS_PROVIDER=twilio|vonage|textbelt to force one provider.
+  Optional: set SMS_PROVIDER=textbee|twilio|vonage|textbelt to force one.
+
+PASSWORD RESET
+  Standalone pages: /forgot-password -> emailed link -> /reset-password/<token>.
+  Links are single-use, hashed at rest, expire in 30 minutes (configurable),
+  and resetting revokes every old session. The login tab and ?next= path are
+  preserved; the login email field is prefilled after a reset.
+  The password_resets table is in db/schema.sql and is also auto-created on
+  first use. Run `npm run db:push` to apply explicitly.
 
 AUTHENTICATOR APP 2FA
-  No environment variables needed. Uses SESSION_SECRET to encrypt TOTP secrets.
-  Users enable it in Settings -> Security -> Authenticator app (QR + manual key),
-  get 8 single-use backup codes, and can regenerate/disable with a current code.
-  Owners can reset a user's 2FA from Owner console -> Users -> Reset 2FA.
+  No extra env vars needed. Uses SESSION_SECRET to encrypt TOTP secrets.
+  Users enable it in Settings -> Security -> Authenticator app (QR + manual
+  key); 8 single-use backup codes are shown once and stay visible until the
+  user clicks "I saved these codes" (copy/download available).
+  With 2FA enabled, sign-in uses a dedicated code step and NEVER shows the
+  device-approval popup. Google sign-in is blocked while 2FA is on so TOTP
+  cannot be bypassed.
+  Optional: RESEND? No. Only SESSION_SECRET (already required) is needed.
 
-The app also adds the new columns/table automatically on first use; running
-`npm run db:push` applies db/schema.sql explicitly.
+DEVICE TRACKING / AUDIT
+  Every auth/security/withdrawal API sends the client device payload
+  (UUID, fingerprint, platform, timezone, language, screen, touch, memory).
+  Logs store the full identity; sessions API exposes it. No extra env vars.
+  Optional: IP_INTEL_ENABLED=false to disable IP/VPN lookup locally.
+
+ALSO REQUIRED (already in your .env): DATABASE_URL, SESSION_SECRET,
+APP_URL, GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET (for Google sign-in).
+
+After adding keys locally, restart `npm run dev`. On Vercel add them to
+Production + Preview and redeploy. Never commit .env or real keys.

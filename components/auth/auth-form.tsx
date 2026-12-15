@@ -8,6 +8,7 @@ import { formatDateTime } from '@/lib/format';
 import { SignInLock, type SignInLockStatus } from '@/components/auth/signin-lock';
 import {
   AlertTriangle,
+  ArrowLeft,
   ArrowRight,
   BadgeCheck,
   Eye,
@@ -16,11 +17,23 @@ import {
   Lock,
   Mail,
   ShieldCheck,
+  Smartphone,
   User,
   Wallet,
 } from 'lucide-react';
 
 type Mode = 'login' | 'signup';
+
+function safePath(value?: string): string {
+  return value && value.startsWith('/') && !value.startsWith('//') ? value : '';
+}
+
+function maskEmail(email: string): string {
+  const [name, domain] = email.split('@');
+  if (!name || !domain) return email;
+  const head = name.slice(0, Math.min(2, name.length));
+  return `${head}${'•'.repeat(Math.max(2, Math.min(6, name.length - head.length)))}@${domain}`;
+}
 
 function GoogleMark({ className = 'h-4 w-4' }: { className?: string }) {
   return (
@@ -121,11 +134,13 @@ export function AuthForm({
   referral,
   googleEnabled = false,
   pendingApproval = null,
+  initialEmail = '',
 }: {
   mode: Mode;
   nextPath?: string;
   referral?: string;
   googleEnabled?: boolean;
+  initialEmail?: string;
   /**
    * A Google sign-in that the callback held for confirmation. The OAuth round
    * trip cannot keep React state, so the token arrives by URL and the normal
@@ -142,28 +157,16 @@ export function AuthForm({
   const router = useRouter();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  // A blocked device/network gets a link to the full explanation instead of
-  // only a red line of text.
   const [blockedCode, setBlockedCode] = useState<string | null>(null);
-  // A device ban removes the session, so the form itself has to warn about it —
-  // otherwise the user only finds out after typing a correct password.
   const [deviceBlock, setDeviceBlock] = useState<{ code: string; expiresAt: string | null } | null>(null);
   const [showPassword, setShowPassword] = useState(false);
   const [twoFactor, setTwoFactor] = useState(false);
   const [totp, setTotp] = useState('');
-  const [approval, setApproval] = useState<{
-    token: string;
-    expiresAt: string;
-    requestedAt: string;
-    deviceLabel: string;
-    approverLabel: string | null;
-    ip: string | null;
-    email: string;
-    status: SignInLockStatus;
-  } | null>(null);
+  const [totpMode, setTotpMode] = useState<'app' | 'backup'>('app');
+  const [approval, setApproval] = useState<StoredApproval | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({});
   const [form, setForm] = useState({
-    email: '',
+    email: initialEmail ?? '',
     password: '',
     username: '',
     country: '',
@@ -173,10 +176,19 @@ export function AuthForm({
   const update = (key: keyof typeof form) => (event: React.ChangeEvent<HTMLInputElement>) =>
     setForm((prev) => ({ ...prev, [key]: event.target.value }));
 
-  // A Google sign-in held for confirmation arrives as URL parameters. Seeding
-  // the lock after mount (not during render) keeps the countdown from causing a
-  // hydration mismatch, and the token is stripped from the URL so reloading the
-  // page cannot replay a spent approval.
+  const safeNext = safePath(nextPath);
+  const nextQuery = safeNext ? `next=${encodeURIComponent(safeNext)}` : '';
+  const loginHref = `/login${nextQuery ? `?${nextQuery}` : ''}`;
+  const signupParams = new URLSearchParams();
+  if (safeNext) signupParams.set('next', safeNext);
+  if (referral) signupParams.set('ref', referral);
+  const signupHref = `/signup${signupParams.toString() ? `?${signupParams.toString()}` : ''}`;
+  const forgotParams = new URLSearchParams();
+  if (safeNext) forgotParams.set('next', safeNext);
+  if (form.email.trim()) forgotParams.set('email', form.email.trim());
+  const forgotHref = `/forgot-password${forgotParams.toString() ? `?${forgotParams.toString()}` : ''}`;
+
+  // A Google sign-in held for confirmation arrives as URL parameters.
   const pendingToken = pendingApproval?.token ?? null;
   useEffect(() => {
     if (!pendingToken || !pendingApproval) return;
@@ -206,8 +218,7 @@ export function AuthForm({
     if (saved) setApproval(saved);
   }, [pendingToken]);
 
-  // While a new device waits for confirmation, poll the approval token. The
-  // session cookie is issued by the poll response once it is approved.
+  // While a new device waits for confirmation, poll the approval token.
   useEffect(() => {
     if (!approval || approval.status !== 'waiting') return;
     const token = approval.token;
@@ -222,7 +233,7 @@ export function AuthForm({
     }
 
     function target() {
-      return nextPath && nextPath.startsWith('/') && !nextPath.startsWith('//') ? nextPath : '/dashboard';
+      return safePath(nextPath) || '/dashboard';
     }
 
     function schedule(delay: number) {
@@ -240,16 +251,11 @@ export function AuthForm({
       inFlight = true;
       let delay = 2_000;
       try {
-        const response = await fetch(`/api/auth/approval/${encodeURIComponent(token)}`, {
-          cache: 'no-store',
-        });
+        const response = await fetch(`/api/auth/approval/${encodeURIComponent(token)}`, { cache: 'no-store' });
         const data = await response.json().catch(() => ({}));
         if (stopped) return;
 
         if (response.ok && data.status === 'approved') {
-          // The poll response is what set the session cookie. Show the outcome
-          // first (the user just waited on this screen), then hard-navigate so
-          // the dashboard is guaranteed to load with the new cookie.
           settle('approved');
           window.setTimeout(() => window.location.replace(target()), 700);
           return;
@@ -268,8 +274,6 @@ export function AuthForm({
           setError(data?.error ?? data?.message ?? null);
           return;
         }
-        // Rate limiting and server blips are not answers. Keep waiting, just
-        // slower, so a busy shared IP cannot cancel a legitimate approval.
         if (response.status === 429) delay = 12_000;
         else if (!response.ok) delay = 5_000;
       } catch {
@@ -280,9 +284,6 @@ export function AuthForm({
       schedule(delay);
     }
 
-    // A phone pauses timers while the user is in the notification shade. Poll
-    // immediately when the tab becomes visible again, so approval signs in at
-    // once instead of waiting for the next throttled timer.
     const wake = () => {
       if (stopped || document.visibilityState !== 'visible') return;
       if (timer) clearTimeout(timer);
@@ -290,7 +291,6 @@ export function AuthForm({
     };
     window.addEventListener('focus', wake);
     document.addEventListener('visibilitychange', wake);
-
     schedule(600);
     return () => {
       stopped = true;
@@ -311,28 +311,66 @@ export function AuthForm({
     }).catch(() => undefined);
   }
 
-  /** Send the browser's device id through OAuth so the callback can gate it. */
+  /** Send the full browser device identity through OAuth so the callback can gate it. */
   function startGoogle() {
-    const target = nextPath && nextPath.startsWith('/') && !nextPath.startsWith('//') ? nextPath : '/dashboard';
+    const target = safePath(nextPath) || '/dashboard';
     const device = getClientDevice();
-    const params = new URLSearchParams({ next: target, device: device.id, fingerprint: device.fingerprint });
+    const params = new URLSearchParams({
+      next: target,
+      device: device.id,
+      fingerprint: device.fingerprint,
+      platform: device.platform,
+      timezone: device.timezone,
+      language: device.language,
+      screen: device.screen,
+      touch: String(Boolean(device.touch)),
+      memory: String(device.memory ?? ''),
+    });
     window.location.href = `/api/auth/google?${params.toString()}`;
+  }
+
+  function resetTwoFactor() {
+    setTwoFactor(false);
+    setTotp('');
+    setTotpMode('app');
+    setError(null);
+    setFieldErrors({});
   }
 
   async function onSubmit(event: React.FormEvent) {
     event.preventDefault();
-    setLoading(true);
     setError(null);
     setBlockedCode(null);
     setFieldErrors({});
+
+    if (mode === 'signup') {
+      setLoading(true);
+    } else if (twoFactor) {
+      if (totpMode === 'app' && !/^\d{6}$/.test(totp.trim())) {
+        setError('Enter the 6-digit code from your authenticator app.');
+        return;
+      }
+      if (totpMode === 'backup' && totp.trim().length < 6) {
+        setError('Enter one of your backup codes.');
+        return;
+      }
+      setLoading(true);
+    } else {
+      setLoading(true);
+    }
 
     const endpoint = mode === 'login' ? '/api/auth/login' : '/api/auth/signup';
     const device = getClientDevice();
     const payload =
       mode === 'login'
-        ? { email: form.email, password: form.password, ...(totp.trim() ? { totp: totp.trim() } : {}), device }
+        ? {
+            email: form.email.trim(),
+            password: form.password,
+            ...(twoFactor && totp.trim() ? { totp: totp.trim() } : {}),
+            device,
+          }
         : {
-            email: form.email,
+            email: form.email.trim(),
             password: form.password,
             username: form.username,
             country: form.country,
@@ -348,34 +386,42 @@ export function AuthForm({
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) {
-        setError(data?.error ?? 'Something went wrong. Please try again.');
         const code = String(data?.code ?? '');
-        setBlockedCode(
-          code === 'device_banned' || code === 'ip_banned' || code === 'vpn_blocked' ? code : null,
-        );
         if (code === 'account_banned' || code === 'account_frozen') {
-          const params = new URLSearchParams({
-            state: code === 'account_banned' ? 'banned' : 'frozen',
-          });
+          const params = new URLSearchParams({ state: code === 'account_banned' ? 'banned' : 'frozen' });
           if (typeof data?.reason === 'string' && data.reason) params.set('reason', data.reason);
           if (typeof data?.statusUntil === 'string' && data.statusUntil) params.set('until', data.statusUntil);
           setLoading(false);
           window.location.assign(`/suspended?${params.toString()}`);
           return;
         }
-        if (code === 'totp_required' || code === 'invalid_totp' || data?.twoFactorRequired) {
+        if (code === 'totp_required') {
           setTwoFactor(true);
-        } else if (code === 'invalid_credentials') {
+          setTotpMode('app');
+          setTotp('');
+          setError(null);
+          setFieldErrors({});
+          setLoading(false);
+          return;
+        }
+        if (code === 'invalid_totp' || data?.twoFactorRequired) {
+          setTwoFactor(true);
+          setError(data?.error ?? 'That authenticator code is not valid. Try the next code or a backup code.');
+          setLoading(false);
+          return;
+        }
+        if (code === 'invalid_credentials') {
           setTwoFactor(false);
           setTotp('');
+          setTotpMode('app');
         }
+        setError(data?.error ?? 'Something went wrong. Please try again.');
+        setBlockedCode(code === 'device_banned' || code === 'ip_banned' || code === 'vpn_blocked' ? code : null);
         if (data?.details && typeof data.details === 'object') setFieldErrors(data.details);
         setLoading(false);
         return;
       }
       if (data.approvalRequired && data.approvalToken) {
-        // Leave the form data alone and lock the whole page instead: no
-        // dashboard request is made until the other device approves.
         const next: StoredApproval = {
           token: data.approvalToken,
           expiresAt: data.expiresAt,
@@ -391,7 +437,9 @@ export function AuthForm({
         setLoading(false);
         return;
       }
-      router.push(nextPath && nextPath.startsWith('/') && !nextPath.startsWith('//') ? nextPath : '/dashboard');
+      setTwoFactor(false);
+      setTotp('');
+      router.push(safePath(nextPath) || '/dashboard');
       router.refresh();
     } catch {
       setError('Network error. Check your connection and retry.');
@@ -401,9 +449,7 @@ export function AuthForm({
 
   const isSignup = mode === 'signup';
 
-  // This hook must run before the approval early return below. Calling it after
-  // that return changed the hook count when the lock appeared and made React
-  // throw instead of finishing the approved sign-in.
+  // This hook must run before the approval/two-factor early returns below.
   useEffect(() => {
     let active = true;
     const device = getClientDevice();
@@ -437,6 +483,163 @@ export function AuthForm({
     );
   }
 
+  if (!isSignup && twoFactor) {
+    const codeReady = totpMode === 'app' ? /^\d{6}$/.test(totp.trim()) : totp.trim().length >= 6;
+    return (
+      <div className="relative overflow-hidden rounded-[26px] border border-mint-400/20 bg-gradient-to-b from-ink-900/95 via-ink-900/80 to-ink-900/75 p-4 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.06),0_36px_100px_-50px_rgba(0,0,0,0.95)] backdrop-blur-xl animate-tab-in sm:p-6">
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-8 top-0 h-px bg-gradient-to-r from-transparent via-mint-400/70 to-transparent"
+        />
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute -right-16 -top-20 h-44 w-44 rounded-full bg-mint-400/[0.1] blur-2xl"
+        />
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute -bottom-20 -left-16 h-40 w-40 rounded-full bg-plum-500/[0.12] blur-2xl"
+        />
+
+        <button
+          type="button"
+          onClick={resetTwoFactor}
+          className="relative inline-flex items-center gap-1.5 rounded-xl px-1.5 py-1 text-[11.5px] font-medium text-slate-400 transition hover:bg-white/[0.04] hover:text-white"
+        >
+          <ArrowLeft className="h-3.5 w-3.5" /> Use another account
+        </button>
+
+        <div className="relative mt-4 flex flex-col items-center text-center">
+          <span className="relative grid h-16 w-16 place-items-center rounded-[22px] border border-mint-400/25 bg-gradient-to-br from-mint-400/20 to-mint-400/[0.04] text-mint-300 shadow-[0_0_40px_-12px_rgba(78,242,192,0.55)]">
+            <ShieldCheck className="h-8 w-8" />
+            <span className="absolute -bottom-1 -right-1 grid h-6 w-6 place-items-center rounded-full border-2 border-ink-900 bg-mint-400 text-ink-950">
+              <Smartphone className="h-3 w-3" />
+            </span>
+          </span>
+          <p className="mt-4 text-[10px] font-semibold uppercase tracking-[0.18em] text-mint-300">Two-factor security</p>
+          <h2 className="h-display mt-1.5 text-[1.35rem] font-semibold leading-tight text-white sm:text-2xl">
+            Enter your security code
+          </h2>
+          <p className="mt-2 max-w-[19rem] text-[12.5px] leading-relaxed text-slate-400">
+            {form.email ? (
+              <>
+                Signing in as <span className="font-medium text-slate-200">{maskEmail(form.email.trim())}</span>. Enter the
+                code for this device.
+              </>
+            ) : (
+              'Enter the code for this device.'
+            )}
+          </p>
+        </div>
+
+        <form onSubmit={onSubmit} className="relative mt-5 space-y-3">
+          <div>
+            <div className="flex items-center justify-between">
+              <label className="label" htmlFor="totp">
+                {totpMode === 'app' ? 'Authenticator code' : 'Backup code'}
+              </label>
+              <span className="rounded-full border border-white/[0.08] bg-white/[0.03] px-2 py-0.5 text-[9.5px] font-medium text-slate-500">
+                {totpMode === 'app' ? '6 digits' : 'Single use'}
+              </span>
+            </div>
+            <div className="relative mt-2">
+              <KeyRound className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-mint-300" />
+              {totpMode === 'app' ? (
+                <input
+                  id="totp"
+                  className="input input-auth !h-14 pl-11 text-center font-mono text-xl font-semibold tracking-[0.4em] placeholder:tracking-[0.3em] placeholder:text-slate-700"
+                  placeholder="000000"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  autoFocus
+                  maxLength={6}
+                  value={totp}
+                  onChange={(event) => {
+                    setTotp(event.target.value.replace(/[^0-9]/g, '').slice(0, 6));
+                    if (error) setError(null);
+                  }}
+                />
+              ) : (
+                <input
+                  id="totp"
+                  className="input input-auth !h-14 pl-11 text-center font-mono text-[15px] font-semibold tracking-[0.18em] placeholder:text-slate-700"
+                  placeholder="XXXX-XXXX"
+                  autoComplete="one-time-code"
+                  autoCapitalize="characters"
+                  spellCheck={false}
+                  autoFocus
+                  maxLength={20}
+                  value={totp}
+                  onChange={(event) => {
+                    setTotp(event.target.value.toUpperCase().replace(/[^A-Z0-9-]/g, '').slice(0, 20));
+                    if (error) setError(null);
+                  }}
+                />
+              )}
+            </div>
+            <p className="mt-2 text-[10.5px] leading-relaxed text-slate-500">
+              {totpMode === 'app'
+                ? 'Open your authenticator app and type the current 6-digit code. It changes every 30 seconds.'
+                : 'Enter one of the backup codes you saved when you turned on 2FA. Each code works once.'}
+            </p>
+          </div>
+
+          {error && (
+            <div
+              role="alert"
+              className="flex items-start gap-2 rounded-2xl border border-coral/30 bg-coral/10 px-3.5 py-2.5 text-[12.5px] leading-relaxed text-coral animate-pop-in"
+            >
+              <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+              <span>{error}</span>
+            </div>
+          )}
+
+          <button
+            type="submit"
+            className="btn-primary w-full py-3.5 text-[15px]"
+            disabled={loading || !codeReady}
+            aria-busy={loading}
+          >
+            {loading ? (
+              <>
+                <ButtonDots />
+                <span>Checking your code…</span>
+              </>
+            ) : (
+              <>
+                Verify and sign in <ArrowRight className="h-4 w-4" />
+              </>
+            )}
+          </button>
+
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <button
+              type="button"
+              onClick={() => {
+                setTotpMode((prev) => (prev === 'app' ? 'backup' : 'app'));
+                setTotp('');
+                setError(null);
+              }}
+              className="btn-ghost min-h-10 flex-1 text-[12px]"
+            >
+              {totpMode === 'app' ? 'Use a backup code instead' : 'Use authenticator app'}
+            </button>
+            <button type="button" onClick={resetTwoFactor} className="btn-ghost min-h-10 flex-1 text-[12px]">
+              <ArrowLeft className="h-3.5 w-3.5" /> Back to password
+            </button>
+          </div>
+        </form>
+
+        <div className="relative mt-4 flex items-start gap-2 rounded-2xl border border-mint-400/15 bg-mint-400/[0.04] px-3.5 py-3">
+          <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-mint-400/80" />
+          <p className="text-[10.5px] leading-relaxed text-slate-400">
+            Your code signs you in on this device directly. No device-approval popup is used while 2FA is on. Lost your
+            authenticator? Use a backup code or contact support.
+          </p>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="relative overflow-hidden rounded-[26px] border border-white/[0.09] bg-gradient-to-b from-ink-900/90 via-ink-900/75 to-ink-900/70 p-4 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.06),0_36px_100px_-50px_rgba(0,0,0,0.95)] backdrop-blur-xl sm:p-5">
       <span
@@ -447,20 +650,24 @@ export function AuthForm({
         aria-hidden="true"
         className="pointer-events-none absolute -right-16 -top-20 h-40 w-40 rounded-full bg-mint-400/[0.07] blur-2xl"
       />
-      <div className="relative flex rounded-2xl border border-white/[0.08] bg-ink-950/60 p-1 shadow-[inset_0_1px_2px_rgba(0,0,0,0.3)]" role="tablist" aria-label="Account access">
+      <div
+        className="relative flex rounded-2xl border border-white/[0.08] bg-ink-950/60 p-1 shadow-[inset_0_1px_2px_rgba(0,0,0,0.3)]"
+        role="tablist"
+        aria-label="Account access"
+      >
         {[
-          { href: '/login', label: 'Sign in', active: !isSignup },
-          { href: '/signup', label: 'Create account', active: isSignup },
+          { href: loginHref, label: 'Sign in', active: !isSignup },
+          { href: signupHref, label: 'Create account', active: isSignup },
         ].map((tab) => (
           <Link
-            key={tab.href}
+            key={tab.label}
             href={tab.href}
             role="tab"
             aria-selected={tab.active}
-            className={`flex min-h-9 flex-1 items-center justify-center rounded-xl px-3 text-[12.5px] font-semibold transition ${
+            className={`relative flex min-h-9 flex-1 items-center justify-center rounded-xl px-3 text-[12.5px] font-semibold transition-all duration-300 ${
               tab.active
                 ? 'bg-white/[0.09] text-white shadow-[0_1px_0_0_rgba(255,255,255,0.08)_inset]'
-                : 'text-slate-500 hover:text-slate-300'
+                : 'text-slate-500 hover:bg-white/[0.03] hover:text-slate-300'
             }`}
           >
             {tab.label}
@@ -475,8 +682,8 @@ export function AuthForm({
           </p>
           <p className="mt-1 text-[11px] leading-relaxed text-slate-400">
             Signing in from this device will not restore access
-            {deviceBlock.expiresAt ? ` before ${formatDateTime(deviceBlock.expiresAt)}` : ''}. Blocks are
-            about the device, so a different browser here is blocked too.
+            {deviceBlock.expiresAt ? ` before ${formatDateTime(deviceBlock.expiresAt)}` : ''}. Blocks are about the
+            device, so a different browser here is blocked too.
           </p>
           <Link
             href={`/suspended?state=blocked&reason=${encodeURIComponent(deviceBlock.code)}`}
@@ -490,10 +697,8 @@ export function AuthForm({
       <div className="relative mt-4">
         {googleEnabled ? (
           <a
-            href={`/api/auth/google?next=${encodeURIComponent(nextPath && nextPath.startsWith('/') && !nextPath.startsWith('//') ? nextPath : '/dashboard')}`}
+            href={`/api/auth/google?next=${encodeURIComponent(safeNext || '/dashboard')}`}
             onClick={(event) => {
-              // Only intercept plain left clicks; middle-click/ctrl-click keep
-              // the plain URL, which still works (just without a device id).
               if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
               event.preventDefault();
               startGoogle();
@@ -503,7 +708,7 @@ export function AuthForm({
             <span className="grid h-7 w-7 place-items-center rounded-full bg-white shadow-sm">
               <GoogleMark className="h-4 w-4" />
             </span>
-            {isSignup ? 'Continue with Google' : 'Continue with Google'}
+            Continue with Google
             <ArrowRight className="ml-auto h-4 w-4 text-ink-950/40 transition group-hover:translate-x-0.5 group-hover:text-ink-950" />
           </a>
         ) : (
@@ -533,7 +738,7 @@ export function AuthForm({
       {error && (
         <div
           role="alert"
-          className="mb-3 flex items-start gap-2 rounded-2xl border border-coral/30 bg-coral/10 px-3.5 py-2.5 text-[12.5px] leading-relaxed text-coral"
+          className="mb-3 flex items-start gap-2 rounded-2xl border border-coral/30 bg-coral/10 px-3.5 py-2.5 text-[12.5px] leading-relaxed text-coral animate-pop-in"
         >
           <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
           <span>{error}</span>
@@ -596,14 +801,17 @@ export function AuthForm({
         </div>
 
         <div>
-          <div className="flex items-baseline justify-between">
+          <div className="flex items-baseline justify-between gap-2">
             <label className="label" htmlFor="password">
               Password
             </label>
             {!isSignup && (
-              <span className="text-[10px] text-slate-600" aria-hidden="true">
-                Case sensitive
-              </span>
+              <Link
+                href={forgotHref}
+                className="text-[11px] font-medium text-mint-300 transition hover:text-mint-200"
+              >
+                Forgot password?
+              </Link>
             )}
           </div>
           <div className="relative mt-1.5">
@@ -630,32 +838,6 @@ export function AuthForm({
           </div>
           {fieldErrors.password && <p className="mt-1 text-[11px] text-coral">{fieldErrors.password[0]}</p>}
         </div>
-
-        {!isSignup && twoFactor && (
-          <div>
-            <label className="label" htmlFor="totp">
-              Authenticator code
-            </label>
-            <div className="relative mt-1.5">
-              <KeyRound className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-mint-300" />
-              <input
-                id="totp"
-                className="input input-auth"
-                placeholder="6-digit code or backup code"
-                autoComplete="one-time-code"
-                autoCapitalize="characters"
-                spellCheck={false}
-                value={totp}
-                onChange={(event) => setTotp(event.target.value)}
-                required
-                autoFocus
-              />
-            </div>
-            <p className="mt-1 text-[10px] leading-relaxed text-slate-500">
-              Open your authenticator app for the 6-digit code, or enter one of your backup codes.
-            </p>
-          </div>
-        )}
 
         {isSignup && (
           <div className="grid gap-3 sm:grid-cols-2">
@@ -697,11 +879,11 @@ export function AuthForm({
           {loading ? (
             <>
               <ButtonDots />
-              <span>{isSignup ? 'Creating your account…' : 'Signing you in…'}</span>
+              <span>{isSignup ? 'Creating your account…' : 'Checking your details…'}</span>
             </>
           ) : (
             <>
-              {isSignup ? 'Create account' : 'Sign in'}
+              {isSignup ? 'Create account' : 'Continue'}
               <ArrowRight className="h-4 w-4" />
             </>
           )}
@@ -728,14 +910,14 @@ export function AuthForm({
         {isSignup ? (
           <>
             Already earning?{' '}
-            <Link href="/login" className="font-medium text-mint-300 hover:text-mint-200">
+            <Link href={loginHref} className="font-medium text-mint-300 hover:text-mint-200">
               Sign in
             </Link>
           </>
         ) : (
           <>
             New here?{' '}
-            <Link href="/signup" className="font-medium text-mint-300 hover:text-mint-200">
+            <Link href={signupHref} className="font-medium text-mint-300 hover:text-mint-200">
               Create a free account
             </Link>
           </>

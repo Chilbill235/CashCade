@@ -4,16 +4,24 @@ import { accountStatusFor, blockedResponse, wantsJson } from '@/lib/account-stat
 import { getAppSessionByToken, markAppStoreClick, recordAppEvent } from '@/lib/apps';
 import { requestBaseUrl } from '@/lib/app-tracking';
 
-export const dynamic = 'force-dynamic';
-
-/** Tracked App Store redirect. Logs the click, then leaves for the real listing. */
-export async function GET(req: Request, { params }: { params: Promise<{ token: string }> }) {
-  const { token } = await params;
+/** Shared tracked App Store redirect used by /go/app/<offer>/<token> and legacy /go/app/<token>. */
+export async function handleAppStoreRedirect(req: Request, token: string, offerSlug?: string) {
   const base = requestBaseUrl(req);
   const session = await getAppSessionByToken(token).catch(() => null);
 
   if (!session) {
     return NextResponse.redirect(`${base}/dashboard/apps?error=install_link`, { status: 302 });
+  }
+
+  if (offerSlug) {
+    const requested = decodeURIComponent(offerSlug).toLowerCase();
+    const actual = String(session.offer_id ?? '').toLowerCase();
+    if (requested !== actual) {
+      return NextResponse.redirect(
+        `${base}/go/app/${encodeURIComponent(actual)}/${encodeURIComponent(token)}`,
+        { status: 302 },
+      );
+    }
   }
 
   // The click is an earning action. A banned/frozen owner of this link gets the
@@ -39,8 +47,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ token: s
 
   // Record the click truthfully. Apple never tells a website that an app was
   // installed, so this is NOT an install — only a signed SDK report or a partner
-  // postback can unlock the payout. This used to write `install` here, which is
-  // what let anyone claim the offer without installing anything.
+  // postback can unlock the payout.
   await recordAppEvent({
     accountId: session.account_id,
     campaign: session.offer_id,

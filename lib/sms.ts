@@ -1,6 +1,7 @@
+import { randomUUID } from 'node:crypto';
 import { HttpError } from './api';
 
-export type SmsProvider = 'twilio' | 'vonage' | 'textbelt';
+export type SmsProvider = 'textbee' | 'twilio' | 'vonage' | 'textbelt';
 
 export type SmsConfigStatus = {
   provider: SmsProvider;
@@ -17,7 +18,11 @@ function env(name: string): string {
 
 export function activeSmsProvider(): SmsProvider {
   const requested = env('SMS_PROVIDER').toLowerCase();
-  if (requested === 'twilio' || requested === 'vonage' || requested === 'textbelt') return requested;
+  if (requested === 'textbee' || requested === 'twilio' || requested === 'vonage' || requested === 'textbelt') {
+    return requested;
+  }
+  // TextBee is the preferred free option: 50 SMS/day and 300/month on its free plan.
+  if (env('TEXTBEE_API_KEY')) return 'textbee';
   if (env('TWILIO_ACCOUNT_SID') && env('TWILIO_AUTH_TOKEN') && env('TWILIO_FROM')) return 'twilio';
   if (env('VONAGE_API_KEY') && env('VONAGE_API_SECRET') && env('VONAGE_FROM')) return 'vonage';
   return 'textbelt';
@@ -25,6 +30,21 @@ export function activeSmsProvider(): SmsProvider {
 
 export function smsConfigStatus(): SmsConfigStatus {
   const provider = activeSmsProvider();
+  if (provider === 'textbee') {
+    const key = env('TEXTBEE_API_KEY');
+    const device = env('TEXTBEE_DEVICE_ID');
+    const ready = Boolean(key);
+    return {
+      provider,
+      configured: ready,
+      mode: 'live',
+      limited: true,
+      from: device || 'default device',
+      note: ready
+        ? 'TextBee free plan: 50 SMS/day and 300/month from your own Android phone. Set TEXTBEE_DEVICE_ID to choose a phone.'
+        : 'Add TEXTBEE_API_KEY (and optionally TEXTBEE_DEVICE_ID) from textbee.dev to send real SMS codes.',
+    };
+  }
   if (provider === 'twilio') {
     const ready = Boolean(env('TWILIO_ACCOUNT_SID') && env('TWILIO_AUTH_TOKEN') && env('TWILIO_FROM'));
     return {
@@ -61,7 +81,7 @@ export function smsConfigStatus(): SmsConfigStatus {
     from: key,
     note: paidKey
       ? 'Textbelt paid key attached.'
-      : 'Free Textbelt test mode: 1 SMS per day per IP. Add TWILIO_* or VONAGE_* for reliable OTP delivery.',
+      : 'Free Textbelt test mode: 1 SMS per day per IP. Add TEXTBEE_API_KEY for 50 free SMS/day, or TWILIO_* for higher volume.',
   };
 }
 
@@ -78,6 +98,43 @@ export async function sendSms(to: string, message: string): Promise<{ provider: 
   const status = smsConfigStatus();
   if (!status.configured) {
     throw new HttpError(503, `SMS is not configured. ${status.note}`, 'sms_unconfigured');
+  }
+
+  if (status.provider === 'textbee') {
+    const base = (env('TEXTBEE_BASE_URL') || 'https://api.textbee.dev/api/v1').replace(/\/$/, '');
+    const deviceId = env('TEXTBEE_DEVICE_ID');
+    const response = await fetch(`${base}/gateway/send-sms`, {
+      method: 'POST',
+      headers: {
+        'x-api-key': env('TEXTBEE_API_KEY'),
+        'content-type': 'application/json',
+        accept: 'application/json',
+        'Idempotency-Key': randomUUID(),
+      },
+      body: JSON.stringify({
+        recipients: [phone],
+        message,
+        ...(deviceId ? { deviceId } : {}),
+      }),
+      signal: AbortSignal.timeout(15_000),
+    }).catch((error) => {
+      throw new HttpError(502, `Could not reach TextBee: ${error instanceof Error ? error.message : 'network error'}`, 'sms_network');
+    });
+    const payload = (await response.json().catch(() => ({}))) as {
+      success?: boolean;
+      message?: string;
+      error?: string;
+      data?: { success?: boolean; message?: string; error?: string; smsBatchId?: string };
+    };
+    const data = (payload.data ?? payload) as { success?: boolean; message?: string; error?: string; smsBatchId?: string };
+    if (!response.ok || data.success === false) {
+      throw new HttpError(
+        502,
+        `TextBee could not send the SMS: ${data.error ?? data.message ?? `status ${response.status}`}`,
+        'sms_failed',
+      );
+    }
+    return { provider: 'textbee', id: data.smsBatchId ?? null };
   }
 
   if (status.provider === 'twilio') {
@@ -141,7 +198,7 @@ export async function sendSms(to: string, message: string): Promise<{ provider: 
   if (!response.ok || !data.success) {
     throw new HttpError(
       502,
-      `SMS could not be sent: ${data.error ?? `status ${response.status}`}. Free Textbelt mode allows 1 text per day per IP; add Twilio or Vonage for reliable codes.`,
+      `SMS could not be sent: ${data.error ?? `status ${response.status}`}. Free Textbelt mode allows 1 text per day per IP; add TextBee (50 free/day) or Twilio for reliable codes.`,
       'sms_failed',
     );
   }

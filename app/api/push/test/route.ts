@@ -50,6 +50,10 @@ const SAMPLES: Record<string, PushPayload> = {
     url: '/dashboard/notifications',
     kind: 'digest',
     tag: 'test-digest',
+    actions: [
+      { action: 'open', title: 'Open updates' },
+      { action: 'mark_read', title: 'Got it' },
+    ],
   },
 };
 

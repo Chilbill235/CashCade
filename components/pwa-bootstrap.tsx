@@ -24,11 +24,28 @@ declare global {
 export function PwaBootstrap() {
   useEffect(() => {
     let swTimer: number | null = null;
+    function refreshWorker() {
+      if (!('serviceWorker' in navigator)) return;
+      // Always re-check /sw.js with the network so an old worker can never keep
+      // serving notifications without the latest action buttons.
+      navigator.serviceWorker
+        .getRegistration('/')
+        .then((registration) => registration?.update())
+        .catch(() => undefined);
+    }
     if ('serviceWorker' in navigator) {
       swTimer = window.setTimeout(() => {
-        navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => undefined);
+        navigator.serviceWorker
+          .register('/sw.js', { scope: '/', updateViaCache: 'none' })
+          .then((registration) => registration.update().catch(() => undefined))
+          .catch(() => undefined);
       }, 600);
     }
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') refreshWorker();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('online', refreshWorker);
 
     function onBeforeInstall(event: Event) {
       // Chrome shows its own mini-infobar unless prevented; keep the event so
@@ -47,6 +64,8 @@ export function PwaBootstrap() {
 
     return () => {
       if (swTimer !== null) window.clearTimeout(swTimer);
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('online', refreshWorker);
       window.removeEventListener('beforeinstallprompt', onBeforeInstall);
       window.removeEventListener('appinstalled', onInstalled);
     };

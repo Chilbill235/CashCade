@@ -48,11 +48,10 @@ export const VIDEO_LIBRARY: readonly VideoClip[] = [
  * daily video offer is not always the same 30 seconds for the same pay.
  */
 const LENGTH_WEIGHTS: Array<{ seconds: number; weight: number }> = [
-  { seconds: 20, weight: 2 },
-  { seconds: 30, weight: 3 },
-  { seconds: 45, weight: 3 },
-  { seconds: 60, weight: 2 },
-  { seconds: 90, weight: 1 },
+  { seconds: 90, weight: 3 },
+  { seconds: 120, weight: 3 },
+  { seconds: 150, weight: 2 },
+  { seconds: 180, weight: 2 },
 ];
 
 export function randomVideoSeconds(): number {
@@ -62,23 +61,23 @@ export function randomVideoSeconds(): number {
     roll -= item.weight;
     if (roll <= 0) return item.seconds;
   }
-  return 30;
+  return 120;
 }
 
 /**
- * Payout for a tracked watch. Three cents per second, so 20s pays $0.60 and
- * 90s pays $2.40. Deterministic from the *server-stored* required length, so a
- * client cannot inflate it by editing a request.
+ * Payout for a tracked watch. Three cents per second, so 90s pays $2.70,
+ * 120s pays $3.60 and 180s pays $5.40. Deterministic from the *server-stored*
+ * required length, so a client cannot inflate it by editing a request.
  */
 export function videoRewardCents(requiredSeconds: number): number {
-  const seconds = Math.max(10, Math.min(300, Math.round(Number(requiredSeconds) || 30)));
-  return Math.max(30, Math.min(300, seconds * 3));
+  const seconds = Math.max(10, Math.min(300, Math.round(Number(requiredSeconds) || 120)));
+  return Math.max(60, Math.min(900, seconds * 3));
 }
 
-/** Server-selected length: quiz offers use their fixed film length, random clips keep the 20–90s ladder. */
+/** Server-selected length: quiz offers use their fixed film length, random clips keep the 90–180s ladder. */
 export function requiredSecondsForOffer(offer: Offer): number {
   if (offer.videoQuiz?.length) return Math.max(10, offer.videoSeconds ?? 30);
-  return Math.max(10, offer.videoSeconds ?? 30, randomVideoSeconds());
+  return Math.max(10, offer.videoSeconds ?? 90, randomVideoSeconds());
 }
 
 export type StoredQuizAnswer = {
@@ -107,12 +106,12 @@ export function videoPayoutCents(
 }
 
 export function videoMaxPayoutCents(offer: Offer): number {
-  const required = offer.videoQuiz?.length ? Math.max(10, offer.videoSeconds ?? 30) : Math.max(10, offer.videoSeconds ?? 30, 90);
+  const required = offer.videoQuiz?.length ? Math.max(10, offer.videoSeconds ?? 30) : Math.max(10, offer.videoSeconds ?? 90, 180);
   return Math.round(videoRewardCents(required) * (offer.videoQuiz?.length ? 1.5 : 1));
 }
 
 export function videoMinPayoutCents(offer: Offer): number {
-  const required = offer.videoQuiz?.length ? Math.max(10, offer.videoSeconds ?? 30) : Math.max(10, offer.videoSeconds ?? 30, 20);
+  const required = offer.videoQuiz?.length ? Math.max(10, offer.videoSeconds ?? 30) : Math.max(10, offer.videoSeconds ?? 90, 90);
   return videoRewardCents(required);
 }
 
@@ -137,6 +136,34 @@ export function ensureVideoSchema(): Promise<void> {
     });
   }
   return schemaReady;
+}
+
+export type VideoWatchKind = 'movie' | 'video';
+
+/** Named films with mid-roll questions use /watch/movie; random clips use /watch/video. */
+export function videoWatchKind(offer: Pick<Offer, 'videoQuiz'> | null | undefined): VideoWatchKind {
+  return offer?.videoQuiz?.length ? 'movie' : 'video';
+}
+
+export function videoWatchSlug(offerSlug: string | null | undefined): string {
+  const slug = String(offerSlug ?? '')
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9-]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 60);
+  return slug || 'video';
+}
+
+/** Readable canonical path: /watch/movie/<offer>/<token> or /watch/video/<offer>/<token>. */
+export function videoWatchPath(
+  offer: Pick<Offer, 'slug' | 'videoQuiz'> | null | undefined,
+  offerId: string | null | undefined,
+  token: string,
+): string {
+  const kind = videoWatchKind(offer);
+  const slug = videoWatchSlug(offer?.slug ?? offerId ?? 'video');
+  return `/watch/${kind}/${slug}/${encodeURIComponent(token)}`;
 }
 
 export async function createVideoSession(input: {
@@ -177,10 +204,12 @@ export async function createVideoSession(input: {
       input.userAgent?.slice(0, 400) ?? null,
     ],
   );
+  const path = videoWatchPath(input.offer, input.offer.slug, token);
+  const trackingQuery = `utm_source=cashcade&utm_medium=video_watch&utm_campaign=${encodeURIComponent(input.offer.slug)}`;
   return {
     sessionId: rows[0].id,
     token,
-    watchUrl: `${appBaseUrl()}/watch/${token}`,
+    watchUrl: `${appBaseUrl()}${path}?${trackingQuery}`,
     requiredSeconds,
     payoutCents: videoMaxPayoutCents(input.offer),
     video: { id: video.id, title: video.title, channel: video.channel },
@@ -292,8 +321,8 @@ export async function recordVideoHeartbeat(
   const forward = currentPosition - previousPosition;
 
   // A natural replay from the end of a short clip is not a seek. Reset the
-  // player position anchor and keep the earned watch seconds so a 60/90s watch
-  // target on a 30s clip is actually finishable.
+  // player position anchor and keep the earned watch seconds so a longer
+  // 90–180s target on a shorter clip is actually finishable.
   if (options.replay && currentPosition < 5 && forward < -1.5) {
     const replayRows = await query<any>(
       `update video_sessions
@@ -334,12 +363,12 @@ export async function recordVideoHeartbeat(
 
   let watched = Number(row.watched_seconds ?? 0);
   if (playing && forward > 0 && forward <= expectedMax) {
-    // Count at most real elapsed time per heartbeat; never credit a jump.
-    // Round instead of flooring: a 1s beat that lands at 0.98s of player
-    // movement must still credit that second, otherwise the total seems to
-    // stall and jump behind the player. Tiny early beats (<0.5s) credit 0, so
-    // rapid spam still cannot inflate the count.
-    const credit = Math.min(forward, wallDelta + 0.75, 10);
+    // Credit real elapsed time, not the player's jump distance. This keeps a
+    // normal 1s heartbeat exact while 2x playback, scripted position jumps or
+    // back-to-back requests can never earn faster than the server wall clock.
+    // Rounding keeps a 0.95s beat from being lost, while tiny (<0.5s) beats
+    // still credit zero.
+    const credit = Math.min(wallDelta, forward + 0.35, 10);
     if (credit >= 0.5) watched += Math.round(credit);
   }
   watched = Math.min(watched, wallElapsed);

@@ -54,7 +54,7 @@ export default function RewardsPage() {
   }, [tick]);
 
   const level = snapshot.level;
-  const referralUrl = origin ? `${origin}/signup?ref=${snapshot.account.referralCode}` : '';
+  const referralUrl = origin ? `${origin}/join/${snapshot.account.referralCode}` : '';
 
   return (
     <div className="space-y-6">

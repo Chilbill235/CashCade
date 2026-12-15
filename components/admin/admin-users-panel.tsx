@@ -485,7 +485,10 @@ export function AdminUsersPanel({
                         </span>
                       )}
                       {user.devices > 0 && (
-                        <span className="inline-flex items-center gap-1 break-all font-mono" title={user.fingerprint ?? undefined}>
+                        <span
+                          className="inline-flex items-center gap-1 break-all font-mono"
+                          title={`Device id: ${user.deviceId ?? 'unknown'}${user.fingerprint ? `\nFingerprint: ${user.fingerprint}` : ''}`}
+                        >
                           <Laptop className="h-3 w-3 shrink-0" /> {user.deviceId?.slice(0, 8) ?? 'unknown'}
                           {user.fingerprint ? ` · fp ${user.fingerprint.slice(0, 10)}` : ''}
                         </span>

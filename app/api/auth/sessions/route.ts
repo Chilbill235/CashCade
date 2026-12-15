@@ -15,23 +15,49 @@ export async function GET() {
     const token = store.get(SESSION_COOKIE)?.value;
     const currentHash = token ? sha256(token) : '';
     const rows = await query<any>(
-      `select id, device_label, ip, user_agent, created_at, last_seen_at, expires_at, token_hash
-         from sessions
-        where account_id = $1 and revoked_at is null and expires_at > now()
-        order by last_seen_at desc
+      `select s.id, s.device_label, s.ip, s.user_agent, s.device_id, s.fingerprint, s.created_at,
+              s.last_seen_at, s.expires_at, s.token_hash,
+              dp.platform, dp.timezone, dp.language, dp.screen, dp.touch, dp.memory,
+              dp.country, dp.vpn, dp.fingerprint as profile_fingerprint
+         from sessions s
+         left join lateral (
+           select * from device_profiles d
+            where d.account_id = s.account_id and d.device_id = s.device_id
+            order by d.last_seen_at desc limit 1
+         ) dp on true
+        where s.account_id = $1 and s.revoked_at is null and s.expires_at > now()
+        order by s.last_seen_at desc
         limit 25`,
       [account.id],
     );
     return ok({
-      sessions: rows.map((row) => ({
-        id: row.id,
-        current: row.token_hash === currentHash,
-        label: row.device_label ?? 'Unknown device',
-        ip: row.ip ?? 'unknown',
-        createdAt: new Date(row.created_at).toISOString(),
-        lastSeenAt: new Date(row.last_seen_at).toISOString(),
-        expiresAt: new Date(row.expires_at).toISOString(),
-      })),
+      sessions: rows.map((row) => {
+        const fallbackLabel = row.user_agent
+          ? String(row.user_agent).slice(0, 60)
+          : row.device_id
+            ? `Device ${String(row.device_id).slice(0, 8)}`
+            : 'Device details not recorded';
+        return {
+          id: row.id,
+          current: row.token_hash === currentHash,
+          label: row.device_label ?? fallbackLabel,
+          ip: row.ip ?? 'unknown',
+          deviceId: row.device_id ?? null,
+          fingerprint: row.profile_fingerprint ?? row.fingerprint ?? null,
+          platform: row.platform ?? null,
+          timezone: row.timezone ?? null,
+          language: row.language ?? null,
+          screen: row.screen ?? null,
+          touch: row.touch ?? null,
+          memory: row.memory ?? null,
+          country: row.country ?? null,
+          vpn: Boolean(row.vpn),
+          userAgent: row.user_agent ?? null,
+          createdAt: new Date(row.created_at).toISOString(),
+          lastSeenAt: new Date(row.last_seen_at).toISOString(),
+          expiresAt: new Date(row.expires_at).toISOString(),
+        };
+      }),
     });
   });
 }

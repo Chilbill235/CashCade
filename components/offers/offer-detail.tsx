@@ -237,16 +237,16 @@ export function OfferDetail({ slug }: { slug: string }) {
   }
 
   const alreadyCompleted = progress?.status === 'completed' && !offer.repeatable;
-  // A video session assigns 20–90 seconds at 3¢/second, so a single number in
+  // A video session assigns 90–180 seconds at 3¢/second, so a single number in
   // the header would be wrong for almost every watch.
   const quizCount = offer.videoQuiz?.length ?? 0;
-  const videoBaseCents = Math.max(30, Math.min(300, Math.round((offer.videoSeconds ?? 30) * 3)));
-  const videoMaxCents = quizCount ? Math.round(videoBaseCents * 1.5) : 270;
+  const videoBaseCents = Math.max(30, Math.min(900, Math.round((offer.videoSeconds ?? 90) * 3)));
+  const videoMaxCents = quizCount ? Math.round(videoBaseCents * 1.5) : 540;
   const payoutLabel =
     offer.kind === 'video'
       ? quizCount
         ? `up to ${formatCents(videoMaxCents)}`
-        : `${formatCents(60)}–${formatCents(270)}`
+        : `${formatCents(270)}–${formatCents(540)}`
       : formatCents(offer.payoutCents);
 
   return (

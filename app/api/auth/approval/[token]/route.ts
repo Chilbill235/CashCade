@@ -1,7 +1,8 @@
 import { handler, ok, clientIp, userAgent, HttpError } from '@/lib/api';
-import { createSession, logAudit, setSessionCookie } from '@/lib/auth';
+import { createSession, logAudit, requestAuditContext, setSessionCookie } from '@/lib/auth';
 import { cancelLoginApproval, claimLoginApproval, getApprovalByToken } from '@/lib/approvals';
-import { query } from '@/lib/db';
+import { one, query } from '@/lib/db';
+import { sha256 } from '@/lib/crypto';
 import { assertDeviceAllowed, recordDevice } from '@/lib/device';
 import { rateLimit } from '@/lib/rate-limit';
 import { getWalletSnapshot } from '@/lib/wallet';
@@ -44,6 +45,19 @@ export async function GET(req: Request, { params }: { params: Promise<{ token: s
       return ok({ status: 'pending', expiresAt: approval.expiresAt });
     }
 
+    // If 2FA was enabled after this approval was requested, do not let the
+    // old approval bypass the authenticator. The user must sign in again and
+    // enter a 2FA code on the dedicated screen.
+    const totpState = await one<{ totp_enabled: boolean }>(
+      `select coalesce((to_jsonb(a)->>'totp_enabled')::boolean, false) as totp_enabled
+         from login_approvals la join accounts a on a.id = la.account_id
+        where la.token_hash = $1 limit 1`,
+      [sha256(token)],
+    ).catch(() => null);
+    if (totpState?.totp_enabled) {
+      throw new HttpError(409, 'This account uses 2FA. Sign in again and enter your authenticator code.', 'totp_required');
+    }
+
     const claimed = await claimLoginApproval(token);
     if (!claimed) {
       // Another poll from this device already used the token. Sending it again
@@ -74,8 +88,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ token: s
       claimed.accountId,
     ]).catch(() => undefined);
     await logAudit(claimed.accountId, 'login', {
-      ip,
-      userAgent: ua,
+      ...requestAuditContext(ip, ua, claimed.device),
       approvedOnDevice: true,
       approvalId: claimed.id,
     });

@@ -1,6 +1,6 @@
 import { handler, ok, readJson, assertSameOrigin, clientIp, userAgent } from '@/lib/api';
 import { signupSchema } from '@/lib/validation';
-import { createAccount, createSession, setSessionCookie, logAudit } from '@/lib/auth';
+import { createAccount, createSession, requestAuditContext, setSessionCookie, logAudit } from '@/lib/auth';
 import { notify } from '@/lib/notify';
 import { rateLimit } from '@/lib/rate-limit';
 import { assertIpAllowed } from '@/lib/moderation';
@@ -37,7 +37,7 @@ export async function POST(req: Request) {
       strict: true,
       sessionId: session.sessionId,
     });
-    await logAudit(accountId, 'signup', { ip, userAgent: ua });
+    await logAudit(accountId, 'signup', requestAuditContext(ip, ua, body.device));
     await raiseOwnerAlert({
       kind: 'signup',
       severity: 'info',

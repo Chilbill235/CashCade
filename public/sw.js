@@ -6,7 +6,7 @@
  * off in settings. Every notification this worker shows is now one of our own
  * pushes, and the app's rewarded break is in-app only.
  */
-const VERSION = 'cashcade-v16';
+const VERSION = 'cashcade-v17';
 const SHELL = ['/offline', '/icon.svg', '/manifest.webmanifest'];
 
 self.addEventListener('install', (event) => {
@@ -56,9 +56,9 @@ function absoluteUrl(value) {
  * A sign-in approval always gets Approve/Deny even if the payload forgot them,
  * and a malformed entry never strips the buttons off the whole notification.
  */
-function notificationActions(raw, approvalId) {
+function notificationActions(raw, approvalId, notificationId, kind) {
   const actions = [];
-  const add = (action, title) => {
+  const add = (action, title, icon, first) => {
     const id = String(action || '')
       .replace(/[^a-z_]/gi, '')
       .slice(0, 24);
@@ -66,17 +66,39 @@ function notificationActions(raw, approvalId) {
       .trim()
       .slice(0, 40);
     if (!id || !label || actions.some((item) => item.action === id)) return;
-    actions.push({ action: id, title: label });
+    const entry = { action: id, title: label };
+    const safeIcon = absoluteUrl(icon);
+    if (safeIcon) entry.icon = safeIcon;
+    if (first) actions.unshift(entry);
+    else actions.push(entry);
   };
+  const openTitle =
+    kind === 'cashout'
+      ? 'Track payout'
+      : kind === 'login' || kind === 'security'
+        ? 'Review'
+        : kind === 'offer'
+          ? 'View credit'
+          : kind === 'bonus'
+            ? 'View bonus'
+            : kind === 'marketing'
+              ? 'Open offer'
+              : 'Open';
 
   if (approvalId) {
     add('approve', 'Approve');
     add('deny', 'Deny');
   }
   if (Array.isArray(raw)) {
-    for (const item of raw) add(item && item.action, item && item.title);
+    for (const item of raw) add(item && item.action, item && item.title, item && item.icon);
   }
-  if (!actions.length) add('open', 'Open');
+  if (!approvalId && !actions.some((item) => item.action === 'open')) {
+    add('open', openTitle, null, true);
+  }
+  if (!approvalId && actions.length < 2) {
+    if (notificationId) add('mark_read', kind === 'login' ? 'That was me' : 'Got it');
+    else add('dismiss', 'Dismiss');
+  }
   return actions.slice(0, 2);
 }
 
@@ -172,7 +194,7 @@ self.addEventListener('push', (event) => {
       payload.kind === 'security',
   );
 
-  const actions = notificationActions(payload.actions, payload.approvalId);
+  const actions = notificationActions(payload.actions, payload.approvalId, payload.notificationId, payload.kind);
   const options = {
     body: bodyText,
     icon,

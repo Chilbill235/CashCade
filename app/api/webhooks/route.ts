@@ -1,8 +1,9 @@
 import { handler, ok, HttpError } from '@/lib/api';
 import { hmac, safeEqual } from '@/lib/crypto';
 import { accountSelect, logAudit, mapAccount } from '@/lib/auth';
-import { one } from '@/lib/db';
-import { runAdminAction } from '@/lib/admin';
+import { one, query } from '@/lib/db';
+import { runAdminAction, type AdminActionInput } from '@/lib/admin';
+import { recordOfferEvent } from '@/lib/moderation';
 import { assertAccountIdActive } from '@/lib/account-status';
 import { awardPostback } from '@/lib/offers/service';
 import { findOffer } from '@/lib/offers/catalog';
@@ -243,6 +244,43 @@ export async function POST(req: Request) {
       return ok({ ok: true, event: eventName, result });
     }
 
+    if (eventName === 'ip.ban' || eventName === 'ip.unban' || eventName === 'device.ban' || eventName === 'device.unban') {
+      const actor = await ownerActor();
+      const reason = String(field(data, 'reason', 'note', 'message') ?? `Webhook ${eventName}`).slice(0, 300);
+      const hoursRaw = field(data, 'hours', 'durationHours', 'duration_hours');
+      const hours = hoursRaw !== undefined ? Math.max(0, Math.trunc(Number(hoursRaw) || 0)) : 0;
+      if (eventName === 'ip.ban' || eventName === 'ip.unban') {
+        const ip = String(field(data, 'ip', 'address', 'network') ?? '').trim();
+        if (!ip) throw new HttpError(400, 'ip is required for IP ban events.', 'missing_params');
+        const result = await runAdminAction(actor, {
+          action: eventName === 'ip.ban' ? 'ban_ip' : 'unban_ip',
+          ip,
+          reason,
+          hours,
+        } as AdminActionInput);
+        await logAudit(null, 'webhook_ip_action', { event: eventName, ip, reason, hours, result });
+        return ok({ ok: true, event: eventName, result });
+      }
+      const deviceId = String(field(data, 'deviceId', 'device_id', 'device', 'id') ?? '').trim();
+      if (!deviceId) throw new HttpError(400, 'deviceId is required for device ban events.', 'missing_params');
+      const fingerprint = field(data, 'fingerprint');
+      const result = await runAdminAction(actor, {
+        action: eventName === 'device.ban' ? 'ban_device' : 'unban_device',
+        deviceId,
+        fingerprint: typeof fingerprint === 'string' ? fingerprint : undefined,
+        reason,
+        hours,
+      } as AdminActionInput);
+      await logAudit(null, 'webhook_device_action', {
+        event: eventName,
+        deviceId: (result as { deviceId?: string }).deviceId ?? deviceId,
+        reason,
+        hours,
+        result,
+      });
+      return ok({ ok: true, event: eventName, result });
+    }
+
     if (eventName === 'account.credit' || eventName === 'balance.credit') {
       const accountRef = field(data, 'account', 'accountId', 'account_id', 'user', 'userId');
       const amountRaw = field(data, 'amountCents', 'amount_cents', 'amount');
@@ -264,18 +302,95 @@ export async function POST(req: Request) {
       return ok({ ok: true, event: eventName, result });
     }
 
-    if (eventName === 'tracking.event' || eventName === 'tracking' || eventName === 'event.tracked') {
+    if (eventName === 'tracking.event' || eventName === 'tracking' || eventName === 'event.tracked' || eventName === 'link.click') {
       const accountRef = field(data, 'account', 'accountId', 'account_id', 'user', 'userId');
       const target = accountRef ? await resolveAccount(String(accountRef)) : null;
+      const trackingName = String(
+        field(data, 'name', 'trackingEvent', 'tracking_event', 'kind') ??
+          (eventName === 'link.click' ? 'link.click' : 'unknown'),
+      )
+        .trim()
+        .toLowerCase();
+      const offerSlug = String(field(data, 'offer', 'offerSlug', 'offer_slug', 'campaign') ?? '').trim();
+      const linkCode = String(
+        field(data, 'code', 'linkCode', 'link_code', 'trackingCode') ?? offerSlug ?? 'webhook',
+      )
+        .trim()
+        .slice(0, 80) || 'webhook';
+      const eventIp = String(field(data, 'ip', 'address') ?? 'webhook').slice(0, 64);
+      const eventUa = String(field(data, 'userAgent', 'user_agent') ?? 'webhook').slice(0, 400);
+      const referrerRaw = field(data, 'referrer', 'referer');
+      const referrer = referrerRaw ? String(referrerRaw).slice(0, 500) : null;
+      let recorded: 'link_click' | 'offer_event' | 'audit' = 'audit';
+      let clickId: string | null = null;
+      let offerEvent: string | null = null;
+
+      // A click/visit event from a partner or landing page becomes a real
+      // link_clicks row, so it shows up in the same click analytics as /l/<code>.
+      const isLinkClick =
+        eventName === 'link.click' ||
+        /^(link[._-]?(click|open|visit)|click|visit|lead|page[._-]?view)$/.test(trackingName) ||
+        Boolean(field(data, 'targetUrl', 'target_url', 'url'));
+      if (isLinkClick) {
+        const rows = await query<{ id: number }>(
+          `insert into link_clicks (code, account_id, ip, user_agent, referrer)
+           values ($1, $2, $3, $4, $5) returning id::float8 as id`,
+          [linkCode, target?.id ?? null, eventIp, eventUa, referrer],
+        );
+        clickId = String(rows[0]?.id ?? '');
+        recorded = 'link_click';
+      }
+
+      // Offer lifecycle events become offer_events rows (shared-network and
+      // fraud reporting read this table) instead of being audit-only.
+      const offerKind = (
+        /^(offer[._-]?)?(start|started)$/.test(trackingName)
+          ? 'start'
+          : /^(offer[._-]?)?(complete|completed|completion)$/.test(trackingName)
+            ? 'complete'
+            : /reject|denied/.test(trackingName)
+              ? 'rejected'
+              : /postback/.test(trackingName)
+                ? 'postback'
+                : /fraud/.test(trackingName)
+                  ? 'fraud_flag'
+                  : null
+      ) as 'start' | 'complete' | 'rejected' | 'postback' | 'fraud_flag' | null;
+      const offer = offerSlug ? findOffer(offerSlug) : null;
+      if (offerKind && offer && target) {
+        await recordOfferEvent({
+          accountId: target.id,
+          offerId: offer.slug,
+          kind: offerKind,
+          ip: eventIp,
+          userAgent: eventUa,
+          meta: { source: 'webhook', ...(data.meta && typeof data.meta === 'object' ? data.meta : {}) },
+        });
+        offerEvent = offerKind;
+        if (recorded === 'audit') recorded = 'offer_event';
+      }
+
       const payload = {
-        event: field(data, 'name', 'trackingEvent', 'kind') ?? 'unknown',
-        offer: field(data, 'offer', 'offerSlug', 'campaign') ?? null,
+        event: trackingName,
+        offer: offerSlug || null,
+        code: linkCode,
         source: field(data, 'source') ?? 'webhook',
+        recorded,
+        clickId,
+        offerEvent,
         meta: data.meta && typeof data.meta === 'object' ? data.meta : undefined,
       };
       await logAudit(target?.id ?? null, 'webhook_tracking', payload as Record<string, unknown>);
       if (target) await publish(target.id, 'tracking_event', payload);
-      return ok({ ok: true, event: eventName, tracked: true, accountId: target?.id ?? null });
+      return ok({
+        ok: true,
+        event: eventName,
+        tracked: true,
+        recorded,
+        clickId,
+        offerEvent,
+        accountId: target?.id ?? null,
+      });
     }
 
     throw new HttpError(400, `Unsupported webhook event: ${eventName || '(missing)'}.`, 'unsupported_event');
@@ -299,7 +414,12 @@ export async function GET() {
         'account.unfreeze',
         'account.unban',
         'account.credit',
+        'ip.ban',
+        'ip.unban',
+        'device.ban',
+        'device.unban',
         'tracking.event',
+        'link.click',
       ],
     });
   });

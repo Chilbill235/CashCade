@@ -112,7 +112,7 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
         </div>
 
         <div className="relative flex flex-1 items-center justify-center px-4 pb-8 pt-2 sm:px-8 sm:pb-12">
-          <div className="w-full max-w-[26rem] animate-fade-up">{children}</div>
+          <div className="w-full max-w-[26rem]">{children}</div>
         </div>
 
         <div className="relative px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:px-8">

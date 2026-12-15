@@ -28,8 +28,8 @@ export async function GET() {
         const maxPayoutCents = variablePayout ? videoMaxPayoutCents(offer) : offer.payoutCents;
         const watchLabel = variablePayout
           ? offer.videoQuiz?.length
-            ? `${offer.videoSeconds ?? 30}s film · ${offer.videoQuiz.length} questions`
-            : '20–90s watch'
+            ? `${offer.videoSeconds ?? 60}s film · ${offer.videoQuiz.length} questions`
+            : '90–180s watch'
           : undefined;
         return {
           slug: offer.slug,

@@ -185,7 +185,8 @@ export default function PartnersPage() {
                 ['GET /api/track/open', '1×1 open pixel', 'blue'],
                 ['POST /api/sdk/app', 'HMAC-signed SDK events', 'plum'],
                 ['POST /api/postback/app', 'App Store install postback', 'violet'],
-                ['GET /r/:code', 'Tracked click → /download', 'gold'],
+                ['GET /l/:code', 'Tracked click → /download (legacy /r/:code works)', 'gold'],
+                ['GET /join/:code', 'Tracked referral invite → /signup', 'gold'],
                 ['POST /api/webhooks', 'Signed partner and moderation webhooks', 'violet'],
                 ['POST /api/nowpayments/ipn', 'Payout status callbacks', 'violet'],
               ].map(([endpoint, description, tone]) => (

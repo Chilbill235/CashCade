@@ -7,9 +7,11 @@ import {
   deviceLabel,
   logAudit,
   releaseExpiredRestriction,
+  requestAuditContext,
   setSessionCookie,
   type Account,
 } from '@/lib/auth';
+import { queueSecurityEmail } from '@/lib/account-emails';
 import { clientIp, userAgent, HttpError } from '@/lib/api';
 import { notify } from '@/lib/notify';
 import { createLoginApproval, loginApprovalContext, notifyApprovalRequest } from '@/lib/approvals';
@@ -22,7 +24,7 @@ import {
   googleConfigured,
 } from '@/lib/google';
 import { assertIpAllowed } from '@/lib/moderation';
-import { assertDeviceAllowed, assertNetworkAllowed, recordDevice } from '@/lib/device';
+import { assertDeviceAllowed, assertNetworkAllowed, recordDevice, type DeviceInput } from '@/lib/device';
 
 export const dynamic = 'force-dynamic';
 
@@ -43,13 +45,21 @@ export async function GET(req: NextRequest) {
   store.delete(GOOGLE_NEXT_COOKIE);
   store.delete(GOOGLE_DEVICE_COOKIE);
 
-  let device: { id?: string; fingerprint?: string } | null = null;
+  let device: DeviceInput | null = null;
   try {
-    const parsed = deviceCookie ? (JSON.parse(deviceCookie) as { id?: unknown; fingerprint?: unknown }) : null;
+    const parsed = deviceCookie
+      ? (JSON.parse(deviceCookie) as Record<string, unknown>)
+      : null;
     if (parsed && typeof parsed.id === 'string' && parsed.id) {
       device = {
         id: parsed.id,
         fingerprint: typeof parsed.fingerprint === 'string' ? parsed.fingerprint : undefined,
+        platform: typeof parsed.platform === 'string' ? parsed.platform.slice(0, 80) : undefined,
+        timezone: typeof parsed.timezone === 'string' ? parsed.timezone.slice(0, 80) : undefined,
+        language: typeof parsed.language === 'string' ? parsed.language.slice(0, 40) : undefined,
+        screen: typeof parsed.screen === 'string' ? parsed.screen.slice(0, 40) : undefined,
+        touch: parsed.touch === true,
+        memory: typeof parsed.memory === 'number' && Number.isFinite(parsed.memory) ? parsed.memory : undefined,
       };
     }
   } catch {
@@ -86,8 +96,11 @@ export async function GET(req: NextRequest) {
       status_reason: string | null;
       status_until: string | null;
       role: Account['role'];
+      totp_enabled: boolean | null;
     }>(
-      `select id, status, status_reason, status_until, role from accounts
+      `select id, status, status_reason, status_until, role,
+              coalesce((to_jsonb(accounts)->>'totp_enabled')::boolean, false) as totp_enabled
+         from accounts
         where google_id = $1 or lower(email) = lower($2)
         order by (google_id is not null) desc
         limit 1`,
@@ -106,6 +119,12 @@ export async function GET(req: NextRequest) {
         if (existing.status_reason) suspended.searchParams.set('reason', existing.status_reason);
         if (existing.status_until) suspended.searchParams.set('until', new Date(existing.status_until).toISOString());
         return NextResponse.redirect(suspended);
+      }
+      // Strict 2FA: Google OAuth must never bypass an enabled authenticator.
+      // Send the user to the password + 2FA code flow instead of creating a session.
+      if (existing.totp_enabled) {
+        await logAudit(existing.id, 'login_google_blocked_2fa', requestAuditContext(ip, ua, device));
+        return failRedirect(req, 'google_2fa_required');
       }
     }
 
@@ -166,8 +185,7 @@ export async function GET(req: NextRequest) {
 
           if (approval) {
             await logAudit(existing.id, 'login_approval_requested', {
-              ip,
-              userAgent: ua,
+              ...requestAuditContext(ip, ua, device),
               approvalId: approval.id,
               google: true,
             });
@@ -199,7 +217,11 @@ export async function GET(req: NextRequest) {
     await recordDevice(accountId, device, { ip, userAgent: ua, sessionId: session.sessionId }).catch(() => undefined);
     await setSessionCookie(session.token, session.expiresAt);
     await query(`update accounts set last_login_at = now(), updated_at = now() where id = $1`, [accountId]);
-    await logAudit(accountId, isNew ? 'signup_google' : 'login_google', { ip, userAgent: ua, google: true });
+    await logAudit(accountId, isNew ? 'signup_google' : 'login_google', {
+      ...requestAuditContext(ip, ua, device),
+      google: true,
+      newDevice: !known,
+    });
 
     if (!isNew) {
       await notify({
@@ -215,6 +237,22 @@ export async function GET(req: NextRequest) {
         // The browser that just signed in does not need to be told it did.
         excludeDeviceId: device?.id ?? null,
       });
+      if (!known) {
+        void queueSecurityEmail({
+          accountId,
+          title: 'New device signed in to Cashcade with Google',
+          message: 'A new device signed in to your account with Google. If this was not you, sign out all sessions and review your security settings.',
+          path: '/dashboard/security',
+          details: [
+            { label: 'Device', value: deviceLabel(ua) },
+            { label: 'Device UUID', value: device?.id ?? 'not provided' },
+            { label: 'Platform', value: device?.platform ?? 'unknown' },
+            { label: 'Timezone', value: device?.timezone ?? 'unknown' },
+            { label: 'IP address', value: ip },
+            { label: 'Time', value: new Date().toUTCString() },
+          ],
+        }).catch(() => undefined);
+      }
     }
 
     return NextResponse.redirect(new URL(nextPath, req.url));

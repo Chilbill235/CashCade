@@ -129,7 +129,7 @@ export async function getDeveloperLinks(
     const clicks = clicksByCampaign.get(campaign.campaign);
     return {
       ...campaign,
-      url: `${cleanBase}/r/${campaign.campaign}?u=${encodeURIComponent(account.referral_code)}`,
+      url: `${cleanBase}/l/${campaign.campaign}?u=${encodeURIComponent(account.referral_code)}&utm_source=dashboard&utm_medium=partner&utm_campaign=${encodeURIComponent(campaign.campaign)}`,
       openPixel: `${cleanBase}/api/track/open?token=${token}`,
       eventsUrl: `${cleanBase}/api/track/app`,
       token,

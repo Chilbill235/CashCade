@@ -401,8 +401,8 @@ export function VideoOfferPanel({ offer }: { offer: PublicOffer }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const quiz = offer.videoQuiz ?? [];
-  const baseCents = Math.max(30, Math.min(300, Math.round((offer.videoSeconds ?? 30) * 3)));
-  const maxCents = quiz.length ? Math.round(baseCents * 1.5) : 270;
+  const baseCents = Math.max(30, Math.min(900, Math.round((offer.videoSeconds ?? 90) * 3)));
+  const maxCents = quiz.length ? Math.round(baseCents * 1.5) : 540;
 
   async function start() {
     setBusy(true);
@@ -433,14 +433,14 @@ export function VideoOfferPanel({ offer }: { offer: PublicOffer }) {
           </span>
           <div className="min-w-0 flex-1">
             <p className="text-xs font-semibold text-white">
-              {quiz.length ? `Video + ${quiz.length} mid-roll questions` : 'Random video · 20–90s'}
+              {quiz.length ? `Video + ${quiz.length} mid-roll questions` : 'Random video · 90–180s'}
             </p>
             <p className="text-[10px] leading-snug text-slate-500">
-              {quiz.length ? `${offer.videoSeconds ?? 30}s tracked film · live timer` : 'Tracked on Cashcade’s own watch page'}
+              {quiz.length ? `${offer.videoSeconds ?? 60}s tracked film · live timer` : 'Tracked on Cashcade’s own watch page'}
             </p>
           </div>
           <span className="num shrink-0 text-right text-xs font-semibold leading-tight text-mint-300 sm:text-sm">
-            {quiz.length ? `up to ${formatCents(maxCents)}` : `${formatCents(60)}–${formatCents(270)}`}
+            {quiz.length ? `up to ${formatCents(maxCents)}` : `${formatCents(270)}–${formatCents(540)}`}
           </span>
         </div>
       </div>
@@ -448,11 +448,11 @@ export function VideoOfferPanel({ offer }: { offer: PublicOffer }) {
       <ul className="mt-4 space-y-2 text-[11px] leading-relaxed text-slate-400">
         {[
           quiz.length
-            ? `We open a ${offer.videoSeconds ?? 30}-second film on Cashcade’s own tracked player.`
-            : 'We assign a random embeddable YouTube video and open /watch/<token>.',
+            ? `We open a ${offer.videoSeconds ?? 60}-second film on Cashcade’s own tracked player.`
+            : `We assign a random embeddable YouTube video and open /watch/video/${offer.slug}/<token>.`,
           quiz.length
             ? `${quiz.length} question${quiz.length === 1 ? '' : 's'} appear mid-video and pause playback until you answer.`
-            : 'Each session asks for 20, 30, 45, 60 or 90 seconds — 3¢ per second, so longer clips pay more.',
+            : 'Each session asks for 90, 120, 150 or 180 seconds — 3¢ per second, so longer clips pay more.',
           quiz.length
             ? `Base watch credit is ${formatCents(baseCents)}; correct answers add up to a 50% bonus (max ${formatCents(maxCents)}).`
             : 'The player reports position; the server counts only forward, visible playback.',

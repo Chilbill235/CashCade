@@ -16,6 +16,7 @@ import { notify } from './notify';
 import { publish } from './realtime';
 import { formatCents, shortId } from './format';
 import type { WithdrawalDetailView, WithdrawalEventView, WithdrawalView } from './view-types';
+import { queueWithdrawalEmail } from './account-emails';
 import { receiptToken } from './receipt';
 import { raiseOwnerAlert } from './alerts';
 
@@ -328,6 +329,17 @@ export async function requestWithdrawal(input: {
         { action: 'mark_read', title: 'Got it' },
       ],
     });
+    void queueWithdrawalEmail({
+      accountId: input.account.id,
+      title: payout.requiresVerification ? 'Withdrawal created · verification pending' : 'Withdrawal submitted',
+      message: payout.requiresVerification
+        ? `${formatCents(amountCents)} in ${currency.ticker} is queued while the payout provider verifies the batch. No funds were refunded.`
+        : `${formatCents(amountCents)} in ${currency.ticker} is on its way to your ${currency.network} wallet. Track each stage from your withdrawals page.`,
+      withdrawalId,
+      amount: formatCents(amountCents),
+      currency: currency.ticker,
+      status,
+    }).catch(() => undefined);
     await publish(input.account.id, 'withdrawal_created', {
       id: withdrawalId,
       amountCents,
@@ -418,6 +430,14 @@ async function failAndRefund(withdrawalId: string, accountId: string, amountCent
     dedupeKey: `withdrawal-refunded:${withdrawalId}`,
     toastKey: `withdrawal-refunded:${withdrawalId}`,
   });
+  void queueWithdrawalEmail({
+    accountId,
+    title: 'Withdrawal refunded',
+    message: `${formatCents(amountCents)} was returned to your Cashcade balance. ${reason.slice(0, 200)}`,
+    withdrawalId,
+    amount: formatCents(amountCents),
+    status: 'failed · refunded',
+  }).catch(() => undefined);
   const actorRow = await one<{ username: string }>(
     `select username from accounts where id = $1`,
     [accountId],
@@ -509,6 +529,15 @@ async function applyStatus(
       url: `/dashboard/withdrawals/${row.id}`,
       priority: 'high',
     });
+    void queueWithdrawalEmail({
+      accountId: row.account_id,
+      title: 'Cashout confirmed on-chain',
+      message: `${formatCents(Number(row.amount_cents))} in ${row.currency.toUpperCase()} reached your wallet.`,
+      withdrawalId: row.id,
+      amount: formatCents(Number(row.amount_cents)),
+      currency: row.currency.toUpperCase(),
+      status: 'completed',
+    }).catch(() => undefined);
   } else if (next.status === 'sent') {
     await notify({
       accountId: row.account_id,
@@ -517,6 +546,15 @@ async function applyStatus(
       body: 'Your transaction is now on the blockchain and awaiting confirmations.',
       url: `/dashboard/withdrawals/${row.id}`,
     });
+    void queueWithdrawalEmail({
+      accountId: row.account_id,
+      title: 'Payout broadcast',
+      message: 'Your payout transaction is now on the blockchain and awaiting confirmations.',
+      withdrawalId: row.id,
+      amount: formatCents(Number(row.amount_cents)),
+      currency: row.currency.toUpperCase(),
+      status: 'sent',
+    }).catch(() => undefined);
   }
 
   await publish(row.account_id, 'withdrawal_updated', {

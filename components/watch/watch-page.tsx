@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { notFound, redirect } from 'next/navigation';
 import { AlertTriangle, ArrowLeft, CheckCircle2, Clock, ShieldCheck } from 'lucide-react';
 import { requireEarningPage } from '@/lib/earning-guard';
 import { one } from '@/lib/db';
@@ -8,6 +9,8 @@ import {
   VIDEO_LIBRARY,
   videoPayoutCents,
   videoRewardCents,
+  videoWatchPath,
+  type VideoWatchKind,
 } from '@/lib/video';
 import { findOffer } from '@/lib/offers/catalog';
 import { VideoWatch } from '@/components/video-watch';
@@ -16,13 +19,39 @@ import { getWalletSnapshot } from '@/lib/wallet';
 import { formatCents, formatDateTime } from '@/lib/format';
 import { LiveTime } from '@/components/ui/live-time';
 
-export const dynamic = 'force-dynamic';
-export const metadata = { title: 'Tracked watch', robots: { index: false, follow: false } };
+function decodeSegments(path: string[] | undefined): string[] {
+  return (path ?? []).map((segment) => {
+    try {
+      return decodeURIComponent(segment);
+    } catch {
+      return segment;
+    }
+  });
+}
 
-export default async function WatchPage({ params }: { params: Promise<{ token: string }> }) {
-  const { token } = await params;
-  const account = await requireEarningPage(`/watch/${token}`);
+/** Server route wrapper shared by /watch/video/... and /watch/movie/.... */
+export async function WatchRoute({ kind, path }: { kind: VideoWatchKind; path: string[] | undefined }) {
+  const segments = decodeSegments(path);
+  if (!segments.length || segments.length > 2) notFound();
+  const token = segments[segments.length - 1];
+  if (!token) notFound();
+  const requestedPath = `/watch/${kind}/${segments.join('/')}`;
 
+  // Canonical URLs include the offer name. Short links such as
+  // /watch/video/<token> redirect to the full readable form.
+  const routeSession = await getVideoSessionByToken(token).catch(() => null);
+  const routeOffer = routeSession ? findOffer(String(routeSession.offer_id)) : undefined;
+  const canonicalPath = routeSession
+    ? videoWatchPath(routeOffer, String(routeSession.offer_id), token)
+    : null;
+  if (canonicalPath && requestedPath !== canonicalPath) redirect(canonicalPath);
+
+  return <WatchPageContent token={token} nextPath={canonicalPath ?? requestedPath} />;
+}
+
+/** Shared tracked watch page for canonical video and movie URLs. */
+export async function WatchPageContent({ token, nextPath }: { token: string; nextPath: string }) {
+  const account = await requireEarningPage(nextPath);
   const session = await getVideoSessionByToken(token);
   if (!session || session.account_id !== account.id) {
     return (

@@ -112,7 +112,7 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
         group: 'Actions',
         glyph: <ArrowRight className="h-4 w-4" />,
         run: async () => {
-          const url = `${window.location.origin}/signup?ref=${snapshot.account.referralCode}`;
+          const url = `${window.location.origin}/join/${snapshot.account.referralCode}`;
           await navigator.clipboard.writeText(url).catch(() => undefined);
           toast('Referral link copied.', 'success');
         },

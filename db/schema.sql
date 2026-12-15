@@ -594,3 +594,19 @@ create index if not exists ad_break_sessions_account_idx on ad_break_sessions (a
 create unique index if not exists ad_break_sessions_daily_key
   on ad_break_sessions (account_id, ((claimed_at at time zone 'utc')::date))
   where claimed_at is not null;
+
+-- Single-use password reset links. Only the SHA-256 hash of the link token is
+-- stored; the plaintext token exists only in the emailed URL.
+create table if not exists password_resets (
+  id uuid primary key default gen_random_uuid(),
+  account_id uuid not null references accounts(id) on delete cascade,
+  token_hash text not null unique,
+  requested_ip text,
+  requested_user_agent text,
+  requested_device jsonb not null default '{}'::jsonb,
+  expires_at timestamptz not null,
+  used_at timestamptz,
+  created_at timestamptz not null default now()
+);
+create index if not exists password_resets_account_idx on password_resets (account_id, created_at desc);
+create index if not exists password_resets_expiry_idx on password_resets (expires_at) where used_at is null;

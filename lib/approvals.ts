@@ -22,7 +22,7 @@ export type ApprovalView = {
 function mapApproval(row: any): ApprovalView {
   return {
     id: row.id as string,
-    label: (row.device_label as string | null) || 'Unknown device',
+    label: (row.device_label as string | null) || (row.user_agent ? String(row.user_agent).slice(0, 60) : 'Device details not recorded'),
     ip: (row.ip as string | null) ?? null,
     status: (row.status ?? 'pending') as ApprovalStatus,
     createdAt: new Date(row.created_at).toISOString(),
@@ -248,7 +248,8 @@ export async function getApprovalByToken(
   token: string,
 ): Promise<(ApprovalView & { accountId: string }) | null> {
   const row = await one<any>(
-    `select id, account_id, device_label, ip, status, created_at, expires_at, resolved_at
+    `select id, account_id, coalesce(device_label, left(user_agent, 60), 'Device details not recorded') as device_label,
+            ip, status, created_at, expires_at, resolved_at, device
        from login_approvals
       where token_hash = $1`,
     [sha256(token)],
@@ -283,7 +284,8 @@ export async function listPendingApprovals(
     params.push(requesterIp);
   }
   const rows = await query<any>(
-    `select id, device_label, ip, status, created_at, expires_at, resolved_at
+    `select id, coalesce(device_label, left(user_agent, 60), 'Device details not recorded') as device_label,
+            ip, status, created_at, expires_at, resolved_at
        from login_approvals
       where account_id = $1
         and status = 'pending'

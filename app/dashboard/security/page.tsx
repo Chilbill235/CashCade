@@ -35,6 +35,15 @@ type Session = {
   current: boolean;
   label: string;
   ip: string;
+  deviceId?: string | null;
+  fingerprint?: string | null;
+  platform?: string | null;
+  timezone?: string | null;
+  language?: string | null;
+  screen?: string | null;
+  country?: string | null;
+  vpn?: boolean;
+  userAgent?: string | null;
   createdAt: string;
   lastSeenAt: string;
 };
@@ -55,6 +64,10 @@ const ACTION_META: Record<string, { label: string; tone: string }> = {
   login_denied: { label: 'Sign-in denied', tone: 'coral' },
   signup: { label: 'Account created', tone: 'plum' },
   password_changed: { label: 'Password changed', tone: 'gold' },
+  password_set: { label: 'Password added', tone: 'mint' },
+  password_reset_requested: { label: 'Password reset requested', tone: 'gold' },
+  password_reset: { label: 'Password reset', tone: 'gold' },
+  login_google_blocked_2fa: { label: 'Google sign-in blocked by 2FA', tone: 'coral' },
   sessions_revoked: { label: 'Sessions revoked', tone: 'gold' },
   offer_rejected: { label: 'Offer rejected', tone: 'coral' },
   postback_rejected: { label: 'Postback rejected', tone: 'coral' },
@@ -214,13 +227,29 @@ export default function SecurityPage() {
             <div className="max-h-[28rem] divide-y divide-white/[0.05] overflow-y-auto">
               {events.map((event) => {
                 const meta = ACTION_META[event.action] ?? { label: event.action.replace(/_/g, ' '), tone: 'slate' };
+                const deviceBits = [
+                  typeof event.meta?.deviceLabel === 'string' ? event.meta.deviceLabel : null,
+                  typeof event.meta?.platform === 'string' ? event.meta.platform : null,
+                  typeof event.meta?.deviceId === 'string' ? `ID ${event.meta.deviceId.slice(0, 8)}…` : null,
+                ].filter(Boolean);
+                const deviceLine = deviceBits.length
+                  ? deviceBits.join(' · ')
+                  : event.userAgent
+                    ? String(event.userAgent).slice(0, 80)
+                    : event.meta?.deviceId
+                      ? `Device ${String(event.meta.deviceId).slice(0, 12)}`
+                      : 'Device details not recorded';
                 return (
                   <div key={event.id} className="flex items-start gap-3 px-5 py-3">
                     <span className={`mt-0.5 h-1.5 w-1.5 shrink-0 rounded-full ${meta.tone === 'coral' ? 'bg-coral' : meta.tone === 'gold' ? 'bg-gold' : 'bg-mint-400'}`} />
                     <div className="min-w-0 flex-1">
                       <p className="text-[11px] font-medium text-white">{meta.label}</p>
-                      <p className="mt-0.5 truncate text-[10px] text-slate-600">
-                        {event.ip ?? 'unknown ip'} · {(event.userAgent ?? 'unknown device').slice(0, 70)}
+                      <p
+                        className="mt-0.5 truncate text-[10px] text-slate-600"
+                        title={[event.meta?.deviceId, event.meta?.deviceFingerprint, event.userAgent].filter(Boolean).join(' · ')}
+                      >
+                        {event.ip ?? 'unknown ip'} · {deviceLine}
+                        {typeof event.meta?.timezone === 'string' && event.meta.timezone ? ` · ${event.meta.timezone}` : ''}
                       </p>
                     </div>
                     <span className="shrink-0 text-[10px] text-slate-600">{formatDateTime(event.createdAt)}</span>
@@ -286,7 +315,16 @@ export default function SecurityPage() {
                     </div>
                     <p className="mt-1 break-all text-[10px] text-slate-600">
                       {session.ip} · <LiveTime iso={session.lastSeenAt} />
+                      {session.platform ? ` · ${session.platform}` : ''}
+                      {session.timezone ? ` · ${session.timezone}` : ''}
                     </p>
+                    {(session.deviceId || session.fingerprint) && (
+                      <p className="mt-0.5 break-all text-[9.5px] text-slate-600/90">
+                        {session.deviceId ? `UUID ${session.deviceId}` : ''}
+                        {session.deviceId && session.fingerprint ? ' · ' : ''}
+                        {session.fingerprint ? `fp ${session.fingerprint.slice(0, 16)}…` : ''}
+                      </p>
+                    )}
                     {!session.current && (
                       <button type="button" onClick={() => void revoke(session.id)} className="mt-2 text-[10px] text-coral hover:underline">
                         Revoke session

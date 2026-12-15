@@ -498,7 +498,7 @@ event-verified payout
                     </Link>
                   )}
                   <span className="text-[10px] text-slate-600">
-                    {videoOffer.videoSeconds ?? 30}s watched · server-timed · own /watch URL
+                    {videoOffer.videoSeconds ?? 90}s watched · server-timed · own /watch URL
                   </span>
                 </div>
               </div>

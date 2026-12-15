@@ -1,5 +1,5 @@
 import { one, query, tx } from './db';
-import { HttpError } from './api';
+import { HttpError, normalizeIp } from './api';
 import type { Account } from './auth';
 import { creditAccount } from './wallet';
 import { notify } from './notify';
@@ -143,18 +143,20 @@ export async function getAdminSummary(
 
   const [statsRow, userRows, reportRows, banRows, deviceBanRows, auditRows, signalRows] = await Promise.all([
     one<any>(`select
-        (select count(*) from accounts)::int as accounts,
-        (select count(*) from accounts where status = 'active')::int as active,
+        -- The owner account is intentionally kept out of the Users tab and its
+        -- counts. The list shows signed-up users (including moderators) only.
+        (select count(*) from accounts where role <> 'owner')::int as accounts,
+        (select count(*) from accounts where status = 'active' and role <> 'owner')::int as active,
         (select count(*) from accounts
-          where status = 'banned' and (status_until is null or status_until > now()))::int as banned,
+          where role <> 'owner' and status = 'banned' and (status_until is null or status_until > now()))::int as banned,
         (select count(*) from accounts
-          where status = 'frozen' and (status_until is null or status_until > now()))::int as frozen,
+          where role <> 'owner' and status = 'frozen' and (status_until is null or status_until > now()))::int as frozen,
         (select count(*) from accounts where role = 'owner')::int as owners,
-        (select count(*) from accounts where created_at >= date_trunc('day', now()))::int as signups_today,
+        (select count(*) from accounts where role <> 'owner' and created_at >= date_trunc('day', now()))::int as signups_today,
         (select count(*) from offer_progress where status = 'completed' and completed_at >= date_trunc('day', now()))::int as offers_today,
         (select coalesce(sum(amount_cents), 0)::float8 from ledger
           where kind = 'earning' and created_at >= date_trunc('day', now()))::float8 as paid_today,
-        (select coalesce(sum(balance_cents), 0)::float8 from accounts)::float8 as balance_total,
+        (select coalesce(sum(balance_cents), 0)::float8 from accounts where role <> 'owner')::float8 as balance_total,
         (select count(*) from withdrawals where status in ('queued', 'processing', 'sent'))::int as pending_withdrawals,
         (select count(*) from ip_bans where expires_at is null or expires_at > now())::int as ip_bans,
         (select count(*) from device_bans where expires_at is null or expires_at > now())::int as device_bans,
@@ -188,8 +190,9 @@ export async function getAdminSummary(
              from device_profiles where account_id = a.id
             order by last_seen_at desc limit 1
          ) d on true
-        where $1 = '' or a.email ilike $2 or a.username ilike $2 or a.id::text = $1
-        order by (a.role = 'owner') desc, a.created_at desc
+        where a.role <> 'owner'
+          and ($1 = '' or a.email ilike $2 or a.username ilike $2 or a.id::text = $1)
+        order by a.created_at desc
         limit 60`,
       [term, pattern],
     ),
@@ -744,9 +747,18 @@ export async function runAdminAction(admin: Account, input: AdminActionInput) {
     }
 
     case 'ban_ip': {
-      const ip = input.ip.trim();
-      if (!/^[0-9a-fA-F:.]{3,45}$/.test(ip)) {
-        throw new HttpError(400, 'Enter a valid IPv4 or IPv6 address.', 'bad_ip');
+      // Strict IP parsing: the old loose hex regex accepted a device id like
+      // "5d24f1d5" as an IP, wrote a fake ban row and left the phone logged in.
+      const ip = normalizeIp(input.ip);
+      if (!ip) {
+        const looksLikeDevice = /^[A-Za-z0-9_-]{8,40}$/.test(input.ip.trim());
+        throw new HttpError(
+          400,
+          looksLikeDevice
+            ? 'That is a device id, not an IP address. Use "Block a device" below to block that phone or browser.'
+            : 'Enter a valid IPv4 or IPv6 address (for example 203.0.113.7).',
+          'bad_ip',
+        );
       }
       const reason = input.reason?.trim() || 'Offer policy violation';
       const expires = input.hours && input.hours > 0
@@ -758,7 +770,26 @@ export async function runAdminAction(admin: Account, input: AdminActionInput) {
         [ip, reason, admin.id, expires],
       );
       clearIpBanCache(ip);
-      await writeModAction({ admin, action: 'ban_ip', reason, ip, meta: { expiresAt: expires?.toISOString() ?? null } });
+      // Sign out every live session on this network immediately, so the open
+      // browser cannot keep using an old cookie after the ban is saved.
+      const killed = await query<{ account_id: string }>(
+        `delete from sessions where ip = $1 returning account_id`,
+        [ip],
+      ).catch((error) => {
+        console.warn('[admin] ip session delete failed', error);
+        return [] as Array<{ account_id: string }>;
+      });
+      const signedOut = [...new Set(killed.map((row) => row.account_id))];
+      for (const accountId of signedOut) {
+        await publish(accountId, 'sessions_revoked', { deleted: 1, ipBan: true, ip });
+      }
+      await writeModAction({
+        admin,
+        action: 'ban_ip',
+        reason,
+        ip,
+        meta: { expiresAt: expires?.toISOString() ?? null, signedOut: signedOut.length },
+      });
       if (admin.role !== 'owner') {
         await raiseOwnerAlert({
           kind: 'moderation',
@@ -776,11 +807,11 @@ export async function runAdminAction(admin: Account, input: AdminActionInput) {
           },
         });
       }
-      return { ok: true, ip };
+      return { ok: true, ip, signedOut: signedOut.length };
     }
 
     case 'unban_ip': {
-      const ip = input.ip.trim();
+      const ip = normalizeIp(input.ip) ?? input.ip.trim();
       await query(`delete from ip_bans where ip = $1`, [ip]);
       clearIpBanCache(ip);
       await writeModAction({ admin, action: 'unban_ip', ip });
@@ -792,14 +823,67 @@ export async function runAdminAction(admin: Account, input: AdminActionInput) {
       if (admin.role !== 'owner') {
         throw new HttpError(403, 'Only an owner can block devices.', 'forbidden');
       }
-      const deviceId = input.deviceId.trim();
-      if (!/^[A-Za-z0-9_-]{8,80}$/.test(deviceId)) {
-        throw new HttpError(400, 'That is not a valid device id.', 'bad_device');
+      const rawDevice = input.deviceId.trim();
+      if (!/^[A-Za-z0-9_-]{4,80}$/.test(rawDevice)) {
+        throw new HttpError(
+          400,
+          'That is not a valid device id. Copy the device id from the user card (the first 8 characters are enough).',
+          'bad_device',
+        );
       }
-      const fingerprint = input.fingerprint?.trim() || null;
-      if (fingerprint && !/^[a-f0-9]{64}$/.test(fingerprint)) {
+      // The admin card shows the first 8 characters of a UUID device id, and
+      // admins often type that prefix. Resolve an exact id or a unique prefix
+      // to the full stored id before saving, so the ban actually matches.
+      const exact = await one<{ device_id: string }>(
+        `select device_id from (
+           select device_id from device_profiles where device_id = $1
+           union select device_id from sessions where device_id = $1
+           union select device_id from device_bans where device_id = $1
+         ) matches limit 1`,
+        [rawDevice],
+      ).catch(() => null);
+      let deviceId = exact?.device_id ?? null;
+      if (!deviceId) {
+        const escaped = rawDevice.replace(/[\\%_]/g, '\\$&');
+        const matches = await query<{ device_id: string }>(
+          `select distinct device_id from (
+             select device_id from device_profiles where device_id ilike $1 escape '\\'
+             union select device_id from sessions where device_id ilike $1 escape '\\'
+             union select device_id from device_bans where device_id ilike $1 escape '\\'
+           ) matches where device_id is not null limit 6`,
+          [`${escaped}%`],
+        ).catch(() => [] as Array<{ device_id: string }>);
+        if (matches.length > 1) {
+          throw new HttpError(
+            409,
+            `That prefix matches ${matches.length} devices. Enter more characters or use the Device button on the account.`,
+            'ambiguous_device',
+          );
+        }
+        if (matches.length === 1) deviceId = matches[0].device_id;
+      }
+      if (!deviceId) {
+        const fullUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(rawDevice);
+        if (!fullUuid) {
+          throw new HttpError(
+            404,
+            `No device matches "${rawDevice}". Open the user card and use the Device button, or enter at least 8 characters of the full device id.`,
+            'device_not_found',
+          );
+        }
+        deviceId = rawDevice;
+      }
+      const providedFingerprint = input.fingerprint?.trim() || null;
+      if (providedFingerprint && !/^[a-f0-9]{64}$/.test(providedFingerprint)) {
         throw new HttpError(400, 'That is not a valid device fingerprint.', 'bad_device');
       }
+      const profile = await one<{ fingerprint: string | null }>(
+        `select fingerprint from device_profiles
+          where device_id = $1 or ($2::text is not null and fingerprint = $2)
+          order by (fingerprint is not null) desc, last_seen_at desc limit 1`,
+        [deviceId, providedFingerprint],
+      ).catch(() => null);
+      const fingerprint = providedFingerprint ?? profile?.fingerprint ?? null;
       const reason = input.reason?.trim() || 'Fraud / ban evasion';
       const expires = input.hours && input.hours > 0
         ? new Date(Date.now() + Math.min(input.hours, 24 * 365) * 3_600_000)
@@ -812,21 +896,28 @@ export async function runAdminAction(admin: Account, input: AdminActionInput) {
            reason = excluded.reason, created_by = excluded.created_by, expires_at = excluded.expires_at`,
         [deviceId, fingerprint, reason, admin.id, expires],
       );
-      // Kill the blocked browser's live session and push subscription now.
-      // Leaving the session alive made /login redirect straight into the
-      // dashboard, which then bounced between "banned" and "unbanned" screens.
-      // Delete the blocked browser's sessions outright and tell the open tab, so
-      // the block lands immediately and no live-looking row is left in Neon.
+      // Sign out the blocked device now. Also drop unbound sessions belonging
+      // to the accounts that used this device, so a session that missed its
+      // device stamp cannot stay logged in behind the ban.
+      const matched = await query<{ account_id: string }>(
+        `select distinct account_id from device_profiles
+          where device_id = $1 or ($2::text is not null and fingerprint = $2)`,
+        [deviceId, fingerprint],
+      ).catch(() => [] as Array<{ account_id: string }>);
+      const matchedAccounts = [...new Set(matched.map((row) => row.account_id))];
       const killed = await query<{ account_id: string }>(
         `delete from sessions
-          where device_id = $1 or ($2::text is not null and fingerprint = $2)
+          where device_id = $1
+             or ($2::text is not null and fingerprint = $2)
+             or (cardinality($3::uuid[]) > 0 and account_id = any($3::uuid[]) and device_id is null)
           returning account_id`,
-        [deviceId, fingerprint],
+        [deviceId, fingerprint, matchedAccounts],
       ).catch((error) => {
         console.warn('[admin] device session delete failed', error);
         return [] as Array<{ account_id: string }>;
       });
-      for (const accountId of new Set(killed.map((row) => row.account_id))) {
+      const signedOut = [...new Set(killed.map((row) => row.account_id))];
+      for (const accountId of signedOut) {
         await publish(accountId, 'sessions_revoked', { deleted: 1, device: true });
       }
       await query(`delete from push_subscriptions where device_id = $1`, [deviceId]).catch(
@@ -836,16 +927,27 @@ export async function runAdminAction(admin: Account, input: AdminActionInput) {
         admin,
         action: 'ban_device',
         reason,
-        meta: { deviceId, fingerprint, expiresAt: expires?.toISOString() ?? null },
+        meta: {
+          deviceId,
+          fingerprint,
+          expiresAt: expires?.toISOString() ?? null,
+          input: rawDevice !== deviceId ? rawDevice : undefined,
+          signedOut: signedOut.length,
+        },
       });
-      return { ok: true, deviceId };
+      return { ok: true, deviceId, signedOut: signedOut.length };
     }
 
     case 'unban_device': {
       if (admin.role !== 'owner') {
         throw new HttpError(403, 'Only an owner can unblock devices.', 'forbidden');
       }
-      const deviceId = input.deviceId.trim();
+      const rawDevice = input.deviceId.trim();
+      const match = await one<{ device_id: string }>(
+        `select device_id from device_bans where device_id = $1 limit 1`,
+        [rawDevice],
+      ).catch(() => null);
+      const deviceId = match?.device_id ?? rawDevice;
       await query(`delete from device_bans where device_id = $1`, [deviceId]);
       await writeModAction({ admin, action: 'unban_device', meta: { deviceId } });
       return { ok: true, deviceId };

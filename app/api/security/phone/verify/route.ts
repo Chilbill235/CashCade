@@ -1,6 +1,8 @@
 import { z } from 'zod';
 import { handler, ok, readJson, assertSameOrigin, clientIp, HttpError } from '@/lib/api';
-import { logAudit, requireAccount } from '@/lib/auth';
+import { logAudit, requestAuditContext, requireAccount } from '@/lib/auth';
+import { clientDeviceSchema } from '@/lib/validation';
+import { queueSecurityEmail } from '@/lib/account-emails';
 import { one, query } from '@/lib/db';
 import { safeEqual, sha256 } from '@/lib/crypto';
 import { notify } from '@/lib/notify';
@@ -13,6 +15,7 @@ export const dynamic = 'force-dynamic';
 const schema = z.object({
   phone: z.string().trim().min(6).max(24),
   code: z.string().trim().regex(/^\d{6}$/, 'Enter the 6-digit code.'),
+  device: clientDeviceSchema,
 });
 
 export async function POST(req: Request) {
@@ -56,7 +59,8 @@ export async function POST(req: Request) {
         where id = $1`,
       [account.id, phone],
     );
-    await logAudit(account.id, 'phone_verified', { ip: clientIp(req), phone });
+    const audit = requestAuditContext(clientIp(req), req.headers.get('user-agent') ?? '', body.device);
+    await logAudit(account.id, 'phone_verified', { ...audit, phoneSuffix: phone.slice(-4) });
     await notify({
       accountId: account.id,
       type: 'system',
@@ -65,6 +69,16 @@ export async function POST(req: Request) {
       url: '/dashboard/settings?tab=security',
       bypassPrefs: true,
     });
+    void queueSecurityEmail({
+      accountId: account.id,
+      title: 'Phone number verified',
+      message: `A phone number ending in ${phone.slice(-4)} was verified for your Cashcade account.`,
+      details: [
+        { label: 'Device', value: audit.deviceLabel },
+        { label: 'Device UUID', value: audit.deviceId ?? 'not provided' },
+        { label: 'IP address', value: audit.ip },
+      ],
+    }).catch(() => undefined);
     return ok({ ok: true, phone, verified: true });
   });
 }

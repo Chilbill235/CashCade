@@ -1,6 +1,8 @@
 import QRCode from 'qrcode';
+import { z } from 'zod';
 import { handler, ok, readJson, assertSameOrigin, clientIp, HttpError } from '@/lib/api';
-import { logAudit, requireAccount } from '@/lib/auth';
+import { logAudit, requestAuditContext, requireAccount } from '@/lib/auth';
+import { clientDeviceSchema } from '@/lib/validation';
 import { query } from '@/lib/db';
 import { rateLimit } from '@/lib/rate-limit';
 import { ensureSecuritySchema, getTotpRow } from '@/lib/security';
@@ -13,6 +15,7 @@ export async function POST(req: Request) {
   return handler(async () => {
     assertSameOrigin(req);
     const account = await requireAccount();
+    const body = z.object({ device: clientDeviceSchema }).parse(await readJson(req).catch(() => ({})));
     await rateLimit(`totp-setup:${account.id}`, 10, 600);
     await ensureSecuritySchema();
     const existing = await getTotpRow(account.id);
@@ -34,7 +37,11 @@ export async function POST(req: Request) {
       width: 260,
       color: { dark: '#04050a', light: '#ffffff' },
     });
-    await logAudit(account.id, 'totp_setup_started', { ip: clientIp(req) });
+    await logAudit(
+      account.id,
+      'totp_setup_started',
+      requestAuditContext(clientIp(req), req.headers.get('user-agent') ?? '', body.device),
+    );
     return ok({ secret, otpauthUri: uri, qrDataUrl });
   });
 }

@@ -18,6 +18,7 @@ import {
   KeyRound,
   Laptop,
   Loader2,
+  Mail,
   Megaphone,
   MessageSquare,
   RefreshCw,
@@ -43,7 +44,7 @@ import { MaintenancePanel } from './maintenance-panel';
 import { AdminUsersPanel } from './admin-users-panel';
 import { AdminEmailPanel } from './admin-email-panel';
 
-export type AdminSection = 'overview' | 'alerts' | 'users' | 'reports' | 'ip-bans' | 'audit' | 'maintenance';
+export type AdminSection = 'overview' | 'alerts' | 'users' | 'emails' | 'reports' | 'ip-bans' | 'audit' | 'maintenance';
 
 const TABS: Array<{
   key: AdminSection;
@@ -55,6 +56,7 @@ const TABS: Array<{
   { key: 'overview', href: '/dashboard/admin', label: 'Overview', icon: ShieldHalf },
   { key: 'alerts', href: '/dashboard/admin/alerts', label: 'Alerts', icon: BellRing, access: 'owner' },
   { key: 'users', href: '/dashboard/admin/users', label: 'Users', icon: Users },
+  { key: 'emails', href: '/dashboard/admin/emails', label: 'Promo emails', icon: Mail, access: 'owner' },
   { key: 'reports', href: '/dashboard/admin/reports', label: 'Fraud reports', icon: Flag },
   { key: 'ip-bans', href: '/dashboard/admin/ip-bans', label: 'IP bans', icon: Ban },
   { key: 'audit', href: '/dashboard/admin/audit', label: 'Mod log', icon: ScrollText },
@@ -780,10 +782,15 @@ export function AdminConsole({
         `${dialog.user.username} is now ${role}.`,
       );
     } else if (dialog.kind === 'ban_ip') {
+      const trimmedIp = ipField.trim();
+      if (!trimmedIp || !(trimmedIp.includes('.') || trimmedIp.includes(':'))) {
+        setError('Enter an IP address like 203.0.113.7. Device ids go in "Block a device" below.');
+        return;
+      }
       const hours = ipHours ? Number.parseInt(ipHours, 10) : 0;
       ok = await run(
-        { action: 'ban_ip', ip: ipField, reason: ipReason, hours: Number.isFinite(hours) ? hours : 0 },
-        `${ipField} blocked.`,
+        { action: 'ban_ip', ip: trimmedIp, reason: ipReason, hours: Number.isFinite(hours) ? hours : 0 },
+        `${trimmedIp} blocked.`,
       );
     } else if (dialog.kind === 'ban_device') {
       const hours = banHours ? Math.max(0, Number.parseInt(banHours, 10) || 0) : 0;
@@ -1000,7 +1007,7 @@ export function AdminConsole({
             <Stat label="Signups today" value={String(stats.signupsToday)} />
             <Stat label="Float" value={formatCents(stats.balanceTotalCents)} hint="unpaid balances" tone="text-mint-300" />
             <Stat label="Payouts queued" value={String(stats.pendingWithdrawals)} />
-            <Stat label="Owners" value={String(stats.owners)} hint="full access" tone="text-gold" />
+            <Stat label="Moderators" value={String(data.users.filter((user) => user.role === 'mod').length)} hint="staff accounts" tone="text-plum-200" />
           </div>
 
           <div className="grid gap-3 lg:grid-cols-[1.15fr_0.85fr]">
@@ -1074,8 +1081,6 @@ export function AdminConsole({
             busy={busy === 'ads'}
             canManage={canManageRoles}
           />
-
-          {canManageRoles && <AdminEmailPanel />}
 
           <div className="card overflow-hidden">
             <div className="flex items-center justify-between border-b border-white/[0.06] px-4 py-3">
@@ -1249,6 +1254,21 @@ export function AdminConsole({
         </div>
       )}
 
+      {section === 'emails' && canManageRoles && (
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-mint-300">Owner tools</p>
+              <h2 className="h-display mt-0.5 text-xl font-semibold text-white">Promotional emails</h2>
+              <p className="mt-1 text-xs text-slate-500">
+                Send a campaign to chosen users or to everyone who opted in. Test sends come to your own inbox first.
+              </p>
+            </div>
+          </div>
+          <AdminEmailPanel />
+        </div>
+      )}
+
       {section === 'users' && (
         <AdminUsersPanel
           data={data}
@@ -1289,14 +1309,20 @@ export function AdminConsole({
             className="card space-y-3 p-4"
             onSubmit={(event) => {
               event.preventDefault();
+              const trimmedIp = newIp.trim();
+              if (!trimmedIp || !(trimmedIp.includes('.') || trimmedIp.includes(':'))) {
+                setError('Enter an IP address like 203.0.113.7. Device ids go in "Block a device" below.');
+                return;
+              }
+              setError(null);
               void run(
                 {
                   action: 'ban_ip',
-                  ip: newIp,
+                  ip: trimmedIp,
                   reason: ipReason,
                   hours: ipHours ? Number.parseInt(ipHours, 10) : 0,
                 },
-                `${newIp} blocked.`,
+                `${trimmedIp} blocked.`,
               ).then((ok) => {
                 if (ok) {
                   setNewIp('');
@@ -1313,8 +1339,7 @@ export function AdminConsole({
               <div>
                 <p className="text-sm font-semibold text-white">Block a network</p>
                 <p className="mt-0.5 text-[11px] leading-relaxed text-slate-500">
-                  Blocked networks cannot sign in, sign up, start offers or cash out. Existing sessions stay readable but
-                  lose every earning route.
+                  Blocked networks cannot sign in, sign up, start offers or cash out. Every live session on that IP is signed out immediately.
                 </p>
               </div>
             </div>
@@ -1325,7 +1350,7 @@ export function AdminConsole({
                   value={newIp}
                   onChange={(event) => setNewIp(event.target.value)}
                   className="input font-mono text-xs"
-                  placeholder="203.0.113.7 or IPv6"
+                  placeholder="203.0.113.7 (IPv4) or 2001:db8::1 (IPv6)"
                   required
                 />
               </label>
@@ -1380,7 +1405,7 @@ export function AdminConsole({
                       reason: deviceReason,
                       hours: deviceHours ? Number.parseInt(deviceHours, 10) : 0,
                     },
-                    `${newDevice.slice(0, 12)}… blocked.`,
+                    `Device ${newDevice.slice(0, 12)} blocked and signed out.`,
                   ).then((ok) => {
                     if (ok) {
                       setNewDevice('');
@@ -1398,7 +1423,7 @@ export function AdminConsole({
                     <p className="text-sm font-semibold text-white">Block a device</p>
                     <p className="mt-0.5 text-[11px] leading-relaxed text-slate-500">
                       Device bans are owner-only, survive sign-out and follow the browser fingerprint when one is stored.
-                      Use the Device button on an account to block its known hardware.
+                      Paste the full device id or its first 8 characters (for example 5d24f1d5). Matching live sessions are signed out immediately.
                     </p>
                   </div>
                 </div>
@@ -1409,7 +1434,7 @@ export function AdminConsole({
                       value={newDevice}
                       onChange={(event) => setNewDevice(event.target.value.trim())}
                       className="input font-mono text-xs"
-                      placeholder="e.g. d_1a2b3c4d5e6f"
+                      placeholder="e.g. 5d24f1d5 or the full device id"
                       required
                     />
                   </label>
