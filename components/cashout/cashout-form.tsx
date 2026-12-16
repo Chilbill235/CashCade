@@ -141,7 +141,7 @@ function DestinationPreview({
           <p className="truncate text-xs font-semibold text-white">
             {currency ? `${currency.ticker} · ${currency.network}` : 'Choose a network'}
           </p>
-          <p className="truncate text-[10px] text-slate-500">
+          <p className="truncate text-[11px] text-slate-500">
             {currency ? `${currency.name} · ~${currency.arrivalMinutes} min` : 'Your payout destination appears here'}
           </p>
         </div>
@@ -150,18 +150,18 @@ function DestinationPreview({
         {value ? (
           <CopyField value={value} wrap />
         ) : (
-          <p className="rounded-xl border border-dashed border-white/10 bg-ink-950/30 px-3 py-2.5 text-[11px] leading-relaxed text-slate-600">
+          <p className="rounded-xl border border-dashed border-white/10 bg-ink-950/30 px-3 py-2.5 text-[11.5px] leading-relaxed text-slate-500">
             Paste your wallet address above. The full address stays visible here while you withdraw.
           </p>
         )}
       </div>
       {warning && (
-        <p className="mt-2 flex items-start gap-1.5 rounded-lg border border-gold/25 bg-gold/[0.07] px-2 py-1.5 text-[10px] leading-relaxed text-gold">
+        <p className="mt-2 flex items-start gap-1.5 rounded-lg border border-gold/25 bg-gold/[0.07] px-2 py-1.5 text-[11px] leading-relaxed text-gold">
           <AlertTriangle className="mt-0.5 h-3 w-3 shrink-0" />
           {warning}
         </p>
       )}
-      <p className={`mt-2 text-[10px] leading-relaxed ${ready ? 'text-mint-300/70' : 'text-slate-600'}`}>
+      <p className={`mt-2 text-[11px] leading-relaxed ${ready ? 'text-mint-300/70' : 'text-slate-500'}`}>
         {ready
           ? 'This exact address receives the payout. Check the network before you confirm.'
           : 'The preview updates as you type or pick a saved address.'}
@@ -372,11 +372,13 @@ export function CashoutForm() {
   function beginReview() {
     if (!canReview) return;
     setError(null);
+    setDestinationOpen(false);
     setIdempotencyKey(crypto.randomUUID());
     setStep('review');
   }
 
   function backToForm() {
+    setDestinationOpen(false);
     setStep('form');
     requestAnimationFrame(() =>
       formStepRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }),
@@ -460,8 +462,8 @@ export function CashoutForm() {
 
   return (
     <div className="grid gap-5 grid-cols-1 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
-      <div data-tour="cashout-form" className="card overflow-hidden">
-        <div className="flex items-center justify-between gap-3 border-b border-white/[0.06] px-5 py-4">
+      <div data-tour="cashout-form" className="card min-w-0 overflow-hidden">
+        <div className="flex items-center justify-between gap-3 border-b border-white/[0.06] px-4 py-3.5 sm:px-5 sm:py-4">
           <div className="flex min-w-0 items-center gap-2.5">
             <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-mint-400/10 text-mint-300">
               <Banknote className="h-4 w-4" />
@@ -511,7 +513,7 @@ export function CashoutForm() {
         )}
 
         {step === 'review' || step === 'sending' ? (
-          <div className="animate-fade-up p-5">
+          <div className="animate-fade-up p-4 sm:p-5">
             <button
               type="button"
               onClick={backToForm}
@@ -546,12 +548,12 @@ export function CashoutForm() {
 
               <div className="space-y-2.5 px-4 py-3.5 text-[11px]">
                 <div>
-                  <span className="text-slate-500">Destination</span>
+                  <span className="text-xs text-slate-500">Destination</span>
                   <div className="mt-1.5">
                     <CopyField value={address.trim()} wrap />
                   </div>
                   {addressFormatWarning(currency, address.trim()) && (
-                    <p className="mt-1.5 flex items-start gap-1.5 text-[10px] leading-relaxed text-gold">
+                    <p className="mt-1.5 flex items-start gap-1.5 text-[11px] leading-relaxed text-gold">
                       <AlertTriangle className="mt-0.5 h-3 w-3 shrink-0" />
                       {addressFormatWarning(currency, address.trim())}
                     </p>
@@ -608,37 +610,31 @@ export function CashoutForm() {
             </p>
           </div>
         ) : (
-          <div ref={formStepRef} className="scroll-mt-24 space-y-5 p-4 sm:p-5">
+          <div ref={formStepRef} className="scroll-mt-24 space-y-4 p-4 sm:space-y-5 sm:p-5">
             {/* Mobile summary: keeps balance, minimum and progress visible at
                 the top of the form instead of below the fold in the sidebar. */}
             <div className="rounded-2xl border border-white/[0.07] bg-white/[0.02] p-3.5 lg:hidden">
               <div className="flex items-start justify-between gap-3">
-                <div>
-                  <p className="text-[10px] uppercase tracking-[0.14em] text-slate-500">Available</p>
-                  <p className="num mt-0.5 text-xl font-semibold text-white">{formatCents(balance)}</p>
+                <div className="min-w-0">
+                  <p className="text-[11px] font-medium uppercase tracking-[0.12em] text-slate-500">Available</p>
+                  <p className="num mt-1 text-2xl font-semibold leading-none text-white">{formatCents(balance)}</p>
                 </div>
-                <div className="text-right">
-                  <p className="text-[10px] uppercase tracking-[0.14em] text-slate-500">
+                <div className="shrink-0 text-right">
+                  <p className="text-[11px] font-medium uppercase tracking-[0.12em] text-slate-500">
                     {ownerBypass ? 'Minimum' : meta.rule.firstCashout ? 'First payout' : '5% minimum'}
                   </p>
-                  <p className="num mt-0.5 text-xs font-semibold text-slate-300">
+                  <p className={`num mt-1 text-sm font-semibold ${ownerBypass ? 'text-gold' : 'text-slate-300'}`}>
                     {ownerBypass ? 'none' : formatCents(effectiveMin)}
                   </p>
                 </div>
               </div>
-              <Progress value={progress} className="mt-2.5" />
-              <div className="mt-2 flex items-center gap-2 rounded-xl border border-white/[0.06] bg-ink-950/30 px-2.5 py-2">
-                {currency && <CryptoIcon src={currency.iconPath} alt="" size={16} />}
-                <span className="truncate text-[10px] font-medium text-slate-300">
-                  {currency ? `${currency.ticker} · ${currency.network}` : 'Choose a network'}
-                </span>
-                <span className="ml-auto max-w-[48%] truncate font-mono text-[10px] text-slate-500">
-                  {address.trim()
-                    ? `${address.trim().slice(0, 8)}…${address.trim().slice(-6)}`
-                    : 'Add address'}
-                </span>
-              </div>
-              <p className="mt-2 text-[10px] leading-relaxed text-slate-600">
+              <Progress value={progress} className="mt-3" />
+              <p
+                className={`mt-2.5 flex items-start gap-1.5 text-[11px] leading-relaxed ${
+                  ownerBypass ? 'text-gold/90' : 'text-slate-500'
+                }`}
+              >
+                {ownerBypass && <Crown className="mt-0.5 h-3 w-3 shrink-0" />}
                 {ownerBypass
                   ? 'Owner account · withdraw any amount, any time.'
                   : balance >= effectiveMin
@@ -648,7 +644,7 @@ export function CashoutForm() {
             </div>
 
             {ownerBypass && (
-              <div className="flex items-start gap-2.5 rounded-2xl border border-gold/30 bg-gold/[0.07] px-3.5 py-3">
+              <div className="hidden items-start gap-2.5 rounded-2xl border border-gold/30 bg-gold/[0.07] px-3.5 py-3 lg:flex">
                 <Crown className="mt-0.5 h-4 w-4 shrink-0 text-gold" />
                 <div>
                   <p className="text-xs font-semibold text-gold">Owner account · no minimum</p>
@@ -659,12 +655,12 @@ export function CashoutForm() {
               </div>
             )}
 
-            <div className="mb-2 flex items-center gap-2">
+            <div className="flex items-center gap-2">
               <span className="grid h-5 w-5 place-items-center rounded-full bg-mint-400/15 text-[10px] font-bold text-mint-300">
                 1
               </span>
               <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-400">Amount</p>
-              <span className="ml-auto text-[10px] text-slate-600">
+              <span className="ml-auto text-[11px] text-slate-500">
                 {ownerBypass ? 'any amount' : `min ${formatCents(effectiveMin)}`}
               </span>
             </div>
@@ -672,7 +668,7 @@ export function CashoutForm() {
             <div className="relative overflow-hidden rounded-2xl border border-white/[0.08] bg-gradient-to-br from-white/[0.055] to-white/[0.01] p-4">
               <div className="pointer-events-none absolute -right-10 -top-14 h-40 w-40 rounded-full bg-mint-400/[0.08] blur-3xl" />
               <div className="relative">
-                <div className="flex items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5">
                   <label className="label" htmlFor="amount">
                     Amount (USD)
                   </label>
@@ -680,50 +676,53 @@ export function CashoutForm() {
                     available <span className="num text-slate-300">{formatCents(balance)}</span>
                   </span>
                 </div>
-                <div className="mt-1.5 flex items-baseline gap-1">
+                <div className="mt-1.5 flex items-center gap-1.5">
                   <span className="num text-2xl font-medium text-slate-500">$</span>
                   <input
                     id="amount"
                     inputMode="decimal"
+                    autoComplete="off"
+                    enterKeyHint="done"
                     value={amount}
                     onChange={(event) => setAmount(event.target.value.replace(/[^0-9.]/g, ''))}
-                    className="num w-full min-w-0 bg-transparent text-4xl font-semibold text-white outline-none placeholder:text-slate-700 sm:text-5xl"
+                    className="num w-full min-w-0 bg-transparent py-1 text-4xl font-semibold text-white outline-none placeholder:text-slate-700 sm:text-5xl"
                     placeholder="0.00"
                     aria-describedby="amount-hint"
                   />
                   <button
                     type="button"
                     onClick={() => setAmount(balance > 0 ? centsToUsdString(balance) : '')}
-                    className="shrink-0 rounded-xl border border-mint-400/25 bg-mint-400/10 px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-wide text-mint-300 transition hover:bg-mint-400/20"
+                    className="press min-h-10 shrink-0 rounded-xl border border-mint-400/25 bg-mint-400/10 px-3 text-[11px] font-bold uppercase tracking-wide text-mint-300 transition hover:bg-mint-400/20"
                   >
                     Max
                   </button>
                 </div>
 
-                <div className="mt-3 flex flex-wrap items-center gap-1.5">
+                <div className="mt-2 flex flex-wrap gap-2">
                   {presets.map((preset) => (
                     <button
                       key={`${preset.label}-${preset.value}`}
                       type="button"
                       onClick={() => setAmount(centsToUsdString(preset.value))}
-                      className="rounded-lg border border-white/10 bg-white/[0.02] px-3 py-1.5 text-[11px] text-slate-400 transition hover:border-mint-400/40 hover:text-mint-300 active:scale-[0.98]"
+                      className="press min-h-10 flex-1 basis-20 rounded-xl border border-white/10 bg-white/[0.025] px-3 text-xs font-medium text-slate-300 transition hover:border-mint-400/40 hover:text-mint-300 sm:flex-none sm:basis-auto"
                     >
                       {preset.label}
                     </button>
                   ))}
-                  <span id="amount-hint" className="ml-auto text-[10px] text-slate-600">
+                </div>
+                <div className="mt-2 flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-[11px]">
+                  <span id="amount-hint" className="text-slate-500">
                     {ownerBypass ? 'min $0.01' : `min ${formatCents(effectiveMin)}`}
                   </span>
+                  {belowMin && (
+                    <span className="text-gold">
+                      {ownerBypass
+                        ? 'Smallest withdrawal is $0.01.'
+                        : `Minimum is ${formatCents(effectiveMin)}.`}
+                    </span>
+                  )}
+                  {overBalance && <span className="text-coral">More than your available balance.</span>}
                 </div>
-
-                {belowMin && (
-                  <p className="mt-2 text-[11px] text-gold">
-                    {ownerBypass
-                      ? 'The smallest withdrawal is $0.01.'
-                      : `Minimum for this payout is ${formatCents(effectiveMin)}.`}
-                  </p>
-                )}
-                {overBalance && <p className="mt-2 text-[11px] text-coral">That is more than your available balance.</p>}
               </div>
             </div>
 
@@ -735,7 +734,7 @@ export function CashoutForm() {
                   </span>
                   <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-400">Network</p>
                 </span>
-                <span className="text-[10px] text-slate-600">{meta.currencies.length} networks</span>
+                <span className="text-[11px] text-slate-500">{meta.currencies.length} networks</span>
               </div>
               <div className="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">
                 {meta.currencies.map((item) => {
@@ -752,45 +751,53 @@ export function CashoutForm() {
                           ? { borderColor: `${item.brand}66`, backgroundColor: `${item.brand}12` }
                           : undefined
                       }
-                      className={`group relative flex min-h-[4.75rem] w-full items-start gap-2 rounded-2xl border p-2.5 text-left transition active:scale-[0.99] ${
+                      className={`press relative flex w-full flex-col gap-2 rounded-2xl border p-2.5 text-left transition sm:p-3 ${
                         active
-                          ? 'ring-1 ring-inset ring-white/[0.04]'
+                          ? 'shadow-[inset_0_1px_0_0_rgba(255,255,255,0.06)]'
                           : 'border-white/[0.08] bg-white/[0.02] hover:border-white/20 hover:bg-white/[0.035]'
                       }`}
                       aria-pressed={active}
                       aria-label={`${item.name} on ${item.network}, fee ${formatCents(item.feeCents)}, about ${item.arrivalMinutes} minutes`}
                     >
-                      <span
-                        className="grid h-9 w-9 shrink-0 place-items-center rounded-full"
-                        style={{ background: `${item.brand}1f` }}
-                      >
-                        <CryptoIcon src={item.iconPath} alt={`${item.name} logo`} size={26} />
-                      </span>
-                      <span className="min-w-0 flex-1">
-                        <span className="flex items-center gap-1.5">
-                          <span className="text-xs font-semibold text-white">{item.ticker}</span>
-                          {active && <Check className="h-3 w-3 shrink-0 text-mint-300" />}
+                      <span className="flex min-w-0 items-center gap-2">
+                        <span
+                          className="grid h-8 w-8 shrink-0 place-items-center rounded-full sm:h-9 sm:w-9"
+                          style={{ background: `${item.brand}1f` }}
+                        >
+                          <CryptoIcon src={item.iconPath} alt={`${item.name} logo`} size={24} />
                         </span>
-                        <span className="mt-0.5 block truncate text-[10px] text-slate-500">{item.name}</span>
-                        <span className="mt-1 flex flex-wrap items-center gap-1">
+                        <span className="min-w-0 flex-1">
+                          <span className="flex items-center gap-1">
+                            <span className="text-[13px] font-semibold text-white">{item.ticker}</span>
+                            {active && <Check className="h-3.5 w-3.5 shrink-0 text-mint-300" />}
+                          </span>
+                          <span className="block truncate text-[11px] text-slate-500">{item.name}</span>
+                        </span>
+                      </span>
+                      <span className="flex flex-wrap items-center justify-between gap-x-1.5 gap-y-1">
+                        <span className="inline-flex items-center gap-1">
                           <span
-                            className="rounded-md px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide"
+                            className="rounded-md px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide"
                             style={{ background: `${item.brand}1f`, color: item.brand }}
                           >
                             {item.network}
                           </span>
                           {cheapest && (
-                            <span className="rounded-md bg-mint-400/10 px-1.5 py-0.5 text-[9px] font-semibold text-mint-300">
+                            <span className="rounded-md bg-mint-400/10 px-1.5 py-0.5 text-[10px] font-semibold text-mint-300">
                               low fee
                             </span>
                           )}
                           {fastest && !cheapest && (
-                            <span className="rounded-md bg-sky-400/10 px-1.5 py-0.5 text-[9px] font-semibold text-sky-300">
+                            <span className="rounded-md bg-sky-400/10 px-1.5 py-0.5 text-[10px] font-semibold text-sky-300">
                               fast
                             </span>
                           )}
                         </span>
-                        <span className="mt-1 block text-[9px] text-slate-600">
+                        <span
+                          className={`shrink-0 text-[10.5px] tabular-nums ${
+                            cheapest ? 'text-mint-300/90' : 'text-slate-500'
+                          }`}
+                        >
                           ~{formatCents(item.feeCents)} · {item.arrivalMinutes}m
                         </span>
                       </span>
@@ -798,16 +805,6 @@ export function CashoutForm() {
                   );
                 })}
               </div>
-              {currency && (
-                <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-white/[0.06] bg-white/[0.02] px-3 py-2 text-[10px] text-slate-500">
-                  <span className="inline-flex items-center gap-1.5 text-slate-300">
-                    <CryptoIcon src={currency.iconPath} alt="" size={14} />
-                    Selected {currency.ticker} on {currency.network}
-                  </span>
-                  <span>Fee ~{formatCents(currency.feeCents)}</span>
-                  <span>Arrives ~{currency.arrivalMinutes} min</span>
-                </div>
-              )}
             </div>
 
             <div>
@@ -821,15 +818,26 @@ export function CashoutForm() {
                   </span>
                   {currency?.ticker} address
                 </label>
-                <button
-                  type="button"
-                  onClick={() => void pasteAddress()}
-                  className="text-[10px] font-semibold text-mint-300/80 transition hover:text-mint-300"
-                >
-                  Paste
-                </button>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => void pasteAddress()}
+                    className="press min-h-9 rounded-lg border border-mint-400/25 bg-mint-400/[0.08] px-3 text-[11px] font-semibold text-mint-300 transition hover:bg-mint-400/15"
+                  >
+                    Paste
+                  </button>
+                  {address.trim() && (
+                    <button
+                      type="button"
+                      onClick={() => updateAddress('')}
+                      className="press min-h-9 rounded-lg border border-white/10 px-3 text-[11px] font-semibold text-slate-400 transition hover:border-coral/40 hover:text-coral"
+                    >
+                      Clear
+                    </button>
+                  )}
+                </div>
               </div>
-              <div className="mt-1.5 flex items-center gap-2 rounded-xl border border-white/[0.08] bg-ink-950/50 px-3 py-1 transition focus-within:border-mint-400/40">
+              <div className="mt-2 flex items-center gap-2 rounded-xl border border-white/[0.09] bg-ink-950/50 px-3 py-0.5 transition focus-within:border-mint-400/50 focus-within:ring-2 focus-within:ring-mint-400/10">
                 {currency && <CryptoIcon src={currency.iconPath} alt="" size={20} />}
                 <input
                   id="address"
@@ -838,27 +846,20 @@ export function CashoutForm() {
                   placeholder={
                     currencyAddresses.length ? `Your ${currency?.network} wallet address` : `Add a ${currency?.network} address`
                   }
-                  className="w-full min-w-0 bg-transparent py-2.5 font-mono text-[13px] text-white outline-none placeholder:text-slate-600 sm:text-xs"
+                  className="w-full min-w-0 bg-transparent py-2.5 font-mono text-base text-white outline-none placeholder:text-slate-600 sm:text-[13px]"
                   spellCheck={false}
                   autoComplete="off"
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  enterKeyHint="done"
+                  aria-describedby="address-hint"
                 />
               </div>
-              <div className="mt-1.5 flex items-start justify-between gap-3">
-                <p className="text-[11px] text-slate-600">{currency?.addressHint}</p>
-                {address.trim() && (
-                  <button
-                    type="button"
-                    onClick={() => updateAddress('')}
-                    className="shrink-0 text-[10px] text-slate-500 transition hover:text-coral"
-                  >
-                    Clear
-                  </button>
-                )}
-              </div>
+              <p id="address-hint" className="mt-1.5 text-[11px] leading-relaxed text-slate-500">{currency?.addressHint}</p>
 
               {currencyAddresses.length > 0 && (
                 <div className="mt-2.5 space-y-1.5">
-                  <p className="text-[10px] uppercase tracking-[0.14em] text-slate-600">
+                  <p className="text-[11px] font-medium uppercase tracking-[0.12em] text-slate-500">
                     Saved {currency?.ticker} addresses
                   </p>
                   {currencyAddresses.slice(0, 3).map((saved) => {
@@ -869,7 +870,7 @@ export function CashoutForm() {
                         type="button"
                         onClick={() => updateAddress(saved.address)}
                         aria-pressed={selected}
-                        className={`flex w-full items-center gap-2 rounded-xl border px-2.5 py-2 text-left transition ${
+                        className={`press flex min-h-[3rem] w-full items-center gap-2 rounded-xl border px-3 py-2 text-left transition ${
                           selected
                             ? 'border-mint-400/40 bg-mint-400/[0.08]'
                             : 'border-white/[0.08] bg-white/[0.02] hover:border-white/20 hover:bg-white/[0.035]'
@@ -884,16 +885,16 @@ export function CashoutForm() {
                         </span>
                         <span className="min-w-0 flex-1">
                           <span className="flex items-center gap-1.5">
-                            <span className="truncate text-[11px] font-medium text-slate-200">
+                            <span className="truncate text-xs font-medium text-slate-200">
                               {saved.label ?? 'Saved address'}
                             </span>
                             {saved.isDefault && (
-                              <span className="shrink-0 text-[9px] font-semibold uppercase tracking-wide text-gold">
+                              <span className="shrink-0 text-[10px] font-semibold uppercase tracking-wide text-gold">
                                 default
                               </span>
                             )}
                           </span>
-                          <span className="block truncate font-mono text-[10px] text-slate-500">
+                          <span className="block truncate font-mono text-[11px] text-slate-500">
                             {saved.address.slice(0, 10)}…{saved.address.slice(-6)}
                           </span>
                         </span>
@@ -901,19 +902,19 @@ export function CashoutForm() {
                     );
                   })}
                   {!currencyAddresses.some((saved) => saved.address === address.trim()) && (
-                    <p className="text-[10px] text-slate-600">
+                    <p className="text-[11px] text-slate-500">
                       New address · it is only used for {currency?.ticker} on {currency?.network}.
                     </p>
                   )}
                 </div>
               )}
 
-              <label className="mt-2.5 flex cursor-pointer items-center gap-2 text-[11px] text-slate-500">
+              <label className="mt-2 flex min-h-10 cursor-pointer items-center gap-2.5 text-xs text-slate-400">
                 <input
                   type="checkbox"
                   checked={saveAddress}
                   onChange={(event) => setSaveAddress(event.target.checked)}
-                  className="h-3.5 w-3.5 rounded border-white/20 bg-ink-900 accent-mint-400"
+                  className="h-4 w-4 rounded border-white/20 bg-ink-900 accent-mint-400"
                 />
                 Save this address for next time
               </label>
@@ -939,41 +940,35 @@ export function CashoutForm() {
               </p>
             )}
 
-            <div className="rounded-2xl border border-mint-400/20 bg-mint-400/[0.06] p-3.5">
+            <div className="rounded-2xl border border-mint-400/20 bg-mint-400/[0.06] p-4">
               <div className="flex items-end justify-between gap-3">
                 <div className="min-w-0">
-                  <p className="text-[10px] uppercase tracking-[0.14em] text-mint-300/70">You receive</p>
-                  <p className="num text-2xl font-semibold leading-tight text-mint-300">{formatCents(receiveCents)}</p>
+                  <p className="text-[11px] font-medium uppercase tracking-[0.12em] text-mint-300/80">You receive</p>
+                  <p className="num mt-0.5 text-2xl font-semibold leading-tight text-mint-300">{formatCents(receiveCents)}</p>
                 </div>
                 <div className="shrink-0 text-right">
-                  <p className="text-[10px] uppercase tracking-[0.14em] text-slate-500">Sending</p>
-                  <p className="num text-sm font-semibold text-white">{formatCents(amountCents)}</p>
+                  <p className="text-[11px] font-medium uppercase tracking-[0.12em] text-slate-500">Sending</p>
+                  <p className="num mt-0.5 text-base font-semibold text-white">{formatCents(amountCents)}</p>
                 </div>
               </div>
-              <p className="mt-1 text-[10px] text-slate-500">
-                {currency?.ticker} on {currency?.network} · arrives in ~{currency?.arrivalMinutes ?? 5} min
-              </p>
-            </div>
-
-            <div className="space-y-2 rounded-2xl border border-white/[0.06] bg-white/[0.02] p-3.5">
-              <div className="flex items-center justify-between text-[11px] text-slate-500">
-                <span>Network</span>
-                <span className="flex items-center gap-1.5 text-slate-300">
-                  {currency && <CryptoIcon src={currency.iconPath} alt="" size={14} />}
-                  {currency?.ticker} · {currency?.network}
-                </span>
-              </div>
-              <div className="flex items-center justify-between text-[11px] text-slate-500">
-                <span>Estimated network fee</span>
-                <span className="text-slate-300">{formatCents(feeCents)}</span>
-              </div>
-              <div className="flex items-center justify-between text-[11px] text-slate-500">
-                <span>Estimated arrival</span>
-                <span className="text-slate-300">~{currency?.arrivalMinutes ?? 5} min</span>
-              </div>
-              <div className="flex items-center justify-between border-t border-white/[0.06] pt-2.5 text-xs">
-                <span className="text-slate-400">You receive (approx.)</span>
-                <span className="num font-semibold text-mint-300">{formatCents(receiveCents)}</span>
+              <div className="mt-3 grid grid-cols-3 gap-2 border-t border-mint-400/15 pt-3">
+                <div className="min-w-0">
+                  <p className="text-[10px] uppercase tracking-wide text-slate-500">Network</p>
+                  <p className="mt-0.5 flex items-center gap-1 text-[11px] font-semibold text-slate-200">
+                    {currency && <CryptoIcon src={currency.iconPath} alt="" size={14} />}
+                    <span className="truncate">
+                      {currency?.ticker} · {currency?.network}
+                    </span>
+                  </p>
+                </div>
+                <div>
+                  <p className="text-[10px] uppercase tracking-wide text-slate-500">Network fee</p>
+                  <p className="mt-0.5 text-[11px] font-semibold text-slate-200">{formatCents(feeCents)}</p>
+                </div>
+                <div className="text-right">
+                  <p className="text-[10px] uppercase tracking-wide text-slate-500">Arrival</p>
+                  <p className="mt-0.5 text-[11px] font-semibold text-slate-200">~{currency?.arrivalMinutes ?? 5} min</p>
+                </div>
               </div>
             </div>
 
@@ -990,7 +985,7 @@ export function CashoutForm() {
         )}
       </div>
 
-      <div className="space-y-4">
+      <div className="min-w-0 space-y-4">
         {/* Desktop summary sits in normal flow above the other cards. It used
             to be sticky and taller than the viewport, which made the next cards
             scroll underneath it and look overlapped. */}
@@ -1038,7 +1033,7 @@ export function CashoutForm() {
           </p>
         </div>
 
-        <div className="card p-5">
+        <div className="card hidden p-5 lg:block">
           <div className="flex items-center justify-between">
             <p className="label">Cashout readiness</p>
             <Badge tone={ownerBypass || balance >= effectiveMin ? 'mint' : 'slate'}>
@@ -1059,7 +1054,7 @@ export function CashoutForm() {
           <p className="mt-2 text-[11px] leading-relaxed text-slate-600">{meta.rule.detail}</p>
         </div>
 
-        <div className="card p-5">
+        <div className="card p-4 sm:p-5">
           <p className="label">Payout engine</p>
           <div className="mt-3 space-y-2.5">
             {[
@@ -1107,7 +1102,7 @@ export function CashoutForm() {
           )}
         </div>
 
-        <div className="card overflow-hidden">
+        <div className="card hidden overflow-hidden lg:block">
           <div className="flex items-center justify-between border-b border-white/[0.06] px-5 py-3.5">
             <p className="label">Networks accepted</p>
             <span className="text-[10px] text-slate-600">9 coins · 10 rails</span>
@@ -1127,7 +1122,7 @@ export function CashoutForm() {
           </div>
         </div>
 
-        <div className="card p-5">
+        <div className="card p-4 sm:p-5">
           <div className="flex items-center gap-2">
             <span className="grid h-7 w-7 place-items-center rounded-lg bg-plum-500/15 text-plum-300">
               <Wallet className="h-3.5 w-3.5" />
@@ -1146,7 +1141,7 @@ export function CashoutForm() {
           </Link>
         </div>
 
-        <div className="card p-5">
+        <div className="card p-4 sm:p-5">
           <p className="label">Lifetime</p>
           <div className="mt-2 flex items-end justify-between">
             <div>
@@ -1173,52 +1168,58 @@ export function CashoutForm() {
         </p>
       </div>
 
-      {/* Mobile-only sticky action: the primary CTA follows the thumb instead of
-          sitting at the bottom of a long form. Hidden on large screens. */}
-      {destinationOpen && step !== 'sending' && (
-        <div
-          id="mobile-destination-preview"
-          className="fixed inset-x-3 bottom-[calc(8.75rem_+_env(safe-area-inset-bottom))] z-30 animate-fade-up rounded-2xl bg-ink-900/95 shadow-[0_24px_60px_-24px_rgba(0,0,0,0.96)] ring-1 ring-white/10 backdrop-blur-xl lg:hidden"
-        >
-          <DestinationPreview currency={currency} address={address} compact />
-        </div>
-      )}
-
+      {/* Mobile-only sticky action stack: the destination sheet and the primary
+          CTA share one fixed container so the sheet always sits directly above
+          the bar instead of overlapping it. Hidden on large screens. */}
       {step !== 'sending' && (
-        <div className="mobile-action-bar fixed inset-x-3 z-30 lg:hidden">
-          <div className="flex items-center gap-3 rounded-2xl border border-white/10 bg-ink-900/95 px-3.5 py-2.5 shadow-[0_20px_50px_-22px_rgba(0,0,0,0.95)] backdrop-blur-xl">
+        <div className="mobile-action-bar pointer-events-none fixed inset-x-3 z-30 flex flex-col gap-2 lg:hidden">
+          {destinationOpen && step === 'form' && (
+            <div
+              id="mobile-destination-preview"
+              className="pointer-events-auto max-h-[42dvh] animate-fade-up overflow-y-auto overscroll-contain rounded-2xl bg-ink-900/95 p-2 shadow-[0_24px_60px_-24px_rgba(0,0,0,0.96)] ring-1 ring-white/10 backdrop-blur-xl"
+            >
+              <DestinationPreview currency={currency} address={address} compact />
+            </div>
+          )}
+          <div className="pointer-events-auto flex items-center gap-3 rounded-2xl border border-white/10 bg-ink-900/95 px-3.5 py-2.5 shadow-[0_20px_50px_-22px_rgba(0,0,0,0.95)] backdrop-blur-xl">
             <div className="min-w-0 flex-1">
-              <p className="text-[9px] uppercase tracking-[0.14em] text-slate-500">
+              <p className="text-[10px] font-medium uppercase tracking-[0.12em] text-slate-500">
                 {step === 'review' ? 'Arrives' : 'You receive'}
               </p>
-              <p className="num truncate text-sm font-semibold text-white">
+              <p className="num truncate text-base font-semibold leading-tight text-white">
                 {formatCents(step === 'review' ? receiveCents : Math.max(0, receiveCents))}
-                {currency ? <span className="ml-1 text-[10px] font-medium text-slate-500">{currency.ticker}</span> : null}
+                {currency ? <span className="ml-1 text-[11px] font-medium text-slate-500">{currency.ticker}</span> : null}
               </p>
-              <button
-                type="button"
-                onClick={() => setDestinationOpen((value) => !value)}
-                aria-expanded={destinationOpen}
-                aria-controls="mobile-destination-preview"
-                className="mt-0.5 flex w-full items-center gap-1 text-left"
-              >
-                <span className="truncate font-mono text-[9px] text-slate-500">
+              {step === 'form' ? (
+                <button
+                  type="button"
+                  onClick={() => setDestinationOpen((value) => !value)}
+                  aria-expanded={destinationOpen}
+                  aria-controls="mobile-destination-preview"
+                  className="mt-0.5 flex w-full items-center gap-1.5 text-left"
+                >
+                  <span className="truncate font-mono text-[10px] text-slate-500">
+                    {currency ? `${currency.ticker} · ${currency.network}` : 'Choose a network'}
+                    {' · '}
+                    {address.trim()
+                      ? `${address.trim().slice(0, 6)}…${address.trim().slice(-4)}`
+                      : 'Add address'}
+                  </span>
+                  <span className="ml-auto shrink-0 text-[10px] font-semibold text-mint-300/85">
+                    {destinationOpen ? 'Hide' : 'View'}
+                  </span>
+                </button>
+              ) : (
+                <p className="mt-0.5 truncate font-mono text-[10px] text-slate-500">
                   {currency ? `${currency.ticker} · ${currency.network}` : 'Choose a network'}
-                  {' · '}
-                  {address.trim()
-                    ? `${address.trim().slice(0, 6)}…${address.trim().slice(-4)}`
-                    : 'Add address'}
-                </span>
-                <span className="ml-auto shrink-0 text-[9px] font-semibold text-mint-300/80">
-                  {destinationOpen ? 'Hide' : 'View'}
-                </span>
-              </button>
+                </p>
+              )}
             </div>
             <button
               type="button"
               onClick={step === 'review' ? confirm : beginReview}
               disabled={step === 'review' ? !providerReady : !canReview}
-              className="btn-primary ml-auto shrink-0 py-2.5 text-xs disabled:opacity-50"
+              className="btn-primary ml-auto shrink-0 px-4 py-2.5 text-xs disabled:opacity-50"
             >
               {step === 'review' ? <Lock className="h-3.5 w-3.5" /> : <ArrowRight className="h-3.5 w-3.5" />}
               {step === 'review' ? 'Confirm' : 'Review'}
@@ -1228,7 +1229,7 @@ export function CashoutForm() {
       )}
 
       {/* Clears the sticky bar plus the mobile tab bar. */}
-      <div className="h-16 lg:hidden" aria-hidden="true" />
+      <div className="h-20 lg:hidden" aria-hidden="true" />
     </div>
   );
 }
