@@ -1,0 +1,110 @@
+'use client';
+
+import { ArrowRight, ShieldCheck } from 'lucide-react';
+import { CryptoIcon } from '@/components/crypto-icon';
+import { Badge } from '@/components/ui';
+import { formatCents } from '@/lib/format';
+import { DestinationPreview } from './destination-preview';
+import { checkAddress, type Currency } from './types';
+
+export function StickyPayoutSummary({
+  currency,
+  amountCents,
+  receiveCents,
+  feeCents,
+  address,
+  destinationReady,
+  canReview,
+  disabledReason,
+  onReview,
+  onClearAddress,
+}: {
+  currency?: Currency;
+  amountCents: number;
+  receiveCents: number;
+  feeCents: number;
+  address: string;
+  destinationReady: boolean;
+  canReview: boolean;
+  disabledReason: string | null;
+  onReview: () => void;
+  onClearAddress: () => void;
+}) {
+  const check = checkAddress(currency, address.trim());
+  const addressOk = check.state === 'valid';
+
+  return (
+    <div className="hidden lg:sticky lg:top-[84px] lg:block">
+      <div className="card overflow-hidden p-5">
+        <div className="flex items-center justify-between gap-2">
+          <p className="label">Payout summary</p>
+          <Badge tone={addressOk ? 'mint' : 'slate'}>{addressOk ? 'ready' : 'draft'}</Badge>
+        </div>
+
+        <div className="mt-4 flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-mint-300/80">You receive</p>
+            <p className="num mt-1 text-[2.1rem] font-bold leading-none tracking-tight text-mint-300">
+              {formatCents(receiveCents)}
+            </p>
+            <span className="mt-2 inline-flex items-center gap-1.5 rounded-lg border border-white/[0.07] bg-white/[0.03] px-2 py-1 text-[10.5px] font-medium text-slate-300">
+              {currency && <CryptoIcon src={currency.iconPath} alt="" size={14} />}
+              <span className="num">
+                {currency ? `${currency.ticker} · ${currency.network}` : 'Choose a network'}
+              </span>
+            </span>
+          </div>
+          <div className="shrink-0 rounded-xl border border-white/[0.07] bg-[#141821] px-3 py-2 text-right">
+            <p className="text-[10px] font-medium uppercase tracking-[0.12em] text-slate-500">You send</p>
+            <p className="num mt-1 text-base font-semibold leading-none text-white">{formatCents(amountCents)}</p>
+          </div>
+        </div>
+
+        <div className="mt-3.5 space-y-1.5 rounded-xl border border-white/[0.06] bg-[#0e1117] px-3 py-2.5 text-[11.5px]">
+          <div className="flex items-center justify-between gap-3">
+            <span className="text-slate-400">Fee deduction</span>
+            <span className="num font-medium text-slate-200">
+              {feeCents > 0
+                ? `${formatCents(Math.max(0, amountCents - feeCents))} after ${formatCents(feeCents)} fee`
+                : 'No network fee'}
+            </span>
+          </div>
+          <div className="flex items-center justify-between gap-3">
+            <span className="text-slate-400">Arrival</span>
+            <span className="num font-medium text-slate-200">~{currency?.arrivalMinutes ?? 5} min</span>
+          </div>
+        </div>
+
+        <div className="mt-4">
+          <DestinationPreview
+            currency={currency}
+            address={address}
+            compact
+            onClear={address ? onClearAddress : undefined}
+          />
+        </div>
+
+        <button
+          type="button"
+          onClick={onReview}
+          disabled={!canReview}
+          className="btn-primary mt-4 w-full py-3 text-xs transition-all disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          Review withdrawal
+          <ArrowRight className="h-3.5 w-3.5" />
+        </button>
+        <p className="mt-2.5 flex items-start justify-center gap-1.5 text-center text-[11px] leading-relaxed text-slate-400">
+          {disabledReason ? (
+            disabledReason
+          ) : destinationReady ? (
+            <>
+              <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-mint-300/80" /> Address locked in this summary.
+            </>
+          ) : (
+            'Add a destination to continue.'
+          )}
+        </p>
+      </div>
+    </div>
+  );
+}

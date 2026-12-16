@@ -375,7 +375,7 @@ export default function SecurityPage() {
 
       {showDelete && (
         <div className="fixed inset-0 z-[70] flex items-end justify-center overflow-y-auto bg-ink-950/75 p-4 backdrop-blur-sm sm:items-center" role="dialog" aria-modal="true">
-          <div className="max-h-[calc(100dvh-2rem)] w-full max-w-sm animate-pop-in overflow-y-auto rounded-2xl border border-white/10 bg-ink-900 p-5">
+          <div className="max-h-[calc(100dvh_-_2rem)] w-full max-w-sm animate-pop-in overflow-y-auto rounded-2xl border border-white/10 bg-ink-900 p-5">
             <div className="flex items-start justify-between">
               <div>
                 <p className="text-sm font-semibold text-white">Close your account</p>

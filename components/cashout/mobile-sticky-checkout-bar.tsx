@@ -1,0 +1,115 @@
+'use client';
+
+import { useState } from 'react';
+import { ArrowRight, ChevronDown, Lock, Wallet } from 'lucide-react';
+import { CryptoIcon } from '@/components/crypto-icon';
+import { formatCents } from '@/lib/format';
+import { DestinationPreview } from './destination-preview';
+import type { Currency } from './types';
+
+export function MobileStickyCheckoutBar({
+  step,
+  currency,
+  address,
+  amountCents,
+  receiveCents,
+  feeCents,
+  canReview,
+  providerReady,
+  accountFrozen,
+  onReview,
+  onConfirm,
+  onClearAddress,
+}: {
+  step: 'form' | 'review';
+  currency?: Currency;
+  address: string;
+  amountCents: number;
+  receiveCents: number;
+  feeCents: number;
+  canReview: boolean;
+  providerReady: boolean;
+  accountFrozen: boolean;
+  onReview: () => void;
+  onConfirm: () => void;
+  onClearAddress: () => void;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  const receiveDisabled = step === 'review' ? !providerReady || accountFrozen : !canReview;
+
+  return (
+    <div className="pointer-events-none fixed inset-x-0 bottom-[calc(3.75rem_+_env(safe-area-inset-bottom))] z-40 flex flex-col gap-2 px-3 lg:hidden">
+      {expanded && (
+        <div className="pointer-events-auto max-h-[56dvh] animate-fade-up overflow-y-auto overscroll-contain rounded-2xl border border-white/10 bg-[#0e1117]/95 p-2.5 shadow-[0_24px_60px_-24px_rgba(0,0,0,0.96)] backdrop-blur-xl">
+          <DestinationPreview
+            currency={currency}
+            address={address}
+            compact
+            onClear={address ? onClearAddress : undefined}
+          />
+          <div className="mt-2 space-y-1.5 rounded-xl border border-white/[0.06] bg-[#0b0e15] px-3 py-2.5 text-[11.5px]">
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-slate-400">You send</span>
+              <span className="num font-medium text-slate-200">{formatCents(amountCents)}</span>
+            </div>
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-slate-400">Network fee</span>
+              <span className="num font-medium text-slate-200">{formatCents(feeCents)}</span>
+            </div>
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-slate-400">Arrival</span>
+              <span className="num font-medium text-slate-200">~{currency?.arrivalMinutes ?? 5} min</span>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <div className="pointer-events-auto rounded-2xl border border-white/10 bg-[#0e1117]/95 px-3.5 py-2.5 shadow-[0_20px_50px_-22px_rgba(0,0,0,0.95)] backdrop-blur-xl">
+        <div className="flex items-center gap-3">
+          <span
+            className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-white/[0.05]"
+            style={currency ? { background: `${currency.brand}1f` } : undefined}
+          >
+            {currency ? (
+              <CryptoIcon src={currency.iconPath} alt="" size={22} />
+            ) : (
+              <Wallet className="h-4 w-4 text-slate-500" />
+            )}
+          </span>
+          <div className="min-w-0 flex-1">
+            <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-mint-300/75">You receive</p>
+            <p className="num truncate text-lg font-bold leading-tight text-mint-300">
+              {formatCents(receiveCents)}
+              {currency ? (
+                <span className="ml-1.5 text-[11px] font-medium text-slate-400">{currency.ticker}</span>
+              ) : null}
+            </p>
+            <button
+              type="button"
+              onClick={() => setExpanded((value) => !value)}
+              aria-expanded={expanded}
+              className="mt-0.5 flex min-h-6 w-full items-center gap-1.5 text-left"
+            >
+              <span className="num truncate text-[10.5px] text-slate-400">
+                {currency ? `${currency.network} · fee ${formatCents(feeCents)} · ~${currency.arrivalMinutes}m` : 'Choose a network'}
+              </span>
+              <span className="ml-auto inline-flex shrink-0 items-center gap-0.5 text-[10.5px] font-semibold text-mint-300/85">
+                {expanded ? 'Hide' : 'Details'}
+                <ChevronDown className={`h-3 w-3 transition-transform ${expanded ? 'rotate-180' : ''}`} />
+              </span>
+            </button>
+          </div>
+          <button
+            type="button"
+            onClick={step === 'review' ? onConfirm : onReview}
+            disabled={receiveDisabled}
+            className="btn-primary ml-auto shrink-0 px-4 py-2.5 text-xs transition-all active:scale-[0.98] disabled:opacity-50"
+          >
+            {step === 'review' ? <Lock className="h-3.5 w-3.5" /> : <ArrowRight className="h-3.5 w-3.5" />}
+            {step === 'review' ? 'Confirm' : 'Review'}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

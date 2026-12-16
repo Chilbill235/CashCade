@@ -1,0 +1,209 @@
+'use client';
+
+import { useMemo, useState } from 'react';
+import { Check, ChevronDown, Search } from 'lucide-react';
+import { CryptoIcon } from '@/components/crypto-icon';
+import { formatCents } from '@/lib/format';
+import type { Currency } from './types';
+
+const QUICK_ORDER = ['usdttrc20', 'sol', 'usdcsol', 'ltc'];
+
+export function CompactNetworkPicker({
+  currencies,
+  selectedCode,
+  onSelect,
+  cheapestCode,
+  fastestCode,
+}: {
+  currencies: Currency[];
+  selectedCode: string;
+  onSelect: (code: string) => void;
+  cheapestCode: string | null;
+  fastestCode: string | null;
+}) {
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState('');
+
+  const quickPicks = useMemo(() => {
+    const picks: Currency[] = [];
+    for (const code of QUICK_ORDER) {
+      const match = currencies.find((item) => item.code === code);
+      if (match) picks.push(match);
+    }
+    for (const item of currencies) {
+      if (picks.length >= 4) break;
+      if (!picks.some((pick) => pick.code === item.code)) picks.push(item);
+    }
+    return picks.slice(0, 4);
+  }, [currencies]);
+
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return currencies;
+    return currencies.filter((item) =>
+      `${item.ticker} ${item.name} ${item.network} ${item.code}`.toLowerCase().includes(q),
+    );
+  }, [currencies, query]);
+
+  function select(code: string) {
+    onSelect(code);
+    setOpen(false);
+  }
+
+  return (
+    <section>
+      <div className="flex items-center justify-between">
+        <span className="flex items-center gap-2">
+          <span className="grid h-6 w-6 place-items-center rounded-lg border border-mint-400/25 bg-mint-400/10 text-[11px] font-bold text-mint-300">
+            2
+          </span>
+          <p className="text-xs font-semibold uppercase tracking-[0.12em] text-slate-300">Network</p>
+        </span>
+        <span className="text-[11px] text-slate-500">{currencies.length} networks</span>
+      </div>
+
+      <div className="mt-2.5 grid grid-cols-2 gap-2 sm:grid-cols-4">
+        {quickPicks.map((item) => {
+          const active = item.code === selectedCode;
+          const cheapest = item.code === cheapestCode;
+          const fastest = item.code === fastestCode;
+          return (
+            <button
+              key={item.code}
+              type="button"
+              onClick={() => select(item.code)}
+              style={active ? { borderColor: `${item.brand}80`, backgroundColor: `${item.brand}14` } : undefined}
+              className={`press relative flex min-h-[3.75rem] w-full items-center gap-2 rounded-2xl border p-2.5 text-left transition ${
+                active
+                  ? 'shadow-[inset_0_1px_0_0_rgba(255,255,255,0.06)]'
+                  : 'border-white/[0.08] bg-[#141821] hover:border-white/20 hover:bg-white/[0.045]'
+              }`}
+              aria-pressed={active}
+              aria-label={`${item.name} on ${item.network}, fee ${formatCents(item.feeCents)}, about ${item.arrivalMinutes} minutes`}
+            >
+              <span
+                className="grid h-8 w-8 shrink-0 place-items-center rounded-full"
+                style={{ background: `${item.brand}1f` }}
+              >
+                <CryptoIcon src={item.iconPath} alt={`${item.name} logo`} size={22} />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="flex items-center gap-1 text-[13px] font-semibold text-white">
+                  {item.ticker}
+                  {active && <Check className="h-3.5 w-3.5 shrink-0 text-mint-300" />}
+                </span>
+                <span className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+                  <span
+                    className="rounded px-1.5 py-0.5 text-[9.5px] font-bold uppercase tracking-wide"
+                    style={{ background: `${item.brand}22`, color: item.brand }}
+                  >
+                    {item.network}
+                  </span>
+                  <span
+                    className={`num text-[10.5px] ${
+                      cheapest ? 'text-mint-300' : fastest ? 'text-sky-300' : 'text-slate-500'
+                    }`}
+                  >
+                    ~{formatCents(item.feeCents)} · {item.arrivalMinutes}m
+                  </span>
+                </span>
+              </span>
+              {(cheapest || fastest) && (
+                <span
+                  className={`absolute right-2 top-1.5 h-1.5 w-1.5 rounded-full ${
+                    cheapest ? 'bg-mint-400' : 'bg-sky-400'
+                  }`}
+                  title={cheapest ? 'Lowest fee' : 'Fastest arrival'}
+                />
+              )}
+            </button>
+          );
+        })}
+      </div>
+
+      <button
+        type="button"
+        onClick={() => setOpen((value) => !value)}
+        aria-expanded={open}
+        aria-controls="all-networks-panel"
+        className="press mt-2 flex min-h-10 w-full items-center justify-center gap-1.5 rounded-xl border border-white/[0.07] bg-white/[0.02] px-3 text-[11.5px] font-semibold text-slate-300 transition hover:border-mint-400/30 hover:text-mint-300"
+      >
+        All {currencies.length} networks
+        <ChevronDown className={`h-3.5 w-3.5 transition-transform duration-200 ${open ? 'rotate-180' : ''}`} />
+      </button>
+
+      {open && (
+        <div
+          id="all-networks-panel"
+          className="mt-2 animate-fade-up rounded-2xl border border-white/[0.07] bg-[#0e1117] p-2.5 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.05)]"
+        >
+          <div className="relative">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
+            <input
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder="Search USDT, BTC, Solana…"
+              className="input min-h-10 !rounded-xl py-2 pl-9 text-sm sm:text-[13px]"
+              aria-label="Search networks"
+            />
+          </div>
+          <div className="mt-2 max-h-64 space-y-1 overflow-y-auto overscroll-contain pr-0.5">
+            {filtered.length === 0 ? (
+              <p className="px-2 py-4 text-center text-[11px] text-slate-500">No network matches “{query}”.</p>
+            ) : (
+              filtered.map((item) => {
+                const active = item.code === selectedCode;
+                const cheapest = item.code === cheapestCode;
+                const fastest = item.code === fastestCode;
+                return (
+                  <button
+                    key={item.code}
+                    type="button"
+                    onClick={() => select(item.code)}
+                    aria-pressed={active}
+                    className={`press flex min-h-11 w-full items-center gap-2.5 rounded-xl border px-2.5 py-2 text-left transition ${
+                      active
+                        ? 'border-mint-400/40 bg-mint-400/[0.09]'
+                        : 'border-transparent hover:border-white/[0.08] hover:bg-white/[0.035]'
+                    }`}
+                  >
+                    <span
+                      className="grid h-8 w-8 shrink-0 place-items-center rounded-full"
+                      style={{ background: `${item.brand}1f` }}
+                    >
+                      <CryptoIcon src={item.iconPath} alt={`${item.name} logo`} size={20} />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="flex items-center gap-1.5">
+                        <span className="text-xs font-semibold text-white">{item.ticker}</span>
+                        <span className="truncate text-[11px] text-slate-500">
+                          {item.name} · {item.network}
+                        </span>
+                        {active && <Check className="h-3.5 w-3.5 shrink-0 text-mint-300" />}
+                      </span>
+                      <span className="mt-0.5 flex flex-wrap items-center gap-1.5">
+                        <span className="num text-[10.5px] text-slate-400">
+                          fee ~{formatCents(item.feeCents)} · ~{item.arrivalMinutes} min
+                        </span>
+                        {cheapest && (
+                          <span className="rounded bg-mint-400/10 px-1.5 py-0.5 text-[9.5px] font-semibold text-mint-300">
+                            low fee
+                          </span>
+                        )}
+                        {fastest && !cheapest && (
+                          <span className="rounded bg-sky-400/10 px-1.5 py-0.5 text-[9.5px] font-semibold text-sky-300">
+                            fastest
+                          </span>
+                        )}
+                      </span>
+                    </span>
+                  </button>
+                );
+              })
+            )}
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}

@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Check, Copy, RefreshCw } from 'lucide-react';
+import { RefreshCw } from 'lucide-react';
 
 const FINAL_STATUSES = new Set(['completed', 'failed', 'cancelled']);
 
@@ -31,21 +31,11 @@ export function ReceiptLive({ status }: { status: string }) {
   return null;
 }
 
-/** Copy the share link and force a fresh status read on the public receipt. */
-export function ReceiptActions({ status }: { status: string }) {
+/** Force a fresh status read on the public receipt while the payout is live. */
+export function ReceiptRefreshButton({ status }: { status: string }) {
   const router = useRouter();
-  const [copied, setCopied] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
-
-  async function copyLink() {
-    try {
-      await navigator.clipboard.writeText(window.location.href);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 1_600);
-    } catch {
-      /* clipboard blocked */
-    }
-  }
+  if (FINAL_STATUSES.has(status)) return null;
 
   function refresh() {
     setRefreshing(true);
@@ -54,26 +44,14 @@ export function ReceiptActions({ status }: { status: string }) {
   }
 
   return (
-    <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
-      <button
-        type="button"
-        onClick={() => void copyLink()}
-        className="press btn-ghost min-h-10 w-full justify-center sm:w-auto"
-      >
-        {copied ? <Check className="h-3.5 w-3.5 text-mint-300" /> : <Copy className="h-3.5 w-3.5" />}
-        {copied ? 'Link copied' : 'Copy receipt link'}
-      </button>
-      {!FINAL_STATUSES.has(status) && (
-        <button
-          type="button"
-          onClick={refresh}
-          disabled={refreshing}
-          className="press btn-ghost min-h-10 w-full justify-center sm:w-auto"
-        >
-          <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin' : ''}`} />
-          Refresh status
-        </button>
-      )}
-    </div>
+    <button
+      type="button"
+      onClick={refresh}
+      disabled={refreshing}
+      className="press btn-ghost min-h-[44px] w-full justify-center"
+    >
+      <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin' : ''}`} />
+      Refresh status
+    </button>
   );
 }

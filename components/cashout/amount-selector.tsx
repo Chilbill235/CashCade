@@ -1,0 +1,125 @@
+'use client';
+
+import { useMemo } from 'react';
+import { centsToUsdString, formatCents } from '@/lib/format';
+import { sanitizeAmount } from './types';
+
+export function AmountSelector({
+  amount,
+  onAmountChange,
+  balance,
+  effectiveMin,
+  ownerBypass,
+  belowMin,
+  overBalance,
+  amountBelowFee,
+  feeCents,
+}: {
+  amount: string;
+  onAmountChange: (value: string) => void;
+  balance: number;
+  effectiveMin: number;
+  ownerBypass: boolean;
+  belowMin: boolean;
+  overBalance: boolean;
+  amountBelowFee: boolean;
+  feeCents: number;
+}) {
+  const presets = useMemo(() => {
+    const raw = [
+      { label: '25%', value: Math.floor(balance * 0.25) },
+      { label: '50%', value: Math.floor(balance * 0.5) },
+      { label: '75%', value: Math.floor(balance * 0.75) },
+      { label: 'MAX', value: balance },
+    ];
+    const seen = new Set<number>();
+    return raw.filter((preset) => {
+      if (preset.value <= 0 || preset.value > balance) return false;
+      if (seen.has(preset.value)) return false;
+      seen.add(preset.value);
+      return true;
+    });
+  }, [balance]);
+
+  return (
+    <section className="space-y-2.5">
+      <div className="flex items-center gap-2">
+        <span className="grid h-6 w-6 place-items-center rounded-lg border border-mint-400/25 bg-mint-400/10 text-[11px] font-bold text-mint-300">
+          1
+        </span>
+        <p className="text-xs font-semibold uppercase tracking-[0.12em] text-slate-300">Amount</p>
+        <span className="ml-auto text-[11px] text-slate-500">
+          {ownerBypass ? 'any amount' : `min ${formatCents(effectiveMin)}`}
+        </span>
+      </div>
+
+      <div className="rounded-2xl border border-white/[0.07] bg-[#141821] p-4 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.05)] transition focus-within:border-mint-400/50 focus-within:ring-2 focus-within:ring-mint-400/20">
+        <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+          <label className="label" htmlFor="amount">
+            Amount (USD)
+          </label>
+          <button
+            type="button"
+            onClick={() => onAmountChange(balance > 0 ? centsToUsdString(balance) : '')}
+            className="inline-flex items-center gap-1 rounded-lg px-1 text-[11px] text-slate-400 transition hover:text-mint-300"
+          >
+            available <span className="num font-semibold text-slate-200">{formatCents(balance)}</span>
+          </button>
+        </div>
+
+        <div className="mt-1 flex items-center gap-1.5">
+          <span className="num text-2xl font-medium text-slate-500">$</span>
+          <input
+            id="amount"
+            inputMode="decimal"
+            autoComplete="off"
+            enterKeyHint="done"
+            value={amount}
+            onChange={(event) => onAmountChange(sanitizeAmount(event.target.value))}
+            className="num w-full min-w-0 bg-transparent py-1 text-3xl font-bold tracking-tight text-white outline-none placeholder:text-slate-700 sm:text-4xl"
+            placeholder="0.00"
+            aria-describedby="amount-hint"
+          />
+        </div>
+
+        <div className="mt-2.5 flex flex-wrap gap-1.5">
+          {presets.map((preset) => {
+            const blocked = preset.value < effectiveMin;
+            const active = Math.round((Number.parseFloat(amount) || 0) * 100) === preset.value;
+            return (
+              <button
+                key={preset.label}
+                type="button"
+                onClick={() => onAmountChange(centsToUsdString(preset.value))}
+                disabled={blocked}
+                title={blocked ? `Minimum is ${formatCents(effectiveMin)}` : undefined}
+                className={`press min-h-9 flex-1 basis-16 rounded-lg border px-3 text-[11px] font-semibold transition sm:flex-none sm:basis-auto ${
+                  active
+                    ? 'border-mint-400/50 bg-mint-400/15 text-mint-200'
+                    : 'border-white/[0.08] bg-white/[0.03] text-slate-300 hover:border-mint-400/40 hover:text-mint-300'
+                } disabled:cursor-not-allowed disabled:opacity-35`}
+              >
+                {preset.label}
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="mt-2.5 flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-[11px]">
+          <span id="amount-hint" className="text-slate-500">
+            {ownerBypass ? 'min $0.01' : `min ${formatCents(effectiveMin)}`}
+          </span>
+          {belowMin && (
+            <span className="text-gold">
+              {ownerBypass ? 'Smallest withdrawal is $0.01.' : `Minimum is ${formatCents(effectiveMin)}.`}
+            </span>
+          )}
+          {overBalance && <span className="text-coral">More than your available balance.</span>}
+          {amountBelowFee && (
+            <span className="text-coral">Must be more than the {formatCents(feeCents)} network fee.</span>
+          )}
+        </div>
+      </div>
+    </section>
+  );
+}

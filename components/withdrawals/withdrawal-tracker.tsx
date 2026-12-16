@@ -17,9 +17,11 @@ import {
 import { useLive } from '@/components/live-provider';
 import { CryptoIcon } from '@/components/crypto-icon';
 import { Badge, StatusPill } from '@/components/ui';
-import { WITHDRAWAL_STEPS, currencyIconPath, statusMeta } from '@/lib/currencies';
+import { currencyIconPath, statusMeta } from '@/lib/currencies';
 import { formatCents, formatCryptoAmount, formatDateTime } from '@/lib/format';
 import { LiveTime } from '@/components/ui/live-time';
+import { MaskedAddressPill } from '@/components/withdrawals/masked-address-pill';
+import { SemanticStepTracker } from '@/components/withdrawals/semantic-step-tracker';
 import type { WithdrawalDetailView } from '@/lib/view-types';
 import type { ReactNode } from 'react';
 
@@ -140,7 +142,7 @@ export function WithdrawalTracker({ id }: { id: string }) {
 
   if (error && !withdrawal) {
     return (
-      <div className="card mx-auto max-w-lg p-8 text-center">
+      <div className="card mx-auto max-w-lg p-6 text-center shadow-[inset_0_1px_0_0_rgba(255,255,255,0.06)] sm:p-8">
         <span className="mx-auto mb-3 grid h-12 w-12 place-items-center rounded-2xl border border-coral/25 bg-coral/[0.08] text-coral">
           <XCircle className="h-5 w-5" />
         </span>
@@ -148,7 +150,10 @@ export function WithdrawalTracker({ id }: { id: string }) {
         <p className="mt-1 text-xs text-slate-500">
           The payout may belong to another account or the request failed. Check your history.
         </p>
-        <Link href="/dashboard/withdrawals" className="btn-ghost btn-sm mt-4">
+        <Link
+          href="/dashboard/withdrawals"
+          className="btn-ghost mt-4 min-h-[44px] w-full justify-center sm:w-auto"
+        >
           Back to withdrawals
         </Link>
       </div>
@@ -157,22 +162,22 @@ export function WithdrawalTracker({ id }: { id: string }) {
 
   if (!withdrawal) {
     return (
-      <div className="mx-auto max-w-6xl space-y-3" role="status" aria-live="polite">
+      <div className="mx-auto w-full max-w-6xl space-y-4 pt-1 sm:space-y-5 lg:space-y-6" role="status" aria-live="polite">
         <div className="flex items-center gap-2">
-          <div className="h-8 w-28 animate-pulse rounded-lg bg-white/[0.04]" />
-          <div className="ml-auto h-8 w-24 animate-pulse rounded-lg bg-white/[0.04]" />
+          <div className="h-9 w-28 animate-pulse rounded-lg bg-white/[0.04]" />
+          <div className="ml-auto h-9 w-24 animate-pulse rounded-lg bg-white/[0.04]" />
         </div>
-        <div className="grid grid-cols-1 gap-3 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
-          <div className="space-y-3">
-            <div className="card h-64 animate-pulse" />
-            <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-12 lg:gap-6">
+          <div className="space-y-4 lg:col-span-7 lg:space-y-5">
+            <div className="card h-72 animate-pulse" />
+            <div className="grid gap-4 sm:grid-cols-2">
               <div className="card h-48 animate-pulse" />
               <div className="card h-48 animate-pulse" />
             </div>
           </div>
-          <div className="space-y-3">
+          <div className="space-y-4 lg:col-span-5 lg:space-y-5">
             <div className="card h-56 animate-pulse" />
-            <div className="card h-32 animate-pulse" />
+            <div className="card h-36 animate-pulse" />
           </div>
         </div>
         <span className="sr-only">Loading payout tracker…</span>
@@ -180,11 +185,10 @@ export function WithdrawalTracker({ id }: { id: string }) {
     );
   }
 
-  const meta = statusMeta(withdrawal.status);
-  const stepIndex = meta.step;
   const failed = withdrawal.status === 'failed';
   const cancelled = withdrawal.status === 'cancelled';
-  const isFinal = ['completed', 'failed', 'cancelled'].includes(withdrawal.status);
+  const feeCents = Math.max(0, withdrawal.feeCents);
+  const netCents = Math.max(0, withdrawal.amountCents - feeCents);
   const requestIp =
     !withdrawal.requestedIp
       ? 'Not recorded'
@@ -194,24 +198,24 @@ export function WithdrawalTracker({ id }: { id: string }) {
   const events = [...withdrawal.events].reverse();
 
   return (
-    <div className="mx-auto max-w-6xl space-y-3">
+    <div className="mx-auto w-full max-w-6xl space-y-4 pt-1 sm:space-y-5 lg:space-y-6">
       {/* One compact command strip keeps every primary action reachable without
           scrolling to the bottom of the tracker on desktop or phone. */}
-      <div className="card flex flex-wrap items-center gap-x-2 gap-y-2 px-3 py-2.5 sm:px-4">
+      <div className="card flex flex-wrap items-center gap-x-2 gap-y-2 px-3 py-2 sm:px-4">
         <Link
           href="/dashboard/withdrawals"
-          className="press inline-flex min-h-8 items-center gap-1.5 rounded-lg px-1.5 text-xs text-slate-400 transition hover:text-white"
+          className="press inline-flex min-h-[44px] items-center gap-1.5 rounded-lg px-1.5 text-xs text-slate-400 transition hover:text-white"
         >
           <ArrowLeft className="h-3.5 w-3.5" /> All withdrawals
         </Link>
         <span className="hidden text-[10px] text-slate-700 sm:inline">·</span>
-        <span className="font-mono text-[11px] text-slate-500">#{withdrawal.shortId}</span>
+        <span className="num font-mono text-[11px] tabular-nums text-slate-500">#{withdrawal.shortId}</span>
         <div className="ml-auto flex flex-wrap items-center gap-1.5">
           <button
             type="button"
             onClick={() => void load(true, true)}
             disabled={syncing}
-            className="press btn-ghost btn-sm justify-center"
+            className="press btn-ghost min-h-[44px] justify-center px-3 text-xs"
           >
             {syncing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
             Sync
@@ -221,27 +225,30 @@ export function WithdrawalTracker({ id }: { id: string }) {
               href={withdrawal.explorerUrl}
               target="_blank"
               rel="noreferrer"
-              className="press inline-flex min-h-9 items-center justify-center gap-1.5 rounded-xl border border-mint-400/25 bg-mint-400/[0.08] px-3 text-xs font-semibold text-mint-300 transition hover:bg-mint-400/15"
+              className="press inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-mint-400/25 bg-mint-400/[0.08] px-3 text-xs font-semibold text-mint-300 transition hover:bg-mint-400/15"
             >
               Explorer <ExternalLink className="h-3 w-3" />
             </a>
           )}
-          <Link href="/dashboard/cashout" className="btn-primary min-h-9 justify-center rounded-xl px-3 text-xs">
+          <Link
+            href="/dashboard/cashout"
+            className="btn-primary min-h-[44px] justify-center rounded-xl px-3 text-xs"
+          >
             <Wallet className="h-3.5 w-3.5" /> New payout
           </Link>
         </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-3 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
-        <div className="min-w-0 space-y-3">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-12 lg:gap-6">
+        <div className="min-w-0 space-y-4 lg:col-span-7 lg:space-y-5">
           <section className="card relative overflow-hidden p-4 sm:p-5">
             <div className="pointer-events-none absolute -right-16 -top-20 h-48 w-48 rounded-full bg-mint-400/[0.09] blur-3xl" />
             <div className="relative">
-              <div className="flex items-start justify-between gap-3">
+              <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="min-w-0">
                   <p className="label">Payout amount</p>
                   <div className="mt-1 flex flex-wrap items-baseline gap-x-2 gap-y-1">
-                    <p className="num text-[2rem] font-semibold leading-none text-white sm:text-[2.5rem]">
+                    <p className="num whitespace-nowrap text-4xl font-bold leading-none tracking-tight tabular-nums text-white sm:text-5xl">
                       {formatCents(withdrawal.amountCents)}
                     </p>
                     <p className="flex items-center gap-1.5 text-xs text-slate-400">
@@ -263,69 +270,70 @@ export function WithdrawalTracker({ id }: { id: string }) {
               </div>
 
               <div className="mt-4">
-                <div className="flex items-center">
-                  {WITHDRAWAL_STEPS.map((label, index) => {
-                    const reached = stepIndex >= index;
-                    return (
-                      <div key={label} className="flex flex-1 flex-col items-center gap-1">
-                        <div className="flex w-full items-center">
-                          <div
-                            className={`h-px flex-1 ${
-                              index === 0 ? 'bg-transparent' : reached ? 'bg-mint-400/50' : 'bg-white/10'
-                            }`}
-                          />
-                          <span
-                            className={`grid h-5 w-5 shrink-0 place-items-center rounded-full border text-[9px] ${
-                              reached
-                                ? 'border-mint-400/50 bg-mint-400/15 text-mint-300'
-                                : 'border-white/10 bg-ink-900 text-slate-600'
-                            }`}
-                          >
-                            {reached ? <Check className="h-2.5 w-2.5" /> : index + 1}
-                          </span>
-                          <div
-                            className={`h-px flex-1 ${
-                              index === WITHDRAWAL_STEPS.length - 1
-                                ? 'bg-transparent'
-                                : stepIndex > index
-                                  ? 'bg-mint-400/50'
-                                  : 'bg-white/10'
-                            }`}
-                          />
-                        </div>
-                        <span className={`text-[10px] ${reached ? 'text-slate-300' : 'text-slate-500'}`}>
-                          {label}
-                        </span>
-                      </div>
-                    );
-                  })}
+                <SemanticStepTracker
+                  status={withdrawal.status}
+                  hasTxHash={Boolean(withdrawal.txHash)}
+                  liveSuffix=" · refreshes every 5s"
+                />
+              </div>
+
+              {/* Same 2x2-on-phone / 3-cell financial strip as the public receipt. */}
+              <div className="mt-4 overflow-hidden rounded-2xl border border-white/[0.06] bg-[#0B0E15]">
+                <div className="grid grid-cols-2 sm:grid-cols-3">
+                  <div className="min-w-0 border-b border-white/[0.06] px-3 py-3 sm:border-b-0 sm:border-r sm:px-4">
+                    <p className="text-[10px] uppercase tracking-[0.12em] text-slate-500">Requested</p>
+                    <p className="num mt-1 whitespace-nowrap text-sm font-semibold tabular-nums text-white sm:text-base">
+                      {formatCents(withdrawal.amountCents)}
+                    </p>
+                  </div>
+                  <div className="min-w-0 border-b border-white/[0.06] px-3 py-3 sm:border-b-0 sm:border-r sm:px-4">
+                    <p className="text-[10px] uppercase tracking-[0.12em] text-slate-500">Platform fee</p>
+                    <p
+                      className={`num mt-1 whitespace-nowrap text-sm font-semibold tabular-nums sm:text-base ${
+                        feeCents > 0 ? 'text-white' : 'text-mint-300'
+                      }`}
+                    >
+                      {feeCents > 0 ? formatCents(feeCents) : 'No fee'}
+                    </p>
+                  </div>
+                  <div className="col-span-2 min-w-0 px-3 py-3 sm:col-span-1 sm:px-4">
+                    <p className="text-[10px] uppercase tracking-[0.12em] text-slate-500">
+                      {failed || cancelled ? 'Returned to balance' : 'Net sent'}
+                    </p>
+                    <p
+                      className={`num mt-1 whitespace-nowrap text-sm font-semibold tabular-nums sm:text-base ${
+                        failed || cancelled ? 'text-white' : 'text-mint-300'
+                      }`}
+                    >
+                      {formatCents(failed || cancelled ? withdrawal.amountCents : netCents)}
+                    </p>
+                  </div>
                 </div>
-                <p className="mt-2 text-center text-[11px] leading-relaxed text-slate-400">
-                  {meta.note}
-                  {!isFinal && ' · refreshes every 5s'}
-                </p>
               </div>
 
               {failed && (
-                <div className="mt-3 flex flex-col gap-2 rounded-xl border border-coral/30 bg-coral/[0.09] px-3 py-2.5 sm:flex-row sm:items-center">
+                <div className="mt-3 flex flex-col gap-2 rounded-xl border border-rose-400/25 bg-rose-500/[0.07] px-3 py-3 sm:flex-row sm:items-center">
                   <div className="min-w-0 flex-1">
-                    <p className="flex items-center gap-1.5 text-[11px] font-semibold text-coral">
+                    <p className="flex items-center gap-1.5 text-xs font-semibold text-rose-300">
                       <XCircle className="h-3.5 w-3.5 shrink-0" /> Payout failed — funds returned
                     </p>
-                    <p className="mt-0.5 text-[10px] leading-relaxed text-coral/80">
+                    <p className="mt-1 text-[11px] leading-relaxed text-slate-300">
                       The provider could not finish the transfer. {formatCents(withdrawal.amountCents)} was credited
                       back to your balance.
                     </p>
                     {withdrawal.failureReason && (
-                      <details className="mt-1">
-                        <summary className="cursor-pointer text-[10px] text-slate-400">Technical detail</summary>
-                        <p className="mt-1 break-words text-[10px] leading-relaxed text-slate-500">
+                      <details className="mt-1.5">
+                        <summary className="cursor-pointer text-[11px] text-slate-400">Technical detail</summary>
+                        <p className="mt-1 break-words text-[11px] leading-relaxed text-slate-500">
                           {withdrawal.failureReason}
                         </p>
                       </details>
                     )}
                   </div>
-                  <Link href="/dashboard/cashout" className="btn-primary btn-sm shrink-0 justify-center">
+                  <Link
+                    href="/dashboard/cashout"
+                    className="btn-primary min-h-[44px] shrink-0 justify-center px-4 text-xs"
+                  >
                     Try again <ArrowRight className="h-3.5 w-3.5" />
                   </Link>
                 </div>
@@ -353,9 +361,9 @@ export function WithdrawalTracker({ id }: { id: string }) {
                       href={withdrawal.receiptUrl}
                       target="_blank"
                       rel="noreferrer"
-                      className="inline-flex shrink-0 items-center gap-1 text-[10px] font-semibold text-mint-300 hover:underline"
+                      className="press inline-flex min-h-[44px] shrink-0 items-center justify-center gap-1.5 rounded-xl border border-mint-400/25 bg-mint-400/[0.08] px-3 text-xs font-semibold text-mint-300 transition hover:bg-mint-400/15"
                     >
-                      Receipt <ExternalLink className="h-3 w-3" />
+                      Receipt <ExternalLink className="h-3.5 w-3.5" />
                     </a>
                   )}
                 </div>
@@ -372,7 +380,7 @@ export function WithdrawalTracker({ id }: { id: string }) {
             </div>
           </section>
 
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid gap-4 sm:grid-cols-2 lg:gap-5">
             <section className="card p-4">
               <div className="flex items-center justify-between gap-2">
                 <p className="label">Transaction & address</p>
@@ -396,7 +404,7 @@ export function WithdrawalTracker({ id }: { id: string }) {
                     <button
                       type="button"
                       onClick={() => void copy(withdrawal.txHash!, 'hash')}
-                      className="press grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-white/10 text-slate-400 transition hover:border-mint-400/35 hover:text-mint-300"
+                      className="press grid h-11 w-11 shrink-0 place-items-center rounded-lg border border-white/10 text-slate-400 transition hover:border-mint-400/35 hover:text-mint-300"
                       aria-label="Copy transaction hash"
                     >
                       {copied === 'hash' ? <Check className="h-3.5 w-3.5 text-mint-300" /> : <Copy className="h-3.5 w-3.5" />}
@@ -407,7 +415,7 @@ export function WithdrawalTracker({ id }: { id: string }) {
                       href={withdrawal.explorerUrl}
                       target="_blank"
                       rel="noreferrer"
-                      className="press inline-flex min-h-10 w-full items-center justify-center gap-1.5 rounded-xl border border-mint-400/25 bg-mint-400/[0.08] px-3 text-xs font-semibold text-mint-300 transition hover:bg-mint-400/15"
+                      className="press inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl border border-mint-400/25 bg-mint-400/[0.08] px-3 text-xs font-semibold text-mint-300 transition hover:bg-mint-400/15"
                     >
                       View on {withdrawal.network} explorer <ExternalLink className="h-3.5 w-3.5" />
                     </a>
@@ -421,20 +429,7 @@ export function WithdrawalTracker({ id }: { id: string }) {
                 </p>
               )}
 
-              <div className="mt-2 flex items-start gap-2 rounded-xl border border-white/[0.07] bg-ink-950/50 p-2.5 pl-3">
-                <Wallet className="mt-0.5 h-3.5 w-3.5 shrink-0 text-plum-300" />
-                <code className="min-w-0 flex-1 break-all font-mono text-[11px] leading-relaxed text-slate-200">
-                  {withdrawal.address}
-                </code>
-                <button
-                  type="button"
-                  onClick={() => void copy(withdrawal.address, 'address')}
-                  className="press grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-white/10 text-slate-400 transition hover:border-mint-400/35 hover:text-mint-300"
-                  aria-label="Copy address"
-                >
-                  {copied === 'address' ? <Check className="h-3.5 w-3.5 text-mint-300" /> : <Copy className="h-3.5 w-3.5" />}
-                </button>
-              </div>
+              <MaskedAddressPill address={withdrawal.address} copyValue={withdrawal.address} className="mt-2" />
               <p className="mt-1.5 text-[11px] leading-relaxed text-slate-500">
                 Compare the first and last four characters with your wallet before the next payout.
               </p>
@@ -463,8 +458,8 @@ export function WithdrawalTracker({ id }: { id: string }) {
           </div>
         </div>
 
-        <div className="min-w-0 space-y-3">
-          <section className="card p-4 sm:p-5">
+        <div className="min-w-0 space-y-4 lg:sticky lg:top-20 lg:col-span-5 lg:h-fit lg:space-y-5">
+          <section className="card p-4 sm:p-5 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.06)]">
             <p className="label">Payout details</p>
             <dl className="mt-3 divide-y divide-white/[0.05]">
               <DetailRow label="Network">{withdrawal.network}</DetailRow>
@@ -517,13 +512,13 @@ export function WithdrawalTracker({ id }: { id: string }) {
             </dl>
           </section>
 
-          <section className="card p-4">
+          <section className="card p-4 sm:p-5 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.06)]">
             <p className="label">Share & receipt</p>
-            <div className="mt-2 grid grid-cols-2 gap-2">
+            <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
               <button
                 type="button"
                 onClick={() => void copy(window.location.href, 'url')}
-                className="btn-ghost btn-sm min-w-0 justify-center px-2 text-[10.5px]"
+                className="btn-ghost min-h-[44px] min-w-0 justify-center px-3 text-xs"
               >
                 {copied === 'url' ? (
                   <Check className="h-3.5 w-3.5 text-mint-300" />
@@ -538,21 +533,21 @@ export function WithdrawalTracker({ id }: { id: string }) {
                     href={withdrawal.receiptUrl}
                     target="_blank"
                     rel="noreferrer"
-                    className="btn-ghost btn-sm min-w-0 justify-center px-2 text-[10.5px]"
+                    className="btn-ghost min-h-[44px] min-w-0 justify-center px-3 text-xs"
                   >
                     <ExternalLink className="h-3.5 w-3.5" /> Open receipt
                   </a>
                   <button
                     type="button"
                     onClick={() => void copy(withdrawal.receiptUrl!, 'receipt')}
-                    className="btn-ghost btn-sm col-span-2 min-w-0 justify-center px-2 text-[10.5px]"
+                    className="btn-ghost min-h-[44px] min-w-0 justify-center px-3 text-xs sm:col-span-2"
                   >
                     {copied === 'receipt' ? <Check className="h-3.5 w-3.5 text-mint-300" /> : <Copy className="h-3.5 w-3.5" />}
                     Copy public receipt link
                   </button>
                 </>
               ) : (
-                <span className="flex items-center justify-center rounded-xl border border-white/[0.06] bg-white/[0.02] px-2 py-2 text-[10px] text-slate-600">
+                <span className="flex min-h-[44px] items-center justify-center rounded-xl border border-white/[0.06] bg-white/[0.02] px-3 text-[11px] text-slate-500 sm:col-span-2">
                   Receipt pending
                 </span>
               )}

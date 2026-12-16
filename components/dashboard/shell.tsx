@@ -647,7 +647,7 @@ export function DashboardShell({
                 </span>
                 {item.label}
                 {badgeFor(item.href === '/dashboard/withdrawals' ? 'pending' : undefined) && !active && (
-                  <span className="absolute right-[calc(50%-1rem)] top-1 h-1.5 w-1.5 rounded-full bg-mint-400" aria-hidden="true" />
+                  <span className="absolute right-[calc(50%_-_1rem)] top-1 h-1.5 w-1.5 rounded-full bg-mint-400" aria-hidden="true" />
                 )}
               </Link>
             );

@@ -369,7 +369,7 @@ export function SuspendedView({
           className="pointer-events-none absolute left-1/2 top-0 -z-10 h-72 w-72 -translate-x-1/2 -translate-y-1/3 rounded-full bg-mint-400/[0.12] blur-3xl"
         />
         <div
-          className="card glow-ring relative mx-auto w-[calc(100%-2.5rem)] max-w-lg animate-pop-in border border-mint-400/30 p-7 text-center"
+          className="card glow-ring relative mx-auto w-[calc(100%_-_2.5rem)] max-w-lg animate-pop-in border border-mint-400/30 p-7 text-center"
           role="status"
           aria-live="assertive"
         >
@@ -398,7 +398,7 @@ export function SuspendedView({
         aria-hidden="true"
         className="pointer-events-none absolute left-1/2 top-0 -z-10 h-80 w-80 -translate-x-1/2 -translate-y-1/3 rounded-full bg-mint-400/[0.09] blur-3xl"
       />
-      <div className="relative mx-auto flex w-[calc(100%-2.5rem)] max-w-xl flex-col justify-center">
+      <div className="relative mx-auto flex w-[calc(100%_-_2.5rem)] max-w-xl flex-col justify-center">
       <div
         className={`card glow-ring relative overflow-hidden border ${
           accent === 'coral'

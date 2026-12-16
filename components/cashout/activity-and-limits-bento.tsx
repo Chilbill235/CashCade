@@ -1,0 +1,226 @@
+'use client';
+
+import Link from 'next/link';
+import { ArrowRight, Coins, ExternalLink, ShieldCheck, Sparkles, Wallet } from 'lucide-react';
+import { CryptoIcon } from '@/components/crypto-icon';
+import { Badge, Progress, StatusPill } from '@/components/ui';
+import { currencyIconPath } from '@/lib/currencies';
+import { formatCents } from '@/lib/format';
+import type { WithdrawalView } from '@/lib/view-types';
+import type { Meta } from './types';
+
+function RecentActivity({ recent }: { recent: WithdrawalView[] }) {
+  return (
+    <section className="card overflow-hidden">
+      <div className="flex items-center justify-between border-b border-white/[0.06] px-4 py-3">
+        <p className="label">Recent activity</p>
+        <Link
+          href="/dashboard/withdrawals"
+          className="inline-flex items-center gap-1 text-[11px] font-semibold text-mint-300 hover:underline"
+        >
+          View all <ArrowRight className="h-3 w-3" />
+        </Link>
+      </div>
+
+      {recent.length === 0 ? (
+        <p className="px-4 py-4 text-[11px] leading-relaxed text-slate-500">
+          No payouts yet. Your first withdrawal appears here with its status, tx hash and explorer link.
+        </p>
+      ) : (
+        <div className="divide-y divide-white/[0.05]">
+          {recent.map((item) => (
+            <div key={item.id} className="flex items-center gap-2.5 px-4 py-2.5">
+              <span className="grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-white/[0.04]">
+                {currencyIconPath(item.currency) ? (
+                  <CryptoIcon src={currencyIconPath(item.currency)!} alt={`${item.ticker} logo`} size={20} />
+                ) : (
+                  <Wallet className="h-3.5 w-3.5 text-slate-400" />
+                )}
+              </span>
+              <Link href={`/dashboard/withdrawals/${item.id}`} className="group min-w-0 flex-1">
+                <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                  <span className="num text-xs font-semibold text-white transition group-hover:text-mint-300">
+                    {formatCents(item.amountCents)}
+                  </span>
+                  <span className="truncate text-[10.5px] text-slate-500">
+                    {item.ticker} · {item.network}
+                  </span>
+                </span>
+                <StatusPill status={item.status} />
+              </Link>
+              {item.explorerUrl ? (
+                <a
+                  href={item.explorerUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  aria-label="Open transaction on the block explorer"
+                  title="Open transaction on the block explorer"
+                  className="press grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-mint-400/25 bg-mint-400/[0.08] text-mint-300 transition hover:bg-mint-400/15"
+                >
+                  <ExternalLink className="h-3.5 w-3.5" />
+                </a>
+              ) : (
+                <Link
+                  href={`/dashboard/withdrawals/${item.id}`}
+                  aria-label="Open payout tracker"
+                  className="press grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-white/[0.08] text-slate-500 transition hover:border-mint-400/30 hover:text-mint-300"
+                >
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </Link>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}
+
+export function ActivityAndLimitsBento({
+  meta,
+  ownerBypass,
+  balance,
+  effectiveMin,
+  progress,
+  recent,
+  totalCashedOutCents,
+  cashoutCount,
+  payoutAuthOk,
+  payoutRateLimited,
+  payoutAuthError,
+}: {
+  meta: Meta;
+  ownerBypass: boolean;
+  balance: number;
+  effectiveMin: number;
+  progress: number;
+  recent: WithdrawalView[];
+  totalCashedOutCents: number;
+  cashoutCount: number;
+  payoutAuthOk: boolean;
+  payoutRateLimited: boolean;
+  payoutAuthError: string | null;
+}) {
+  const engineRows: Array<[string, string]> = [
+    [
+      'Provider',
+      meta.providers.demoPayouts
+        ? 'Demo engine'
+        : meta.providers.nowpayments
+          ? payoutAuthOk
+            ? 'NOWPayments (live)'
+            : payoutRateLimited
+              ? 'NOWPayments (rate limited)'
+              : 'NOWPayments (auth failed)'
+          : 'NOWPayments (auth missing)',
+    ],
+    ['Method', 'Crypto only'],
+    ['Minimum', ownerBypass ? 'None (owner)' : meta.rule.firstCashout ? '$10.00 first payout' : '$5.00 / 5% rule'],
+    ['Tracking', 'Tx hash + explorer'],
+  ];
+
+  return (
+    <div className="space-y-4">
+      <RecentActivity recent={recent} />
+
+      <div className="grid gap-3 sm:grid-cols-2">
+        <section className="card p-4">
+          <div className="flex items-center justify-between gap-2">
+            <p className="label">Readiness</p>
+            <Badge tone={ownerBypass || balance >= effectiveMin ? 'mint' : 'slate'}>
+              {ownerBypass ? 'unlimited' : balance >= effectiveMin ? 'ready' : 'not yet'}
+            </Badge>
+          </div>
+          <p className="num mt-2 text-xl font-semibold text-white">{formatCents(balance)}</p>
+          {ownerBypass ? (
+            <p className="mt-1 text-[11px] text-gold">No minimum · withdraw any amount, any time</p>
+          ) : (
+            <p className="mt-1 text-[11px] leading-relaxed text-slate-400">
+              {meta.rule.firstCashout
+                ? `First cashout unlocks at ${formatCents(meta.rule.minCents)}`
+                : `Minimum ${formatCents(meta.rule.minCents)} · 5% of ${formatCents(meta.lifetimeEarnedCents)} lifetime`}
+            </p>
+          )}
+          <Progress value={progress} className="mt-2.5" />
+          <p className="mt-2 text-[11px] leading-relaxed text-slate-500">{meta.rule.detail}</p>
+        </section>
+
+        <section className="card p-4">
+          <p className="label">Payout engine</p>
+          <div className="mt-2.5 space-y-1.5">
+            {engineRows.map(([label, value]) => (
+              <div key={label} className="flex items-center justify-between gap-2 text-[11px]">
+                <span className="text-slate-500">{label}</span>
+                <span className="text-right font-medium text-slate-300">{value}</span>
+              </div>
+            ))}
+          </div>
+          {meta.providers.demoPayouts && (
+            <p className="mt-2.5 rounded-lg border border-gold/25 bg-gold/[0.07] px-2.5 py-2 text-[10.5px] leading-relaxed text-gold">
+              Demo mode is on. Payouts move through queued → processing → broadcast → confirmed on a timer.
+            </p>
+          )}
+          {!meta.providers.demoPayouts && !meta.providers.nowpayments && (
+            <p className="mt-2.5 rounded-lg border border-coral/25 bg-coral/[0.07] px-2.5 py-2 text-[10.5px] leading-relaxed text-coral">
+              Live payouts are paused because provider credentials are incomplete. Requests are refunded safely.
+            </p>
+          )}
+          {!meta.providers.demoPayouts && meta.providers.nowpayments && !payoutAuthOk && (
+            <p className="mt-2.5 rounded-lg border border-coral/25 bg-coral/[0.07] px-2.5 py-2 text-[10.5px] leading-relaxed text-coral">
+              {payoutRateLimited
+                ? 'NOWPayments is rate-limiting the payout check. Wait a minute, then retry.'
+                : 'NOWPayments rejected the payout credentials, so withdrawals are paused.'}{' '}
+              {payoutAuthError ? <span className="text-coral/70">({payoutAuthError.slice(0, 120)})</span> : null}
+            </p>
+          )}
+        </section>
+
+        <section className="card p-4">
+          <div className="flex items-center gap-2">
+            <span className="grid h-7 w-7 place-items-center rounded-lg bg-plum-500/15 text-plum-300">
+              <Wallet className="h-3.5 w-3.5" />
+            </span>
+            <p className="text-sm font-semibold text-white">Need a wallet?</p>
+          </div>
+          <p className="mt-2 text-[11px] leading-relaxed text-slate-400">
+            USDT on TRON is the cheapest network for small payouts. Always verify the network matches before
+            confirming.
+          </p>
+          <Link
+            href="/dashboard/withdrawals"
+            className="mt-2.5 inline-flex items-center gap-1 text-[11px] font-semibold text-mint-300 hover:underline"
+          >
+            Track existing payouts <ArrowRight className="h-3 w-3" />
+          </Link>
+        </section>
+
+        <section className="card p-4">
+          <p className="label">Lifetime totals</p>
+          <div className="mt-2 flex items-end justify-between gap-3">
+            <div>
+              <p className="num text-lg font-semibold text-white">{formatCents(meta.lifetimeEarnedCents)}</p>
+              <p className="text-[11px] text-slate-500">earned</p>
+            </div>
+            <div className="text-right">
+              <p className="num text-lg font-semibold text-mint-300">{formatCents(totalCashedOutCents)}</p>
+              <p className="text-[11px] text-slate-500">cashed out</p>
+            </div>
+          </div>
+          <div className="mt-2.5 space-y-1.5 text-[11px] text-slate-400">
+            <p className="flex items-center gap-1.5">
+              <Coins className="h-3.5 w-3.5 shrink-0" />
+              {cashoutCount} completed withdrawal request{cashoutCount === 1 ? '' : 's'}
+            </p>
+            <p className="flex items-center gap-1.5">
+              <ShieldCheck className="h-3.5 w-3.5 shrink-0" /> Crypto payouts settle on-chain, usually in minutes.
+            </p>
+          </div>
+        </section>
+      </div>
+
+      <p className="flex items-center justify-center gap-1.5 px-2 text-center text-[11px] leading-relaxed text-slate-500">
+        <Sparkles className="h-3.5 w-3.5 shrink-0" /> Payouts are irreversible · always double-check the network
+      </p>
+    </div>
+  );
+}
