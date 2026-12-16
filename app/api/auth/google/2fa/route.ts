@@ -14,6 +14,7 @@ import {
   setSessionCookie,
 } from '@/lib/auth';
 import { decryptTotpSecret, verifyBackupCode, verifyTotp } from '@/lib/totp';
+import { verifyEmailCode } from '@/lib/two-factor-email';
 import { assertDeviceAllowed, assertNetworkAllowed, recordDevice, type DeviceInput } from '@/lib/device';
 import { rateLimit } from '@/lib/rate-limit';
 import { getWalletSnapshot } from '@/lib/wallet';
@@ -174,10 +175,20 @@ export async function POST(req: Request) {
       }
     }
     if (!valid) {
+      const emailCodeOk = await verifyEmailCode(row.id, code).catch(() => false);
+      if (emailCodeOk) {
+        valid = true;
+        await logAudit(row.id, 'login_google_email_code_used', requestAuditContext(ip, ua, device));
+      }
+    }
+    if (!valid) {
       await logAudit(row.id, 'login_google_2fa_failed', requestAuditContext(ip, ua, device));
-      throw new HttpError(401, 'That code is not valid. Try the next code or a backup code.', 'invalid_totp', {
-        twoFactorRequired: true,
-      });
+      throw new HttpError(
+        401,
+        'That code is not valid. Try the next authenticator code, an emailed code or a backup code.',
+        'invalid_totp',
+        { twoFactorRequired: true },
+      );
     }
 
     await assertDeviceAllowed(device);

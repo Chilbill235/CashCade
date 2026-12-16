@@ -133,7 +133,7 @@ export async function claimMission(accountId: string, key: string) {
     icon: '★',
     toastKey: `mission-claim:${key}`,
   });
-  await publish(accountId, 'mission_claimed', { key, cents: mission.rewardCents });
+  await publish(accountId, 'mission_claimed', { key, cents: mission.rewardCents, balanceCents: balance });
 
   return { balanceCents: balance, cents: mission.rewardCents };
 }

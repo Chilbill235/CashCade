@@ -578,8 +578,18 @@ PHONE / SMS VERIFICATION (free-first)
   B) Twilio trial (real SMS; free 100 SMS / 40 verifications for 30 days)
      1. Sign up: https://www.twilio.com/try-twilio
      2. Verify your own phone and get a trial number.
-     3. Add: TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_FROM (+1555...).
-     Trial accounts can send only to verified recipient numbers.
+     3. Trial accounts can send only to verified recipient numbers, and Twilio
+        now blocks custom SMS text on trial accounts (error 572006: "Invalid
+        template name. Trial accounts can only use predefined SMS templates").
+     4. Trial-safe setup: open Twilio Console -> Verify -> Services, create a
+        service, and add TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN and
+        TWILIO_VERIFY_SERVICE_SID (VA... SID). Twilio Verify uses its own
+        template and sends the real 6-digit code, so it works on trial.
+     5. Paid setup: upgrade Twilio, then add TWILIO_FROM (+1555...) for custom
+        SMS text. TWILIO_FROM is not needed when Verify is used.
+     If Twilio rejects custom text and Verify is not configured, the app
+     automatically sends the same code through TextBee (if set) or the free
+     Textbelt test, so verification still works.
 
   C) Vonage (trial credit, no card):
      1. Sign up: https://dashboard.nexmo.com/sign-up
@@ -590,6 +600,10 @@ PHONE / SMS VERIFICATION (free-first)
      For production reliability add TextBee or Twilio, or set TEXTBELT_KEY
      to a paid Textbelt key.
   Optional: set SMS_PROVIDER=textbee|twilio|vonage|textbelt to force one.
+  The settings phone field pre-fills the +country code from the sign-up
+  country first, then the edge/IP country (Vercel/Cloudflare header or IP
+  lookup). Users type only their local mobile number; the server also accepts
+  local-only numbers with the same country fallback.
 
 PASSWORD RESET
   Standalone pages: /forgot-password -> emailed link -> /reset-password/<token>.

@@ -22,7 +22,11 @@ export async function POST(req: Request) {
       ok: true,
       amountCents: result.amountCents,
       balanceCents: result.balanceCents,
+      balanceChanged: result.balanceChanged,
+      rewardType: result.campaign.type,
       label: result.label,
+      display: result.display,
+      message: result.message,
     });
   });
 }

@@ -8,6 +8,7 @@ import { notify } from './notify';
 import { createLoginApproval, loginApprovalContext, notifyApprovalRequest } from './approvals';
 import { ensureSecuritySchema } from './security';
 import { decryptTotpSecret, verifyBackupCode, verifyTotp } from './totp';
+import { verifyEmailCode } from './two-factor-email';
 import {
   assertDeviceAllowed,
   assertNetworkAllowed,
@@ -47,6 +48,8 @@ export type Account = {
   streak_days: number;
   last_reward_at: string | null;
   last_login_at: string | null;
+  /** Set by a promo cashout pass; null when no pass is active. */
+  cashout_waiver_until: string | null;
   created_at: string;
 };
 
@@ -61,7 +64,9 @@ export function accountSelect(alias = 'a'): string {
     ${alias}.lifetime_earned_cents::float8 as lifetime_earned_cents,
     ${alias}.total_cashed_out_cents::float8 as total_cashed_out_cents,
     ${alias}.cashout_count, ${alias}.xp, ${alias}.streak_days,
-    ${alias}.last_reward_at, ${alias}.last_login_at, ${alias}.created_at`;
+    ${alias}.last_reward_at, ${alias}.last_login_at, ${alias}.created_at,
+    -- JSON read keeps older databases working before the promo migration runs.
+    nullif(to_jsonb(${alias})->>'cashout_waiver_until', '') as cashout_waiver_until`;
 }
 
 const iso = (value: unknown): string | null => (value ? new Date(value as string).toISOString() : null);
@@ -130,6 +135,7 @@ export function mapAccount(row: any): Account {
     streak_days: Number(row.streak_days ?? 0),
     last_reward_at: iso(row.last_reward_at),
     last_login_at: iso(row.last_login_at),
+    cashout_waiver_until: iso(row.cashout_waiver_until),
     created_at: iso(row.created_at) ?? new Date().toISOString(),
   };
 }
@@ -386,9 +392,12 @@ export async function loginAccount(input: {
   if (row.totp_enabled) {
     const code = (input.totp ?? '').trim();
     if (!code) {
-      throw new HttpError(401, 'Enter the 6-digit code from your authenticator app.', 'totp_required', {
-        twoFactorRequired: true,
-      });
+      throw new HttpError(
+        401,
+        'Enter the 6-digit code from your authenticator app or request an email code.',
+        'totp_required',
+        { twoFactorRequired: true },
+      );
     }
     const secret = decryptTotpSecret(row.totp_secret);
     let valid = Boolean(secret && verifyTotp(secret, code));
@@ -421,10 +430,20 @@ export async function loginAccount(input: {
       }
     }
     if (!valid) {
+      const emailCodeOk = await verifyEmailCode(row.id, code).catch(() => false);
+      if (emailCodeOk) {
+        valid = true;
+        await logAudit(row.id, 'login_email_code_used', { ...auditBase });
+      }
+    }
+    if (!valid) {
       await logAudit(row.id, 'login_2fa_failed', { ...auditBase });
-      throw new HttpError(401, 'That authenticator code is not valid. Try the next code or a backup code.', 'invalid_totp', {
-        twoFactorRequired: true,
-      });
+      throw new HttpError(
+        401,
+        'That code is not valid. Try the next authenticator code, an emailed code or a backup code.',
+        'invalid_totp',
+        { twoFactorRequired: true },
+      );
     }
   }
 

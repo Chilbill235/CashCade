@@ -8,9 +8,11 @@ import { formatDateTime } from '@/lib/format';
 import { SignInLock, type SignInLockStatus } from '@/components/auth/signin-lock';
 import { TwoFactorGate } from '@/components/auth/two-factor-gate';
 import { GoogleTwoFactorGate } from '@/components/auth/google-two-factor-gate';
+import { scorePassword } from '@/lib/password-strength';
 import {
   AlertTriangle,
   ArrowRight,
+  Check,
   Eye,
   EyeOff,
   Lock,
@@ -153,6 +155,8 @@ export function AuthForm({
   const [blockedCode, setBlockedCode] = useState<string | null>(null);
   const [deviceBlock, setDeviceBlock] = useState<{ code: string; expiresAt: string | null } | null>(null);
   const [showPassword, setShowPassword] = useState(false);
+  const [capsLock, setCapsLock] = useState(false);
+  const [confirmPassword, setConfirmPassword] = useState('');
   const [twoFactor, setTwoFactor] = useState(false);
   const [approval, setApproval] = useState<StoredApproval | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({});
@@ -326,11 +330,23 @@ export function AuthForm({
     setFieldErrors({});
   }
 
+  function trackCapsLock(event: React.KeyboardEvent<HTMLInputElement>) {
+    if (typeof event.getModifierState === 'function') {
+      setCapsLock(event.getModifierState('CapsLock'));
+    }
+  }
+
   async function onSubmit(event: React.FormEvent) {
     event.preventDefault();
     setError(null);
     setBlockedCode(null);
     setFieldErrors({});
+
+    if (mode === 'signup' && form.password !== confirmPassword) {
+      setError('The two passwords do not match.');
+      setFieldErrors({ confirm: ['The two passwords do not match.'] });
+      return;
+    }
 
     setLoading(true);
 
@@ -421,6 +437,22 @@ export function AuthForm({
    * authenticator or backup code and finishes the same sign-in. Errors are
    * thrown so the full-screen code gate can show them in place.
    */
+  async function sendTwoFactorEmail() {
+    const response = await fetch('/api/auth/two-factor/email', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ email: form.email.trim(), password: form.password }),
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      throw new Error(data?.error ?? 'Could not send the email code. Try again.');
+    }
+    return {
+      maskedEmail: typeof data?.maskedEmail === 'string' ? data.maskedEmail : undefined,
+      expiresInMinutes: typeof data?.expiresInMinutes === 'number' ? data.expiresInMinutes : undefined,
+    };
+  }
+
   async function verifyTwoFactor(code: string) {
     const response = await fetch('/api/auth/login', {
       method: 'POST',
@@ -471,6 +503,15 @@ export function AuthForm({
   }
 
   const isSignup = mode === 'signup';
+  const strength = scorePassword(form.password);
+  const strengthTone =
+    strength.score === 4
+      ? 'bg-mint-400'
+      : strength.score === 3
+        ? 'bg-emerald-400'
+        : strength.score === 2
+          ? 'bg-gold'
+          : 'bg-coral';
 
   // This hook must run before the approval/two-factor early returns below.
   useEffect(() => {
@@ -516,6 +557,7 @@ export function AuthForm({
         email={form.email.trim()}
         methodLabel="Email & password"
         onVerify={verifyTwoFactor}
+        onSendEmailCode={sendTwoFactorEmail}
         onBack={resetTwoFactor}
         backLabel="Back to password"
       />
@@ -706,20 +748,111 @@ export function AuthForm({
               autoComplete={isSignup ? 'new-password' : 'current-password'}
               value={form.password}
               onChange={update('password')}
+              onKeyDown={trackCapsLock}
+              onKeyUp={trackCapsLock}
+              onBlur={() => setCapsLock(false)}
               required
               minLength={isSignup ? 8 : 1}
+              aria-invalid={Boolean(fieldErrors.password)}
+              aria-describedby={isSignup ? 'password-strength' : undefined}
             />
             <button
               type="button"
               onClick={() => setShowPassword((value) => !value)}
               aria-label={showPassword ? 'Hide password' : 'Show password'}
+              aria-pressed={showPassword}
               className="absolute right-1.5 top-1/2 grid h-9 w-9 -translate-y-1/2 place-items-center rounded-lg text-slate-500 transition hover:bg-white/[0.06] hover:text-slate-300"
             >
               {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
             </button>
           </div>
+          {capsLock && (
+            <p
+              role="status"
+              className="mt-1.5 flex items-center gap-1.5 text-[11px] font-medium text-gold"
+            >
+              <AlertTriangle className="h-3 w-3 shrink-0" /> Caps Lock is on
+            </p>
+          )}
           {fieldErrors.password && <p className="mt-1 text-[11px] text-coral">{fieldErrors.password[0]}</p>}
+          {isSignup && form.password.length > 0 && (
+            <div id="password-strength" className="mt-2">
+              <div className="flex items-center justify-between gap-2 text-[10.5px]">
+                <span className="text-slate-500">Password strength</span>
+                <span
+                  className={
+                    strength.score >= 3
+                      ? 'font-semibold text-mint-300'
+                      : strength.score === 2
+                        ? 'font-semibold text-gold'
+                        : 'font-semibold text-coral'
+                  }
+                >
+                  {strength.label}
+                </span>
+              </div>
+              <div className="mt-1.5 flex gap-1" aria-hidden="true">
+                {[0, 1, 2, 3].map((index) => (
+                  <span
+                    key={index}
+                    className={`h-1 flex-1 rounded-full transition-colors duration-300 ${
+                      index < strength.score ? strengthTone : 'bg-white/[0.08]'
+                    }`}
+                  />
+                ))}
+              </div>
+              <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-[10.5px]">
+                {[
+                  { ok: strength.checks.length, label: '8+ characters' },
+                  { ok: strength.checks.mixedCase, label: 'Upper & lowercase' },
+                  { ok: strength.checks.number, label: 'A number' },
+                ].map((item) => (
+                  <span
+                    key={item.label}
+                    className={`inline-flex items-center gap-1 transition ${
+                      item.ok ? 'text-mint-300' : 'text-slate-600'
+                    }`}
+                  >
+                    <Check className="h-3 w-3" /> {item.label}
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
+
+        {isSignup && (
+          <div>
+            <label className="label" htmlFor="confirm-password">
+              Confirm password
+            </label>
+            <div className="relative mt-1.5">
+              <Lock className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
+              <input
+                id="confirm-password"
+                type={showPassword ? 'text' : 'password'}
+                className="input input-auth"
+                placeholder="Type it again"
+                autoComplete="new-password"
+                value={confirmPassword}
+                onChange={(event) => setConfirmPassword(event.target.value)}
+                required
+                minLength={8}
+                aria-invalid={Boolean(fieldErrors.confirm)}
+              />
+              {confirmPassword.length > 0 && (
+                <span
+                  className={`pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-[10px] font-semibold ${
+                    form.password === confirmPassword ? 'text-mint-300' : 'text-slate-500'
+                  }`}
+                >
+                  {form.password === confirmPassword ? 'Match' : '—'}
+                </span>
+              )}
+            </div>
+            {fieldErrors.confirm && <p className="mt-1 text-[11px] text-coral">{fieldErrors.confirm[0]}</p>}
+          </div>
+        )}
 
         {isSignup && (
           <div className="grid gap-3 sm:grid-cols-2">

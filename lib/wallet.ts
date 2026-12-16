@@ -17,6 +17,7 @@ export function computeCashoutRule(account: {
   cashout_count: number;
   lifetime_earned_cents: number;
   role?: string | null;
+  cashout_waiver_until?: string | null;
 }): CashoutRuleView {
   // The owner account has no withdrawal minimum and no cashout-count gate: it
   // can send any available balance at any time.
@@ -29,6 +30,19 @@ export function computeCashoutRule(account: {
       percentMinCents: 0,
       label: 'No minimum · owner account',
       detail: 'Owner accounts skip the $10 / 5% rule. Any available balance can be withdrawn at any time.',
+    };
+  }
+
+  // A comeback promo pass waives the minimum until it expires.
+  if (account.cashout_waiver_until && Date.parse(account.cashout_waiver_until) > Date.now()) {
+    return {
+      minCents: 1,
+      firstCashout: false,
+      ownerBypass: false,
+      percent: 0,
+      percentMinCents: 0,
+      label: 'Cashout pass active · no minimum',
+      detail: `A promo cashout pass waives the cashout minimum until ${new Date(account.cashout_waiver_until).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}. Any available balance can be withdrawn while it lasts.`,
     };
   }
 

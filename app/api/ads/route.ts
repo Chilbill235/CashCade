@@ -88,7 +88,11 @@ export async function POST(req: Request) {
     await rateLimit(`ad-claim:${account.id}`, 20, 600);
     const result = await claimAdBreak(account.id, body.id);
     if (result.cents > 0) {
-      await publish(account.id, 'wallet', { reason: 'ad_break', cents: result.cents });
+      await publish(account.id, 'wallet', {
+        reason: 'ad_break',
+        cents: result.cents,
+        balanceCents: result.balanceCents,
+      });
     }
     const snapshot = await getWalletSnapshot(account.id);
     return ok({ result, adBreak: await getAdBreakState(account.id), snapshot });

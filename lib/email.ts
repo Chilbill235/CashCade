@@ -1,6 +1,12 @@
 import { HttpError } from './api';
 import { publicSiteUrl } from './site-url';
-import { promoRewardAmount, promoRewardLabel, type PromoRewardType } from './promo-shared';
+import {
+  promoRewardCta,
+  promoRewardDetail,
+  promoRewardDisplay,
+  promoRewardLabel,
+  type PromoRewardType,
+} from './promo-shared';
 
 export { PROMO_REWARD_TYPES, promoEmailSubject, promoRewardAmount, type PromoRewardType } from './promo-shared';
 
@@ -104,6 +110,44 @@ export function passwordResetEmailSubject(username: string): string {
 export function securityEmailSubject(title: string): string {
   const clean = title.trim();
   return /^security/i.test(clean) ? clean : `Security alert: ${clean}`;
+}
+
+export function twoFactorCodeEmailSubject(): string {
+  return 'Your Cashcade security code';
+}
+
+export function twoFactorCodeEmailHtml(input: {
+  username: string;
+  code: string;
+  expiresMinutes: number;
+  baseUrl?: string;
+}) {
+  const base = safeBaseUrl(input.baseUrl ?? publicSiteUrl());
+  return emailShell({
+    subject: twoFactorCodeEmailSubject(),
+    preheader: `Your Cashcade security code is ${input.code}. It expires in ${input.expiresMinutes} minutes.`,
+    heading: 'Your security code',
+    intro: `Hi ${escapeHtml(input.username)},`,
+    badge: 'Two-step verification',
+    accent: '#4ef2c0',
+    baseUrl: base,
+    hero: { file: 'security-hero.jpg', alt: 'A protected account shield' },
+    paragraphs: [
+      'Use this code to finish signing in to your Cashcade account.',
+      `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:4px 0 18px;"><tr><td align="center" style="padding:16px;border-radius:16px;background-color:#0e1521;border:1px solid #1e2a3b;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:34px;line-height:1.1;font-weight:800;letter-spacing:0.22em;color:#f8fafc;">${escapeHtml(input.code)}</td></tr></table>`,
+    ],
+    callout: {
+      title: `This code expires in ${input.expiresMinutes} minutes`,
+      body: 'It works once. If you did not try to sign in, ignore this email and change your password if you are worried.',
+      tone: 'mint',
+    },
+    button: { href: `${base}/login`, label: 'Finish signing in' },
+    footer: 'You received this email because a sign-in to your Cashcade account asked for an email code. Cashcade staff will never ask for this code.',
+  });
+}
+
+export function twoFactorCodeEmailText(input: { username: string; code: string; expiresMinutes: number }) {
+  return `Hi ${input.username},\n\nYour Cashcade security code is ${input.code}.\nIt expires in ${input.expiresMinutes} minutes and works once.\n\nIf you did not try to sign in, ignore this email.`;
 }
 
 export function withdrawalEmailSubject(input: {
@@ -364,7 +408,7 @@ export function passwordResetEmailHtml(input: {
   const base = safeBaseUrl(input.baseUrl ?? originOf(input.resetUrl));
   const detail = [input.device, input.ip].filter(Boolean).join(' · ');
   return emailShell({
-    subject: 'Reset your Cashcade password',
+    subject: passwordResetEmailSubject(input.username),
     preheader: `Your password reset link expires in ${input.expiresMinutes} minutes.`,
     heading: 'Reset your password',
     intro: `Hi ${escapeHtml(input.username)},`,
@@ -500,23 +544,24 @@ export function promoEmailHtml(input: {
     .join('');
   const firstLine = input.message.split(/\n{2,}|\r?\n/).map((line) => line.trim()).find(Boolean) ?? input.subject;
   const rewardLabel = input.reward ? promoRewardLabel(input.reward.type) : null;
-  const rewardAmount = input.reward ? promoRewardAmount(input.reward.amountCents) : null;
+  const rewardValue = input.reward ? promoRewardDisplay(input.reward.type, input.reward.amountCents) : null;
+  const rewardDetail = input.reward ? promoRewardDetail(input.reward.type) : null;
   const rewardBlock = input.reward
     ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:4px 0 18px;border-collapse:separate;background-color:#1b1710;border:1px solid #4b3a16;border-radius:16px;">
         <tr><td style="padding:16px;">
           <p style="margin:0 0 4px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:10px;line-height:1.4;font-weight:800;letter-spacing:0.14em;text-transform:uppercase;color:#f7c948;">${escapeHtml(rewardLabel ?? 'Your reward')}</p>
-          <p style="margin:0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:34px;line-height:1.1;font-weight:800;letter-spacing:-0.04em;color:#fff8e6;">${escapeHtml(rewardAmount ?? '')}</p>
-          <p style="margin:8px 0 0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:12px;line-height:1.6;color:#c9b98f;">One claim per account${input.reward.expiresInDays ? ` · link expires in ${input.reward.expiresInDays} days` : ''}. Sign in, then tap the claim button.</p>
+          <p style="margin:0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:34px;line-height:1.1;font-weight:800;letter-spacing:-0.04em;color:#fff8e6;">${escapeHtml(rewardValue ?? '')}</p>
+          <p style="margin:8px 0 0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:12px;line-height:1.6;color:#c9b98f;">${escapeHtml(rewardDetail ?? '')}${input.reward.expiresInDays ? ` Link expires in ${input.reward.expiresInDays} days.` : ''} Sign in, then tap the claim button.</p>
         </td></tr>
       </table>`
     : '';
-  const preheader = input.reward ? `${rewardLabel} ${rewardAmount} is ready to claim.` : firstLine;
+  const preheader = input.reward ? `${rewardLabel}: ${rewardValue} is ready to claim.` : firstLine;
   return emailShell({
     subject: input.subject,
     preheader,
     heading: input.subject,
     intro: `Hi ${safeName},`,
-    badge: input.reward ? rewardLabel ?? 'Fresh offers' : 'Fresh offers',
+    badge: input.reward ? rewardLabel ?? 'Your reward' : 'Cashcade update',
     accent: '#4ef2c0',
     baseUrl: base,
     hero: { file: 'promo-hero.jpg', alt: 'Cashcade rewards and offers' },
@@ -532,7 +577,7 @@ export function promoEmailHtml(input: {
       </table>`,
     ],
     button: input.reward
-      ? { href: input.reward.claimUrl, label: `Claim ${rewardAmount ?? 'reward'}`, accent: '#f7c948' }
+      ? { href: input.reward.claimUrl, label: promoRewardCta(input.reward.type, input.reward.amountCents), accent: '#f7c948' }
       : { href: `${base}/dashboard`, label: 'Open Cashcade' },
     footer: `You get this email because promotional emails are on for your Cashcade account.<br><a href="${base}/dashboard/settings?tab=notifications" style="color:#7df8d3;text-decoration:underline;">Change email preferences</a>.`,
   });

@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
   BellRing,
@@ -34,6 +34,17 @@ import { isSoundMuted, setSoundMuted } from '@/lib/sound';
 import { getClientDevice } from '@/lib/device-client';
 import { LiveTime } from '@/components/ui/live-time';
 import { TIERS } from '@/lib/levels';
+import {
+  COUNTRIES,
+  DEFAULT_COUNTRY,
+  buildPhoneNumber,
+  findCountry,
+  findCountryByIso,
+  formatPhoneDisplay,
+  matchDialCountry,
+  splitPhoneNumber,
+  type CountryDial,
+} from '@/lib/country-calling-codes';
 
 type Tab = 'profile' | 'notifications' | 'security' | 'sessions';
 
@@ -109,6 +120,10 @@ type SmsConfig = {
   note: string;
 };
 
+type PhoneCountry = CountryDial & {
+  source?: 'account' | 'ip' | 'default' | 'manual';
+};
+
 const TABS: Array<{ id: Tab; label: string; icon: typeof User }> = [
   { id: 'profile', label: 'Profile', icon: User },
   { id: 'notifications', label: 'Notifications', icon: BellRing },
@@ -179,10 +194,20 @@ export default function SettingsPage() {
   const [totpBusy, setTotpBusy] = useState<string | null>(null);
   const [backupCodes, setBackupCodes] = useState<string[]>([]);
   const [disableCode, setDisableCode] = useState('');
+  const savedPhoneCountry = findCountry(snapshot.account.country) ?? DEFAULT_COUNTRY;
+  const [phoneCountry, setPhoneCountry] = useState<PhoneCountry>({
+    ...savedPhoneCountry,
+    source: findCountry(snapshot.account.country) ? 'account' : 'default',
+  });
+  const phoneCountryTouchedRef = useRef(false);
   const [phoneInput, setPhoneInput] = useState('');
-  const [phoneCode, setPhoneCode] = useState('');
+  const [phoneDigits, setPhoneDigits] = useState<string[]>(['', '', '', '', '', '']);
+  const phoneDigitRefs = useRef<Array<HTMLInputElement | null>>([]);
+  const [phoneCooldown, setPhoneCooldown] = useState(0);
   const [phoneBusy, setPhoneBusy] = useState<string | null>(null);
-  const [phoneSent, setPhoneSent] = useState<{ phone: string; message?: string; mode?: string } | null>(null);
+  const [phoneSent, setPhoneSent] = useState<{ phone: string; message?: string; mode?: string; provider?: string } | null>(null);
+  const phoneCode = phoneDigits.join('');
+  const fullPhone = buildPhoneNumber(phoneInput, phoneCountry.dial);
 
   useEffect(() => {
     setOrigin(window.location.origin);
@@ -255,6 +280,9 @@ export default function SettingsPage() {
     if (data) {
       setSecurityOverview(data.security ?? null);
       setSmsConfig(data.sms ?? null);
+      if (data.phoneCountry && !phoneCountryTouchedRef.current) {
+        setPhoneCountry(data.phoneCountry);
+      }
     }
   }
 
@@ -392,21 +420,106 @@ export default function SettingsPage() {
     void refreshSecurity();
   }
 
+  function choosePhoneCountry(iso: string) {
+    const next = findCountryByIso(iso);
+    if (!next) return;
+    phoneCountryTouchedRef.current = true;
+    setPhoneCountry({ ...next, source: 'manual' });
+  }
+
+  function changePhoneInput(raw: string) {
+    const compact = raw.trim();
+    if (compact.startsWith('+') || compact.startsWith('00')) {
+      const digits = (compact.startsWith('00') ? compact.slice(2) : compact.slice(1)).replace(/\D/g, '');
+      if (digits.length >= 7) {
+        const matched = matchDialCountry(digits, phoneCountry) ?? splitPhoneNumber(`+${digits}`)?.country ?? null;
+        if (matched) {
+          phoneCountryTouchedRef.current = true;
+          setPhoneCountry({ ...matched, source: 'manual' });
+          setPhoneInput(digits.slice(matched.dial.length).replace(/^0+/, '').slice(0, 15));
+          return;
+        }
+      }
+    }
+    setPhoneInput(raw.replace(/[^0-9]/g, '').slice(0, 15));
+  }
+
+  function setPhoneDigit(index: number, raw: string) {
+    const clean = raw.replace(/[^0-9]/g, '');
+    if (!clean) {
+      setPhoneDigits((prev) => prev.map((value, i) => (i === index ? '' : value)));
+      return;
+    }
+    setPhoneDigits((prev) => {
+      const next = [...prev];
+      for (let offset = 0; offset < clean.length && index + offset < 6; offset += 1) {
+        next[index + offset] = clean[offset];
+      }
+      return next;
+    });
+    phoneDigitRefs.current[Math.min(5, index + clean.length)]?.focus();
+  }
+
+  function onPhoneDigitKeyDown(index: number, event: React.KeyboardEvent<HTMLInputElement>) {
+    if (event.key === 'Backspace' && !phoneDigits[index] && index > 0) {
+      phoneDigitRefs.current[index - 1]?.focus();
+    } else if (event.key === 'ArrowLeft' && index > 0) {
+      phoneDigitRefs.current[index - 1]?.focus();
+    } else if (event.key === 'ArrowRight' && index < 5) {
+      phoneDigitRefs.current[index + 1]?.focus();
+    }
+  }
+
+  function onPhoneCodePaste(event: React.ClipboardEvent<HTMLDivElement>) {
+    const text = event.clipboardData.getData('text').replace(/\D/g, '').slice(0, 6);
+    if (!text) return;
+    event.preventDefault();
+    const next = ['', '', '', '', '', ''];
+    text.split('').forEach((digit, index) => {
+      next[index] = digit;
+    });
+    setPhoneDigits(next);
+    phoneDigitRefs.current[Math.min(5, text.length - 1)]?.focus();
+  }
+
+  useEffect(() => {
+    if (phoneCooldown <= 0) return;
+    const timer = window.setTimeout(() => setPhoneCooldown((value) => Math.max(0, value - 1)), 1000);
+    return () => window.clearTimeout(timer);
+  }, [phoneCooldown]);
+
+  useEffect(() => {
+    if (!phoneSent) return;
+    const timer = window.setTimeout(() => phoneDigitRefs.current[0]?.focus(), 80);
+    return () => window.clearTimeout(timer);
+  }, [phoneSent]);
+
   async function sendPhoneCode() {
+    const target = phoneSent?.phone ?? fullPhone;
+    if (!target) {
+      toast('Enter your mobile number without the country code.', 'error');
+      return;
+    }
     setPhoneBusy('send');
     try {
       const response = await fetch('/api/security/phone/send', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ phone: phoneInput, device: getClientDevice() }),
+        body: JSON.stringify({ phone: target, device: getClientDevice() }),
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) {
         toast(data?.error ?? 'Could not send the SMS code.', 'error');
         return;
       }
-      setPhoneSent({ phone: data.phone ?? phoneInput, message: data.message, mode: data.mode });
-      setPhoneCode('');
+      setPhoneSent({
+        phone: data.phone ?? target,
+        message: data.message,
+        mode: data.mode,
+        provider: data.provider,
+      });
+      setPhoneDigits(['', '', '', '', '', '']);
+      setPhoneCooldown(30);
       toast(data.message ?? 'Verification code sent.', 'success', 'SMS sent');
     } finally {
       setPhoneBusy(null);
@@ -414,16 +527,18 @@ export default function SettingsPage() {
   }
 
   async function verifyPhoneCode() {
-    if (!/^\d{6}$/.test(phoneCode.trim())) {
+    if (!/^\d{6}$/.test(phoneCode)) {
       toast('Enter the 6-digit code from the SMS.', 'error');
       return;
     }
     setPhoneBusy('verify');
     try {
+      const target = phoneSent?.phone ?? fullPhone;
+      if (!target) return;
       const response = await fetch('/api/security/phone/verify', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ phone: phoneSent?.phone ?? phoneInput, code: phoneCode.trim(), device: getClientDevice() }),
+        body: JSON.stringify({ phone: target, code: phoneCode, device: getClientDevice() }),
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) {
@@ -431,8 +546,9 @@ export default function SettingsPage() {
         return;
       }
       setPhoneInput('');
-      setPhoneCode('');
+      setPhoneDigits(['', '', '', '', '', '']);
       setPhoneSent(null);
+      setPhoneCooldown(0);
       toast('Phone number verified and linked to your account.', 'success', 'Phone verified');
       await refreshSecurity();
     } finally {
@@ -1312,7 +1428,9 @@ export default function SettingsPage() {
                 <div className="space-y-3">
                   <div className="rounded-2xl border border-mint-400/20 bg-mint-400/[0.05] p-3.5">
                     <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-mint-300/80">Verified number</p>
-                    <p className="num mt-1 text-lg font-semibold text-white">{securityOverview.phoneNumber}</p>
+                    <p className="num mt-1 text-lg font-semibold text-white">
+                      {formatPhoneDisplay(securityOverview.phoneNumber ?? '')}
+                    </p>
                     <p className="mt-1 text-[10px] text-slate-500">
                       Verified {securityOverview.phoneVerifiedAt ? formatDateTime(securityOverview.phoneVerifiedAt) : 'recently'}. Used for
                       security alerts and account recovery.
@@ -1331,66 +1449,130 @@ export default function SettingsPage() {
               ) : (
                 <div className="space-y-3">
                   <p className="text-[11px] leading-relaxed text-slate-400">
-                    Verify a mobile number to get security alerts and recover your account. We send a 6-digit code by SMS.
+                    Add a mobile number for security alerts and account recovery. We text you a 6-digit code.
                   </p>
-                  <div>
-                    <label className="label" htmlFor="phone-number">
-                      Phone number
-                    </label>
-                    <div className="mt-1.5 flex flex-col gap-2 sm:flex-row">
-                      <input
-                        id="phone-number"
-                        type="tel"
-                        className="input min-w-0 flex-1 font-mono"
-                        placeholder="+15551234567"
-                        autoComplete="tel"
-                        value={phoneInput}
-                        onChange={(event) => setPhoneInput(event.target.value)}
-                      />
-                      <button
-                        type="button"
-                        onClick={() => void sendPhoneCode()}
-                        disabled={Boolean(phoneBusy) || phoneInput.trim().length < 6}
-                        className="btn-primary btn-sm shrink-0 justify-center"
-                      >
-                        {phoneBusy === 'send' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Phone className="h-3.5 w-3.5" />}
-                        Send code
-                      </button>
-                    </div>
-                    <p className="mt-1 text-[10px] text-slate-600">Include the country code, for example +1 for the US.</p>
-                  </div>
 
-                  {phoneSent && (
+                  {phoneSent ? (
                     <div className="rounded-2xl border border-mint-400/20 bg-mint-400/[0.04] p-3.5">
-                      <p className="text-xs font-semibold text-white">Enter the code sent to {phoneSent.phone}</p>
-                      {phoneSent.message && <p className="mt-1 text-[10px] leading-relaxed text-slate-500">{phoneSent.message}</p>}
-                      <div className="mt-2 flex flex-col gap-2 sm:flex-row">
-                        <input
-                          className="input min-w-0 flex-1 font-mono tracking-[0.24em]"
-                          placeholder="000000"
-                          inputMode="numeric"
-                          maxLength={6}
-                          autoComplete="one-time-code"
-                          value={phoneCode}
-                          onChange={(event) => setPhoneCode(event.target.value.replace(/[^0-9]/g, '').slice(0, 6))}
-                        />
+                      <p className="text-xs font-semibold text-white">
+                        Enter the 6-digit code sent to{' '}
+                        <span className="num text-mint-200">{formatPhoneDisplay(phoneSent.phone)}</span>
+                      </p>
+                      {phoneSent.message && (
+                        <p className="mt-1 text-[10px] leading-relaxed text-slate-500">{phoneSent.message}</p>
+                      )}
+                      <div className="mt-3 flex justify-between gap-1.5 sm:gap-2" onPaste={onPhoneCodePaste}>
+                        {phoneDigits.map((digit, index) => (
+                          <input
+                            key={index}
+                            ref={(node) => {
+                              phoneDigitRefs.current[index] = node;
+                            }}
+                            value={digit}
+                            onChange={(event) => setPhoneDigit(index, event.target.value)}
+                            onKeyDown={(event) => onPhoneDigitKeyDown(index, event)}
+                            inputMode="numeric"
+                            pattern="[0-9]*"
+                            autoComplete={index === 0 ? 'one-time-code' : 'off'}
+                            maxLength={1}
+                            aria-label={`Code digit ${index + 1} of 6`}
+                            className={`h-11 w-full min-w-0 rounded-xl border bg-[#080b13] text-center font-mono text-lg font-semibold text-white outline-none transition sm:h-12 sm:text-xl ${
+                              digit
+                                ? 'border-mint-400/45 shadow-[0_0_0_3px_rgba(78,242,192,0.06)]'
+                                : 'border-white/[0.09]'
+                            } focus:border-mint-400/70 focus:ring-2 focus:ring-mint-400/15`}
+                          />
+                        ))}
+                      </div>
+                      <div className="mt-3 flex flex-wrap items-center gap-2">
                         <button
                           type="button"
                           onClick={() => void verifyPhoneCode()}
                           disabled={Boolean(phoneBusy) || phoneCode.length !== 6}
-                          className="btn-primary btn-sm shrink-0 justify-center"
+                          className="btn-primary btn-sm flex-1 justify-center"
                         >
                           {phoneBusy === 'verify' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />}
-                          Verify
+                          Verify number
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void sendPhoneCode()}
+                          disabled={Boolean(phoneBusy) || phoneCooldown > 0}
+                          className="btn-ghost btn-sm border-white/10"
+                        >
+                          <RefreshCw className={`h-3.5 w-3.5 ${phoneBusy === 'send' ? 'animate-spin' : ''}`} />
+                          {phoneCooldown > 0 ? `Resend in ${phoneCooldown}s` : 'Resend code'}
                         </button>
                       </div>
                       <button
                         type="button"
-                        onClick={() => void sendPhoneCode()}
+                        onClick={() => {
+                          setPhoneSent(null);
+                          setPhoneDigits(['', '', '', '', '', '']);
+                          setPhoneCooldown(0);
+                        }}
                         disabled={Boolean(phoneBusy)}
-                        className="mt-2 text-[10px] font-medium text-mint-300 hover:underline"
+                        className="mt-2.5 text-[10px] font-medium text-slate-500 hover:text-slate-300"
                       >
-                        Resend code
+                        Use a different number
+                      </button>
+                    </div>
+                  ) : (
+                    <div>
+                      <label className="label" htmlFor="phone-number">
+                        Mobile number
+                      </label>
+                      <div className="mt-1.5 flex items-stretch gap-2">
+                        <label className="relative flex shrink-0 items-center gap-1 rounded-xl border border-white/[0.09] bg-white/[0.03] pl-3 pr-2 transition focus-within:border-mint-400/60">
+                          <span className="num pointer-events-none text-[13px] font-semibold text-mint-300">
+                            +{phoneCountry.dial}
+                          </span>
+                          <ChevronDown className="pointer-events-none h-3.5 w-3.5 text-slate-500" />
+                          <select
+                            aria-label="Country calling code"
+                            value={phoneCountry.iso}
+                            onChange={(event) => choosePhoneCountry(event.target.value)}
+                            disabled={Boolean(phoneBusy)}
+                            className="absolute inset-0 h-full w-full cursor-pointer appearance-none opacity-0"
+                          >
+                            {COUNTRIES.map((country) => (
+                              <option key={country.iso} value={country.iso}>
+                                +{country.dial} {country.name}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                        <input
+                          id="phone-number"
+                          type="tel"
+                          inputMode="tel"
+                          className="input min-w-0 flex-1 font-mono"
+                          placeholder="Mobile number"
+                          autoComplete="tel-national"
+                          value={phoneInput}
+                          onChange={(event) => changePhoneInput(event.target.value)}
+                          disabled={Boolean(phoneBusy)}
+                        />
+                      </div>
+                      <p className="mt-1.5 text-[10px] leading-relaxed text-slate-600">
+                        +{phoneCountry.dial} {phoneCountry.name} is filled from{' '}
+                        {phoneCountry.source === 'account'
+                          ? 'your sign-up country'
+                          : phoneCountry.source === 'ip'
+                            ? 'your current location'
+                            : phoneCountry.source === 'manual'
+                              ? 'your selection'
+                              : 'the default'}
+                        . Type your number only.
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => void sendPhoneCode()}
+                        disabled={Boolean(phoneBusy) || !fullPhone}
+                        className="btn-primary btn-sm mt-2.5 w-full justify-center sm:w-auto"
+                      >
+                        {phoneBusy === 'send' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Phone className="h-3.5 w-3.5" />}
+                        Send code
                       </button>
                     </div>
                   )}
@@ -1400,16 +1582,31 @@ export default function SettingsPage() {
               <div className="mt-auto pt-4">
                 <div className="rounded-2xl border border-white/[0.06] bg-white/[0.022] px-3.5 py-3">
                   <p className="flex flex-wrap items-center gap-1.5 text-[11px] font-semibold text-slate-300">
-                    SMS provider
+                    <span
+                      className={`h-1.5 w-1.5 rounded-full ${
+                        !smsConfig
+                          ? 'bg-slate-600'
+                          : !smsConfig.configured
+                            ? 'bg-coral'
+                            : smsConfig.mode === 'free-test'
+                              ? 'bg-gold'
+                              : 'bg-mint-400'
+                      }`}
+                    />
+                    SMS delivery
                     <span className="pill border-white/10 bg-white/[0.04] text-[9.5px] font-medium normal-case tracking-normal text-slate-400">
                       {smsConfig
-                        ? `${smsConfig.provider} · ${
-                            smsConfig.mode === 'free-test'
-                              ? 'free test'
-                              : smsConfig.provider === 'textbee'
-                                ? 'free tier'
-                                : 'live'
-                          }`
+                        ? smsConfig.mode === 'verify'
+                          ? 'Twilio Verify'
+                          : smsConfig.mode === 'free-test'
+                            ? 'Free test mode'
+                            : smsConfig.provider === 'textbee'
+                              ? 'TextBee free tier'
+                              : smsConfig.provider === 'twilio'
+                                ? 'Twilio live'
+                                : smsConfig.provider === 'vonage'
+                                  ? 'Vonage live'
+                                  : 'SMS ready'
                         : 'checking…'}
                     </span>
                   </p>

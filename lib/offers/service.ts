@@ -12,6 +12,7 @@ import { findOffer, requiredSeconds, type Offer } from './catalog';
 import { createAppInstallSession } from '../apps';
 import { createVideoSession } from '../video';
 import { assertAccountActive, assertAccountIdActive } from '../account-status';
+import { consumeOfferBoost, ensurePromoSchema } from '../promo-perks';
 
 export { findOffer };
 
@@ -39,6 +40,7 @@ export type SubmissionResult = {
   balanceCents: number;
   streakDays: number;
   streakBonusCents: number;
+  offerBoostCents?: number;
   offer: { slug: string; title: string; brand: string };
   /** Who completed it and from where, so API clients can see the device. */
   device: { label: string; ip: string; userAgent: string };
@@ -272,6 +274,7 @@ export async function submitOffer(input: {
     throw new HttpError(422, verdict.reason, 'verification_failed');
   }
 
+  const promoReady = await ensurePromoSchema().then(() => true).catch(() => false);
   const outcome = await tx(async (client) => {
     const locked = await client.query(
       `select referred_by, referral_rewarded, streak_days from accounts where id = $1 for update`,
@@ -323,6 +326,20 @@ export async function submitOffer(input: {
         `streak-${streak}`,
       );
     }
+    // A claimed offer boost pays on top of the next approved offer.
+    const offerBoost = promoReady ? await consumeOfferBoost(client, input.account.id) : 0;
+    let finalBalance = balance;
+    if (offerBoost > 0) {
+      finalBalance = await creditAccount(
+        client,
+        input.account.id,
+        offerBoost,
+        'bonus',
+        `Offer boost · ${offer.title}`,
+        offer.slug,
+        { promoType: 'offer_boost' },
+      );
+    }
 
     if (accountRow.referred_by && !accountRow.referral_rewarded) {
       await client.query(`update accounts set referral_rewarded = true where id = $1`, [input.account.id]);
@@ -343,16 +360,16 @@ export async function submitOffer(input: {
       });
     }
 
-    return { balance, streak, streakBonus };
+    return { balance: finalBalance, streak, streakBonus, offerBoost };
   });
 
   await notify({
     accountId: input.account.id,
     type: 'offer',
-    title: `+${formatCents(payoutCents + outcome.streakBonus)} credited`,
+    title: `+${formatCents(payoutCents + outcome.streakBonus + outcome.offerBoost)} credited`,
     body:
-      outcome.streakBonus > 0
-        ? `${offer.title} approved, plus a ${outcome.streak}-day streak bonus of ${formatCents(outcome.streakBonus)}.`
+      outcome.streakBonus > 0 || outcome.offerBoost > 0
+        ? `${offer.title} approved${outcome.streakBonus > 0 ? `, plus a ${outcome.streak}-day streak bonus of ${formatCents(outcome.streakBonus)}` : ''}${outcome.offerBoost > 0 ? `${outcome.streakBonus > 0 ? ' and' : ','} an offer boost of ${formatCents(outcome.offerBoost)}` : ''}.`
         : `${offer.title} was approved by ${offer.brand}.`,
     url: '/dashboard/rewards',
     icon: offer.glyph,
@@ -471,6 +488,7 @@ export async function submitOffer(input: {
     balanceCents: outcome.balance,
     streakDays: outcome.streak,
     streakBonusCents: outcome.streakBonus,
+    offerBoostCents: outcome.offerBoost,
     offer: { slug: offer.slug, title: offer.title, brand: offer.brand },
     device,
   };
@@ -485,7 +503,7 @@ export type PostbackDevice = {
 };
 
 type PostbackOutcome =
-  | { credited: true; balanceCents: number }
+  | { credited: true; balanceCents: number; offerBoostCents: number }
   | { credited: false; reason: 'already_completed' | 'daily_locked' };
 
 /** Server-to-server postback from an offer partner. Idempotent on txn id. */
@@ -545,6 +563,7 @@ export async function awardPostback(input: {
   }
 
   const payout = Math.max(1, Math.min(input.payoutCents ?? offer.payoutCents, 100_000));
+  const promoReady = await ensurePromoSchema().then(() => true).catch(() => false);
 
   const outcome = await tx(async (client): Promise<PostbackOutcome> => {
     // Serialize per account so two postbacks can never both pay for the same
@@ -579,7 +598,7 @@ export async function awardPostback(input: {
     );
     if (!inserted.rows.length) return { credited: false, reason: 'already_completed' };
 
-    const balance = await creditAccount(
+    let balance = await creditAccount(
       client,
       account.id,
       payout,
@@ -589,7 +608,19 @@ export async function awardPostback(input: {
       { txnId: input.txnId, device },
     );
     await touchStreak(client, account.id);
-    return { credited: true, balanceCents: balance };
+    const offerBoost = promoReady ? await consumeOfferBoost(client, account.id) : 0;
+    if (offerBoost > 0) {
+      balance = await creditAccount(
+        client,
+        account.id,
+        offerBoost,
+        'bonus',
+        `Offer boost · ${offer.title}`,
+        offer.slug,
+        { promoType: 'offer_boost' },
+      );
+    }
+    return { credited: true, balanceCents: balance, offerBoostCents: offerBoost };
   });
 
   if (!outcome.credited) {
@@ -609,8 +640,11 @@ export async function awardPostback(input: {
   await notify({
     accountId: account.id,
     type: 'offer',
-    title: `+${formatCents(payout)} credited`,
-    body: `${offer.brand} confirmed "${offer.title}".`,
+    title: `+${formatCents(payout + outcome.offerBoostCents)} credited`,
+    body:
+      outcome.offerBoostCents > 0
+        ? `${offer.brand} confirmed "${offer.title}", plus an offer boost of ${formatCents(outcome.offerBoostCents)}.`
+        : `${offer.brand} confirmed "${offer.title}".`,
     url: '/dashboard/rewards',
     toastKey: `offer-credit:${offer.slug}`,
   });

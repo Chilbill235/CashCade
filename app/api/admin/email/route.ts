@@ -57,7 +57,7 @@ const promoTypeSchema = z.enum(['credit', 'offer_boost', 'loyalty', 'comeback'])
 
 const schema = z.object({
   subject: z.string().trim().max(120).optional().default(''),
-  message: z.string().trim().min(5).max(5000),
+  message: z.string().trim().min(1, 'Add a message.').max(5000),
   includeReward: z.boolean().optional().default(false),
   promoType: promoTypeSchema.optional().default('credit'),
   rewardCents: z.number().int().min(100).max(1000000).optional(),
@@ -83,13 +83,33 @@ export async function POST(req: Request) {
     }
     const body = schema.parse(await readJson(req));
     const baseUrl = requestBaseUrl(req);
-    const includeReward = Boolean(body.includeReward);
-    if (includeReward && (!body.rewardCents || body.rewardCents < 100)) {
-      throw new HttpError(400, 'Enter a reward between $1.00 and $10,000.00.', 'bad_reward');
-    }
     const promoType = body.promoType as PromoRewardType;
-    const rewardCents = includeReward ? Number(body.rewardCents) : 0;
-    const subject = body.subject.trim() || (includeReward ? promoEmailSubject({ type: promoType, amountCents: rewardCents }) : '');
+    const includeReward = Boolean(body.includeReward);
+    let rewardCents = 0;
+    if (includeReward) {
+      if (promoType === 'comeback') {
+        // A cashout pass has no amount; the DB row keeps a small placeholder.
+        rewardCents = 100;
+      } else if (promoType === 'loyalty') {
+        const xp = Math.round(Number(body.rewardCents ?? 0));
+        if (!Number.isFinite(xp) || xp < 100 || xp > 500_000) {
+          throw new HttpError(400, 'Enter between 100 and 500,000 XP for a loyalty bonus.', 'bad_reward');
+        }
+        rewardCents = xp;
+      } else {
+        if (!body.rewardCents || body.rewardCents < 100 || body.rewardCents > 1_000_000) {
+          throw new HttpError(400, 'Enter a reward between $1.00 and $10,000.00.', 'bad_reward');
+        }
+        rewardCents = Number(body.rewardCents);
+      }
+    }
+    const subject =
+      body.subject.trim() ||
+      promoEmailSubject({
+        type: promoType,
+        amountCents: includeReward ? rewardCents : undefined,
+        fallback: body.message,
+      });
     if (!subject) {
       throw new HttpError(400, 'Add a subject or add a reward so the subject can be generated automatically.', 'subject_required');
     }

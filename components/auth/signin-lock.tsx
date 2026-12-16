@@ -213,6 +213,7 @@ export function SignInLock({
       <div className="relative flex min-h-full items-center justify-center px-4 py-10">
         <div
           ref={cardRef}
+          key={status}
           tabIndex={-1}
           className={`w-full max-w-sm animate-pop-in rounded-3xl border ${tone.ring} bg-ink-900/95 p-5 text-center shadow-[0_40px_120px_-40px_rgba(0,0,0,0.95)] outline-none sm:p-6`}
         >

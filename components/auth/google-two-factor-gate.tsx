@@ -30,6 +30,22 @@ export function GoogleTwoFactorGate({ email }: { email: string }) {
     window.location.replace(next);
   }
 
+  async function sendEmailCode() {
+    const response = await fetch('/api/auth/two-factor/email', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({}),
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      throw new Error(data?.error ?? 'Could not send the email code. Try again.');
+    }
+    return {
+      maskedEmail: typeof data?.maskedEmail === 'string' ? data.maskedEmail : undefined,
+      expiresInMinutes: typeof data?.expiresInMinutes === 'number' ? data.expiresInMinutes : undefined,
+    };
+  }
+
   async function cancel() {
     await fetch('/api/auth/google/2fa', { method: 'DELETE' }).catch(() => undefined);
     window.location.replace('/login');
@@ -40,6 +56,7 @@ export function GoogleTwoFactorGate({ email }: { email: string }) {
       email={email}
       methodLabel="Google"
       onVerify={verify}
+      onSendEmailCode={sendEmailCode}
       onBack={cancel}
       backLabel="Use another account"
     />

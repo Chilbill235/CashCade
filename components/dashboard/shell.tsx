@@ -32,6 +32,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { useLive } from '@/components/live-provider';
+import { BalanceAmount } from '@/components/balance-display';
 import { NotificationBell } from '@/components/dashboard/notification-bell';
 import { CommandPalette } from '@/components/command-palette';
 import { InstallPrompt } from '@/components/install-prompt';
@@ -39,7 +40,7 @@ import { ApprovalBanner } from '@/components/dashboard/approval-banner';
 import { PwaTracker } from '@/components/pwa-tracker';
 import { FirstOfferTour } from '@/components/tour/first-offer-tour';
 import { ALL_NAV, NAV_GROUPS, OWNER_NAV, canAccessAdmin, isNavActive, navGroupsFor } from '@/components/dashboard/nav-items';
-import { formatCents, formatDateTime } from '@/lib/format';
+import { formatDateTime } from '@/lib/format';
 
 const MOBILE = [
   { href: '/dashboard', label: 'Home', icon: LayoutDashboard, exact: true },
@@ -437,7 +438,7 @@ export function DashboardShell({
 
             <div className="hidden items-center gap-2 lg:flex">
               <span className="label">Available</span>
-              <span className="num text-lg font-semibold text-white">{formatCents(snapshot.balanceCents)}</span>
+              <BalanceAmount cents={snapshot.balanceCents} className="num text-lg font-semibold text-white" />
               <span className={`h-1.5 w-1.5 rounded-full ${connected ? 'animate-pulse bg-mint-400' : 'bg-slate-600'}`} />
               <span className="ml-1 h-4 w-px bg-white/[0.08]" aria-hidden="true" />
               <button
@@ -457,9 +458,9 @@ export function DashboardShell({
               <Link
                 href="/dashboard/cashout"
                 className="flex items-center gap-1 rounded-full border border-mint-400/25 bg-mint-400/10 px-2.5 py-1.5 transition active:scale-95 lg:hidden"
-                aria-label={`Balance ${formatCents(snapshot.balanceCents)} — cash out`}
+                aria-label="Open cashout"
               >
-                <span className="num text-xs font-semibold text-mint-300">{formatCents(snapshot.balanceCents)}</span>
+                <BalanceAmount cents={snapshot.balanceCents} className="num text-xs font-semibold text-mint-300" />
                 <ArrowUpRight className="h-3 w-3 text-mint-300/70" />
               </Link>
               {adminAccess && (
@@ -764,7 +765,7 @@ export function DashboardShell({
 
             <div className="mt-4 grid grid-cols-2 gap-2">
               <Link href="/dashboard/cashout" onClick={() => setMoreOpen(false)} className="btn-primary justify-center py-3 text-xs">
-                Cash out {formatCents(snapshot.balanceCents)}
+                Cash out <BalanceAmount cents={snapshot.balanceCents} animate={false} />
               </Link>
               <button type="button" onClick={logout} className="btn-ghost justify-center py-3 text-xs text-coral">
                 <LogOut className="h-3.5 w-3.5" /> Sign out

@@ -98,7 +98,7 @@ export function MaintenanceScreen({
         <span className="absolute left-1/2 top-1/2 h-[46rem] w-[46rem] -translate-x-1/2 -translate-y-1/2 rounded-full border border-white/[0.018]" />
       </div>
 
-      <div className="relative w-full max-w-xl overflow-hidden rounded-[2rem] border border-white/[0.09] bg-ink-900/95 shadow-[0_40px_120px_-40px_rgba(0,0,0,1)]">
+      <div className={`relative w-full max-w-xl overflow-hidden rounded-[2rem] border border-white/[0.09] bg-ink-900/95 shadow-[0_40px_120px_-40px_rgba(0,0,0,1)] ${remaining === 0 ? 'animate-fade-out' : ''}`}>
         <div
           aria-hidden="true"
           className="h-1 w-full bg-gradient-to-r from-mint-400 via-gold to-plum-400"

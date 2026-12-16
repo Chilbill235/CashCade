@@ -344,8 +344,9 @@ export async function recordPwaEvent(input: {
       device = inserted.rows[0];
     }
 
+    let balanceCents: number | null = null;
     if (bonus > 0) {
-      await creditAccount(
+      balanceCents = await creditAccount(
         client,
         input.accountId,
         bonus,
@@ -356,7 +357,7 @@ export async function recordPwaEvent(input: {
       );
     }
 
-    return { awardedCents: bonus, device };
+    return { awardedCents: bonus, device, balanceCents };
   });
 
   if (outcome.awardedCents > 0) {
@@ -384,7 +385,11 @@ export async function recordPwaEvent(input: {
       },
       dedupeKey: `pwa-install:${input.accountId}`,
     });
-    await publish(input.accountId, 'app_event', { campaign: 'cashcade-pwa', event: 'install' });
+    await publish(input.accountId, 'app_event', {
+      campaign: 'cashcade-pwa',
+      event: 'install',
+      ...(outcome.balanceCents != null ? { balanceCents: outcome.balanceCents } : {}),
+    });
   }
 
   return {

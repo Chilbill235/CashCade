@@ -174,6 +174,18 @@ const config: Config = {
           '0%': { transform: 'scaleX(1)' },
           '100%': { transform: 'scaleX(0)' },
         },
+        'toast-out': {
+          '0%': { opacity: '1', transform: 'translateY(0) scale(1)', filter: 'blur(0)' },
+          '100%': { opacity: '0', transform: 'translateY(-10px) scale(0.96)', filter: 'blur(4px)' },
+        },
+        'pop-out': {
+          '0%': { opacity: '1', transform: 'scale(1)' },
+          '100%': { opacity: '0', transform: 'scale(0.96)' },
+        },
+        'fade-out': {
+          '0%': { opacity: '1' },
+          '100%': { opacity: '0' },
+        },
         'option-pop': {
           '0%': { transform: 'scale(0.985)' },
           '55%': { transform: 'scale(1.012)' },
@@ -182,6 +194,11 @@ const config: Config = {
         'glow-breathe': {
           '0%, 100%': { opacity: '0.55' },
           '50%': { opacity: '1' },
+        },
+        shake: {
+          '0%, 100%': { transform: 'translateX(0)' },
+          '25%': { transform: 'translateX(-5px)' },
+          '75%': { transform: 'translateX(5px)' },
         },
       },
       animation: {
@@ -213,8 +230,12 @@ const config: Config = {
         'row-in': 'row-in 0.26s cubic-bezier(0.22,1,0.36,1) backwards',
         'toast-in': 'toast-in 0.42s cubic-bezier(0.22,1,0.36,1) both',
         'toast-progress': 'toast-progress linear forwards',
+        'toast-out': 'toast-out 0.22s cubic-bezier(0.4,0,1,1) forwards',
+        'pop-out': 'pop-out 0.2s cubic-bezier(0.4,0,1,1) forwards',
+        'fade-out': 'fade-out 0.4s ease-out forwards',
         'option-pop': 'option-pop 0.24s cubic-bezier(0.22,1,0.36,1)',
         'glow-breathe': 'glow-breathe 3.4s ease-in-out infinite',
+        shake: 'shake 0.24s ease-in-out',
       },
     },
   },

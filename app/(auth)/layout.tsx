@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { ArrowLeft, BadgeCheck, Coins, Radio, ShieldCheck, Wallet } from 'lucide-react';
+import { ArrowLeft, BadgeCheck, Coins, LockKeyhole, Radio, ShieldCheck, Wallet } from 'lucide-react';
 import { PageSplash } from '@/components/page-splash';
 import { BrandMark } from '@/components/brand-mark';
 
@@ -128,13 +128,33 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
           </span>
         </div>
 
-        <div className="relative flex flex-1 items-center justify-center px-4 pb-8 pt-2 sm:px-8 sm:pb-10">
+        <div className="relative flex flex-1 flex-col items-center justify-center gap-4 px-4 pb-8 pt-2 sm:px-8 sm:pb-10">
           <div className="w-full max-w-[27rem]">{children}</div>
+          {/* Compact trust strip for phones and tablets where the brand panel is hidden. */}
+          <ul className="grid w-full max-w-[27rem] grid-cols-3 gap-2 lg:hidden">
+            {[
+              { icon: LockKeyhole, label: 'Encrypted session' },
+              { icon: Coins, label: 'Instant credits' },
+              { icon: Wallet, label: 'Crypto payouts' },
+            ].map((item) => (
+              <li
+                key={item.label}
+                className="flex flex-col items-center gap-1.5 rounded-xl border border-white/[0.06] bg-white/[0.02] px-2 py-2.5 text-center"
+              >
+                <item.icon className="h-3.5 w-3.5 text-mint-300/80" />
+                <span className="text-[9.5px] font-medium leading-tight text-slate-400">{item.label}</span>
+              </li>
+            ))}
+          </ul>
         </div>
 
         <div className="relative px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:px-8">
-          <p className="text-center text-[10px] leading-relaxed text-slate-600">
-            By continuing you agree to the demo terms · Payouts by NOWPayments
+          <p className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-center text-[10px] leading-relaxed text-slate-600">
+            <span className="inline-flex items-center gap-1">
+              <ShieldCheck className="h-3 w-3 text-mint-400/50" /> 2FA and device approval supported
+            </span>
+            <span aria-hidden="true">·</span>
+            <span>Payouts by NOWPayments</span>
           </p>
         </div>
       </div>

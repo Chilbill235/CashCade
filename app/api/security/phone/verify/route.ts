@@ -8,12 +8,13 @@ import { safeEqual, sha256 } from '@/lib/crypto';
 import { notify } from '@/lib/notify';
 import { rateLimit } from '@/lib/rate-limit';
 import { ensureSecuritySchema } from '@/lib/security';
-import { normalizePhone } from '@/lib/sms';
+import { resolvePhoneCountry } from '@/lib/phone-country';
+import { checkTwilioVerification, normalizePhone } from '@/lib/sms';
 
 export const dynamic = 'force-dynamic';
 
 const schema = z.object({
-  phone: z.string().trim().min(6).max(24),
+  phone: z.string().trim().min(4).max(24),
   code: z.string().trim().regex(/^\d{6}$/, 'Enter the 6-digit code.'),
   device: clientDeviceSchema,
 });
@@ -25,11 +26,12 @@ export async function POST(req: Request) {
     await rateLimit(`phone-verify:${account.id}`, 12, 600);
     await ensureSecuritySchema();
     const body = schema.parse(await readJson(req));
-    const phone = normalizePhone(body.phone);
+    const country = await resolvePhoneCountry(req, account.country);
+    const phone = normalizePhone(body.phone, country);
     if (!phone) throw new HttpError(400, 'That phone number is not valid.', 'bad_phone');
 
-    const row = await one<{ id: string; code_hash: string; attempts: number; expired: boolean }>(
-      `select id::text as id, code_hash, attempts,
+    const row = await one<{ id: string; code_hash: string; provider: string | null; attempts: number; expired: boolean }>(
+      `select id::text as id, code_hash, provider, attempts,
               (expires_at <= now()) as expired
          from phone_verifications
         where account_id = $1 and phone = $2 and consumed_at is null
@@ -48,7 +50,10 @@ export async function POST(req: Request) {
       await query(`update phone_verifications set consumed_at = now() where id = $1`, [row.id]);
       throw new HttpError(429, 'Too many wrong attempts. Send a new code.', 'too_many_attempts');
     }
-    if (!safeEqual(sha256(body.code), row.code_hash)) {
+    if (row.provider === 'twilio_verify') {
+      const approved = await checkTwilioVerification(phone, body.code);
+      if (!approved) throw new HttpError(400, 'That code is not correct.', 'invalid_code');
+    } else if (!safeEqual(sha256(body.code), row.code_hash)) {
       throw new HttpError(400, 'That code is not correct.', 'invalid_code');
     }
 

@@ -32,8 +32,12 @@ export const OFFER_OPTIONS = [
   { slug: 'streaming-pulse', title: 'Streaming habits pulse' },
   { slug: 'cart-checkout', title: 'Retail checkout study' },
   { slug: 'brand-recall', title: 'Brand recall sprint' },
-  { slug: 'galaxy-run', title: 'Galaxy Run — reach level 5' },
-  { slug: 'pixel-dash', title: 'Pixel Dash — reach level 3' },
+  { slug: 'galaxy-run', title: 'Galaxy Run — 10 levels' },
+  { slug: 'pixel-dash', title: 'Pixel Dash — 10 levels' },
+  { slug: 'neon-snake', title: 'Neon Snake — 12 levels' },
+  { slug: 'memory-matrix', title: 'Memory Matrix — 10 levels' },
+  { slug: 'cipher-breaker', title: 'Cipher Breaker — 10 levels' },
+  { slug: 'word-forge', title: 'Word Forge — 10 levels' },
   { slug: 'finch-bank', title: 'Finch Bank account demo' },
   { slug: 'wallet-101', title: 'Self-custody wallet 101' },
   { slug: 'quickbite-trial', title: 'QuickBite trial order' },
@@ -107,6 +111,11 @@ export type PublicOffer = {
   verifySeconds?: number;
   videoSeconds?: number;
   videoQuiz?: Array<{ id: string; atSecond: number; prompt: string; options: string[] }>;
-  game?: { levels: number; secondsPerLevel: number; instructions: string };
+  game?: {
+    levels: number;
+    secondsPerLevel: number;
+    instructions: string;
+    engine?: 'lanes' | 'timing' | 'snake' | 'memory' | 'cipher' | 'word';
+  };
   steps: PublicStep[];
 };

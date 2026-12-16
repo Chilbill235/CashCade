@@ -19,6 +19,7 @@ import {
 import { useLive } from '@/components/live-provider';
 import { EarningsChart } from '@/components/charts/earnings-chart';
 import { Badge, Empty, PageHeader, Progress, StatCard } from '@/components/ui';
+import { BalanceAmount, BalanceVisibilityToggle } from '@/components/balance-display';
 import { formatCents } from '@/lib/format';
 import { LiveTime } from '@/components/ui/live-time';
 import type { OfferSummary } from '@/lib/offer-ui';
@@ -113,9 +114,12 @@ export default function DashboardOverview() {
           <div className="relative">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="min-w-0">
-                <p className="label">Available balance</p>
-                <p className="num mt-1.5 text-[2.6rem] font-semibold leading-none tracking-tight text-white sm:text-5xl">
-                  {formatCents(balance)}
+                <div className="flex items-center gap-2">
+                  <p className="label">Available balance</p>
+                  <BalanceVisibilityToggle />
+                </div>
+                <p className="num mt-1.5 bg-gradient-to-br from-white via-white to-mint-200/70 bg-clip-text text-[2.6rem] font-semibold leading-none tracking-tight text-transparent drop-shadow-[0_2px_18px_rgba(78,242,192,0.16)] sm:text-5xl">
+                  <BalanceAmount cents={balance} />
                 </p>
                 <p className="mt-2 text-[11px] text-slate-500 sm:text-xs">
                   {formatCents(snapshot.lifetimeEarnedCents)} earned all-time · {formatCents(snapshot.totalCashedOutCents)} cashed out

@@ -1,51 +1,23 @@
 import { randomBytes } from 'node:crypto';
 import { HttpError } from './api';
-import { one, query, tx } from './db';
+import { one, tx } from './db';
 import { notify } from './notify';
 import { publish } from './realtime';
-import { promoRewardAmount, promoRewardLabel, type PromoRewardType } from './promo-shared';
+import {
+  promoRewardDetail,
+  promoRewardDisplay,
+  promoRewardLabel,
+  type PromoRewardType,
+} from './promo-shared';
+import {
+  COMEBACK_WAIVER_DAYS,
+  OFFER_BOOST_EXPIRY_DAYS,
+  ensurePromoSchema,
+} from './promo-perks';
 import { creditAccount } from './wallet';
+import { syncAchievements } from './achievements';
 
-let schemaReady: Promise<void> | null = null;
-
-/** Creates the promo tables once per server process. Safe to call often. */
-export function ensurePromoSchema(): Promise<void> {
-  if (!schemaReady) {
-    schemaReady = (async () => {
-      await query(`
-        create table if not exists promo_campaigns (
-          id uuid primary key default gen_random_uuid(),
-          code text not null unique,
-          promo_type text not null default 'credit',
-          amount_cents integer not null check (amount_cents > 0 and amount_cents <= 1000000),
-          subject text not null default '',
-          message text not null default '',
-          max_claims integer,
-          claims_count integer not null default 0,
-          expires_at timestamptz,
-          active boolean not null default true,
-          created_by uuid references accounts(id) on delete set null,
-          created_at timestamptz not null default now()
-        )
-      `);
-      await query(`
-        create table if not exists promo_claims (
-          id uuid primary key default gen_random_uuid(),
-          campaign_id uuid not null references promo_campaigns(id) on delete cascade,
-          account_id uuid not null references accounts(id) on delete cascade,
-          amount_cents integer not null,
-          claimed_at timestamptz not null default now(),
-          unique (campaign_id, account_id)
-        )
-      `);
-      await query(`create index if not exists promo_claims_account_idx on promo_claims (account_id, claimed_at desc)`);
-    })().catch((error) => {
-      schemaReady = null;
-      throw error;
-    });
-  }
-  return schemaReady;
-}
+export { ensurePromoSchema } from './promo-perks';
 
 export type PromoCampaign = {
   id: string;
@@ -93,7 +65,22 @@ function mapCampaign(row: PromoCampaignRow): PromoCampaign {
 
 const CAMPAIGN_COLUMNS = `id, code, promo_type, amount_cents, subject, message, max_claims, claims_count, expires_at, active, created_at`;
 
-/** Creates a one-time-per-account promo link that can grant a credit. */
+function validateRewardAmount(type: PromoRewardType, amount: number): number {
+  const value = Math.trunc(amount);
+  if (type === 'comeback') return 100;
+  if (type === 'loyalty') {
+    if (!Number.isFinite(value) || value < 100 || value > 500_000) {
+      throw new HttpError(400, 'Loyalty bonuses must be between 100 and 500,000 XP.', 'bad_reward');
+    }
+    return value;
+  }
+  if (!Number.isFinite(value) || value < 100 || value > 1_000_000) {
+    throw new HttpError(400, 'Promo rewards must be between $1.00 and $10,000.00.', 'bad_reward');
+  }
+  return value;
+}
+
+/** Creates a one-time-per-account promo link that can grant a reward. */
 export async function createPromoCampaign(input: {
   type: PromoRewardType;
   amountCents: number;
@@ -104,10 +91,7 @@ export async function createPromoCampaign(input: {
   createdBy?: string | null;
 }): Promise<PromoCampaign> {
   await ensurePromoSchema();
-  const amountCents = Math.trunc(input.amountCents);
-  if (!Number.isFinite(amountCents) || amountCents < 100 || amountCents > 1_000_000) {
-    throw new HttpError(400, 'Promo rewards must be between $1.00 and $10,000.00.', 'bad_reward');
-  }
+  const amountCents = validateRewardAmount(input.type, input.amountCents);
   const code = randomBytes(18).toString('base64url');
   const expiresInDays = Math.max(1, Math.min(90, input.expiresInDays ?? 14));
   const row = await one<PromoCampaignRow>(
@@ -147,13 +131,18 @@ export async function hasClaimedPromo(campaignId: string, accountId: string): Pr
   return Boolean(row);
 }
 
-/** Grants the campaign credit once per account inside a locked transaction. */
-export async function claimPromoReward(code: string, accountId: string): Promise<{
+export type PromoClaimResult = {
   amountCents: number;
   balanceCents: number;
+  balanceChanged: boolean;
   label: string;
+  display: string;
+  message: string;
   campaign: PromoCampaign;
-}> {
+};
+
+/** Grants the campaign reward once per account inside a locked transaction. */
+export async function claimPromoReward(code: string, accountId: string): Promise<PromoClaimResult> {
   await ensurePromoSchema();
   const outcome = await tx(async (client) => {
     const campaignResult = await client.query(
@@ -188,33 +177,84 @@ export async function claimPromoReward(code: string, accountId: string): Promise
       `update promo_campaigns set claims_count = claims_count + 1 where id = $1`,
       [campaign.id],
     );
+
     const label = promoRewardLabel(campaign.type);
-    const balance = await creditAccount(
-      client,
-      accountId,
-      campaign.amountCents,
-      'bonus',
-      `Promo reward · ${label}`,
-      campaign.id,
-      { promoType: campaign.type, code: campaign.code },
+    const balanceRow = await client.query(
+      `select balance_cents::float8 as balance_cents from accounts where id = $1`,
+      [accountId],
     );
-    return { campaign, balance, label };
+    let balance = Number(balanceRow.rows[0]?.balance_cents ?? 0);
+    let balanceChanged = false;
+
+    if (campaign.type === 'credit') {
+      balance = await creditAccount(
+        client,
+        accountId,
+        campaign.amountCents,
+        'bonus',
+        `Promo reward · ${label}`,
+        campaign.id,
+        { promoType: campaign.type, code: campaign.code },
+      );
+      balanceChanged = true;
+    } else if (campaign.type === 'offer_boost') {
+      // Paid on top of the next approved offer; it does not touch the balance now.
+      await client.query(
+        `insert into promo_perks (account_id, campaign_id, perk_type, amount_cents, expires_at)
+         values ($1, $2, 'offer_boost', $3, now() + ($4 || ' days')::interval)`,
+        [accountId, campaign.id, campaign.amountCents, String(OFFER_BOOST_EXPIRY_DAYS)],
+      );
+    } else if (campaign.type === 'loyalty') {
+      // XP only: no cash is added, but the level can go up right away.
+      await client.query(
+        `update accounts set xp = xp + $2, updated_at = now() where id = $1`,
+        [accountId, campaign.amountCents],
+      );
+    } else if (campaign.type === 'comeback') {
+      await client.query(
+        `update accounts
+            set cashout_waiver_until = greatest(coalesce(cashout_waiver_until, now()), now()) + ($2 || ' days')::interval,
+                updated_at = now()
+          where id = $1`,
+        [accountId, String(COMEBACK_WAIVER_DAYS)],
+      );
+    }
+
+    return { campaign, balance, balanceChanged, label };
   });
+
+  const display = promoRewardDisplay(outcome.campaign.type, outcome.campaign.amountCents);
+  const message =
+    outcome.campaign.type === 'credit'
+      ? `${display} was added to your balance.`
+      : outcome.campaign.type === 'offer_boost'
+        ? `${display} offer boost is active. It lands on top of your next approved offer.`
+        : outcome.campaign.type === 'loyalty'
+          ? `+${display} was added to your account.`
+          : `Cashout minimum waived for ${COMEBACK_WAIVER_DAYS} days. Any available balance can be withdrawn.`;
 
   await notify({
     accountId,
     type: 'bonus',
     title: `${outcome.label} claimed`,
-    body: `${promoRewardAmount(outcome.campaign.amountCents)} was added to your balance.`,
-    url: '/dashboard/rewards',
+    body: message,
+    url: outcome.campaign.type === 'comeback' ? '/dashboard/cashout' : '/dashboard/rewards',
     bypassPrefs: true,
   }).catch(() => null);
-  await publish(accountId, 'wallet', { balanceCents: outcome.balance });
+  await publish(accountId, 'wallet', {
+    balanceCents: outcome.balance,
+    balanceChanged: outcome.balanceChanged,
+    promoType: outcome.campaign.type,
+  });
+  await syncAchievements(accountId).catch(() => undefined);
 
   return {
     amountCents: outcome.campaign.amountCents,
     balanceCents: outcome.balance,
+    balanceChanged: outcome.balanceChanged,
     label: outcome.label,
+    display,
+    message: `${message} ${promoRewardDetail(outcome.campaign.type)}`.trim(),
     campaign: outcome.campaign,
   };
 }

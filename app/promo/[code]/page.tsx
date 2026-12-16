@@ -4,7 +4,7 @@ import { redirect } from 'next/navigation';
 import { ArrowLeft, CheckCircle2, Clock3, Gift, ShieldAlert } from 'lucide-react';
 import { getSessionAccount } from '@/lib/auth';
 import { getPromoCampaign, hasClaimedPromo } from '@/lib/promo';
-import { promoRewardAmount, promoRewardLabel } from '@/lib/promo-shared';
+import { promoRewardCta, promoRewardDetail, promoRewardDisplay, promoRewardLabel } from '@/lib/promo-shared';
 import { ClaimRewardButton } from '@/components/promo/claim-button';
 import { BrandMark } from '@/components/brand-mark';
 
@@ -24,7 +24,8 @@ export default async function PromoClaimPage({ params }: { params: Promise<{ cod
   const full = Boolean(campaign?.maxClaims != null && campaign.claimsCount >= campaign.maxClaims);
   const claimed = campaign ? await hasClaimedPromo(campaign.id, account.id).catch(() => false) : false;
   const label = campaign ? promoRewardLabel(campaign.type) : 'Reward';
-  const amountLabel = campaign ? promoRewardAmount(campaign.amountCents) : '';
+  const amountLabel = campaign ? promoRewardDisplay(campaign.type, campaign.amountCents) : '';
+  const detail = campaign ? promoRewardDetail(campaign.type) : '';
 
   return (
     <main className="relative flex min-h-dvh w-full flex-col items-center justify-center overflow-hidden px-4 py-8 pb-[max(2rem,env(safe-area-inset-bottom))]">
@@ -78,16 +79,22 @@ export default async function PromoClaimPage({ params }: { params: Promise<{ cod
                 <span className="inline-flex items-center gap-1.5 rounded-full border border-gold/25 bg-gold/10 px-2.5 py-1 text-[9.5px] font-bold uppercase tracking-[0.13em] text-gold">
                   <Gift className="h-3 w-3" /> {label}
                 </span>
-                <p className="num mt-3 text-4xl font-semibold leading-none text-white">{amountLabel}</p>
+                <p className="num mt-3 break-words text-3xl font-semibold leading-tight text-white sm:text-4xl">{amountLabel}</p>
                 <p className="mt-2 text-[11px] leading-relaxed text-slate-400">
                   {campaign.subject || 'Your reward is ready to claim.'}
                 </p>
+                {detail && <p className="mt-2 text-[10.5px] leading-relaxed text-gold/85">{detail}</p>}
               </div>
               <div className="mt-4">
-                <ClaimRewardButton code={campaign.code} amountLabel={amountLabel} label={label} />
+                <ClaimRewardButton
+                  code={campaign.code}
+                  amountLabel={amountLabel}
+                  label={label}
+                  ctaLabel={promoRewardCta(campaign.type, campaign.amountCents)}
+                />
               </div>
               <p className="mt-2 text-center text-[10px] leading-relaxed text-slate-600">
-                One claim per account. The credit lands in your balance immediately.
+                One claim per account. The reward is linked to your Cashcade account.
               </p>
             </>
           )}

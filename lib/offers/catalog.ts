@@ -9,6 +9,8 @@ export type TaskStep = SurveyStep | QuizStep | WaitStep;
 
 export type OfferKind = 'task' | 'app_store' | 'video' | 'game';
 
+export type GameEngine = 'lanes' | 'timing' | 'snake' | 'memory' | 'cipher' | 'word';
+
 /** A mid-video question. Answers stay on the server; the browser only gets the prompt and options. */
 export type VideoQuiz = {
   id: string;
@@ -53,7 +55,7 @@ export type Offer = {
   /** Mid-video questions; reward scales with how many are answered correctly. */
   videoQuiz?: VideoQuiz[];
   /** Built-in Cashcade game tracking config (no external store or SDK needed). */
-  game?: { levels: number; secondsPerLevel: number; instructions: string };
+  game?: { levels: number; secondsPerLevel: number; instructions: string; engine?: GameEngine };
 };
 
 export const CATEGORIES: Array<{ id: OfferCategory | 'all'; label: string }> = [
@@ -138,50 +140,152 @@ export const OFFERS: Offer[] = [
   },
   {
     slug: 'galaxy-run',
-    title: 'Galaxy Run — reach level 5',
+    title: 'Galaxy Run — 10 levels',
     brand: 'Cashcade Arcade',
     glyph: '🚀',
     accent: '#8b5cf6',
     category: 'gaming',
-    payoutCents: 340,
-    minutes: 2,
+    payoutCents: 400,
+    minutes: 10,
     difficulty: 'Medium',
-    tagline: 'Play Cashcade\'s own Galaxy Run and reach level 5 to get paid.',
+    tagline: 'Dodge meteors across 10 tracked levels. Takes about 10 minutes.',
     description:
-      'Galaxy Run runs right here in Cashcade — no App Store download and no Apple SDK needed. Dodge the falling meteors with taps or the arrow keys. Every level is verified on our server, and the payout lands the moment you clear level 5.',
-    requirements: ['Start the game to log install + open', 'Clear levels 1 to 5 in order', 'Real play time is checked by the server'],
+      'Galaxy Run is a lane-dodging arcade game that runs right here in Cashcade. Each level gives you 60 seconds to dodge the meteor target. Starting logs your install and open on our server; every cleared level is verified with real elapsed play time, and the payout lands after level 10.',
+    requirements: ['Start the game to log install + open', 'Clear levels 1 to 10 in order (60s each)', 'Real play time is checked by the server'],
     platform: 'Any',
     hot: true,
     kind: 'game',
     requiredEvents: ['install', 'open', 'level_complete'],
     game: {
-      levels: 5,
-      secondsPerLevel: 2,
-      instructions: 'Move your ship between the 4 lanes and avoid the flashing meteor lane before it lands.',
+      levels: 10,
+      secondsPerLevel: 60,
+      engine: 'lanes',
+      instructions: 'Move your ship between the 4 lanes (tap, ⬅️➡️ or keys 1–4) and step out of the lane before the meteor lands.',
     },
     steps: [],
   },
   {
     slug: 'pixel-dash',
-    title: 'Pixel Dash — reach level 3',
+    title: 'Pixel Dash — 10 levels',
     brand: 'Cashcade Arcade',
     glyph: '🎮',
     accent: '#4ef2c0',
     category: 'gaming',
-    payoutCents: 220,
-    minutes: 1,
+    payoutCents: 350,
+    minutes: 10,
     difficulty: 'Easy',
-    tagline: 'A quick built-in arcade run with tracked progress.',
+    tagline: 'Time your taps inside the glowing zone across 10 levels.',
     description:
-      'Pixel Dash is a fast Cashcade game with tracked install, open and level events. Clear 3 levels by dodging incoming blocks to unlock the payout.',
-    requirements: ['Start the game to log install + open', 'Clear levels 1 to 3 in order', 'Real play time is checked by the server'],
+      'Pixel Dash is a timing game with tracked install, open and level events. A marker sweeps the track and you tap or press Space while it is inside the target zone. Each level lasts 60 seconds and needs a set number of clean hits before it is logged.',
+    requirements: ['Start the game to log install + open', 'Clear levels 1 to 10 in order (60s each)', 'Real play time is checked by the server'],
     platform: 'Any',
     kind: 'game',
     requiredEvents: ['install', 'open', 'level_complete'],
     game: {
-      levels: 3,
-      secondsPerLevel: 2,
-      instructions: 'Move between the 4 lanes and dodge 3 incoming blocks per level.',
+      levels: 10,
+      secondsPerLevel: 60,
+      engine: 'timing',
+      instructions: 'Tap the big button or press Space exactly when the moving marker crosses the glowing zone.',
+    },
+    steps: [],
+  },
+  {
+    slug: 'neon-snake',
+    title: 'Neon Snake — 12 levels',
+    brand: 'Cashcade Arcade',
+    glyph: '🐍',
+    accent: '#22d3a0',
+    category: 'gaming',
+    payoutCents: 500,
+    minutes: 12,
+    difficulty: 'Medium',
+    tagline: 'Steer the neon snake and collect food across 12 levels.',
+    description:
+      'Neon Snake is a full grid arcade game with tracked install, open and every level. Steer with the arrow keys, WASD or the on-screen pad. Each 60-second level asks you to collect a target number of energy cells; hitting a wall only moves you back to the start, so keep going until the timer ends.',
+    requirements: ['Start the game to log install + open', 'Clear levels 1 to 12 in order (60s each)', 'Real play time is checked by the server'],
+    platform: 'Any',
+    kind: 'game',
+    requiredEvents: ['install', 'open', 'level_complete'],
+    game: {
+      levels: 12,
+      secondsPerLevel: 60,
+      engine: 'snake',
+      instructions: 'Use the arrow keys, WASD or the on-screen pad. Collect the glowing cells before the level timer ends.',
+    },
+    steps: [],
+  },
+  {
+    slug: 'memory-matrix',
+    title: 'Memory Matrix — 10 levels',
+    brand: 'Cashcade Arcade',
+    glyph: '🧠',
+    accent: '#a78bfa',
+    category: 'gaming',
+    payoutCents: 550,
+    minutes: 15,
+    difficulty: 'Hard',
+    tagline: 'Repeat the glowing tile pattern across 10 levels.',
+    description:
+      'Memory Matrix watches how well you hold a pattern. Tiles flash in order and you tap them back. Every correct sequence grows longer. Each level lasts 90 seconds and needs a set number of cleared patterns before it is verified on the server.',
+    requirements: ['Start the game to log install + open', 'Clear levels 1 to 10 in order (90s each)', 'Real play time is checked by the server'],
+    platform: 'Any',
+    kind: 'game',
+    requiredEvents: ['install', 'open', 'level_complete'],
+    game: {
+      levels: 10,
+      secondsPerLevel: 90,
+      engine: 'memory',
+      instructions: 'Watch the tiles flash, then tap them in the same order. One wrong tap replays the same pattern.',
+    },
+    steps: [],
+  },
+  {
+    slug: 'cipher-breaker',
+    title: 'Cipher Breaker — 10 levels',
+    brand: 'Cashcade Arcade',
+    glyph: '🔐',
+    accent: '#f7c948',
+    category: 'gaming',
+    payoutCents: 600,
+    minutes: 13,
+    difficulty: 'Hard',
+    tagline: 'Crack the 3-digit vault code with higher/lower hints.',
+    description:
+      'Cipher Breaker is a logic puzzle game. Guess the 3-digit vault code; each digit tells you if it is correct, too low or too high. Each level lasts 75 seconds and needs a target number of vaults cracked. Install, open and every level are tracked by our server.',
+    requirements: ['Start the game to log install + open', 'Clear levels 1 to 10 in order (75s each)', 'Real play time is checked by the server'],
+    platform: 'Any',
+    kind: 'game',
+    requiredEvents: ['install', 'open', 'level_complete'],
+    game: {
+      levels: 10,
+      secondsPerLevel: 75,
+      engine: 'cipher',
+      instructions: 'Type a 3-digit guess. Green means correct, ↑ means the real digit is higher, ↓ means lower.',
+    },
+    steps: [],
+  },
+  {
+    slug: 'word-forge',
+    title: 'Word Forge — 10 levels',
+    brand: 'Cashcade Arcade',
+    glyph: '🔤',
+    accent: '#4ef2c0',
+    category: 'gaming',
+    payoutCents: 500,
+    minutes: 15,
+    difficulty: 'Medium',
+    tagline: 'Unscramble words across 10 tracked levels.',
+    description:
+      'Word Forge mixes the letters of a word and you tap them back into order. Each level lasts 90 seconds and needs a set number of solved words before the server verifies it. Install, open and every level are tracked automatically.',
+    requirements: ['Start the game to log install + open', 'Clear levels 1 to 10 in order (90s each)', 'Real play time is checked by the server'],
+    platform: 'Any',
+    kind: 'game',
+    requiredEvents: ['install', 'open', 'level_complete'],
+    game: {
+      levels: 10,
+      secondsPerLevel: 90,
+      engine: 'word',
+      instructions: 'Tap the shuffled letter tiles (or type on your keyboard) to spell the word, then fix mistakes with erase.',
     },
     steps: [],
   },

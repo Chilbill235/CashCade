@@ -159,6 +159,8 @@ export function SponsoredBreak() {
   const [intervalMs, setIntervalMs] = useState(DEFAULT_INTERVAL_MS);
   const [availableCents, setAvailableCents] = useState(0);
   const [offerVisible, setOfferVisible] = useState(false);
+  const [offerLeaving, setOfferLeaving] = useState(false);
+  const [closing, setClosing] = useState(false);
   const [adSource, setAdSource] = useState<'checking' | 'monetag' | 'fallback'>('fallback');
   const openRef = useRef(false);
   const excluded = EXCLUDED.some((path) => pathname.startsWith(path));
@@ -191,7 +193,9 @@ export function SponsoredBreak() {
     openRef.current = false;
     releaseAdLock();
     setOpen(false);
+    setClosing(false);
     setOfferVisible(false);
+    setOfferLeaving(false);
     setPhase('idle');
     setBreakId(null);
     setSeconds(0);
@@ -203,8 +207,24 @@ export function SponsoredBreak() {
     writeNextAt(Date.now() + intervalMs);
   }, [intervalMs]);
 
+  // Let the card (or the overlay) play its exit animation before unmounting.
+  const closingRef = useRef(false);
+  const closeAnimated = useCallback(() => {
+    if (closingRef.current) return;
+    closingRef.current = true;
+    setClosing(true);
+    window.setTimeout(() => {
+      closingRef.current = false;
+      close();
+    }, 200);
+  }, [close]);
+
   const dismissOffer = useCallback(() => {
-    setOfferVisible(false);
+    setOfferLeaving(true);
+    window.setTimeout(() => {
+      setOfferVisible(false);
+      setOfferLeaving(false);
+    }, 180);
     writeNextAt(Date.now() + intervalMs);
   }, [intervalMs]);
 
@@ -233,6 +253,8 @@ export function SponsoredBreak() {
     }
     openRef.current = true;
     setOfferVisible(false);
+    setOfferLeaving(false);
+    setClosing(false);
     setSponsor(SPONSORS[Math.floor(Math.random() * SPONSORS.length)]);
     setSeconds(0);
     setError(null);
@@ -427,7 +449,7 @@ export function SponsoredBreak() {
         // reward the server would refuse today.
         void refreshAds();
       }
-      window.setTimeout(close, 1_600);
+      window.setTimeout(closeAnimated, 1_600);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not claim the reward.');
       setPhase('watching');
@@ -439,11 +461,11 @@ export function SponsoredBreak() {
   useEffect(() => {
     if (!open) return;
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && (seconds >= CLOSE_AFTER_SECONDS || error)) close();
+      if (event.key === 'Escape' && (seconds >= CLOSE_AFTER_SECONDS || error)) closeAnimated();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [close, error, open, seconds]);
+  }, [closeAnimated, error, open, seconds]);
 
   if (!mounted || excluded) return null;
 
@@ -457,7 +479,7 @@ export function SponsoredBreak() {
     <>
       {/* Non-blocking offer: a small corner card, never a full-screen takeover. */}
       {offerVisible && !open && allowed && availableCents > 0 && (
-        <div className="fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom))] right-3 z-[60] w-[min(20rem,calc(100vw-1.5rem))] animate-pop-in rounded-2xl border border-mint-400/25 bg-ink-900/95 p-3 shadow-[0_24px_60px_-24px_rgba(0,0,0,0.95)] ring-1 ring-black/40 sm:bottom-6 sm:right-6">
+        <div className={`fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom))] right-3 z-[60] w-[min(20rem,calc(100vw-1.5rem))] rounded-2xl border border-mint-400/25 bg-ink-900/95 p-3 shadow-[0_24px_60px_-24px_rgba(0,0,0,0.95)] ring-1 ring-black/40 sm:bottom-6 sm:right-6 ${offerLeaving ? 'animate-pop-out pointer-events-none' : 'animate-pop-in'}`}>
           <div className="flex items-start gap-2.5">
             <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-mint-400/15 text-mint-300">
               <Megaphone className="h-4 w-4" />
@@ -491,14 +513,14 @@ export function SponsoredBreak() {
       {open &&
         createPortal(
     <div
-      className="fixed inset-0 z-[90] flex justify-center overflow-y-auto overscroll-contain bg-ink-950/85 px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-[max(0.75rem,env(safe-area-inset-top))] backdrop-blur-md sm:p-5"
+      className={`fixed inset-0 z-[90] flex justify-center overflow-y-auto overscroll-contain bg-ink-950/85 px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-[max(0.75rem,env(safe-area-inset-top))] backdrop-blur-md sm:p-5 ${closing ? 'animate-fade-out pointer-events-none' : ''}`}
       role="dialog"
       aria-modal="true"
       aria-labelledby="sponsor-title"
       onClick={(event) => {
         // A backdrop tap is the expected way out on a phone. It only counts
         // after the minimum watch time, matching the close button.
-        if (event.target === event.currentTarget && closable) close();
+        if (event.target === event.currentTarget && closable) closeAnimated();
       }}
     >
       {/* `my-auto` (not `items-end`) keeps a card taller than a short phone
@@ -522,7 +544,7 @@ export function SponsoredBreak() {
               {closable && phase !== 'done' && (
                 <button
                   type="button"
-                  onClick={close}
+                  onClick={closeAnimated}
                   aria-label="Close the sponsored break"
                   className="grid h-9 w-9 place-items-center rounded-xl text-slate-300 transition hover:bg-white/10 hover:text-white active:scale-95"
                 >
@@ -600,7 +622,7 @@ export function SponsoredBreak() {
           <div className="mt-4 flex flex-col-reverse gap-2 sm:flex-row sm:items-center">
             <Link
               href={sponsor.href}
-              onClick={close}
+              onClick={closeAnimated}
               className="btn-ghost btn-xl w-full justify-center px-4 text-[12px] sm:w-auto sm:shrink-0"
             >
               {sponsor.cta}

@@ -97,7 +97,11 @@ export async function claimDaily(accountId: string) {
     icon: '✓',
     toastKey: 'daily-claim',
   });
-  await publish(accountId, 'daily_claimed', { cents: result.cents, cycleDay: result.cycleDay });
+  await publish(accountId, 'daily_claimed', {
+    cents: result.cents,
+    cycleDay: result.cycleDay,
+    balanceCents: result.balance,
+  });
   await syncAchievements(accountId);
 
   return { ...result, balanceCents: result.balance };

@@ -237,11 +237,13 @@ create table if not exists phone_verifications (
   account_id uuid not null references accounts(id) on delete cascade,
   phone text not null,
   code_hash text not null,
+  provider text not null default 'code',
   attempts integer not null default 0,
   expires_at timestamptz not null,
   consumed_at timestamptz,
   created_at timestamptz not null default now()
 );
+alter table phone_verifications add column if not exists provider text not null default 'code';
 create index if not exists phone_verifications_account_idx on phone_verifications (account_id, created_at desc);
 
 create table if not exists audit_log (

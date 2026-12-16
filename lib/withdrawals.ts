@@ -343,6 +343,7 @@ export async function requestWithdrawal(input: {
     await publish(input.account.id, 'withdrawal_created', {
       id: withdrawalId,
       amountCents,
+      balanceCents: prepared.balance,
       status,
       currency: currency.code,
     });
@@ -377,7 +378,7 @@ export async function requestWithdrawal(input: {
 async function failAndRefund(withdrawalId: string, accountId: string, amountCents: number, reason: string): Promise<boolean> {
   // IPN retries and the reconciliation cron can race. Only the transaction that
   // actually flips the row out of a live status may refund and notify.
-  const refunded = await tx(async (client) => {
+  const refundedBalance = await tx<number | null>(async (client) => {
     const updated = await client.query(
       `update withdrawals
           set status = 'failed', stage = 'failed', failure_reason = $2, updated_at = now()
@@ -385,7 +386,7 @@ async function failAndRefund(withdrawalId: string, accountId: string, amountCent
         returning id`,
       [withdrawalId, reason.slice(0, 500)],
     );
-    if (!updated.rows.length) return false;
+    if (!updated.rows.length) return null;
     await client.query(
       `update accounts
           set balance_cents = balance_cents + $2::bigint,
@@ -399,13 +400,14 @@ async function failAndRefund(withdrawalId: string, accountId: string, amountCent
       `select balance_cents::float8 as balance_cents from accounts where id = $1`,
       [accountId],
     );
+    const newBalance = Number(balanceRows.rows[0]?.balance_cents ?? 0);
     await client.query(
       `insert into ledger (account_id, kind, amount_cents, balance_after_cents, description, ref_id)
        values ($1, 'adjustment', $2, $3, $4, $5)`,
       [
         accountId,
         amountCents,
-        Number(balanceRows.rows[0]?.balance_cents ?? 0),
+        newBalance,
         'Withdrawal refunded',
         withdrawalId,
       ],
@@ -415,10 +417,10 @@ async function failAndRefund(withdrawalId: string, accountId: string, amountCent
        values ($1, 'failed', $2, 'system')`,
       [withdrawalId, `Payout failed: ${reason.slice(0, 300)}. Funds were returned to your balance.`],
     );
-    return true;
+    return newBalance;
   });
 
-  if (!refunded) return false;
+  if (refundedBalance === null) return false;
 
   await notify({
     accountId,
@@ -459,7 +461,11 @@ async function failAndRefund(withdrawalId: string, accountId: string, amountCent
     },
     dedupeKey: `payout-failed:${withdrawalId}`,
   });
-  await publish(accountId, 'withdrawal_failed', { id: withdrawalId, reason });
+  await publish(accountId, 'withdrawal_failed', {
+    id: withdrawalId,
+    reason,
+    balanceCents: refundedBalance,
+  });
   return true;
 }
 

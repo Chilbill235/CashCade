@@ -33,6 +33,10 @@ export function ensureSecuritySchema(): Promise<void> {
            )`,
         );
         await query(
+          `alter table phone_verifications
+             add column if not exists provider text not null default 'code'`,
+        );
+        await query(
           `create index if not exists phone_verifications_account_idx
              on phone_verifications (account_id, created_at desc)`,
         );

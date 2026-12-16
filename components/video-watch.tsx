@@ -10,7 +10,9 @@ import {
   ExternalLink,
   HelpCircle,
   Loader2,
+  Pause,
   PauseCircle,
+  Play,
   PlayCircle,
   RotateCcw,
   ShieldCheck,
@@ -766,9 +768,10 @@ export function VideoWatch({
               type="button"
               onClick={togglePlayback}
               aria-label="Play video"
-              className="absolute left-1/2 top-1/2 z-20 grid h-16 w-16 -translate-x-1/2 -translate-y-1/2 animate-pop-in place-items-center rounded-full border border-mint-400/45 bg-ink-950/85 text-mint-300 shadow-[0_0_44px_-8px_rgba(78,242,192,0.7)] backdrop-blur-sm transition hover:scale-105 hover:bg-ink-900 active:scale-95"
+              title="Play video"
+              className="group absolute left-1/2 top-1/2 z-20 grid h-16 w-16 -translate-x-1/2 -translate-y-1/2 animate-pop-in place-items-center rounded-full bg-mint-400 text-ink-950 shadow-[0_0_0_6px_rgba(78,242,192,0.16),0_14px_40px_-8px_rgba(0,0,0,0.9)] transition hover:scale-105 hover:bg-mint-300 active:scale-95 sm:h-[4.5rem] sm:w-[4.5rem]"
             >
-              <PlayCircle className="h-9 w-9" />
+              <Play className="ml-0.5 h-7 w-7 fill-current transition group-hover:scale-105 sm:h-8 sm:w-8" strokeWidth={0} />
             </button>
           )}
 
@@ -777,9 +780,10 @@ export function VideoWatch({
               type="button"
               onClick={togglePlayback}
               aria-label="Pause video"
-              className="absolute bottom-3 right-3 z-20 inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-ink-950/85 px-3 py-1.5 text-[10px] font-semibold text-white backdrop-blur-sm transition hover:bg-ink-900 active:scale-95"
+              title="Pause video"
+              className="absolute bottom-3 right-3 z-20 grid h-11 w-11 place-items-center rounded-full border border-white/15 bg-ink-950/80 text-white shadow-[0_8px_24px_-10px_rgba(0,0,0,0.95)] backdrop-blur-sm transition hover:border-mint-400/45 hover:bg-ink-900 hover:text-mint-200 active:scale-95"
             >
-              <PauseCircle className="h-3.5 w-3.5" /> Pause
+              <Pause className="h-4 w-4 fill-current" strokeWidth={0} />
             </button>
           )}
 

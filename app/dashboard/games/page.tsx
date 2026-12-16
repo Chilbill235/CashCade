@@ -15,7 +15,7 @@ export default async function GamesPage() {
         eyebrow="Arcade"
         title="Games"
         icon={<Gamepad2 className="h-5 w-5" />}
-        subtitle="Play Cashcade's built-in games. Install, open and every level are verified on our own server — no App Store or Apple SDK needed — and the credit lands automatically."
+        subtitle="6 built-in arcade games, each with its own mechanics and 10–15 minutes of tracked levels. Install, open and every level are verified on our own server — no App Store or Apple SDK needed — and the credit lands automatically."
       />
       <OffersBrowser initialCategory="gaming" />
     </div>

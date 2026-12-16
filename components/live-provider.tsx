@@ -48,7 +48,11 @@ let toastSeed = 0;
 // cursor has to survive that reconnect, otherwise every status change published
 // in the gap is never delivered.
 const CURSOR_KEY = 'cashcade:events:lastId';
-const CURSOR_TTL_MS = 3 * 60_000;
+const CURSOR_TTL_MS = 30 * 60_000;
+// Explicit toast keys survive reloads so an event replayed after a reconnect
+// or a page refresh never shows the same toast twice.
+const SEEN_TOASTS_KEY = 'cashcade:toasts:seen:v1';
+const SEEN_TOAST_TTL_MS = 15 * 60_000;
 
 function readCursor(): number {
   try {
@@ -70,6 +74,34 @@ function rememberCursor(id: number) {
   }
 }
 
+function loadSeenToasts(): Map<string, number> {
+  const map = new Map<string, number>();
+  try {
+    const raw = window.localStorage.getItem(SEEN_TOASTS_KEY);
+    if (!raw) return map;
+    const parsed = JSON.parse(raw) as Record<string, number>;
+    const now = Date.now();
+    for (const [key, at] of Object.entries(parsed ?? {})) {
+      if (typeof at === 'number' && now - at < SEEN_TOAST_TTL_MS) map.set(key, at);
+    }
+  } catch {
+    /* storage unavailable */
+  }
+  return map;
+}
+
+function saveSeenToasts(map: Map<string, number>) {
+  try {
+    const now = Date.now();
+    const explicit = Array.from(map.entries())
+      .filter(([key, at]) => key.startsWith('k:') && now - at < SEEN_TOAST_TTL_MS)
+      .slice(-150);
+    window.localStorage.setItem(SEEN_TOASTS_KEY, JSON.stringify(Object.fromEntries(explicit)));
+  } catch {
+    /* storage unavailable */
+  }
+}
+
 export function LiveProvider({ initial, children }: { initial: WalletSnapshot; children: React.ReactNode }) {
   const router = useRouter();
   const [snapshot, setSnapshot] = useState<WalletSnapshot>(initial);
@@ -78,6 +110,9 @@ export function LiveProvider({ initial, children }: { initial: WalletSnapshot; c
   const [lastEventAt, setLastEventAt] = useState<string | null>(null);
   const [toasts, setToasts] = useState<Toast[]>([]);
   const refreshTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Bumped whenever a live event carries a fresh balance, so a slower wallet
+  // fetch that started earlier cannot overwrite the newer number.
+  const walletSeq = useRef(0);
   const inFlight = useRef(false);
   // A refresh requested while one is still running used to be dropped, so an
   // event that arrived mid-fetch was never reflected. Queue it instead.
@@ -86,6 +121,7 @@ export function LiveProvider({ initial, children }: { initial: WalletSnapshot; c
   const adsInFlight = useRef(false);
   const adsQueued = useRef(false);
   const recentToastKeys = useRef(new Map<string, number>());
+  const seenLoadedRef = useRef(false);
   // Remembers the last account state so a restore can be announced differently
   // from an initial "everything is fine" snapshot.
   const accountStatusRef = useRef(initial.account.status);
@@ -102,23 +138,37 @@ export function LiveProvider({ initial, children }: { initial: WalletSnapshot; c
     // Dedupe by explicit key AND by title/message text. A local action toast
     // ("+$1.25 credited") and the server notification for the same credit often
     // swap title and body, so matching either string catches the duplicate.
+    if (!seenLoadedRef.current && typeof window !== 'undefined') {
+      seenLoadedRef.current = true;
+      for (const [key, at] of loadSeenToasts()) {
+        if (!recentToastKeys.current.has(key)) recentToastKeys.current.set(key, at);
+      }
+    }
     const now = Date.now();
     const normalized = (value: string) => value.trim().toLowerCase().replace(/\s+/g, ' ');
     const candidates: string[] = [];
     if (toastKey) candidates.push(`k:${toastKey}`);
     if (title) candidates.push(`t:${normalized(title)}`);
     candidates.push(`m:${normalized(message)}`);
+    candidates.push(`c:${title ? normalized(title) : ''}|${normalized(message)}`);
+    if (url) candidates.push(`u:${url}`);
     const duplicate = candidates.some((key) => {
       const last = recentToastKeys.current.get(key);
-      return Boolean(last && now - last < 12_000);
+      if (!last) return false;
+      // Explicit keys persist across reloads; text-only keys only catch the
+      // same action firing twice in a few seconds.
+      const ttl = key.startsWith('k:') ? SEEN_TOAST_TTL_MS : 12_000;
+      return now - last < ttl;
     });
     if (duplicate) return;
     for (const key of candidates) recentToastKeys.current.set(key, now);
-    if (recentToastKeys.current.size > 80) {
+    if (recentToastKeys.current.size > 120) {
       for (const [key, at] of recentToastKeys.current) {
-        if (now - at > 12_000) recentToastKeys.current.delete(key);
+        const ttl = key.startsWith('k:') ? SEEN_TOAST_TTL_MS : 12_000;
+        if (now - at > ttl) recentToastKeys.current.delete(key);
       }
     }
+    saveSeenToasts(recentToastKeys.current);
     // Every toast that survives the dedupe check gets a short synthesized cue.
     // Hidden tabs are already skipped inside playChime, and the browser blocks
     // audio until the first gesture, so this can never be a surprise blast.
@@ -128,8 +178,20 @@ export function LiveProvider({ initial, children }: { initial: WalletSnapshot; c
     const duration = tone === 'error' ? 12_000 : 7_000;
     // Keep the stack readable: at most four cards, newest on top. Each card owns
     // its timer and pauses while hovered or focused, so a PC toast no longer
-    // vanishes mid-read.
-    setToasts((prev) => [...prev.slice(-3), { id, message, tone, title, url, duration }]);
+    // vanishes mid-read. An identical card already on screen is replaced, not
+    // stacked, so the same text can never appear twice.
+    setToasts((prev) => {
+      const normTitle = title ? normalized(title) : '';
+      const normMessage = normalized(message);
+      const filtered = prev.filter(
+        (item) =>
+          !(
+            normalized(item.message) === normMessage &&
+            (item.title ? normalized(item.title) : '') === normTitle
+          ),
+      );
+      return [...filtered.slice(-3), { id, message, tone, title, url, duration }];
+    });
   }, []);
 
   const dismissToast = useCallback((id: number) => {
@@ -142,12 +204,19 @@ export function LiveProvider({ initial, children }: { initial: WalletSnapshot; c
       return;
     }
     inFlight.current = true;
+    const seq = walletSeq.current;
     try {
       const response = await fetch('/api/wallet', { cache: 'no-store' });
       if (response.ok) {
         const data = (await response.json()) as WalletSnapshot;
-        setSnapshot(data);
-        setTick((value) => value + 1);
+        if (walletSeq.current !== seq) {
+          // A live balance event arrived while this fetch was running. Throw
+          // this older snapshot away and fetch again so the UI never steps back.
+          refreshQueued.current = true;
+        } else {
+          setSnapshot(data);
+          setTick((value) => value + 1);
+        }
       }
     } catch {
       /* offline */
@@ -229,7 +298,12 @@ export function LiveProvider({ initial, children }: { initial: WalletSnapshot; c
       if (stopped) return;
       const cursor = readCursor();
       source = new EventSource(cursor > 0 ? `/api/events?lastId=${cursor}` : '/api/events');
-      source.onopen = () => setConnected(true);
+      source.onopen = () => {
+        setConnected(true);
+        // Reconcile once after every (re)connect so events published between
+        // the last page render and this stream opening are never missed.
+        void refresh();
+      };
       source.onerror = () => setConnected(false);
       source.onmessage = (event) => {
         setLastEventAt(new Date().toISOString());
@@ -242,12 +316,28 @@ export function LiveProvider({ initial, children }: { initial: WalletSnapshot; c
           };
           const body = payload.payload ?? {};
           if (Number.isFinite(Number(payload.id))) rememberCursor(Number(payload.id));
+          // Apply the new balance immediately when the event carries it. The
+          // follow-up snapshot refresh fills in stats, level and the ledger.
+          if (typeof body.balanceCents === 'number' && Number.isFinite(body.balanceCents)) {
+            walletSeq.current += 1;
+            const nextBalance = body.balanceCents;
+            setSnapshot((prev) =>
+              prev.balanceCents === nextBalance ? prev : { ...prev, balanceCents: nextBalance },
+            );
+          }
 
           if (payload.type === 'notification') {
             // The notification stream is the single source of live toasts. Offer and
             // payout events below only refresh, so one action never toasts twice.
             // The cue matches the kind of news: a credit sparkles, a payout has
             // its own warm chime, a security prompt is the urgent double-beep.
+            // A replayed old event only refreshes the wallet — it must never
+            // toast again after the user already saw it.
+            const createdAt = payload.createdAt ? Date.parse(payload.createdAt) : NaN;
+            if (Number.isFinite(createdAt) && Date.now() - createdAt > 5 * 60_000) {
+              scheduleRefresh();
+              return;
+            }
             const kind = String(body.type ?? '');
             const cue: SoundCue =
               kind === 'offer'
@@ -734,24 +824,68 @@ export function LiveProvider({ initial, children }: { initial: WalletSnapshot; c
 
 function ToastCard({ toast, onDismiss }: { toast: Toast; onDismiss: (id: number) => void }) {
   const [paused, setPaused] = useState(false);
+  const [leaving, setLeaving] = useState(false);
   const remaining = useRef(toast.duration);
   const startedAt = useRef(Date.now());
+  const pausedRef = useRef(false);
+  const hoverRef = useRef(false);
+  const focusRef = useRef(false);
+  const leavingRef = useRef(false);
+  const exitTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // Each toast owns its lifetime so hovering or focusing it pauses the countdown
-  // instead of letting a long message disappear while it is being read.
+  // Play a short exit animation before the card is removed from the stack.
+  const finish = useCallback(() => {
+    if (leavingRef.current) return;
+    leavingRef.current = true;
+    setLeaving(true);
+    exitTimer.current = setTimeout(() => onDismiss(toast.id), 220);
+  }, [onDismiss, toast.id]);
+
+  useEffect(
+    () => () => {
+      if (exitTimer.current) clearTimeout(exitTimer.current);
+    },
+    [],
+  );
+
+  // Hover and keyboard focus both pause the timer; leaving one keeps it paused
+  // while the other is still active, and the progress bar pauses in sync.
+  const applyPaused = useCallback((next: boolean) => {
+    if (pausedRef.current === next) return;
+    pausedRef.current = next;
+    if (next) {
+      remaining.current = Math.max(400, remaining.current - (Date.now() - startedAt.current));
+    }
+    setPaused(next);
+  }, []);
+
+  // Each toast owns its lifetime so it never disappears while being read.
   useEffect(() => {
-    if (paused) return;
+    if (paused || leaving) return;
     startedAt.current = Date.now();
-    const timer = setTimeout(() => onDismiss(toast.id), Math.max(400, remaining.current));
+    const timer = setTimeout(finish, Math.max(400, remaining.current));
     return () => clearTimeout(timer);
-  }, [paused, onDismiss, toast.id]);
+  }, [paused, leaving, finish]);
 
   const pause = () => {
-    if (paused) return;
-    remaining.current = Math.max(400, remaining.current - (Date.now() - startedAt.current));
-    setPaused(true);
+    if (leavingRef.current) return;
+    hoverRef.current = true;
+    applyPaused(true);
   };
-  const resume = () => setPaused(false);
+  const resume = () => {
+    hoverRef.current = false;
+    applyPaused(focusRef.current);
+  };
+  const focusIn = () => {
+    if (leavingRef.current) return;
+    focusRef.current = true;
+    applyPaused(true);
+  };
+  const focusOut = (event: React.FocusEvent<HTMLDivElement>) => {
+    if (event.currentTarget.contains(event.relatedTarget as Node | null)) return;
+    focusRef.current = false;
+    applyPaused(hoverRef.current);
+  };
 
   const Icon = toast.tone === 'success' ? CheckCircle2 : toast.tone === 'error' ? AlertTriangle : Info;
   const tone =
@@ -773,9 +907,11 @@ function ToastCard({ toast, onDismiss }: { toast: Toast; onDismiss: (id: number)
       role={toast.tone === 'error' ? 'alert' : undefined}
       onMouseEnter={pause}
       onMouseLeave={resume}
-      onFocusCapture={pause}
-      onBlurCapture={resume}
-      className={`toast-card toast-${toast.tone} animate-toast-in pointer-events-auto ${tone}`}
+      onFocusCapture={focusIn}
+      onBlurCapture={focusOut}
+      className={`toast-card toast-${toast.tone} ${
+        leaving ? 'animate-toast-out pointer-events-none' : 'animate-toast-in pointer-events-auto'
+      } ${tone}`}
     >
       <span aria-hidden="true" className={`absolute inset-y-0 left-0 w-1 ${barTone}`} />
       <span
@@ -796,7 +932,7 @@ function ToastCard({ toast, onDismiss }: { toast: Toast; onDismiss: (id: number)
           <button
             type="button"
             aria-label="Dismiss notification"
-            onClick={() => onDismiss(toast.id)}
+            onClick={finish}
             className="pointer-events-auto -mr-1.5 -mt-1.5 grid h-8 w-8 shrink-0 place-items-center rounded-lg text-slate-500 transition hover:bg-white/[0.07] hover:text-white active:scale-95"
           >
             <X className="h-3.5 w-3.5" />
@@ -814,7 +950,10 @@ function ToastCard({ toast, onDismiss }: { toast: Toast; onDismiss: (id: number)
         <span className="toast-bar" aria-hidden="true">
           <span
             className={`animate-toast-progress ${barTone}`}
-            style={{ animationDuration: `${toast.duration}ms`, animationPlayState: paused ? 'paused' : 'running' }}
+            style={{
+              animationDuration: `${toast.duration}ms`,
+              animationPlayState: paused || leaving ? 'paused' : 'running',
+            }}
           />
         </span>
       </div>

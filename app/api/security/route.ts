@@ -3,10 +3,11 @@ import { requireAccount } from '@/lib/auth';
 import { query } from '@/lib/db';
 import { getSecurityOverview } from '@/lib/security';
 import { smsConfigStatus } from '@/lib/sms';
+import { resolvePhoneCountry } from '@/lib/phone-country';
 
 export const dynamic = 'force-dynamic';
 
-export async function GET() {
+export async function GET(req: Request) {
   return handler(async () => {
     const account = await requireAccount();
     const rows = await query<any>(
@@ -40,6 +41,7 @@ export async function GET() {
       },
       security: await getSecurityOverview(account.id),
       sms: smsConfigStatus(),
+      phoneCountry: await resolvePhoneCountry(req, account.country),
     });
   });
 }

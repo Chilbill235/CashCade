@@ -47,7 +47,7 @@ export async function GET(req: Request) {
       // Fast while something is happening, slower when the account is idle.
       // This keeps the UI near-instant without one query every 1.8s per open
       // tab, which is what made the stream expensive at scale.
-      let delay = 1_200;
+      let delay = 800;
       while (!closed && Date.now() - startedAt < STREAM_MS) {
         try {
           const events = await eventsSince(account.id, cursor, 40);
@@ -55,7 +55,7 @@ export async function GET(req: Request) {
             cursor = Math.max(cursor, event.id);
             send('message', event);
           }
-          delay = events.length ? 1_200 : Math.min(3_000, delay + 250);
+          delay = events.length ? 600 : Math.min(2_000, delay + 150);
         } catch (error) {
           delay = 3_000;
           send('stream_error', { message: 'temporary' });
