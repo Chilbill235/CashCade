@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Check, ExternalLink, Loader2, ShieldX, Trash2, X } from 'lucide-react';
+import { Check, ExternalLink, Loader2, ShieldX, Trash2, X } from '@/components/icons';
 
 function ArrowRightGlyph() {
   return <span aria-hidden="true">→</span>;

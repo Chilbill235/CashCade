@@ -1,7 +1,8 @@
 import Link from 'next/link';
-import { ArrowRight, Clock3 } from 'lucide-react';
+import { ArrowRight, Clock3 } from '@/components/icons';
 import { formatCents } from '@/lib/format';
 import type { LandingOffer } from '@/lib/landing-types';
+import { OfferIcon } from './offer-icon';
 
 const CATEGORY_LABELS: Record<string, string> = {
   survey: 'SURVEY',
@@ -79,12 +80,7 @@ export function LiveOfferShowcase({
               >
                 <div>
                   <div className="flex items-start justify-between gap-3">
-                    <span
-                      className="grid h-10 w-10 shrink-0 place-items-center rounded-xl text-lg"
-                      style={{ background: `${offer.accent}1f`, color: offer.accent }}
-                    >
-                      {offer.glyph}
-                    </span>
+                    <OfferIcon category={offer.category} accent={offer.accent} />
                     <span
                       className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[9.5px] font-semibold uppercase tracking-wider ${badge.className}`}
                     >

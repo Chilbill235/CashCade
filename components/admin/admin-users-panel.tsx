@@ -20,7 +20,7 @@ import {
   Users,
   Wallet,
   X,
-} from 'lucide-react';
+} from '@/components/icons';
 import { formatCents } from '@/lib/format';
 import { LiveTime } from '@/components/ui/live-time';
 import type { AdminSummary, AdminUser } from '@/lib/admin';

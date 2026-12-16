@@ -13,7 +13,7 @@ import {
   ShieldCheck,
   Wallet,
   XCircle,
-} from 'lucide-react';
+} from '@/components/icons';
 import { useLive } from '@/components/live-provider';
 import { CryptoIcon } from '@/components/crypto-icon';
 import { Badge, StatusPill } from '@/components/ui';

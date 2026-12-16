@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { Copy, Loader2, Mail, RotateCcw, Users } from 'lucide-react';
+import { Copy, Loader2, Mail, RotateCcw, Users } from '@/components/icons';
 import { AdminEmailPanel } from './admin-email-panel';
 import { RelativeTime } from './admin-ui';
 import { formatCents } from '@/lib/format';

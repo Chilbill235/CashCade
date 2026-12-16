@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { ArrowLeft, CloudOff, Home } from 'lucide-react';
+import { ArrowLeft, CloudOff, Home } from '@/components/icons';
 
 export const metadata = { title: 'Offline' };
 

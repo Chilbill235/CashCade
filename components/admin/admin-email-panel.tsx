@@ -16,7 +16,7 @@ import {
   Sparkles,
   Users,
   X,
-} from 'lucide-react';
+} from '@/components/icons';
 import { useLive } from '@/components/live-provider';
 import {
   PROMO_REWARD_TYPES,

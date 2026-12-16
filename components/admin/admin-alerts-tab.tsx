@@ -9,7 +9,7 @@ import {
   Search,
   Trash2,
   X,
-} from 'lucide-react';
+} from '@/components/icons';
 import type { AdminSummary } from '@/lib/admin';
 import type { OwnerAlert } from '@/lib/alerts';
 import { AdminAlertCard } from './admin-alert-card';

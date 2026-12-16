@@ -8,7 +8,7 @@ import {
   ShieldCheck,
   User as UserIcon,
   X,
-} from 'lucide-react';
+} from '@/components/icons';
 import type { AdminModAction, AdminSummary } from '@/lib/admin';
 import { formatCents, formatDateTime } from '@/lib/format';
 import { MaskedIp, RelativeTime, RoleBadge } from './admin-ui';

@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { RefreshCw } from 'lucide-react';
+import { RefreshCw } from '@/components/icons';
 
 const FINAL_STATUSES = new Set(['completed', 'failed', 'cancelled']);
 

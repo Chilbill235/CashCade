@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { AlertTriangle, Check, Clock, Loader2, RefreshCw, ShieldHalf, Wrench } from 'lucide-react';
+import { AlertTriangle, Check, Clock, Loader2, RefreshCw, ShieldHalf, Wrench } from '@/components/icons';
 import { formatDateTime } from '@/lib/format';
 import type { MaintenanceSettings } from '@/lib/maintenance';
 import { BrandMark } from '@/components/brand-mark';

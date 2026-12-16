@@ -24,7 +24,8 @@ import {
   Smartphone,
   Trash2,
   User,
-} from 'lucide-react';
+  type IconComponent,
+} from '@/components/icons';
 import { useLive } from '@/components/live-provider';
 import { ApprovalActions } from '@/components/auth/approval-actions';
 import { Badge, CopyField, PageHeader, Segmented } from '@/components/ui';
@@ -124,7 +125,7 @@ type PhoneCountry = CountryDial & {
   source?: 'account' | 'ip' | 'default' | 'manual';
 };
 
-const TABS: Array<{ id: Tab; label: string; icon: typeof User }> = [
+const TABS: Array<{ id: Tab; label: string; icon: IconComponent }> = [
   { id: 'profile', label: 'Profile', icon: User },
   { id: 'notifications', label: 'Notifications', icon: BellRing },
   { id: 'security', label: 'Security', icon: ShieldCheck },

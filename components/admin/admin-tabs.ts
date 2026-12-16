@@ -1,4 +1,4 @@
-import { Ban, BellRing, Flag, Mail, ScrollText, ShieldHalf, Users, Wrench } from 'lucide-react';
+import { Ban, BellRing, Flag, Mail, ScrollText, ShieldHalf, Users, Wrench, type IconComponent } from '@/components/icons';
 
 export type AdminSection =
   | 'overview'
@@ -15,7 +15,7 @@ export type AdminTabMeta = {
   href: string;
   label: string;
   shortLabel: string;
-  icon: typeof ShieldHalf;
+  icon: IconComponent;
   access?: 'owner' | 'maintenance';
 };
 

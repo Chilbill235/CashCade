@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { Check, Loader2, Pencil, Target, X } from 'lucide-react';
+import { Check, Loader2, Pencil, Target, X } from '@/components/icons';
 import { useLive } from '@/components/live-provider';
 import { Progress } from '@/components/ui';
 import { formatCents, parseUsdToCents } from '@/lib/format';

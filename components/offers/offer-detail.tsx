@@ -14,7 +14,7 @@ import {
   PartyPopper,
   ShieldCheck,
   Sparkles,
-} from 'lucide-react';
+} from '@/components/icons';
 import { useLive } from '@/components/live-provider';
 import { Badge } from '@/components/ui';
 import { Confetti } from '@/components/confetti';

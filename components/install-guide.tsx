@@ -2,12 +2,12 @@
 
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
-import { Apple, Check, Download, Monitor, Share, Smartphone } from 'lucide-react';
+import { Apple, Check, Download, Monitor, Share, Smartphone, type IconComponent } from '@/components/icons';
 import { Segmented } from '@/components/ui';
 
 type Platform = 'ios' | 'android' | 'desktop';
 
-const TABS: Array<{ id: Platform; label: string; icon: typeof Apple }> = [
+const TABS: Array<{ id: Platform; label: string; icon: IconComponent }> = [
   { id: 'ios', label: 'iPhone / iPad', icon: Apple },
   { id: 'android', label: 'Android', icon: Smartphone },
   { id: 'desktop', label: 'Desktop', icon: Monitor },

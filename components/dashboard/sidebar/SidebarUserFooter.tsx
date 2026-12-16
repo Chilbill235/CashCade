@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
-import { Crown, LogOut, Settings, ShieldHalf } from 'lucide-react';
+import { Crown, LogOut, Settings, ShieldHalf } from '@/components/icons';
 
 function RoleBadge({ role }: { role: string }) {
   if (role === 'owner') {

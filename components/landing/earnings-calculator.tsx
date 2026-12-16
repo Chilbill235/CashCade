@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useId, useState } from 'react';
-import { ArrowRight, Calculator, Coins, TrendingUp } from 'lucide-react';
+import { ArrowRight, Calculator, Coins, TrendingUp } from '@/components/icons';
 import { formatCents } from '@/lib/format';
 
 const FIRST_CASHOUT_CENTS = 1_000;

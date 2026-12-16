@@ -1,6 +1,6 @@
 'use client';
 
-import { Activity, BarChart3, BellOff, BellRing, Command, HelpCircle, Terminal } from 'lucide-react';
+import { Activity, BarChart3, BellOff, BellRing, Command, HelpCircle, Terminal } from '@/components/icons';
 import { formatDurationMinutes } from '@/lib/support-format';
 import type { SupportAnalytics, SupportQueueCounts } from '@/lib/support-types';
 

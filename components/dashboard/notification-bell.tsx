@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Bell, CheckCheck, ChevronRight, Sparkles, Trash2, X } from 'lucide-react';
+import { Bell, CheckCheck, ChevronRight, Sparkles, Trash2, X } from '@/components/icons';
 import { useLive } from '@/components/live-provider';
 import { NotificationRow } from '@/components/dashboard/notification-row';
 import type { NotificationView } from '@/lib/types';

@@ -1,6 +1,6 @@
 'use client';
 
-import { Banknote, Radio } from 'lucide-react';
+import { Banknote, Radio } from '@/components/icons';
 import { Badge } from '@/components/ui';
 import type { Meta } from './types';
 

@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowRight, BellRing, Check, Coins, Compass, Gift, Sparkles, UserRound, Wallet, X } from 'lucide-react';
+import { ArrowRight, BellRing, Check, Coins, Compass, Gift, Sparkles, UserRound, Wallet, X, type IconComponent } from '@/components/icons';
 import { useLive } from '@/components/live-provider';
 import { Progress } from '@/components/ui';
 import { formatCents } from '@/lib/format';
@@ -13,7 +13,7 @@ type Step = {
   hint: string;
   href: string;
   done: boolean;
-  icon: typeof Check;
+  icon: IconComponent;
 };
 
 /**

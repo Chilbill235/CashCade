@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Check, Copy, Crown, Eye, EyeOff, ShieldHalf, User as UserIcon } from 'lucide-react';
+import { Check, Copy, Crown, Eye, EyeOff, ShieldHalf, User as UserIcon } from '@/components/icons';
 import { formatDateTime, relativeTime } from '@/lib/format';
 
 /** Masks the network part of an IP so screenshots and streams do not leak it. */

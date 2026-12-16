@@ -6,7 +6,7 @@ import { getClientDevice } from '@/lib/device-client';
 import { syncPushSubscription } from '@/lib/push-client';
 import { configureMonetag, type MonetagPublicConfig } from '@/lib/monetag';
 import { cueForTone, playChime, type SoundCue } from '@/lib/sound';
-import { AlertTriangle, CheckCircle2, Info, X } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Info, X } from '@/components/icons';
 import type { WalletSnapshot } from '@/lib/types';
 
 type Tone = 'success' | 'error' | 'info';

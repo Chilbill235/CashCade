@@ -15,7 +15,7 @@ import {
   Loader2,
   Lock,
   ShieldCheck,
-} from 'lucide-react';
+} from '@/components/icons';
 import { getClientDevice } from '@/lib/device-client';
 
 function withNext(path: string, nextPath?: string) {

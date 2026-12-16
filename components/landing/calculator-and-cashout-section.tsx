@@ -12,7 +12,8 @@ import {
   Copy,
   Fingerprint,
   TrendingUp,
-} from 'lucide-react';
+  Wallet,
+} from '@/components/icons';
 import { formatCents } from '@/lib/format';
 import { SETTLEMENT_PREVIEW_NETWORKS } from '@/lib/crypto-networks';
 import { TokenBadge } from './token-badge';
@@ -103,8 +104,8 @@ export function CalculatorAndCashoutSection({
                   key={item.label}
                   className="rounded-2xl border border-white/[0.07] bg-[#0E1117] px-3 py-3 sm:px-4 sm:py-3.5"
                 >
-                  <span className="grid h-7 w-7 place-items-center rounded-lg bg-emerald-500/10 text-emerald-300">
-                    <item.icon className="h-3.5 w-3.5" />
+                  <span className="icon-tile relative grid h-8 w-8 place-items-center rounded-lg border border-emerald-400/20 bg-emerald-500/[0.1] text-emerald-300">
+                    <item.icon className="relative z-10 h-4 w-4" />
                   </span>
                   <p className="mt-2.5 text-[9.5px] font-semibold uppercase tracking-[0.11em] text-slate-500">
                     {item.label}
@@ -234,24 +235,33 @@ export function CalculatorAndCashoutSection({
 
             <div className="mt-5 grid grid-cols-2 gap-2.5">
               {[
-                { label: 'First cashout', value: `${minCashoutLabel} minimum`, hint: 'Unlocks after your first tasks' },
+                { label: 'First cashout', value: `${minCashoutLabel} minimum`, hint: 'Unlocks after your first tasks', icon: Wallet, tone: 'text-teal-300' },
                 {
                   label: 'After first payout',
                   value: `${laterPercent}% of lifetime earned`,
                   hint: `${laterFloorLabel} floor`,
+                  icon: TrendingUp,
+                  tone: 'text-emerald-300',
                 },
                 {
                   label: 'Fees',
                   value: 'Network fee only',
                   hint: `From ${formatCents(cheapestFeeCents)} on ${cheapestNetworkLabel}`,
+                  icon: Coins,
+                  tone: 'text-amber-300',
                 },
-                { label: 'Tracking', value: 'Tx hash + explorer URL', hint: 'Public receipt page' },
+                { label: 'Tracking', value: 'Tx hash + explorer URL', hint: 'Public receipt page', icon: BadgeCheck, tone: 'text-sky-300' },
               ].map((item) => (
-                <div key={item.label} className="rounded-xl border border-white/[0.07] bg-[#0E1117] px-3.5 py-3">
-                  <p className="text-[9.5px] font-semibold uppercase tracking-[0.11em] text-slate-500">
-                    {item.label}
-                  </p>
-                  <p className="mt-0.5 text-[13px] font-semibold text-white">{item.value}</p>
+                <div key={item.label} className="rounded-xl border border-white/[0.07] bg-[#0E1117] px-3.5 py-3 transition hover:border-white/[0.14]">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-[9.5px] font-semibold uppercase tracking-[0.11em] text-slate-500">
+                      {item.label}
+                    </p>
+                    <span className={`icon-tile grid h-6 w-6 shrink-0 place-items-center rounded-lg border border-white/[0.08] bg-white/[0.04] ${item.tone}`}>
+                      <item.icon className="relative z-10 h-3.5 w-3.5" />
+                    </span>
+                  </div>
+                  <p className="mt-1 text-[13px] font-semibold text-white">{item.value}</p>
                   <p className="mt-0.5 text-[10px] leading-snug text-slate-500">{item.hint}</p>
                 </div>
               ))}

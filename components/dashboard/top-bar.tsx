@@ -17,10 +17,11 @@ import {
   Menu,
   Search,
   Settings,
+  ShieldCheck,
   ShieldHalf,
   Wallet,
   Wrench,
-} from 'lucide-react';
+} from '@/components/icons';
 import { BrandMark } from '@/components/brand-mark';
 import { BalanceAmount } from '@/components/balance-display';
 import { NotificationBell } from '@/components/dashboard/notification-bell';
@@ -278,7 +279,7 @@ export function DashboardTopBar({
                       <Settings className="h-3.5 w-3.5" /> Account settings
                     </Link>
                     <Link href="/dashboard/security" onClick={() => setOpenMenu(null)} className="flex min-h-[44px] items-center gap-2.5 px-4 text-xs text-slate-300 transition hover:bg-white/[0.04]">
-                      <Bell className="h-3.5 w-3.5" /> Security center
+                      <ShieldCheck className="h-3.5 w-3.5" /> Security center
                     </Link>
                     <Link href="/install" onClick={() => setOpenMenu(null)} className="flex min-h-[44px] items-center gap-2.5 px-4 text-xs text-slate-300 transition hover:bg-white/[0.04]">
                       <Download className="h-3.5 w-3.5" /> Install app

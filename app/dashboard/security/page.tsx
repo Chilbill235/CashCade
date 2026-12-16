@@ -14,7 +14,7 @@ import {
   Smartphone,
   Trash2,
   X,
-} from 'lucide-react';
+} from '@/components/icons';
 import { useLive } from '@/components/live-provider';
 import { ApprovalActions } from '@/components/auth/approval-actions';
 import { Badge, Empty, PageHeader } from '@/components/ui';

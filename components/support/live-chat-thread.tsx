@@ -12,7 +12,7 @@ import {
   Lock,
   Paperclip,
   ShieldCheck,
-} from 'lucide-react';
+} from '@/components/icons';
 import { CryptoIcon } from '@/components/crypto-icon';
 import { currencyIconPath, statusMeta } from '@/lib/currencies';
 import { formatCents, formatDateTime } from '@/lib/format';

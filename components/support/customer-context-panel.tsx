@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useState } from 'react';
-import { ExternalLink, Plus, Tag, X } from 'lucide-react';
+import { ExternalLink, Plus, Tag, X } from '@/components/icons';
 import { CryptoIcon } from '@/components/crypto-icon';
 import { currencyIconPath, statusMeta } from '@/lib/currencies';
 import { formatCents, formatCryptoAmount, formatDate, formatDateTime } from '@/lib/format';

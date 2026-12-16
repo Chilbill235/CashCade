@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { BellRing, Download, Loader2, Send, ShieldAlert, Smartphone, Trash2 } from 'lucide-react';
+import { BellRing, Download, Loader2, Send, ShieldAlert, Smartphone, Trash2 } from '@/components/icons';
 import { currentPushState, disablePush, enablePush, pushSupported } from '@/lib/push-client';
 import { getClientDevice } from '@/lib/device-client';
 import { useLive } from '@/components/live-provider';

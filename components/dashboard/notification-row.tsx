@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useState } from 'react';
-import { MoreHorizontal } from 'lucide-react';
+import { MoreHorizontal } from '@/components/icons';
 import { useLive } from '@/components/live-provider';
 import { ApprovalActions } from '@/components/auth/approval-actions';
 import { NotificationSheet, useLongPress } from '@/components/dashboard/notification-sheet';

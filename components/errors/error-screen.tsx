@@ -10,7 +10,7 @@ import {
   ServerCrash,
   ShieldAlert,
   WifiOff,
-} from 'lucide-react';
+} from '@/components/icons';
 
 type Tone = 'mint' | 'gold' | 'coral' | 'plum' | 'sky';
 

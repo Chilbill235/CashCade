@@ -18,7 +18,7 @@ import {
   ShieldCheck,
   Timer,
   XCircle,
-} from 'lucide-react';
+} from '@/components/icons';
 import { formatCents } from '@/lib/format';
 import { playChime } from '@/lib/sound';
 

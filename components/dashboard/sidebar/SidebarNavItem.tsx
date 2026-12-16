@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { CornerDownLeft } from 'lucide-react';
+import { CornerDownLeft } from '@/components/icons';
 import { SIDEBAR_TONES, type SidebarNavItem as SidebarNavItemConfig } from './nav-config';
 
 function badgeClasses(item: SidebarNavItemConfig) {
@@ -40,29 +40,33 @@ function IconWell({
   const ownerAlert = item.badge === 'owner-alerts' && badge != null;
   return (
     <span
-      className={`relative grid h-[34px] w-[34px] shrink-0 place-items-center rounded-[10px] transition duration-150 ${
+      className={`relative grid h-9 w-9 shrink-0 place-items-center overflow-hidden rounded-[11px] border transition-all duration-200 ${
         active
-          ? 'bg-emerald-500/15 ring-1 ring-inset ring-emerald-400/30 shadow-[0_0_18px_-6px_rgba(52,211,153,0.55)]'
-          : tone.well
-      } ${ownerAlert ? 'ring-amber-400/40' : ''}`}
+          ? 'border-emerald-400/45 bg-gradient-to-br from-emerald-400/30 via-emerald-500/12 to-teal-500/[0.04] shadow-[0_0_20px_-4px_rgba(52,211,153,0.6),inset_0_1px_0_0_rgba(255,255,255,0.18)]'
+          : `border-white/[0.07] group-hover:border-white/[0.16] group-hover:shadow-[0_8px_20px_-12px_rgba(0,0,0,0.9)] ${tone.well}`
+      } ${ownerAlert ? 'ring-1 ring-amber-400/50' : ''}`}
     >
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-x-1 top-0 h-1/2 rounded-t-[9px] bg-gradient-to-b from-white/[0.13] to-transparent"
+      />
       {ownerAlert && (
         <span
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 animate-pulse rounded-[10px] bg-amber-400/[0.08]"
+          className="pointer-events-none absolute inset-0 animate-pulse rounded-[11px] bg-amber-400/[0.12]"
         />
       )}
       <item.icon
-        className={`relative h-[17px] w-[17px] transition-transform duration-150 ${
+        className={`relative h-[18px] w-[18px] transition-all duration-200 ${
           active
-            ? 'scale-105 text-emerald-300'
-            : `${tone.icon} group-hover:translate-x-0.5 group-hover:scale-105`
+            ? 'scale-110 text-emerald-200 drop-shadow-[0_0_7px_rgba(52,211,153,0.65)]'
+            : `${tone.icon} group-hover:scale-110 group-hover:drop-shadow-[0_0_6px_currentColor]`
         }`}
       />
       {item.onlineDot && (
         <span
           aria-hidden="true"
-          className="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2 border-[#090B10] bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.8)]"
+          className="absolute bottom-0.5 right-0.5 h-2.5 w-2.5 rounded-full border-2 border-[#090B10] bg-emerald-400 shadow-[0_0_9px_rgba(52,211,153,0.9)]"
         />
       )}
     </span>
@@ -134,7 +138,7 @@ export function SidebarNavItem({
         )}
         <IconWell item={item} active={active} badge={badge} />
         <span
-          className={`w-full truncate text-[9.5px] font-semibold leading-none tracking-tight ${
+          className={`w-full truncate text-[10px] font-semibold leading-none tracking-tight ${
             active ? 'text-emerald-200' : 'text-slate-400 group-hover:text-slate-200'
           }`}
         >
@@ -166,8 +170,8 @@ export function SidebarNavItem({
             className="animate-pop-in pointer-events-none fixed z-[90] w-64 rounded-2xl border border-white/10 bg-[#0B0E14]/95 p-3 text-left shadow-[0_22px_60px_-18px_rgba(0,0,0,0.95)] backdrop-blur-xl"
           >
             <span className="flex items-start gap-2.5">
-              <span className={`grid h-8 w-8 shrink-0 place-items-center rounded-lg ${tone.well}`}>
-                <item.icon className={`h-4 w-4 ${tone.icon}`} />
+              <span className={`icon-tile grid h-9 w-9 shrink-0 place-items-center rounded-xl ${tone.well}`}>
+                <item.icon className={`relative z-10 h-[18px] w-[18px] ${tone.icon}`} />
               </span>
               <span className="min-w-0 flex-1">
                 <span className="block text-[12px] font-semibold text-white">{item.label}</span>
@@ -212,7 +216,7 @@ export function SidebarNavItem({
       } ${
         active
           ? 'border-emerald-500/30 bg-gradient-to-r from-emerald-500/[0.16] via-emerald-500/[0.08] to-transparent text-white shadow-[inset_0_1px_0_0_rgba(255,255,255,0.08)]'
-          : 'border-transparent text-slate-400 hover:translate-x-0.5 hover:bg-white/[0.04] hover:text-slate-100'
+          : 'border-transparent text-slate-400 hover:border-white/[0.06] hover:bg-white/[0.04] hover:text-slate-100'
       }`}
     >
       {active && (

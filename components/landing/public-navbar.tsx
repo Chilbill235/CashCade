@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
-import { ArrowRight, Menu, Wallet, X } from 'lucide-react';
+import { ArrowRight, Menu, Wallet, X } from '@/components/icons';
 import { BrandMark } from '@/components/brand-mark';
 import { formatCents } from '@/lib/format';
 

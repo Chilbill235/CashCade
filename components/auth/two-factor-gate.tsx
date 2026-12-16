@@ -15,7 +15,7 @@ import {
   RefreshCw,
   ShieldCheck,
   Smartphone,
-} from 'lucide-react';
+} from '@/components/icons';
 
 export type TwoFactorMode = 'app' | 'email' | 'backup';
 

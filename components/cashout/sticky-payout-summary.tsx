@@ -1,6 +1,6 @@
 'use client';
 
-import { ArrowRight, ShieldCheck } from 'lucide-react';
+import { ArrowRight, ShieldCheck } from '@/components/icons';
 import { CryptoIcon } from '@/components/crypto-icon';
 import { Badge } from '@/components/ui';
 import { formatCents } from '@/lib/format';

@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { KeyRound } from 'lucide-react';
+import { KeyRound } from '@/components/icons';
 import { ResetPasswordForm } from '@/components/auth/reset-password-form';
 import { getPasswordResetInfo } from '@/lib/password-reset';
 

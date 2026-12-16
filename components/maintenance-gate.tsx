@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useState } from 'react';
-import { ArrowRight, Clock, ShieldHalf, Wrench } from 'lucide-react';
+import { ArrowRight, Clock, ShieldHalf, Wrench } from '@/components/icons';
 import type { MaintenanceSettings } from '@/lib/maintenance';
 import { formatDateTime } from '@/lib/format';
 import { BrandMark } from '@/components/brand-mark';

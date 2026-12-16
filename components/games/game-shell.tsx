@@ -13,7 +13,7 @@ import {
   RefreshCw,
   ShieldCheck,
   Sparkles,
-} from 'lucide-react';
+} from '@/components/icons';
 import { useLive } from '@/components/live-provider';
 import { formatCents } from '@/lib/format';
 import type { PublicOffer } from '@/lib/offer-ui';

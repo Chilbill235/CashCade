@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { ArrowUpRight, Loader2, Megaphone } from 'lucide-react';
+import { ArrowUpRight, Loader2, Megaphone } from '@/components/icons';
 import { useLive } from '@/components/live-provider';
 import { loadMonetag, openMonetagClick } from '@/lib/monetag';
 

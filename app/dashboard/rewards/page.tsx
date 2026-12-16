@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
-import { ArrowDownLeft, ArrowUpRight, Coins, Gift, Loader2, Sparkles, Star, TrendingUp } from 'lucide-react';
+import { ArrowDownLeft, ArrowUpRight, Coins, Gift, Loader2, Sparkles, Star, TrendingUp } from '@/components/icons';
 import { useLive } from '@/components/live-provider';
 import { EarningsChart } from '@/components/charts/earnings-chart';
 import { Badge, CopyField, Empty, PageHeader, Progress, SectionTitle, StatCard } from '@/components/ui';

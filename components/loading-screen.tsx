@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { Check, ShieldCheck, Sparkles } from 'lucide-react';
+import { Check, ShieldCheck, Sparkles } from '@/components/icons';
 import { BrandMark } from '@/components/brand-mark';
 
 /**

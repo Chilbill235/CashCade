@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
-import { ArrowLeft, CheckCircle2, Clock3, Gift, ShieldAlert } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, Clock3, Gift, ShieldAlert } from '@/components/icons';
 import { getSessionAccount } from '@/lib/auth';
 import { getPromoCampaign, hasClaimedPromo } from '@/lib/promo';
 import { promoRewardCta, promoRewardDetail, promoRewardDisplay, promoRewardLabel } from '@/lib/promo-shared';

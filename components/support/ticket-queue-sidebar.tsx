@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { CheckSquare, Search, Square, X } from 'lucide-react';
+import { CheckSquare, Search, Square, X } from '@/components/icons';
 import { Avatar } from './customer-context-panel';
 import {
   categoryLabel,

@@ -13,7 +13,7 @@ import {
   MailCheck,
   ShieldCheck,
   X,
-} from 'lucide-react';
+} from '@/components/icons';
 import { useLive } from '@/components/live-provider';
 
 const STRENGTH_LABELS = ['Too short', 'Weak', 'Okay', 'Good', 'Strong'] as const;

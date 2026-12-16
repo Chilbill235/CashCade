@@ -20,7 +20,7 @@ import {
   Users,
   Wallet,
   Wrench,
-} from 'lucide-react';
+} from '@/components/icons';
 import type { AdminSummary } from '@/lib/admin';
 import type { OwnerAlert } from '@/lib/alerts';
 import { formatCents } from '@/lib/format';

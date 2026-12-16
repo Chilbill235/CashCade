@@ -10,7 +10,7 @@ import {
   ShieldAlert,
   Snowflake,
   XCircle,
-} from 'lucide-react';
+} from '@/components/icons';
 import type { AdminSummary, FraudGroup, FraudReportStatus } from '@/lib/admin';
 import { MaskedIp, RelativeTime, RoleBadge, StatusPill } from './admin-ui';
 import type { DrawerTarget } from './user-inspector-drawer';

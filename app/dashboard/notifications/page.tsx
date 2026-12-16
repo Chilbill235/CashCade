@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Bell, BellRing, CheckCheck, CheckCircle2, Loader2, Send, Settings2, Smartphone, Sparkles, Trash2, XCircle } from 'lucide-react';
+import { Bell, BellRing, CheckCheck, CheckCircle2, Loader2, Send, Settings2, Smartphone, Sparkles, Trash2, XCircle } from '@/components/icons';
 import { useLive } from '@/components/live-provider';
 import { Badge, Empty, PageHeader, Segmented } from '@/components/ui';
 import { NotificationRow } from '@/components/dashboard/notification-row';

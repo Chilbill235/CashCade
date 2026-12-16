@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { ArrowRight, CheckCircle2, Clock3, EyeOff, Megaphone, X } from 'lucide-react';
+import { ArrowRight, CheckCircle2, Clock3, EyeOff, Megaphone, X } from '@/components/icons';
 import { useLive } from '@/components/live-provider';
 import { formatCents } from '@/lib/format';
 import { acquireAdLock, canShowAd, markAdShown, releaseAdLock } from '@/lib/ad-guard';

@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { CalendarCheck, Check, Clock, Flame, Loader2, Lock, Sparkles, Star, Target, Trophy } from 'lucide-react';
+import { CalendarCheck, Check, Clock, Flame, Loader2, Lock, Sparkles, Star, Target, Trophy } from '@/components/icons';
 import { useLive } from '@/components/live-provider';
 import { Badge, Empty, PageHeader, Progress, SectionTitle } from '@/components/ui';
 import { Confetti } from '@/components/confetti';

@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { AlertTriangle, LifeBuoy, RefreshCw } from 'lucide-react';
+import { AlertTriangle, LifeBuoy, RefreshCw } from '@/components/icons';
 import type { SupportBootstrap } from '@/lib/support-types';
 import { SupportAgentDesk } from './support-agent-desk';
 import { UserSupportPortal } from './user-support-portal';

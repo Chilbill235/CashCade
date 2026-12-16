@@ -19,7 +19,7 @@ import {
   User as UserIcon,
   Wallet,
   Wrench,
-} from 'lucide-react';
+} from '@/components/icons';
 import { useLive } from '@/components/live-provider';
 import { ALL_NAV, canAccessAdmin } from '@/components/dashboard/nav-items';
 import { ADMIN_TABS } from '@/components/admin/admin-tabs';

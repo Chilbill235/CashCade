@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { AlertTriangle, CornerDownLeft, Loader2, Lock, MessageSquare, Send, Terminal } from 'lucide-react';
+import { AlertTriangle, CornerDownLeft, Loader2, Lock, MessageSquare, Send, Terminal } from '@/components/icons';
 import { resolveMacro, supportRoleLabel, type MacroVars } from '@/lib/support-format';
 import type { SupportMacro, TicketStatus, TypingMode } from '@/lib/support-types';
 import { useTypingHeartbeat } from './use-live-support';

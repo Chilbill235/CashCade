@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Crown, Flame, Loader2, Medal, Trophy, Users } from 'lucide-react';
+import { Crown, Flame, Loader2, Medal, Trophy, Users } from '@/components/icons';
 import { useLive } from '@/components/live-provider';
 import { Badge, Empty, PageHeader, Progress, Segmented } from '@/components/ui';
 import { formatCents } from '@/lib/format';

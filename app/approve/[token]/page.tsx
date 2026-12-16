@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
-import { ArrowLeft, CheckCircle2, Clock4, Info, ShieldAlert, ShieldCheck, ShieldX, Smartphone } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, Clock4, Info, ShieldAlert, ShieldCheck, ShieldX, Smartphone } from '@/components/icons';
 import { getSessionAccount } from '@/lib/auth';
 import { getApprovalByToken } from '@/lib/approvals';
 import { ApprovalActions } from '@/components/auth/approval-actions';

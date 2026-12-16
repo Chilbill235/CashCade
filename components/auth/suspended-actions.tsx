@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { Loader2, LogOut } from 'lucide-react';
+import { Loader2, LogOut } from '@/components/icons';
 import { signOutToLogin } from '@/lib/logout-client';
 
 export function SuspendedActions() {

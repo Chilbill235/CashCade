@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
-import { AlertTriangle, CheckCircle2, ShieldCheck } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, ShieldCheck } from '@/components/icons';
 import { AuthForm } from '@/components/auth/auth-form';
 import { getSessionAccount } from '@/lib/auth';
 import { readPayload } from '@/lib/crypto';

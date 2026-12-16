@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { ArrowRight, Coins, ExternalLink, ShieldCheck, Sparkles, Wallet } from 'lucide-react';
+import { ArrowRight, Coins, ExternalLink, ShieldCheck, Sparkles, Wallet } from '@/components/icons';
 import { CryptoIcon } from '@/components/crypto-icon';
 import { Badge, Progress, StatusPill } from '@/components/ui';
 import { currencyIconPath } from '@/lib/currencies';

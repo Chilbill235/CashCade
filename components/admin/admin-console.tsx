@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
-import { AlertTriangle, Check, Lock, X } from 'lucide-react';
+import { AlertTriangle, Check, Lock, X } from '@/components/icons';
 import type { AdminSummary } from '@/lib/admin';
 import type { OwnerAlert } from '@/lib/alerts';
 import { AdminHeaderBanner } from './admin-header-banner';

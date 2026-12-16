@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { ArrowLeft, XCircle } from 'lucide-react';
+import { ArrowLeft, XCircle } from '@/components/icons';
 import { decodeReceipt, getPublicReceipt } from '@/lib/receipt';
 import { ReceiptLive } from '@/components/receipt/receipt-live';
 import { PublicReceiptNavbar } from '@/components/receipt/public-receipt-navbar';

@@ -1,4 +1,4 @@
-import { CheckCircle2, ExternalLink, XCircle } from 'lucide-react';
+import { CheckCircle2, ExternalLink, XCircle } from '@/components/icons';
 import { CopyField } from '@/components/ui';
 import { formatCents, formatDateTime } from '@/lib/format';
 

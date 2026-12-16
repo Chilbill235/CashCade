@@ -23,7 +23,7 @@ export function CryptoIcon({
       width={size}
       height={size}
       unoptimized
-      className={`shrink-0 rounded-full ${className}`}
+      className={`shrink-0 rounded-full drop-shadow-[0_2px_5px_rgba(0,0,0,0.45)] ${className}`}
     />
   );
 }

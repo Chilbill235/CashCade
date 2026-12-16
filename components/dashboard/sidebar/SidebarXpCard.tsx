@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { Zap } from 'lucide-react';
+import { Zap } from '@/components/icons';
 import type { LevelInfo } from '@/lib/types';
 
 export function SidebarXpCard({

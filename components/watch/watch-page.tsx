@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
-import { AlertTriangle, ArrowLeft, CheckCircle2, Clock, ShieldCheck } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, CheckCircle2, Clock, ShieldCheck } from '@/components/icons';
 import { requireEarningPage } from '@/lib/earning-guard';
 import { one } from '@/lib/db';
 import {

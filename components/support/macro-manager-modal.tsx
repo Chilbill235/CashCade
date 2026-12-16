@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { Loader2, Plus, Save, Trash2, X } from 'lucide-react';
+import { Loader2, Plus, Save, Trash2, X } from '@/components/icons';
 import { STATUS_LABEL } from '@/lib/support-format';
 import type { SupportMacro, TicketStatus } from '@/lib/support-types';
 

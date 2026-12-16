@@ -5,17 +5,17 @@ import { useEffect, useState } from 'react';
 import {
   ArrowRight,
   ArrowUpRight,
+  BadgeDollarSign,
   Banknote,
   Coins,
   Flame,
-  Gift,
   Radio,
   Sparkles,
   Target,
   TrendingUp,
   Trophy,
-  Users,
-} from 'lucide-react';
+  UsersRound,
+} from '@/components/icons';
 import { useLive } from '@/components/live-provider';
 import { EarningsChart } from '@/components/charts/earnings-chart';
 import { Badge, Empty, PageHeader, Progress, StatCard } from '@/components/ui';
@@ -87,7 +87,7 @@ export default function DashboardOverview() {
         actions={
           <>
             <Link href="/dashboard/offers" className="btn-ghost btn-sm justify-center">
-              <Gift className="h-3.5 w-3.5" />
+              <BadgeDollarSign className="h-4 w-4" />
               Browse offers
             </Link>
             <Link href="/dashboard/cashout" className="btn-primary btn-sm justify-center">
@@ -233,14 +233,14 @@ export default function DashboardOverview() {
           often, so the phone home screen does not require the More sheet. */}
       <section aria-label="Quick actions" className="stagger grid grid-cols-2 gap-2.5 sm:grid-cols-4">
         {[
-          { href: '/dashboard/offers', label: 'Earn now', hint: 'Offer wall', icon: Gift, tone: 'text-mint-300 bg-mint-400/12' },
-          { href: '/dashboard/quests', label: 'Daily bonus', hint: snapshot.stats.dailyAvailable ? 'Ready to claim' : 'Claimed today', icon: Sparkles, tone: 'text-gold bg-gold/12' },
-          { href: '/dashboard/leaderboard', label: 'Leaderboard', hint: 'Top earners', icon: Trophy, tone: 'text-plum-300 bg-plum-500/15' },
-          { href: '/dashboard/rewards', label: 'Invite friends', hint: 'Earn $0.50', icon: Users, tone: 'text-sky-300 bg-sky-400/12' },
+          { href: '/dashboard/offers', label: 'Earn now', hint: 'Offer wall', icon: BadgeDollarSign, tone: 'text-mint-300 bg-mint-400/12 border-mint-400/25' },
+          { href: '/dashboard/quests', label: 'Daily bonus', hint: snapshot.stats.dailyAvailable ? 'Ready to claim' : 'Claimed today', icon: Sparkles, tone: 'text-gold bg-gold/12 border-gold/25' },
+          { href: '/dashboard/leaderboard', label: 'Leaderboard', hint: 'Top earners', icon: Trophy, tone: 'text-plum-300 bg-plum-500/15 border-plum-400/25' },
+          { href: '/dashboard/rewards', label: 'Invite friends', hint: 'Earn $0.50', icon: UsersRound, tone: 'text-sky-300 bg-sky-400/12 border-sky-400/25' },
         ].map((action) => (
           <Link key={action.href} href={action.href} className="quick-tile press">
-            <span className={`grid h-8 w-8 place-items-center rounded-lg ${action.tone}`}>
-              <action.icon className="h-4 w-4" />
+            <span className={`icon-tile relative grid h-9 w-9 place-items-center rounded-xl border ${action.tone}`}>
+              <action.icon className="relative z-10 h-[18px] w-[18px] transition-transform duration-200 group-hover:scale-110" />
             </span>
             <span className="min-w-0">
               <span className="block truncate text-xs font-semibold text-white">{action.label}</span>
@@ -268,7 +268,7 @@ export default function DashboardOverview() {
           label="Offers completed"
           value={String(snapshot.stats.offersCompleted)}
           hint="verified completions"
-          icon={<Gift className="h-4 w-4" />}
+          icon={<BadgeDollarSign className="h-4 w-4" />}
         />
         <StatCard
           label="Cashed out"

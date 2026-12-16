@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { ArrowRight, ShieldCheck, X } from 'lucide-react';
+import { ArrowRight, ShieldCheck, X } from '@/components/icons';
 import { ApprovalActions } from '@/components/auth/approval-actions';
 import { LiveTime } from '@/components/ui/live-time';
 

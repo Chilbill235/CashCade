@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { Banknote } from 'lucide-react';
+import { Banknote } from '@/components/icons';
 import { CashoutForm } from '@/components/cashout/cashout-form';
 import { Badge, PageHeader } from '@/components/ui';
 import { requireEarningPage } from '@/lib/earning-guard';

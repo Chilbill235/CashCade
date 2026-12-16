@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { ArrowRight, ExternalLink } from 'lucide-react';
+import { ArrowRight, ExternalLink } from '@/components/icons';
 import { ReceiptCopyButton } from './copy-button';
 
 export function MobileReceiptStickyBar({

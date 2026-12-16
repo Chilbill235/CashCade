@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useState } from 'react';
-import { ArrowRight, ChevronDown, TrendingUp } from 'lucide-react';
+import { ArrowRight, ChevronDown, TrendingUp } from '@/components/icons';
 import { BrandMark } from '@/components/brand-mark';
 import type { LandingFaq } from '@/lib/landing-types';
 
@@ -81,8 +81,8 @@ export function FaqAndFooter({
                 className="pointer-events-none absolute -right-16 -top-16 h-56 w-56 rounded-full bg-emerald-500/15 blur-3xl"
               />
               <div className="relative">
-                <span className="mx-auto grid h-11 w-11 place-items-center rounded-2xl bg-emerald-500/10 text-emerald-300">
-                  <TrendingUp className="h-5 w-5" />
+                <span className="icon-tile relative mx-auto grid h-12 w-12 place-items-center rounded-2xl border border-emerald-400/25 bg-emerald-500/[0.12] text-emerald-300 shadow-[0_0_28px_-8px_rgba(52,211,153,0.55)]">
+                  <TrendingUp className="relative z-10 h-6 w-6" />
                 </span>
                 <h2 className="mx-auto mt-4 max-w-xl text-2xl font-bold tracking-tight text-white sm:text-4xl">
                   Your first {minCashoutLabel} is a few tasks away.

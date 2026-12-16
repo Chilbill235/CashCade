@@ -70,13 +70,21 @@ export function AdminTabRail({
                 aria-selected={selected}
                 onClick={() => onSelect(tab.key)}
                 title={`${tab.label}${tab.key === 'overview' ? '' : ` (Alt + ${tabs.findIndex((item) => item.key === tab.key) + 1})`}`}
-                className={`relative flex min-h-[42px] shrink-0 snap-start items-center gap-1.5 rounded-xl px-3 text-[12px] font-semibold transition-all duration-200 sm:px-3.5 ${
+                className={`group relative flex min-h-[44px] shrink-0 snap-start items-center gap-2 rounded-xl px-2.5 text-[12px] font-semibold transition-all duration-200 sm:px-3.5 ${
                   selected
                     ? 'bg-gradient-to-b from-emerald-500/[0.2] to-emerald-500/[0.08] text-emerald-200 shadow-[inset_0_0_0_1px_rgba(16,185,129,0.28),0_10px_24px_-18px_rgba(16,185,129,0.7)]'
                     : 'text-slate-400 hover:bg-white/[0.045] hover:text-slate-100'
                 }`}
               >
-                <tab.icon className={`h-3.5 w-3.5 transition ${selected ? 'text-emerald-300' : 'text-slate-500'}`} />
+                <span
+                  className={`icon-tile relative grid h-7 w-7 shrink-0 place-items-center rounded-lg border transition-all duration-200 ${
+                    selected
+                      ? 'border-emerald-400/35 bg-emerald-500/[0.16] text-emerald-300 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.12),0_0_16px_-6px_rgba(52,211,153,0.7)]'
+                      : 'border-white/[0.07] bg-white/[0.03] text-slate-400 group-hover:text-slate-100'
+                  }`}
+                >
+                  <tab.icon className={`relative z-10 h-4 w-4 transition-transform duration-200 group-hover:scale-110 ${selected ? 'drop-shadow-[0_0_5px_rgba(52,211,153,0.55)]' : ''}`} />
+                </span>
                 <span className="hidden sm:inline">{tab.label}</span>
                 <span className="sm:hidden">{tab.shortLabel}</span>
                 {count != null && count > 0 && (

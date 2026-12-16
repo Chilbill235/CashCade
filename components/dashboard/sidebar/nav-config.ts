@@ -15,8 +15,8 @@ import {
   Trophy,
   UsersRound,
   Wallet,
-  type LucideIcon,
-} from 'lucide-react';
+  type IconComponent,
+} from '@/components/icons';
 
 export type SidebarTone = 'amber' | 'emerald' | 'teal' | 'violet' | 'sky';
 
@@ -29,7 +29,7 @@ export type SidebarNavItem = {
   shortLabel: string;
   /** One-line helper shown in the collapsed hover/focus tooltip. */
   description: string;
-  icon: LucideIcon;
+  icon: IconComponent;
   tone: SidebarTone;
   exact?: boolean;
   badge?: SidebarBadgeKey;
@@ -63,31 +63,31 @@ export type SidebarToneStyle = {
  */
 export const SIDEBAR_TONES: Record<SidebarTone, SidebarToneStyle> = {
   amber: {
-    well: 'bg-amber-500/[0.12] ring-1 ring-inset ring-amber-500/25',
+    well: 'bg-gradient-to-br from-amber-400/[0.2] via-amber-500/[0.08] to-amber-500/[0.02] ring-1 ring-inset ring-amber-400/30 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.14)]',
     icon: 'text-amber-300',
     accentText: 'text-amber-300/80',
     accentDot: 'bg-amber-400',
   },
   emerald: {
-    well: 'bg-emerald-500/[0.12] ring-1 ring-inset ring-emerald-500/20',
+    well: 'bg-gradient-to-br from-emerald-400/[0.18] via-emerald-500/[0.08] to-emerald-500/[0.02] ring-1 ring-inset ring-emerald-400/25 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.12)]',
     icon: 'text-emerald-300',
     accentText: 'text-emerald-300/80',
     accentDot: 'bg-emerald-400',
   },
   teal: {
-    well: 'bg-teal-500/[0.12] ring-1 ring-inset ring-teal-500/20',
+    well: 'bg-gradient-to-br from-teal-300/[0.18] via-teal-500/[0.08] to-teal-500/[0.02] ring-1 ring-inset ring-teal-300/25 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.12)]',
     icon: 'text-teal-300',
     accentText: 'text-teal-300/80',
     accentDot: 'bg-teal-400',
   },
   violet: {
-    well: 'bg-violet-500/[0.12] ring-1 ring-inset ring-violet-500/20',
+    well: 'bg-gradient-to-br from-violet-400/[0.2] via-violet-500/[0.08] to-violet-500/[0.02] ring-1 ring-inset ring-violet-400/25 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.12)]',
     icon: 'text-violet-300',
     accentText: 'text-violet-300/80',
     accentDot: 'bg-violet-400',
   },
   sky: {
-    well: 'bg-sky-500/[0.12] ring-1 ring-inset ring-sky-500/20',
+    well: 'bg-gradient-to-br from-sky-400/[0.18] via-sky-500/[0.08] to-sky-500/[0.02] ring-1 ring-inset ring-sky-400/25 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.12)]',
     icon: 'text-sky-300',
     accentText: 'text-sky-300/80',
     accentDot: 'bg-sky-400',

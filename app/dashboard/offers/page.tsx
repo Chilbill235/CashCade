@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { Gift } from 'lucide-react';
+import { Gift } from '@/components/icons';
 import { OffersBrowser } from '@/components/offers/offers-browser';
 import { PageHeader } from '@/components/ui';
 import { requireEarningPage } from '@/lib/earning-guard';

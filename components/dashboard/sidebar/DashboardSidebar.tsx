@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { PanelLeftClose, PanelLeftOpen, Search, X } from 'lucide-react';
+import { PanelLeftClose, PanelLeftOpen, Search, X } from '@/components/icons';
 import { BrandMark } from '@/components/brand-mark';
 import { useLive } from '@/components/live-provider';
 import { SidebarNavItem } from './SidebarNavItem';

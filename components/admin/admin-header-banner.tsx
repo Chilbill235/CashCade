@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { Check, Clock, Crown, Loader2, RefreshCw, ShieldHalf, Wrench } from 'lucide-react';
+import { Check, Clock, Crown, Loader2, RefreshCw, ShieldHalf, Wrench } from '@/components/icons';
 import { RelativeTime } from './admin-ui';
 
 export function AdminHeaderBanner({

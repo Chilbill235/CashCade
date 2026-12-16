@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { ArrowRight, ChevronDown, Lock, Wallet } from 'lucide-react';
+import { ArrowRight, ChevronDown, Lock, Wallet } from '@/components/icons';
 import { CryptoIcon } from '@/components/crypto-icon';
 import { formatCents } from '@/lib/format';
 import { DestinationPreview } from './destination-preview';

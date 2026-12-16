@@ -13,7 +13,7 @@ import {
   Send,
   Star,
   X,
-} from 'lucide-react';
+} from '@/components/icons';
 import { formatCents, formatDateTime } from '@/lib/format';
 import { categoryLabel, CATEGORY_TONE, STATUS_LABEL, STATUS_TONE, supportRoleLabel } from '@/lib/support-format';
 import type {

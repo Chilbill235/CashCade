@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { ArrowRight, Clock, ShieldCheck, Wallet } from 'lucide-react';
+import { ArrowRight, Clock, ShieldCheck, Wallet } from '@/components/icons';
 
 export function ReceiptGrowthCard() {
   return (

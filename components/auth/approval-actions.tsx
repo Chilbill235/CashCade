@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useState } from 'react';
-import { Check, Loader2, ShieldX } from 'lucide-react';
+import { Check, Loader2, ShieldX } from '@/components/icons';
 
 type Decision = 'approve' | 'deny';
 

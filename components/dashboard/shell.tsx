@@ -17,7 +17,7 @@ import {
   Snowflake,
   Wallet,
   Wrench,
-} from 'lucide-react';
+} from '@/components/icons';
 import { useLive } from '@/components/live-provider';
 import { BalanceAmount } from '@/components/balance-display';
 import { DashboardTopBar } from '@/components/dashboard/top-bar';

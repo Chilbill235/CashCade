@@ -17,7 +17,7 @@ import {
   ShieldCheck,
   Smartphone,
   Sparkles,
-} from 'lucide-react';
+} from '@/components/icons';
 import { useLive } from '@/components/live-provider';
 import { Badge, CopyField, Empty, PageHeader } from '@/components/ui';
 import { formatCents } from '@/lib/format';

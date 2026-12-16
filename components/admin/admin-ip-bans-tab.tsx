@@ -11,7 +11,7 @@ import {
   ShieldAlert,
   Unlock,
   X,
-} from 'lucide-react';
+} from '@/components/icons';
 import type { AdminSummary } from '@/lib/admin';
 import { formatDateTime } from '@/lib/format';
 import { MaskedIp, RelativeTime, RoleBadge, expiryLabel, useNow } from './admin-ui';

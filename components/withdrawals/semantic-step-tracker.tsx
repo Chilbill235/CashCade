@@ -1,4 +1,4 @@
-import { Check, Clock4, X } from 'lucide-react';
+import { Check, Clock4, X } from '@/components/icons';
 import { WITHDRAWAL_STEPS, statusMeta } from '@/lib/currencies';
 
 type StepState = 'done' | 'active' | 'failed' | 'todo';

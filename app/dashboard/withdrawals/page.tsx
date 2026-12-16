@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowUpRight, Banknote, Clock, ExternalLink, Radio, RefreshCw, Wallet } from 'lucide-react';
+import { ArrowUpRight, Banknote, Clock, ExternalLink, Radio, RefreshCw, Wallet } from '@/components/icons';
 import { useLive } from '@/components/live-provider';
 import { CryptoIcon } from '@/components/crypto-icon';
 import { currencyIconPath } from '@/lib/currencies';

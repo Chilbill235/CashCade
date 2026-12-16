@@ -20,7 +20,7 @@ import {
   Snowflake,
   WifiOff,
   X,
-} from 'lucide-react';
+} from '@/components/icons';
 import { SuspendedActions } from '@/components/auth/suspended-actions';
 import { LiveTime } from '@/components/ui/live-time';
 import { playChime } from '@/lib/sound';

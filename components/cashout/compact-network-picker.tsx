@@ -1,7 +1,7 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { Check, ChevronDown, Search } from 'lucide-react';
+import { Check, ChevronDown, Search } from '@/components/icons';
 import { CryptoIcon } from '@/components/crypto-icon';
 import { formatCents } from '@/lib/format';
 import type { Currency } from './types';

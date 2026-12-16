@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
-import { KeyRound } from 'lucide-react';
+import { KeyRound } from '@/components/icons';
 import { ForgotPasswordForm } from '@/components/auth/forgot-password-form';
 import { getSessionAccount } from '@/lib/auth';
 

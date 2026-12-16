@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { ArrowLeft, Download, Sparkles } from 'lucide-react';
+import { ArrowLeft, Download, Sparkles } from '@/components/icons';
 import { InstallGuide } from '@/components/install-guide';
 import { BrandMark } from '@/components/brand-mark';
 

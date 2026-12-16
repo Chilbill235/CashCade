@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { Filter, Loader2, Search, SlidersHorizontal, UserRound, X } from 'lucide-react';
+import { Filter, Loader2, Search, SlidersHorizontal, UserRound, X } from '@/components/icons';
 import type { AdminSummary, AdminUser } from '@/lib/admin';
 import { formatCents, formatDateTime } from '@/lib/format';
 import { MaskedIp, RelativeTime, RoleBadge, StatusPill, useDebouncedValue } from './admin-ui';

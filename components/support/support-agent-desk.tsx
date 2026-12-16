@@ -14,7 +14,7 @@ import {
   Loader2,
   UserCheck,
   X,
-} from 'lucide-react';
+} from '@/components/icons';
 import { formatCents } from '@/lib/format';
 import { statusMeta } from '@/lib/currencies';
 import {

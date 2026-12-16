@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Braces, Check, Copy, ExternalLink, KeyRound, Loader2, Radio, ShieldCheck, Webhook } from 'lucide-react';
+import { Braces, Check, Copy, ExternalLink, KeyRound, Loader2, Radio, ShieldCheck, Webhook } from '@/components/icons';
 import { useLive } from '@/components/live-provider';
 import { Badge, CopyField, PageHeader } from '@/components/ui';
 import { OFFER_OPTIONS } from '@/lib/offer-ui';

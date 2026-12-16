@@ -15,7 +15,7 @@ import {
   UserCheck,
   Wallet,
   X,
-} from 'lucide-react';
+} from '@/components/icons';
 import type { AdminUser, AdminUserDetail } from '@/lib/admin';
 import type { OwnerAlert } from '@/lib/alerts';
 import { formatCents, formatDateTime } from '@/lib/format';

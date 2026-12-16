@@ -1,4 +1,4 @@
-import { ShieldCheck } from 'lucide-react';
+import { ShieldCheck } from '@/components/icons';
 import { CryptoIcon } from '@/components/crypto-icon';
 import { SemanticStepTracker } from '@/components/withdrawals/semantic-step-tracker';
 import { currencyIconPath, statusMeta } from '@/lib/currencies';

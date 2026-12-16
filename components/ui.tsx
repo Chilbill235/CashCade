@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { Check, Copy } from 'lucide-react';
+import { Check, Copy } from '@/components/icons';
 import { statusMeta } from '@/lib/currencies';
 
 export function Card({
@@ -126,8 +126,8 @@ export function PageHeader({
       <div className="relative flex flex-col gap-3.5 sm:flex-row sm:items-end sm:justify-between">
         <div className="flex min-w-0 items-start gap-3">
           {icon && (
-            <span className="mt-0.5 grid h-10 w-10 shrink-0 place-items-center rounded-2xl border border-mint-400/15 bg-mint-400/[0.09] text-mint-300 sm:h-11 sm:w-11">
-              {icon}
+            <span className="icon-tile relative mt-0.5 grid h-10 w-10 shrink-0 place-items-center rounded-2xl border border-mint-400/25 bg-gradient-to-br from-mint-400/20 via-mint-400/[0.08] to-transparent text-mint-300 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.12),0_12px_30px_-18px_rgba(78,242,192,0.75)] sm:h-11 sm:w-11">
+              <span className="relative z-10">{icon}</span>
             </span>
           )}
           <div className="min-w-0">
@@ -249,8 +249,8 @@ export function Empty({
         className="pointer-events-none absolute left-1/2 top-0 h-28 w-28 -translate-x-1/2 -translate-y-1/2 rounded-full bg-mint-400/[0.08] blur-2xl"
       />
       {icon && (
-        <div className="relative mb-3 grid h-12 w-12 place-items-center rounded-2xl border border-white/[0.08] bg-gradient-to-br from-white/[0.08] to-white/[0.02] text-slate-300 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.08)]">
-          {icon}
+        <div className="icon-tile relative mb-3 grid h-12 w-12 place-items-center rounded-2xl border border-white/[0.1] bg-gradient-to-br from-white/[0.1] to-white/[0.02] text-slate-300 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.1)]">
+          <span className="relative z-10">{icon}</span>
         </div>
       )}
       <p className="relative text-sm font-semibold text-white">{title}</p>
@@ -355,8 +355,8 @@ export function StatCard({
             a half-width mobile card. */}
         <p className="label min-w-0 leading-tight">{label}</p>
         {icon && (
-          <span className={`grid h-8 w-8 shrink-0 place-items-center rounded-xl border shadow-[inset_0_1px_0_0_rgba(255,255,255,0.08)] ${accent}`}>
-            {icon}
+          <span className={`icon-tile relative grid h-8 w-8 shrink-0 place-items-center rounded-xl border shadow-[inset_0_1px_0_0_rgba(255,255,255,0.1)] ${accent}`}>
+            <span className="relative z-10">{icon}</span>
           </span>
         )}
       </div>

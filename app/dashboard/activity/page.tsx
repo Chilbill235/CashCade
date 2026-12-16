@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { Activity, Loader2, Radio, Sparkles } from 'lucide-react';
+import { Activity, Loader2, Radio, Sparkles } from '@/components/icons';
 import { useLive } from '@/components/live-provider';
 import { Badge, Empty, PageHeader, Segmented } from '@/components/ui';
 import { formatCents } from '@/lib/format';

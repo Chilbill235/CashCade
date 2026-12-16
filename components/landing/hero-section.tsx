@@ -2,10 +2,11 @@
 
 import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowRight, BadgeCheck, Check, Sparkles } from 'lucide-react';
+import { ArrowRight, BadgeCheck, Check, Coins, Sparkles, Target } from '@/components/icons';
 import { formatCents } from '@/lib/format';
 import { SETTLEMENT_PREVIEW_NETWORKS } from '@/lib/crypto-networks';
 import type { LandingOffer } from '@/lib/landing-types';
+import { OfferIcon } from './offer-icon';
 import { TokenBadge } from './token-badge';
 
 export function HeroSection({
@@ -155,21 +156,26 @@ export function HeroSection({
                   )}
                 </div>
               </div>
-              <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/25 bg-emerald-500/10 px-2.5 py-1 text-[10px] font-semibold text-emerald-300">
-                <Sparkles className="h-3 w-3" />
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/25 bg-emerald-500/10 px-2.5 py-1 text-[10px] font-semibold text-emerald-300 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.08)]">
+                <Sparkles className="h-3.5 w-3.5" />
                 Interactive preview
               </span>
             </div>
 
             <div className="grid grid-cols-3 gap-2 py-3">
               {[
-                ['Today', `+${formatCents(creditedCents)}`],
-                ['Tested', `${creditedOffers.length}/${offers.length}`],
-                ['Status', ready ? 'Cashout ready' : 'Building'],
-              ].map(([label, value]) => (
-                <div key={label} className="rounded-xl border border-white/[0.055] bg-[#141821] px-2.5 py-2">
-                  <p className="text-[9px] font-semibold uppercase tracking-[0.12em] text-slate-500">{label}</p>
-                  <p className="mt-1 truncate text-[12px] font-semibold tabular-nums text-white">{value}</p>
+                { label: 'Today', value: `+${formatCents(creditedCents)}`, icon: Coins, tone: 'text-emerald-300 bg-emerald-500/[0.12] border-emerald-400/25' },
+                { label: 'Tested', value: `${creditedOffers.length}/${offers.length}`, icon: BadgeCheck, tone: 'text-sky-300 bg-sky-500/[0.12] border-sky-400/25' },
+                { label: 'Status', value: ready ? 'Cashout ready' : 'Building', icon: Target, tone: ready ? 'text-teal-300 bg-teal-500/[0.12] border-teal-300/25' : 'text-amber-300 bg-amber-500/[0.12] border-amber-400/25' },
+              ].map((stat) => (
+                <div key={stat.label} className="rounded-xl border border-white/[0.055] bg-[#141821] px-2.5 py-2">
+                  <p className="flex items-center gap-1.5 text-[9px] font-semibold uppercase tracking-[0.12em] text-slate-500">
+                    <span className={`grid h-4 w-4 place-items-center rounded-md border ${stat.tone}`}>
+                      <stat.icon className="h-2.5 w-2.5" />
+                    </span>
+                    {stat.label}
+                  </p>
+                  <p className="mt-1 truncate text-[12px] font-semibold tabular-nums text-white">{stat.value}</p>
                 </div>
               ))}
             </div>
@@ -194,12 +200,7 @@ export function HeroSection({
                         : 'border-white/[0.06] bg-white/[0.02] hover:-translate-y-px hover:border-emerald-500/30 hover:bg-white/[0.04]'
                     }`}
                   >
-                    <span
-                      className="grid h-10 w-10 shrink-0 place-items-center rounded-xl text-base"
-                      style={{ background: `${offer.accent}1f`, color: offer.accent }}
-                    >
-                      {offer.glyph}
-                    </span>
+                    <OfferIcon category={offer.category} accent={offer.accent} size="sm" />
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-[13px] font-semibold text-white sm:text-sm">
                         {offer.title}

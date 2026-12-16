@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { AlertTriangle, ArrowRight, Check, ChevronDown, Wallet } from 'lucide-react';
+import { AlertTriangle, ArrowRight, Check, ChevronDown, Wallet } from '@/components/icons';
 import { CryptoIcon } from '@/components/crypto-icon';
 import { checkAddress, type Currency, type SavedAddress } from './types';
 

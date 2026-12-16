@@ -11,7 +11,7 @@ import {
   Crown,
   Loader2,
   Lock,
-} from 'lucide-react';
+} from '@/components/icons';
 import { useLive } from '@/components/live-provider';
 import { CryptoIcon } from '@/components/crypto-icon';
 import { CopyField } from '@/components/ui';

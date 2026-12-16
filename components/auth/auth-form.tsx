@@ -19,7 +19,7 @@ import {
   Mail,
   ShieldCheck,
   User,
-} from 'lucide-react';
+} from '@/components/icons';
 
 type Mode = 'login' | 'signup';
 

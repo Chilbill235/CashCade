@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { BellRing, X } from 'lucide-react';
+import { BellRing, X } from '@/components/icons';
 import { useLive } from '@/components/live-provider';
 import { enablePush, pushSupported } from '@/lib/push-client';
 

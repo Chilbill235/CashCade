@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { ArrowRight, CheckCircle2, Clock4, Loader2, LockKeyhole, ShieldX, X } from 'lucide-react';
+import { ArrowRight, CheckCircle2, Clock4, Loader2, LockKeyhole, ShieldX, X } from '@/components/icons';
 
 export type SignInLockStatus = 'waiting' | 'approved' | 'denied' | 'expired';
 

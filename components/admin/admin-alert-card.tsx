@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { Check, ChevronRight, Eye, User as UserIcon, Wallet } from 'lucide-react';
+import { Check, ChevronRight, Eye, User as UserIcon, Wallet } from '@/components/icons';
 import type { OwnerAlert } from '@/lib/alerts';
 import { formatCents } from '@/lib/format';
 import { MaskedIp, RelativeTime, SEVERITY_BADGE, SEVERITY_LABEL } from './admin-ui';

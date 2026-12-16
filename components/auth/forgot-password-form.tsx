@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useState } from 'react';
-import { AlertTriangle, ArrowLeft, ArrowRight, CheckCircle2, Loader2, Mail, Send } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, ArrowRight, CheckCircle2, Loader2, Mail, Send } from '@/components/icons';
 import { getClientDevice } from '@/lib/device-client';
 
 function withNext(path: string, nextPath?: string) {

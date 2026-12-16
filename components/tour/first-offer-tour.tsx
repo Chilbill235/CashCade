@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
-import { ArrowLeft, ArrowRight, Loader2, Sparkles, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Loader2, Sparkles, X } from '@/components/icons';
 import { useLive } from '@/components/live-provider';
 
 // Layout effects warn during SSR; this component only positions once mounted.

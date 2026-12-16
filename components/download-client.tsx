@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
-import { ArrowLeft, Check, Download, Loader2, Radio, Rocket, Smartphone } from 'lucide-react';
+import { ArrowLeft, Check, Download, Loader2, Radio, Rocket, Smartphone } from '@/components/icons';
 import { Badge } from '@/components/ui';
 import { BrandMark } from '@/components/brand-mark';
 

@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { ArrowLeft, BadgeCheck, Coins, LockKeyhole, Radio, ShieldCheck, Wallet } from 'lucide-react';
+import { ArrowLeft, BadgeCheck, Coins, LockKeyhole, Radio, ShieldCheck, Wallet } from '@/components/icons';
 import { PageSplash } from '@/components/page-splash';
 import { BrandMark } from '@/components/brand-mark';
 
@@ -66,8 +66,8 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
                 key={item.title}
                 className="group flex items-start gap-3 rounded-2xl border border-white/[0.07] bg-white/[0.025] p-3.5 transition hover:border-white/[0.14] hover:bg-white/[0.045]"
               >
-                <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-mint-400/10 text-mint-300 transition group-hover:bg-mint-400/15">
-                  <item.icon className="h-4 w-4" />
+                <span className="icon-tile relative grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-mint-400/20 bg-mint-400/[0.1] text-mint-300 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.08)] transition group-hover:border-mint-400/35 group-hover:shadow-[0_0_22px_-8px_rgba(78,242,192,0.7)]">
+                  <item.icon className="relative z-10 h-[18px] w-[18px] transition-transform duration-200 group-hover:scale-110" />
                 </span>
                 <div className="min-w-0">
                   <p className="text-[13px] font-medium text-white">{item.title}</p>
@@ -141,7 +141,9 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
                 key={item.label}
                 className="flex flex-col items-center gap-1.5 rounded-xl border border-white/[0.06] bg-white/[0.02] px-2 py-2.5 text-center"
               >
-                <item.icon className="h-3.5 w-3.5 text-mint-300/80" />
+                <span className="icon-tile grid h-7 w-7 place-items-center rounded-lg border border-mint-400/20 bg-mint-400/[0.08] text-mint-300">
+                  <item.icon className="relative z-10 h-4 w-4" />
+                </span>
                 <span className="text-[9.5px] font-medium leading-tight text-slate-400">{item.label}</span>
               </li>
             ))}

@@ -1,6 +1,6 @@
 'use client';
 
-import { AlertTriangle, Check, ShieldCheck, Trash2, Wallet } from 'lucide-react';
+import { AlertTriangle, Check, ShieldCheck, Trash2, Wallet } from '@/components/icons';
 import { CryptoIcon } from '@/components/crypto-icon';
 import { CopyField } from '@/components/ui';
 import { checkAddress, type Currency } from './types';

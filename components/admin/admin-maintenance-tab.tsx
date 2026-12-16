@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Check, Globe, Loader2, ShieldHalf, Wallet, Wrench } from 'lucide-react';
+import { Check, Globe, Loader2, ShieldHalf, Wallet, Wrench } from '@/components/icons';
 import type { AdminSummary } from '@/lib/admin';
 import { MaintenancePanel } from './maintenance-panel';
 
