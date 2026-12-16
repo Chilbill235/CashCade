@@ -21,6 +21,16 @@ import { WITHDRAWAL_STEPS, currencyIconPath, statusMeta } from '@/lib/currencies
 import { formatCents, formatCryptoAmount, formatDateTime } from '@/lib/format';
 import { LiveTime } from '@/components/ui/live-time';
 import type { WithdrawalDetailView } from '@/lib/view-types';
+import type { ReactNode } from 'react';
+
+function DetailRow({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="flex items-start justify-between gap-4 py-2.5 first:pt-0 last:pb-0">
+      <dt className="shrink-0 text-[11px] text-slate-500">{label}</dt>
+      <dd className="min-w-0 break-words text-right text-xs font-medium text-slate-200">{children}</dd>
+    </div>
+  );
+}
 
 export function WithdrawalTracker({ id }: { id: string }) {
   const { toast } = useLive();
@@ -187,16 +197,16 @@ export function WithdrawalTracker({ id }: { id: string }) {
     <div className="mx-auto max-w-6xl space-y-3">
       {/* One compact command strip keeps every primary action reachable without
           scrolling to the bottom of the tracker on desktop or phone. */}
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="card flex flex-wrap items-center gap-x-2 gap-y-2 px-3 py-2.5 sm:px-4">
         <Link
           href="/dashboard/withdrawals"
-          className="inline-flex items-center gap-1.5 rounded-lg px-1 py-1 text-[11px] text-slate-400 transition hover:text-white"
+          className="press inline-flex min-h-8 items-center gap-1.5 rounded-lg px-1.5 text-xs text-slate-400 transition hover:text-white"
         >
           <ArrowLeft className="h-3.5 w-3.5" /> All withdrawals
         </Link>
         <span className="hidden text-[10px] text-slate-700 sm:inline">·</span>
-        <span className="font-mono text-[10px] text-slate-500">#{withdrawal.shortId}</span>
-        <div className="ml-auto flex items-center gap-1.5">
+        <span className="font-mono text-[11px] text-slate-500">#{withdrawal.shortId}</span>
+        <div className="ml-auto flex flex-wrap items-center gap-1.5">
           <button
             type="button"
             onClick={() => void load(true, true)}
@@ -454,72 +464,56 @@ export function WithdrawalTracker({ id }: { id: string }) {
         </div>
 
         <div className="min-w-0 space-y-3">
-          <section className="card p-4">
+          <section className="card p-4 sm:p-5">
             <p className="label">Payout details</p>
-            <dl className="mt-3 grid grid-cols-2 gap-x-3 gap-y-3 text-xs">
-              <div className="min-w-0">
-                <dt className="text-[10px] uppercase tracking-[0.12em] text-slate-500">Network</dt>
-                <dd className="mt-0.5 truncate font-medium text-slate-200">{withdrawal.network}</dd>
-              </div>
-              <div className="min-w-0">
-                <dt className="text-[10px] uppercase tracking-[0.12em] text-slate-500">Crypto amount</dt>
-                <dd className="mt-0.5 break-words font-medium text-slate-200">
-                  {formatCryptoAmount(withdrawal.cryptoAmount, withdrawal.ticker)}
-                </dd>
-              </div>
-              <div className="min-w-0">
-                <dt className="text-[10px] uppercase tracking-[0.12em] text-slate-500">Requested</dt>
-                <dd className="mt-0.5 font-medium text-slate-200" title={formatDateTime(withdrawal.createdAt)}>
+            <dl className="mt-3 divide-y divide-white/[0.05]">
+              <DetailRow label="Network">{withdrawal.network}</DetailRow>
+              <DetailRow label="Crypto amount">
+                {formatCryptoAmount(withdrawal.cryptoAmount, withdrawal.ticker)}
+              </DetailRow>
+              <DetailRow label="Requested">
+                <span title={formatDateTime(withdrawal.createdAt)}>
                   {formatDateTime(withdrawal.createdAt)}
-                  <span className="block text-[9.5px] font-normal text-slate-500">
+                  <span className="block text-[10.5px] font-normal text-slate-500">
                     <LiveTime iso={withdrawal.createdAt} />
                   </span>
-                </dd>
-              </div>
-              <div className="min-w-0">
-                <dt className="text-[10px] uppercase tracking-[0.12em] text-slate-500">Last update</dt>
-                <dd className="mt-0.5 font-medium text-slate-200" title={formatDateTime(withdrawal.updatedAt)}>
+                </span>
+              </DetailRow>
+              <DetailRow label="Last update">
+                <span title={formatDateTime(withdrawal.updatedAt)}>
                   <LiveTime iso={withdrawal.updatedAt} />
-                  <span className="block text-[9.5px] font-normal text-slate-500">
+                  <span className="block text-[10.5px] font-normal text-slate-500">
                     {formatDateTime(withdrawal.updatedAt)}
                   </span>
-                </dd>
-              </div>
-              <div className="min-w-0">
-                <dt className="text-[10px] uppercase tracking-[0.12em] text-slate-500">Settled</dt>
-                <dd className="mt-0.5 font-medium text-slate-200">
-                  {withdrawal.completedAt ? (
-                    <>
-                      {formatDateTime(withdrawal.completedAt)}
-                      <span className="block text-[9.5px] font-normal text-slate-500">
-                        <LiveTime iso={withdrawal.completedAt} />
-                      </span>
-                    </>
-                  ) : failed ? (
-                    'Not settled · refunded'
-                  ) : cancelled ? (
-                    'Cancelled · refunded'
-                  ) : (
-                    'Pending'
-                  )}
-                </dd>
-              </div>
-              <div className="min-w-0">
-                <dt className="text-[10px] uppercase tracking-[0.12em] text-slate-500">Request IP</dt>
-                <dd className="mt-0.5 break-all font-mono text-[10px] text-slate-300">{requestIp}</dd>
-              </div>
-              <div className="min-w-0">
-                <dt className="text-[10px] uppercase tracking-[0.12em] text-slate-500">Provider payout ID</dt>
-                <dd className="mt-0.5 break-all font-mono text-[10px] text-slate-300">
+                </span>
+              </DetailRow>
+              <DetailRow label="Settled">
+                {withdrawal.completedAt ? (
+                  <span title={formatDateTime(withdrawal.completedAt)}>
+                    {formatDateTime(withdrawal.completedAt)}
+                    <span className="block text-[10.5px] font-normal text-slate-500">
+                      <LiveTime iso={withdrawal.completedAt} />
+                    </span>
+                  </span>
+                ) : failed ? (
+                  <span className="text-coral">Not settled · refunded</span>
+                ) : cancelled ? (
+                  'Cancelled · refunded'
+                ) : (
+                  'Pending'
+                )}
+              </DetailRow>
+              <DetailRow label="Request IP">
+                <span className="break-all font-mono text-[11px] text-slate-300">{requestIp}</span>
+              </DetailRow>
+              <DetailRow label="Provider payout ID">
+                <span className="break-all font-mono text-[11px] text-slate-300">
                   {withdrawal.nowpaymentsPayoutId ?? 'Not assigned'}
-                </dd>
-              </div>
-              <div className="min-w-0">
-                <dt className="text-[10px] uppercase tracking-[0.12em] text-slate-500">Engine</dt>
-                <dd className="mt-0.5 font-medium text-slate-200">
-                  {withdrawal.demo ? 'Demo payout engine' : 'NOWPayments live'}
-                </dd>
-              </div>
+                </span>
+              </DetailRow>
+              <DetailRow label="Engine">
+                {withdrawal.demo ? 'Demo payout engine' : 'NOWPayments live'}
+              </DetailRow>
             </dl>
           </section>
 

@@ -250,7 +250,8 @@ export async function requestWithdrawal(input: {
   } catch (error) {
     // createPayout only throws when no provider batch exists. From this point
     // on a batch may be live, so later tracking errors must never refund.
-    const message = error instanceof Error ? error.message : 'Payout engine rejected the request.';
+    const raw = error instanceof Error ? error.message : 'Payout engine rejected the request.';
+    const message = /[.!?]$/.test(raw.trim()) ? raw.trim() : `${raw.trim()}.`;
     await failAndRefund(withdrawalId, input.account.id, amountCents, message);
     warning = `${message} Your balance was refunded.`;
   }

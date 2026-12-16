@@ -230,47 +230,38 @@ export default function WithdrawalsPage() {
                       <p className="num text-sm font-semibold text-white transition group-hover:text-mint-300">
                         {formatCents(withdrawal.amountCents)}
                       </p>
-                      <span className="truncate text-[11px] text-slate-500">
-                        {withdrawal.ticker} · {withdrawal.network}
-                      </span>
+                      <StatusPill status={withdrawal.status} />
                       {withdrawal.demo && <Badge tone="gold">demo</Badge>}
                       {withdrawal.status === 'failed' && (
                         <span className="text-[10px] font-semibold text-mint-300">refunded</span>
                       )}
                     </div>
-                    <p className="mt-1 truncate text-[11px] text-slate-500">
-                      #{withdrawal.shortId} · <LiveTime iso={withdrawal.createdAt} />
-                      {withdrawal.txHash ? (
-                        <span className="font-mono text-slate-600"> · {withdrawal.txHash.slice(0, 12)}…</span>
-                      ) : null}
+                    <p className="mt-1 truncate text-[11px] text-slate-400">
+                      {withdrawal.ticker} · {withdrawal.network}
+                      <span className="text-slate-600"> · #{withdrawal.shortId} · </span>
+                      <LiveTime iso={withdrawal.createdAt} />
                     </p>
+                    {withdrawal.txHash && (
+                      <p className="mt-0.5 truncate font-mono text-[10.5px] text-slate-600">
+                        tx {withdrawal.txHash.slice(0, 18)}…
+                      </p>
+                    )}
                   </div>
                 </Link>
-                {/* Status and the explorer shortcut keep their own column so
-                    the amount and network never get squeezed on a phone. */}
-                <div className="flex shrink-0 items-center gap-1.5">
-                  <StatusPill status={withdrawal.status} />
-                  {withdrawal.explorerUrl ? (
-                    <a
-                      href={withdrawal.explorerUrl}
-                      target="_blank"
-                      rel="noreferrer"
-                      aria-label="Open transaction on the block explorer"
-                      title="Open transaction on the block explorer"
-                      className="press grid h-9 w-9 place-items-center rounded-lg border border-mint-400/25 bg-mint-400/[0.08] text-mint-300 transition hover:bg-mint-400/15"
-                    >
-                      <ExternalLink className="h-3.5 w-3.5" />
-                    </a>
-                  ) : (
-                    <Link
-                      href={`/dashboard/withdrawals/${withdrawal.id}`}
-                      aria-label="Open payout tracker"
-                      className="press grid h-9 w-9 place-items-center rounded-lg border border-white/[0.08] text-slate-500 transition hover:border-mint-400/30 hover:text-mint-300"
-                    >
-                      <ArrowUpRight className="h-3.5 w-3.5" />
-                    </Link>
-                  )}
-                </div>
+                {/* One explorer button on the right; status sits beside the
+                    amount so a phone row never gets squeezed. */}
+                {withdrawal.explorerUrl && (
+                  <a
+                    href={withdrawal.explorerUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    aria-label="Open transaction on the block explorer"
+                    title="Open transaction on the block explorer"
+                    className="press grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-mint-400/25 bg-mint-400/[0.08] text-mint-300 transition hover:bg-mint-400/15"
+                  >
+                    <ExternalLink className="h-3.5 w-3.5" />
+                  </a>
+                )}
               </div>
             ))}
           </div>

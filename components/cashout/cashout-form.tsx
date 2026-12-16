@@ -206,6 +206,11 @@ export function CashoutForm() {
   const [addressLabel, setAddressLabel] = useState('');
   const formStepRef = useRef<HTMLDivElement | null>(null);
   const confirmRef = useRef<HTMLButtonElement | null>(null);
+  const formCtaRef = useRef<HTMLButtonElement | null>(null);
+  // The mobile sticky bar is a shortcut only. It hides while the real button
+  // is on screen and stays hidden once the user scrolls past it, so it never
+  // floats over the bottom cards or repeats the amount card.
+  const [showMobileBar, setShowMobileBar] = useState(false);
   // One draft address per network, so switching back and forth never leaks the
   // previous network's address into the input.
   const addressDrafts = useRef<Record<string, string>>({});
@@ -219,6 +224,25 @@ export function CashoutForm() {
     );
     return () => cancelAnimationFrame(frame);
   }, [step]);
+
+  useEffect(() => {
+    if (step !== 'form' && step !== 'review') {
+      setShowMobileBar(false);
+      return;
+    }
+    const target = step === 'form' ? formCtaRef.current : confirmRef.current;
+    if (!target || typeof IntersectionObserver === 'undefined') return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const entry = entries[0];
+        if (!entry) return;
+        setShowMobileBar(!entry.isIntersecting && entry.boundingClientRect.top > 0);
+      },
+      { rootMargin: '0px 0px -88px 0px', threshold: 0 },
+    );
+    observer.observe(target);
+    return () => observer.disconnect();
+  }, [step, meta]);
 
   const loadMeta = useCallback(async () => {
     setLoadError(false);
@@ -744,18 +768,6 @@ export function CashoutForm() {
               </p>
             </div>
 
-            {ownerBypass && (
-              <div className="hidden items-start gap-2.5 rounded-2xl border border-gold/30 bg-gold/[0.07] px-3.5 py-3 lg:flex">
-                <Crown className="mt-0.5 h-4 w-4 shrink-0 text-gold" />
-                <div>
-                  <p className="text-xs font-semibold text-gold">Owner account · no minimum</p>
-                  <p className="mt-0.5 text-[11px] leading-relaxed text-slate-400">
-                    The $10 / 5% rule does not apply to you. Cash out any available balance, at any time.
-                  </p>
-                </div>
-              </div>
-            )}
-
             <div className="flex items-center gap-2">
               <span className="grid h-6 w-6 place-items-center rounded-lg border border-mint-400/25 bg-mint-400/10 text-[11px] font-bold text-mint-300">
                 1
@@ -1034,7 +1046,7 @@ export function CashoutForm() {
                 />
               )}
 
-              <div className="mt-3">
+              <div className="mt-3 lg:hidden">
                 <DestinationPreview currency={currency} address={address} />
               </div>
             </div>
@@ -1046,6 +1058,9 @@ export function CashoutForm() {
               </p>
             )}
 
+            {/* Mobile summary + CTA. On desktop the same numbers live once in the
+                Payout summary card on the right, so this block is hidden there. */}
+            <div className="space-y-4 lg:hidden">
             <div className="relative overflow-hidden rounded-2xl border border-mint-400/25 bg-gradient-to-br from-mint-400/[0.12] via-mint-400/[0.05] to-transparent p-4">
               <span
                 aria-hidden="true"
@@ -1086,7 +1101,13 @@ export function CashoutForm() {
               </div>
             </div>
 
-            <button type="button" onClick={beginReview} disabled={!canReview} className="btn-primary w-full py-3 disabled:cursor-not-allowed disabled:opacity-50">
+            <button
+              ref={formCtaRef}
+              type="button"
+              onClick={beginReview}
+              disabled={!canReview}
+              className="btn-primary w-full py-3 disabled:cursor-not-allowed disabled:opacity-50"
+            >
               Review withdrawal
               <ArrowRight className="h-4 w-4" />
             </button>
@@ -1094,6 +1115,7 @@ export function CashoutForm() {
             <div className="flex items-center justify-center gap-1.5 text-[11px] text-slate-500">
               <ShieldCheck className="h-3.5 w-3.5" />
               Crypto only · processed by {meta.providers.demoPayouts ? 'the demo engine' : 'NOWPayments'}
+            </div>
             </div>
           </div>
         )}
@@ -1103,6 +1125,7 @@ export function CashoutForm() {
         {/* Desktop summary sits in normal flow above the other cards. It used
             to be sticky and taller than the viewport, which made the next cards
             scroll underneath it and look overlapped. */}
+        {step === 'form' && (
         <div className="card hidden overflow-hidden p-5 lg:block">
           <div className="flex items-center justify-between gap-2">
             <p className="label">Payout summary</p>
@@ -1138,17 +1161,18 @@ export function CashoutForm() {
           </div>
           <button
             type="button"
-            onClick={step === 'review' ? confirm : beginReview}
-            disabled={step === 'review' ? !providerReady || accountFrozen : !canReview}
+            onClick={beginReview}
+            disabled={!canReview}
             className="btn-primary mt-4 w-full py-2.5 text-xs disabled:cursor-not-allowed disabled:opacity-50"
           >
-            {step === 'review' ? <Lock className="h-3.5 w-3.5" /> : <ArrowRight className="h-3.5 w-3.5" />}
-            {step === 'review' ? 'Confirm withdrawal' : 'Review withdrawal'}
+            <ArrowRight className="h-3.5 w-3.5" />
+            Review withdrawal
           </button>
           <p className="mt-2.5 text-center text-[11px] text-slate-500">
             {destinationReady ? 'Address locked in the summary above.' : 'Add a destination to continue.'}
           </p>
         </div>
+        )}
 
         <div className="card hidden p-5 lg:block">
           <div className="flex items-center justify-between">
@@ -1226,20 +1250,20 @@ export function CashoutForm() {
             </span>
             <p className="text-sm font-semibold text-white">Need a wallet?</p>
           </div>
-          <p className="mt-2 text-[11px] leading-relaxed text-slate-500">
+          <p className="mt-2 text-xs leading-relaxed text-slate-400">
             USDT on TRON is the cheapest network for small payouts. Always verify the network matches before
             confirming — cross-chain sends are unrecoverable.
           </p>
           <Link
             href="/dashboard/withdrawals"
-            className="mt-3 inline-flex items-center gap-1 text-[11px] text-mint-300 hover:underline"
+            className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-mint-300 hover:underline"
           >
             Track existing payouts <ArrowRight className="h-3 w-3" />
           </Link>
         </div>
 
         <div className="card p-4 sm:p-5">
-          <p className="label">Lifetime</p>
+          <p className="label">Lifetime totals</p>
           <div className="mt-2 flex items-end justify-between">
             <div>
               <p className="num text-lg font-semibold text-white">{formatCents(meta.lifetimeEarnedCents)}</p>
@@ -1319,10 +1343,10 @@ export function CashoutForm() {
         </p>
       </div>
 
-      {/* Mobile-only sticky action stack: the destination sheet and the primary
-          CTA share one fixed container so the sheet always sits directly above
-          the bar instead of overlapping it. Hidden on large screens. */}
-      {(step === 'form' || step === 'review') && (
+      {/* Mobile-only sticky shortcut: shows the destination and the primary
+          action only while the real button is off screen. It never repeats the
+          "You receive" card, which already lives in the form. */}
+      {showMobileBar && (step === 'form' || step === 'review') && (
         <div className="mobile-action-bar pointer-events-none fixed inset-x-3 z-30 flex flex-col gap-2 lg:hidden">
           {destinationOpen && step === 'form' && (
             <div
@@ -1332,40 +1356,56 @@ export function CashoutForm() {
               <DestinationPreview currency={currency} address={address} compact />
             </div>
           )}
-          <div className="pointer-events-auto flex items-center gap-3 rounded-2xl border border-white/10 bg-[#0a0d17] px-3.5 py-2.5 shadow-[0_20px_50px_-22px_rgba(0,0,0,0.95)]">
-            <div className="min-w-0 flex-1">
-              <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-mint-300/75">
-                You receive
-              </p>
-              <p className="num truncate text-lg font-semibold leading-tight text-mint-300">
-                {formatCents(Math.max(0, receiveCents))}
-                {currency ? <span className="ml-1.5 text-[11px] font-medium text-slate-400">{currency.ticker}</span> : null}
-              </p>
-              {step === 'form' ? (
-                <button
-                  type="button"
-                  onClick={() => setDestinationOpen((value) => !value)}
-                  aria-expanded={destinationOpen}
-                  aria-controls="mobile-destination-preview"
-                  className="mt-0.5 flex min-h-6 w-full items-center gap-1.5 text-left"
+          <div className="pointer-events-auto flex items-center gap-3 rounded-2xl border border-white/10 bg-[#0a0d17] px-3 py-2.5 shadow-[0_20px_50px_-22px_rgba(0,0,0,0.95)]">
+            {step === 'form' ? (
+              <button
+                type="button"
+                onClick={() => setDestinationOpen((value) => !value)}
+                aria-expanded={destinationOpen}
+                aria-controls="mobile-destination-preview"
+                className="flex min-w-0 flex-1 items-center gap-2.5 text-left"
+              >
+                <span
+                  className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-white/[0.05]"
+                  style={currency ? { background: `${currency.brand}1f` } : undefined}
                 >
-                  <span className="truncate font-mono text-[10.5px] text-slate-400">
-                    {currency ? `${currency.ticker} · ${currency.network}` : 'Choose a network'}
-                    {' · '}
+                  {currency ? (
+                    <CryptoIcon src={currency.iconPath} alt="" size={20} />
+                  ) : (
+                    <Wallet className="h-4 w-4 text-slate-500" />
+                  )}
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-xs font-semibold text-white">
+                    {currency ? `${currency.ticker} on ${currency.network}` : 'Choose a network'}
+                  </span>
+                  <span className="mt-0.5 block truncate font-mono text-[10.5px] text-slate-400">
                     {address.trim()
                       ? `${address.trim().slice(0, 6)}…${address.trim().slice(-4)}`
-                      : 'Add address'}
+                      : 'Add a wallet address'}
                   </span>
-                  <span className="ml-auto shrink-0 text-[10.5px] font-semibold text-mint-300/85">
-                    {destinationOpen ? 'Hide' : 'View'}
-                  </span>
-                </button>
-              ) : (
-                <p className="mt-0.5 truncate font-mono text-[10.5px] text-slate-400">
-                  {currency ? `${currency.ticker} · ${currency.network}` : 'Choose a network'}
+                </span>
+                <span className="shrink-0 text-[10.5px] font-semibold text-mint-300/85">
+                  {destinationOpen ? 'Hide' : 'Details'}
+                </span>
+              </button>
+            ) : (
+              <div className="flex min-w-0 flex-1 items-center gap-2.5">
+                <span
+                  className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-white/[0.05]"
+                  style={currency ? { background: `${currency.brand}1f` } : undefined}
+                >
+                  {currency ? (
+                    <CryptoIcon src={currency.iconPath} alt="" size={20} />
+                  ) : (
+                    <Wallet className="h-4 w-4 text-slate-500" />
+                  )}
+                </span>
+                <p className="min-w-0 flex-1 truncate text-xs font-semibold text-white">
+                  {currency ? `${currency.ticker} on ${currency.network}` : 'Choose a network'}
                 </p>
-              )}
-            </div>
+              </div>
+            )}
             <button
               type="button"
               onClick={step === 'review' ? confirm : beginReview}
