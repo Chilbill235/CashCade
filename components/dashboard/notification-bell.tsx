@@ -39,15 +39,9 @@ export function NotificationBell() {
     };
   }, []);
 
-  // Keep the page behind the open sheet still on phones.
-  useEffect(() => {
-    if (!open) return;
-    const previous = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    return () => {
-      document.body.style.overflow = previous;
-    };
-  }, [open]);
+  // Do not lock body scroll here: setting overflow hidden on body resets the
+  // scroll position and un-sticks the header on iOS Safari when the panel
+  // opens. The panel handles its own scroll with overscroll-contain instead.
 
   async function markAll() {
     await fetch('/api/notifications', {
@@ -82,7 +76,7 @@ export function NotificationBell() {
               data-notification-panel
               role="dialog"
               aria-label="Notifications"
-              className="fixed inset-x-0 bottom-0 z-[72] flex max-h-[min(82dvh,34rem)] flex-col overflow-hidden rounded-t-3xl border-t border-white/10 bg-ink-900 pb-[env(safe-area-inset-bottom)] shadow-[0_-30px_80px_-30px_rgba(0,0,0,1)] animate-sheet-up sm:inset-x-auto sm:bottom-auto sm:right-4 sm:top-[4.5rem] sm:max-h-[min(70vh,26rem)] sm:w-[min(92vw,24rem)] sm:animate-pop-in sm:rounded-2xl sm:border sm:pb-0 sm:shadow-[0_28px_70px_-24px_rgba(0,0,0,0.95)] sm:ring-1 sm:ring-black/40"
+              className="fixed inset-x-0 bottom-0 z-[72] flex max-h-[min(82dvh,34rem)] flex-col overflow-hidden rounded-t-3xl border-t border-white/10 bg-ink-900 pb-[env(safe-area-inset-bottom)] shadow-[0_-30px_80px_-30px_rgba(0,0,0,1)] animate-sheet-up sm:inset-x-auto sm:bottom-auto sm:right-4 sm:top-[calc(env(safe-area-inset-top)+4.5rem)] sm:max-h-[min(70vh,26rem)] sm:w-[min(92vw,24rem)] sm:animate-pop-in sm:rounded-2xl sm:border sm:pb-0 sm:shadow-[0_28px_70px_-24px_rgba(0,0,0,0.95)] sm:ring-1 sm:ring-black/40"
             >
               <div className="sheet-handle mx-auto mt-2 shrink-0 sm:hidden" />
               <div className="flex shrink-0 items-center justify-between gap-2 border-b border-white/[0.08] px-4 py-3">

@@ -191,7 +191,7 @@ export function DashboardShell({
   };
 
   return (
-    <div className="relative min-h-dvh w-full max-w-full overflow-x-clip lg:flex">
+    <div className="relative min-h-dvh w-full max-w-full lg:flex">
       <PwaTracker />
       <a
         href="#dashboard-main"
@@ -420,9 +420,10 @@ export function DashboardShell({
       </aside>
 
       <div className="flex min-w-0 max-w-full flex-1 flex-col">
-        {/* No backdrop-filter here: a blur on a sticky bar is the usual cause of
-            jumpy headers while scrolling on phones. */}
-        <header className="sticky top-0 z-50 shrink-0 border-b border-white/[0.06] bg-[#05060b]/90 pt-[env(safe-area-inset-top)] shadow-[inset_0_-1px_0_rgba(255,255,255,0.025),0_18px_50px_-42px_rgba(0,0,0,0.95)] backdrop-blur-xl">
+        {/* Solid background and no ancestor overflow clip: a sticky header with
+            backdrop-filter or inside an overflow-clipped wrapper stops sticking
+            (and Safari drops fixed popovers) while scrolling. */}
+        <header className="sticky top-0 z-50 shrink-0 border-b border-white/[0.06] bg-[#05060b] pt-[env(safe-area-inset-top)] shadow-[inset_0_-1px_0_rgba(255,255,255,0.025),0_18px_50px_-42px_rgba(0,0,0,0.95)]">
           <div className="mx-auto flex h-14 w-full max-w-7xl items-center gap-3 px-4 sm:h-16 sm:px-6 lg:px-8">
             {/* Phones get an app bar that names the current section. The logo
                 alone told you nothing once you were three taps deep. */}

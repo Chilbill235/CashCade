@@ -91,19 +91,20 @@ export default function LandingPage() {
   };
 
   return (
-    <div className="relative overflow-hidden">
+    <div className="relative">
       <PageSplash />
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(faqJsonLd) }}
       />
-      <div className="pointer-events-none absolute inset-x-0 top-0 h-[680px] grid-lines opacity-40" aria-hidden="true" />
-      <div
-        className="pointer-events-none absolute -left-40 top-[-10rem] h-[30rem] w-[30rem] animate-aurora rounded-full bg-mint-400/[0.10] blur-3xl"
-        aria-hidden="true"
-      />
+      {/* Decoration only. The clip lives here, not on the page root, so the
+          sticky header keeps sticking while scrolling. */}
+      <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
+        <div className="absolute inset-x-0 top-0 h-[680px] grid-lines opacity-40" />
+        <div className="absolute -left-40 top-[-10rem] h-[30rem] w-[30rem] animate-aurora rounded-full bg-mint-400/[0.10] blur-3xl" />
+      </div>
 
-      <header className="sticky top-0 z-30 border-b border-white/[0.07] bg-ink-950/75 shadow-[0_18px_50px_-42px_rgba(0,0,0,0.95)] backdrop-blur-xl">
+      <header className="sticky top-0 z-30 border-b border-white/[0.07] bg-ink-950 shadow-[0_18px_50px_-42px_rgba(0,0,0,0.95)]">
         <div className="shell flex h-16 items-center justify-between gap-3">
           <Link href="/" className="flex items-center gap-2.5">
             <BrandMark className="h-9 w-9" />

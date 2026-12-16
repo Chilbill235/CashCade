@@ -54,13 +54,22 @@ export function ReceiptActions({ status }: { status: string }) {
   }
 
   return (
-    <div className="flex flex-wrap gap-2">
-      <button type="button" onClick={() => void copyLink()} className="btn-ghost btn-sm justify-center">
+    <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+      <button
+        type="button"
+        onClick={() => void copyLink()}
+        className="press btn-ghost min-h-10 w-full justify-center sm:w-auto"
+      >
         {copied ? <Check className="h-3.5 w-3.5 text-mint-300" /> : <Copy className="h-3.5 w-3.5" />}
         {copied ? 'Link copied' : 'Copy receipt link'}
       </button>
       {!FINAL_STATUSES.has(status) && (
-        <button type="button" onClick={refresh} disabled={refreshing} className="btn-ghost btn-sm justify-center">
+        <button
+          type="button"
+          onClick={refresh}
+          disabled={refreshing}
+          className="press btn-ghost min-h-10 w-full justify-center sm:w-auto"
+        >
           <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin' : ''}`} />
           Refresh status
         </button>
