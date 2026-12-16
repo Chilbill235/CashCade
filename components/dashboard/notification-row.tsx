@@ -3,21 +3,38 @@
 import Link from 'next/link';
 import { useState } from 'react';
 import { MoreHorizontal } from '@/components/icons';
+import {
+  BadgeDollarSign,
+  Bell,
+  Crown,
+  Flame,
+  Headset,
+  ShieldAlert,
+  Wallet,
+} from 'lucide-react';
 import { useLive } from '@/components/live-provider';
 import { ApprovalActions } from '@/components/auth/approval-actions';
 import { NotificationSheet, useLongPress } from '@/components/dashboard/notification-sheet';
 import { Badge } from '@/components/ui';
+import {
+  actionClass,
+  buildNotificationActions,
+  CATEGORY_TILE,
+  notificationCategory,
+  type NotificationCategory,
+} from '@/lib/notification-ui';
 import { LiveTime } from '@/components/ui/live-time';
 import { formatDateTime } from '@/lib/format';
 import type { NotificationView } from '@/lib/types';
 
-const TYPE_STYLES: Record<string, string> = {
-  login: 'bg-plum-500/15 text-plum-300',
-  cashout: 'bg-mint-400/15 text-mint-300',
-  offer: 'bg-sky-400/15 text-sky-300',
-  bonus: 'bg-gold/15 text-gold',
-  system: 'bg-white/[0.06] text-slate-300',
-  marketing: 'bg-white/[0.06] text-slate-300',
+const CATEGORY_ICON: Record<NotificationCategory, typeof Bell> = {
+  security: ShieldAlert,
+  payout: Wallet,
+  offer: BadgeDollarSign,
+  support: Headset,
+  staff: Crown,
+  quest: Flame,
+  general: Bell,
 };
 
 /**
@@ -39,8 +56,38 @@ export function NotificationRow({
 }) {
   const { refresh } = useLive();
   const [sheetOpen, setSheetOpen] = useState(false);
+  const [acting, setActing] = useState<string | null>(null);
   const longPress = useLongPress(() => setSheetOpen(true));
   const unread = !notification.readAt;
+  const category = notificationCategory({
+    type: notification.type,
+    title: notification.title,
+    url: notification.url,
+    approvalId: notification.approvalId,
+  });
+  const CategoryIcon = CATEGORY_ICON[category];
+  const actions = buildNotificationActions({
+    type: notification.type,
+    title: notification.title,
+    url: notification.url,
+    approvalId: notification.approvalId,
+    readAt: notification.readAt,
+  });
+
+  async function acknowledge() {
+    setActing('ack');
+    try {
+      await fetch('/api/notifications', {
+        method: 'PATCH',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ ids: [notification.id] }),
+      }).catch(() => undefined);
+      await refresh();
+      onChanged?.();
+    } finally {
+      setActing(null);
+    }
+  }
 
   // Opening a notification is an implicit read. Refreshing here is what makes
   // the dot and the bell badge clear immediately instead of on some later poll.
@@ -63,11 +110,11 @@ export function NotificationRow({
   const content = (
     <>
       <span
-        className={`mt-0.5 grid shrink-0 place-items-center rounded-lg text-xs font-semibold ${
-          compact ? 'h-7 w-7' : 'h-8 w-8'
-        } ${TYPE_STYLES[notification.type] ?? TYPE_STYLES.system}`}
+        className={`mt-0.5 grid shrink-0 place-items-center rounded-xl border shadow-[inset_0_1px_0_0_rgba(255,255,255,0.06)] ${
+          compact ? 'h-8 w-8' : 'h-10 w-10'
+        } ${CATEGORY_TILE[category]}`}
       >
-        {notification.icon ?? notification.type.slice(0, 1).toUpperCase()}
+        <CategoryIcon className={compact ? 'h-3.5 w-3.5' : 'h-4 w-4'} />
       </span>
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-2">
@@ -146,6 +193,35 @@ export function NotificationRow({
       {notification.approvalId && !notification.readAt && (
         <div className={`px-4 pb-3 ${compact ? 'pl-[3.5rem]' : 'pl-[3.75rem]'}`}>
           <ApprovalActions approvalId={notification.approvalId} compact onResolved={() => onChanged?.()} />
+        </div>
+      )}
+
+      {!notification.approvalId && actions.length > 0 && (
+        <div className={`px-4 pb-3 ${compact ? 'pl-14' : 'pl-[4.25rem]'}`}>
+          <div className="flex flex-wrap items-center gap-1.5">
+            {actions.map((action) =>
+              action.href ? (
+                <Link
+                  key={action.key}
+                  href={action.href}
+                  onClick={handleOpen}
+                  className={`inline-flex min-h-[32px] items-center justify-center rounded-lg border px-2.5 text-[10.5px] font-semibold transition ${actionClass(action.tone)}`}
+                >
+                  {action.label}
+                </Link>
+              ) : (
+                <button
+                  key={action.key}
+                  type="button"
+                  onClick={() => void acknowledge()}
+                  disabled={acting !== null}
+                  className={`inline-flex min-h-[32px] items-center justify-center rounded-lg border px-2.5 text-[10.5px] font-semibold transition disabled:opacity-50 ${actionClass(action.tone)}`}
+                >
+                  {acting === 'ack' ? 'Saving…' : action.label}
+                </button>
+              ),
+            )}
+          </div>
         </div>
       )}
 

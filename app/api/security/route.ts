@@ -2,8 +2,8 @@ import { handler, ok } from '@/lib/api';
 import { requireAccount } from '@/lib/auth';
 import { query } from '@/lib/db';
 import { getSecurityOverview } from '@/lib/security';
-import { smsConfigStatus } from '@/lib/sms';
 import { resolvePhoneCountry } from '@/lib/phone-country';
+import { firebaseAdminConfigured } from '@/lib/firebase-admin';
 
 export const dynamic = 'force-dynamic';
 
@@ -40,7 +40,10 @@ export async function GET(req: Request) {
         revocations: Number(stats[0]?.revocations ?? 0),
       },
       security: await getSecurityOverview(account.id),
-      sms: smsConfigStatus(),
+      phoneAuth: {
+        provider: 'firebase',
+        configured: firebaseAdminConfigured(),
+      },
       phoneCountry: await resolvePhoneCountry(req, account.country),
     });
   });

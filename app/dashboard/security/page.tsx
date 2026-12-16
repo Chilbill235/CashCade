@@ -1,161 +1,189 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
   AlertTriangle,
   Download,
   FileJson,
   FileSpreadsheet,
-  KeyRound,
   Loader2,
-  Monitor,
-  ShieldCheck,
-  Smartphone,
   Trash2,
   X,
-} from '@/components/icons';
+} from 'lucide-react';
 import { useLive } from '@/components/live-provider';
-import { ApprovalActions } from '@/components/auth/approval-actions';
-import { Badge, Empty, PageHeader } from '@/components/ui';
-import { formatCents, formatDateTime } from '@/lib/format';
-import { LiveTime } from '@/components/ui/live-time';
+import { formatCents } from '@/lib/format';
+import type { CountryDial } from '@/lib/country-calling-codes';
+import { SecurityHeroBanner } from '@/components/security/SecurityHeroBanner';
+import { SecurityTelemetryStrip } from '@/components/security/SecurityTelemetryStrip';
+import {
+  TwoStepDeviceApprovalCard,
+  type PendingApproval,
+} from '@/components/security/TwoStepDeviceApprovalCard';
+import { AuthenticatorTwoFactorCard } from '@/components/security/AuthenticatorTwoFactorCard';
+import { PhoneVerificationCard } from '@/components/security/PhoneVerificationCard';
+import {
+  PasswordAndSessionsColumn,
+  type SessionItem,
+} from '@/components/security/PasswordAndSessionsColumn';
+import { SecurityAuditLogCard, type AuditEvent } from '@/components/security/SecurityAuditLogCard';
 
-type SecurityEvent = {
-  id: number;
-  action: string;
-  ip: string | null;
-  userAgent: string | null;
-  meta: Record<string, any>;
-  createdAt: string;
+type SecurityOverview = {
+  totpEnabled: boolean;
+  totpPending: boolean;
+  totpConfirmedAt: string | null;
+  backupCodesRemaining: number;
+  phoneNumber: string | null;
+  phoneVerified: boolean;
+  phoneVerifiedAt: string | null;
 };
 
-type Session = {
-  id: string;
-  current: boolean;
-  label: string;
-  ip: string;
-  deviceId?: string | null;
-  fingerprint?: string | null;
-  platform?: string | null;
-  timezone?: string | null;
-  language?: string | null;
-  screen?: string | null;
-  country?: string | null;
-  vpn?: boolean;
-  userAgent?: string | null;
-  createdAt: string;
-  lastSeenAt: string;
-};
-
-type PendingApproval = {
-  id: string;
-  label: string;
-  ip: string | null;
-  createdAt: string;
-  expiresAt: string;
-};
-
-const ACTION_META: Record<string, { label: string; tone: string }> = {
-  login: { label: 'Signed in', tone: 'mint' },
-  login_failed: { label: 'Failed sign-in', tone: 'coral' },
-  login_approval_requested: { label: 'Sign-in confirmation sent', tone: 'gold' },
-  login_approved: { label: 'Sign-in approved', tone: 'mint' },
-  login_denied: { label: 'Sign-in denied', tone: 'coral' },
-  signup: { label: 'Account created', tone: 'plum' },
-  password_changed: { label: 'Password changed', tone: 'gold' },
-  password_set: { label: 'Password added', tone: 'mint' },
-  password_reset_requested: { label: 'Password reset requested', tone: 'gold' },
-  password_reset: { label: 'Password reset', tone: 'gold' },
-  login_google_blocked_2fa: { label: 'Google sign-in blocked by 2FA', tone: 'coral' },
-  sessions_revoked: { label: 'Sessions revoked', tone: 'gold' },
-  offer_rejected: { label: 'Offer rejected', tone: 'coral' },
-  postback_rejected: { label: 'Postback rejected', tone: 'coral' },
-  account_closed: { label: 'Account closed', tone: 'coral' },
-  totp_setup_started: { label: 'Authenticator setup started', tone: 'gold' },
-  totp_enabled: { label: 'Authenticator 2FA enabled', tone: 'mint' },
-  totp_disabled: { label: 'Authenticator 2FA disabled', tone: 'coral' },
-  totp_backup_regenerated: { label: 'Backup codes regenerated', tone: 'gold' },
-  login_2fa_failed: { label: 'Failed 2FA code', tone: 'coral' },
-  login_backup_code_used: { label: 'Backup code used', tone: 'gold' },
-  phone_code_sent: { label: 'SMS code sent', tone: 'gold' },
-  phone_verified: { label: 'Phone verified', tone: 'mint' },
-  phone_removed: { label: 'Phone removed', tone: 'coral' },
-};
+type Stats = { logins: number; failed: number; revocations: number };
 
 export default function SecurityPage() {
   const router = useRouter();
   const { snapshot, toast } = useLive();
-  const [events, setEvents] = useState<SecurityEvent[] | null>(null);
-  const [stats, setStats] = useState({ logins: 0, failed: 0, revocations: 0 });
-  const [sessions, setSessions] = useState<Session[] | null>(null);
+  const [events, setEvents] = useState<AuditEvent[] | null>(null);
+  const [stats, setStats] = useState<Stats>({ logins: 0, failed: 0, revocations: 0 });
+  const [overview, setOverview] = useState<SecurityOverview | null>(null);
+  const [phoneCountry, setPhoneCountry] = useState<CountryDial | null>(null);
+  const [sessions, setSessions] = useState<SessionItem[] | null>(null);
+  const [sessionsLoading, setSessionsLoading] = useState(true);
   const [approvals, setApprovals] = useState<PendingApproval[]>([]);
+  const [pushDevices, setPushDevices] = useState<number | null>(null);
+  const [loginApprovalEnabled, setLoginApprovalEnabled] = useState(true);
+  const [pushMasterEnabled, setPushMasterEnabled] = useState(true);
+  const [prefsLoaded, setPrefsLoaded] = useState(false);
+  const [approvalBusy, setApprovalBusy] = useState(false);
+  const [highlightHistory, setHighlightHistory] = useState(false);
   const [showDelete, setShowDelete] = useState(false);
   const [password, setPassword] = useState('');
   const [confirmText, setConfirmText] = useState('');
   const [deleting, setDeleting] = useState(false);
+  const highlightTimer = useRef<number | null>(null);
 
-  async function load() {
-    const [security, sessionData, approvalData] = await Promise.all([
-      fetch('/api/security', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)),
-      fetch('/api/auth/sessions', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)),
-      fetch('/api/auth/approvals', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)),
-    ]);
-    if (security) {
-      setEvents(security.events ?? []);
-      setStats(security.stats ?? { logins: 0, failed: 0, revocations: 0 });
-    }
-    if (sessionData) setSessions(sessionData.sessions ?? []);
-    if (approvalData) setApprovals(approvalData.approvals ?? []);
-  }
-
-  // Sign-in requests can arrive while this page is open. Refreshing only the
-  // approval list keeps the rest of the page (history, sessions) untouched.
-  useEffect(() => {
-    void load();
-
-    let active = true;
-    async function loadApprovals() {
-      const response = await fetch('/api/auth/approvals', { cache: 'no-store' }).catch(() => null);
-      if (!active || !response?.ok) return;
-      const data = await response.json().catch(() => null);
-      if (active && data) setApprovals(data.approvals ?? []);
-    }
-
-    const timer = setInterval(() => void loadApprovals(), 8_000);
-    const onApproval = () => void loadApprovals();
-    window.addEventListener('cashcade:approval', onApproval);
-    return () => {
-      active = false;
-      clearInterval(timer);
-      window.removeEventListener('cashcade:approval', onApproval);
-    };
+  const loadSecurity = useCallback(async () => {
+    const response = await fetch('/api/security', { cache: 'no-store' }).catch(() => null);
+    if (!response?.ok) return;
+    const data = await response.json().catch(() => null);
+    if (!data) return;
+    setEvents(data.events ?? []);
+    setStats(data.stats ?? { logins: 0, failed: 0, revocations: 0 });
+    setOverview(data.security ?? null);
+    setPhoneCountry(data.phoneCountry ?? null);
   }, []);
 
-  async function revoke(sessionId: string) {
-    const response = await fetch('/api/auth/sessions', {
-      method: 'DELETE',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ sessionId }),
-    });
-    const data = await response.json().catch(() => ({}));
-    if (!response.ok) {
-      toast(data?.error ?? 'Could not revoke that session.', 'error');
-      return;
+  const loadSessions = useCallback(async () => {
+    const response = await fetch('/api/auth/sessions', { cache: 'no-store' }).catch(() => null);
+    if (response?.ok) {
+      const data = await response.json().catch(() => null);
+      setSessions(data?.sessions ?? []);
+    } else {
+      setSessions((prev) => prev ?? []);
     }
-    setSessions((prev) => prev?.filter((session) => session.id !== sessionId) ?? null);
-    toast('Session revoked.', 'success');
-    void load();
+    setSessionsLoading(false);
+  }, []);
+
+  const loadApprovals = useCallback(async () => {
+    const response = await fetch('/api/auth/approvals', { cache: 'no-store' }).catch(() => null);
+    if (!response?.ok) return;
+    const data = await response.json().catch(() => null);
+    if (data) setApprovals(data.approvals ?? []);
+  }, []);
+
+  const loadPush = useCallback(async () => {
+    const [pushRes, prefsRes] = await Promise.all([
+      fetch('/api/push/subscribe', { cache: 'no-store' }).catch(() => null),
+      fetch('/api/prefs', { cache: 'no-store' }).catch(() => null),
+    ]);
+    if (pushRes?.ok) {
+      const data = await pushRes.json().catch(() => null);
+      if (data) setPushDevices(Number(data.subscriptions ?? 0));
+    }
+    if (prefsRes?.ok) {
+      const data = await prefsRes.json().catch(() => null);
+      if (data?.prefs) {
+        setLoginApprovalEnabled(Boolean(data.prefs.loginApprovalEnabled));
+        setPushMasterEnabled(Boolean(data.prefs.pushEnabled));
+        setPrefsLoaded(true);
+      }
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadSecurity();
+    void loadSessions();
+    void loadApprovals();
+    void loadPush();
+
+    let active = true;
+    const timer = window.setInterval(() => {
+      if (active && document.visibilityState === 'visible') void loadApprovals();
+    }, 8_000);
+    const onApproval = () => {
+      void loadApprovals();
+      void loadPush();
+    };
+    const onPrefs = () => {
+      void loadPush();
+    };
+    window.addEventListener('cashcade:approval', onApproval);
+    window.addEventListener('cashcade:prefs-changed', onPrefs);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+      window.removeEventListener('cashcade:approval', onApproval);
+      window.removeEventListener('cashcade:prefs-changed', onPrefs);
+      if (highlightTimer.current) window.clearTimeout(highlightTimer.current);
+    };
+  }, [loadSecurity, loadSessions, loadApprovals, loadPush]);
+
+  function jumpTo(id: string) {
+    if (id === 'security-history') {
+      setHighlightHistory(true);
+      if (highlightTimer.current) window.clearTimeout(highlightTimer.current);
+      highlightTimer.current = window.setTimeout(() => setHighlightHistory(false), 2300);
+    }
+    const target = document.getElementById(id);
+    if (!target) return;
+    target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    if (id === 'security-history') {
+      window.history.replaceState(null, '', '#security-history');
+    }
   }
 
-  async function revokeOthers() {
-    await fetch('/api/auth/sessions', {
-      method: 'DELETE',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ all: true }),
-    });
-    toast('All other sessions signed out.', 'success');
-    void load();
+  async function toggleApproval(next: boolean) {
+    setApprovalBusy(true);
+    const previous = loginApprovalEnabled;
+    setLoginApprovalEnabled(next);
+    try {
+      const response = await fetch('/api/prefs', {
+        method: 'PATCH',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ loginApprovalEnabled: next }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        setLoginApprovalEnabled(previous);
+        toast(data?.error ?? 'Could not save two-step sign-in.', 'error');
+        return;
+      }
+      if (data?.prefs) {
+        setLoginApprovalEnabled(Boolean(data.prefs.loginApprovalEnabled));
+        setPushMasterEnabled(Boolean(data.prefs.pushEnabled));
+      }
+      toast(
+        next
+          ? 'Two-step sign-in is on. New devices will wait for your approval.'
+          : 'Two-step sign-in is off.',
+        next ? 'success' : 'info',
+      );
+    } catch {
+      setLoginApprovalEnabled(previous);
+      toast('Network error. Please try again.', 'error');
+    } finally {
+      setApprovalBusy(false);
+    }
   }
 
   async function closeAccount() {
@@ -174,220 +202,177 @@ export default function SecurityPage() {
       toast('Account closed. Sorry to see you go.', 'info');
       router.push('/');
       router.refresh();
+    } catch {
+      toast('Network error. Please try again.', 'error');
     } finally {
       setDeleting(false);
     }
   }
 
+  const authenticatorEnabled = Boolean(overview?.totpEnabled);
+  const phoneVerified = Boolean(overview?.phoneVerified);
+  const activeDevices = sessions === null ? null : sessions.length;
+
   return (
-    <div className="space-y-5">
-      <PageHeader
-        eyebrow="Protection"
-        title="Security center"
-        icon={<ShieldCheck className="h-5 w-5" />}
-        subtitle="Device history, login attempts, data export and account closure — all in one place."
+    <div className="mx-auto max-w-6xl space-y-5 overflow-x-hidden px-3.5 py-4 sm:space-y-6 sm:px-6 sm:py-6">
+      <SecurityHeroBanner
+        authenticatorEnabled={authenticatorEnabled}
+        phoneVerified={phoneVerified}
+        deviceApprovalEnabled={prefsLoaded ? loginApprovalEnabled : false}
+        onJump={jumpTo}
       />
 
-      <div className="grid gap-4 sm:grid-cols-3">
-        {[
-          ['Sign-ins · 30 days', String(stats.logins), 'successful logins'],
-          ['Failed attempts', String(stats.failed), 'blocked by password check'],
-          ['Session revokes', String(stats.revocations), 'manual sign-outs'],
-        ].map(([label, value, hint]) => (
-          <div key={label} className="card p-4">
-            <p className="label">{label}</p>
-            <p className="num mt-2 text-2xl font-semibold text-white">{value}</p>
-            <p className="mt-0.5 text-[11px] text-slate-600">{hint}</p>
-          </div>
-        ))}
-      </div>
+      <SecurityTelemetryStrip
+        logins={stats.logins}
+        failed={stats.failed}
+        revocations={stats.revocations}
+        activeDevices={activeDevices}
+        pushDevices={pushDevices}
+      />
 
-      <div className="grid gap-4 grid-cols-1 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
-        <div className="card overflow-hidden">
-          <div className="flex items-center justify-between border-b border-white/[0.06] px-5 py-4">
-            <div>
-              <p className="text-sm font-semibold text-white">Login & security history</p>
-              <p className="text-[11px] text-slate-500">Pulled from the immutable audit log.</p>
-            </div>
-            <Badge tone="mint">
-              <ShieldCheck className="h-3 w-3" />
-              audited
-            </Badge>
-          </div>
+      <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-12">
+        {/* Left column (7 cols): Two-step sign-in, authenticator 2FA, phone verification */}
+        <div className="space-y-5 lg:col-span-7">
+          <TwoStepDeviceApprovalCard
+            enabled={prefsLoaded ? loginApprovalEnabled : false}
+            busy={approvalBusy}
+            onToggle={(value) => void toggleApproval(value)}
+            sessionsCount={activeDevices}
+            pushDevices={pushDevices}
+            pushMasterEnabled={pushMasterEnabled}
+            approvals={approvals}
+            onResolved={(id) => {
+              setApprovals((prev) => prev.filter((item) => item.id !== id));
+              void loadSecurity();
+              void loadSessions();
+              void loadApprovals();
+            }}
+            onJumpHistory={() => jumpTo('security-history')}
+          />
 
-          {events === null ? (
-            <div className="flex items-center gap-2 px-5 py-10 text-sm text-slate-500">
-              <Loader2 className="h-4 w-4 animate-spin" /> Loading history…
-            </div>
-          ) : events.length === 0 ? (
-            <div className="p-5">
-              <Empty title="No history yet" body="Sign-ins and security changes will be listed here." />
-            </div>
-          ) : (
-            <div className="max-h-[28rem] divide-y divide-white/[0.05] overflow-y-auto">
-              {events.map((event) => {
-                const meta = ACTION_META[event.action] ?? { label: event.action.replace(/_/g, ' '), tone: 'slate' };
-                const deviceBits = [
-                  typeof event.meta?.deviceLabel === 'string' ? event.meta.deviceLabel : null,
-                  typeof event.meta?.platform === 'string' ? event.meta.platform : null,
-                  typeof event.meta?.deviceId === 'string' ? `ID ${event.meta.deviceId.slice(0, 8)}…` : null,
-                ].filter(Boolean);
-                const deviceLine = deviceBits.length
-                  ? deviceBits.join(' · ')
-                  : event.userAgent
-                    ? String(event.userAgent).slice(0, 80)
-                    : event.meta?.deviceId
-                      ? `Device ${String(event.meta.deviceId).slice(0, 12)}`
-                      : 'Device details not recorded';
-                return (
-                  <div key={event.id} className="flex items-start gap-3 px-5 py-3">
-                    <span className={`mt-0.5 h-1.5 w-1.5 shrink-0 rounded-full ${meta.tone === 'coral' ? 'bg-coral' : meta.tone === 'gold' ? 'bg-gold' : 'bg-mint-400'}`} />
-                    <div className="min-w-0 flex-1">
-                      <p className="text-[11px] font-medium text-white">{meta.label}</p>
-                      <p
-                        className="mt-0.5 truncate text-[10px] text-slate-600"
-                        title={[event.meta?.deviceId, event.meta?.deviceFingerprint, event.userAgent].filter(Boolean).join(' · ')}
-                      >
-                        {event.ip ?? 'unknown ip'} · {deviceLine}
-                        {typeof event.meta?.timezone === 'string' && event.meta.timezone ? ` · ${event.meta.timezone}` : ''}
-                      </p>
-                    </div>
-                    <span className="shrink-0 text-[10px] text-slate-600">{formatDateTime(event.createdAt)}</span>
-                  </div>
-                );
-              })}
-            </div>
-          )}
+          <AuthenticatorTwoFactorCard
+            overview={
+              overview ?? {
+                totpEnabled: false,
+                totpPending: false,
+                totpConfirmedAt: null,
+                backupCodesRemaining: 0,
+              }
+            }
+            onRefresh={loadSecurity}
+          />
+
+          <PhoneVerificationCard
+            overview={
+              overview ?? {
+                phoneNumber: null,
+                phoneVerified: false,
+                phoneVerifiedAt: null,
+              }
+            }
+            phoneCountry={phoneCountry}
+            accountCountry={snapshot.account.country}
+            onRefresh={loadSecurity}
+          />
         </div>
 
-        <div className="space-y-4">
-          {approvals.length > 0 && (
-            <div className="card border-gold/25 p-5">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <Smartphone className="h-4 w-4 text-gold" />
-                  <p className="text-sm font-semibold text-white">Sign-in requests</p>
-                </div>
-                <Badge tone="slate">{approvals.length}</Badge>
-              </div>
-              <p className="mt-1 text-[11px] leading-relaxed text-slate-500">
-                A new device is waiting to sign in. Approve or deny it here. Android and desktop show the same
-                buttons on the notification; on iPhone, tap the notification to open this screen.
-              </p>
-              <div className="mt-3 space-y-2">
-                {approvals.map((approval) => (
-                  <div key={approval.id} className="rounded-xl border border-white/[0.06] bg-white/[0.02] p-3">
-                    <p className="text-[11px] font-medium text-white">{approval.label}</p>
-                    <p className="mt-0.5 text-[10px] text-slate-600">
-                      {approval.ip ?? 'unknown ip'} · <LiveTime iso={approval.createdAt} /> · expires{' '}
-                      <LiveTime iso={approval.expiresAt} />
-                    </p>
-                    <div className="mt-2">
-                      <ApprovalActions approvalId={approval.id} compact onResolved={() => void load()} />
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
+        {/* Right column (5 cols): Email & password, active sessions, session security */}
+        <div className="space-y-5 lg:col-span-5">
+          <PasswordAndSessionsColumn
+            email={snapshot.account.email}
+            passwordSet={snapshot.account.passwordSet}
+            onPasswordSet={async () => {
+              await loadSecurity();
+              await loadSessions();
+            }}
+            sessions={sessions}
+            sessionsLoading={sessionsLoading}
+            onReloadSessions={loadSessions}
+            onReloadSecurity={loadSecurity}
+          />
+        </div>
+      </div>
 
-          <div className="card p-5">
-            <div className="flex items-center justify-between">
-              <p className="text-sm font-semibold text-white">Active sessions</p>
-              <button type="button" onClick={revokeOthers} className="text-[11px] text-mint-300 hover:underline">
-                Sign out others
-              </button>
-            </div>
-            <div className="mt-3 space-y-2">
-              {sessions === null ? (
-                <div className="flex items-center gap-2 py-4 text-xs text-slate-500">
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" /> Loading…
-                </div>
-              ) : sessions.length === 0 ? (
-                <p className="py-3 text-xs text-slate-500">No sessions found.</p>
-              ) : (
-                sessions.map((session) => (
-                  <div key={session.id} className="rounded-xl border border-white/[0.06] bg-white/[0.02] p-3">
-                    <div className="flex items-center gap-2">
-                      <Monitor className="h-3.5 w-3.5 text-slate-400" />
-                      <p className="truncate text-[11px] font-medium text-white">{session.label}</p>
-                      {session.current && <Badge tone="mint">this</Badge>}
-                    </div>
-                    <p className="mt-1 break-all text-[10px] text-slate-600">
-                      {session.ip} · <LiveTime iso={session.lastSeenAt} />
-                      {session.platform ? ` · ${session.platform}` : ''}
-                      {session.timezone ? ` · ${session.timezone}` : ''}
-                    </p>
-                    {(session.deviceId || session.fingerprint) && (
-                      <p className="mt-0.5 break-all text-[9.5px] text-slate-600/90">
-                        {session.deviceId ? `UUID ${session.deviceId}` : ''}
-                        {session.deviceId && session.fingerprint ? ' · ' : ''}
-                        {session.fingerprint ? `fp ${session.fingerprint.slice(0, 16)}…` : ''}
-                      </p>
-                    )}
-                    {!session.current && (
-                      <button type="button" onClick={() => void revoke(session.id)} className="mt-2 text-[10px] text-coral hover:underline">
-                        Revoke session
-                      </button>
-                    )}
-                  </div>
-                ))
-              )}
-            </div>
-            <a href="/dashboard/settings?tab=security" className="mt-3 inline-flex items-center gap-1 text-[11px] text-slate-400 hover:text-white">
-              <KeyRound className="h-3 w-3" /> Change password
+      <SecurityAuditLogCard events={events} highlight={highlightHistory} />
+
+      {/* Account data export & closure */}
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+        <div className="rounded-2xl border border-white/[0.08] bg-[#0E1117] p-5">
+          <h2 className="text-[15px] font-bold tracking-tight text-white">Export your data</h2>
+          <p className="mt-1 text-[11px] leading-relaxed text-slate-500">
+            Download a machine-readable copy of your account, or spreadsheets for your own records.
+          </p>
+          <div className="mt-3 grid gap-2 sm:grid-cols-3">
+            <a
+              href="/api/account/export"
+              download
+              className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-white/[0.08] bg-white/[0.03] px-3 text-[11px] font-semibold text-slate-200 transition hover:border-emerald-500/30 hover:text-emerald-300"
+            >
+              <FileJson className="h-3.5 w-3.5" /> Account JSON
+            </a>
+            <a
+              href="/api/export?type=ledger"
+              download
+              className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-white/[0.08] bg-white/[0.03] px-3 text-[11px] font-semibold text-slate-200 transition hover:border-emerald-500/30 hover:text-emerald-300"
+            >
+              <FileSpreadsheet className="h-3.5 w-3.5" /> Ledger CSV
+            </a>
+            <a
+              href="/api/export?type=withdrawals"
+              download
+              className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-white/[0.08] bg-white/[0.03] px-3 text-[11px] font-semibold text-slate-200 transition hover:border-emerald-500/30 hover:text-emerald-300"
+            >
+              <Download className="h-3.5 w-3.5" /> Withdrawals CSV
             </a>
           </div>
+        </div>
 
-          <div className="card p-5">
-            <p className="text-sm font-semibold text-white">Export your data</p>
-            <p className="mt-1 text-[11px] leading-relaxed text-slate-500">
-              Download a machine-readable copy of your account, or spreadsheets for your own records.
-            </p>
-            <div className="mt-3 space-y-2">
-              <a href="/api/account/export" className="btn-ghost btn-sm w-full justify-start" download>
-                <FileJson className="h-3.5 w-3.5" /> Full account JSON
-              </a>
-              <a href="/api/export?type=ledger" className="btn-ghost btn-sm w-full justify-start" download>
-                <FileSpreadsheet className="h-3.5 w-3.5" /> Ledger CSV
-              </a>
-              <a href="/api/export?type=withdrawals" className="btn-ghost btn-sm w-full justify-start" download>
-                <Download className="h-3.5 w-3.5" /> Withdrawals CSV
-              </a>
-            </div>
-          </div>
-
-          <div className="card border-coral/20 p-5">
-            <div className="flex items-center gap-2">
-              <AlertTriangle className="h-4 w-4 text-coral" />
-              <p className="text-sm font-semibold text-white">Close account</p>
-            </div>
-            <p className="mt-1 text-[11px] leading-relaxed text-slate-500">
-              Permanent for this session: sign-in is disabled, sessions are revoked and the account is archived. Your
-              current balance is {formatCents(snapshot.balanceCents)}.
-            </p>
-            <button type="button" onClick={() => setShowDelete(true)} className="btn-ghost btn-sm mt-3 w-full justify-center border-coral/30 text-coral">
-              <Trash2 className="h-3.5 w-3.5" /> Request closure
-            </button>
-          </div>
+        <div className="rounded-2xl border border-rose-500/20 bg-[#0E1117] p-5">
+          <h2 className="flex items-center gap-2 text-[15px] font-bold tracking-tight text-white">
+            <AlertTriangle className="h-4 w-4 text-rose-400" /> Close account
+          </h2>
+          <p className="mt-1 text-[11px] leading-relaxed text-slate-500">
+            Permanent: sign-in is disabled, sessions are revoked and the account is archived. Your current balance is{' '}
+            {formatCents(snapshot.balanceCents)}.
+          </p>
+          <button
+            type="button"
+            onClick={() => setShowDelete(true)}
+            className="mt-3 inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-rose-500/30 bg-rose-500/[0.06] px-3.5 text-xs font-semibold text-rose-300 transition hover:bg-rose-500/12"
+          >
+            <Trash2 className="h-3.5 w-3.5" /> Request closure
+          </button>
         </div>
       </div>
 
       {showDelete && (
-        <div className="fixed inset-0 z-[70] flex items-end justify-center overflow-y-auto bg-ink-950/75 p-4 backdrop-blur-sm sm:items-center" role="dialog" aria-modal="true">
-          <div className="max-h-[calc(100dvh_-_2rem)] w-full max-w-sm animate-pop-in overflow-y-auto rounded-2xl border border-white/10 bg-ink-900 p-5">
+        <div
+          className="fixed inset-0 z-[70] flex items-end justify-center overflow-y-auto bg-black/75 p-4 backdrop-blur-sm sm:items-center"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Close account"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) setShowDelete(false);
+          }}
+        >
+          <div className="max-h-[calc(100dvh_-_2rem)] w-full max-w-sm animate-pop-in overflow-y-auto rounded-2xl border border-white/10 bg-[#0B0E14] p-5">
             <div className="flex items-start justify-between">
               <div>
                 <p className="text-sm font-semibold text-white">Close your account</p>
                 <p className="mt-1 text-[11px] text-slate-500">This cannot be undone from the app.</p>
               </div>
-              <button type="button" onClick={() => setShowDelete(false)} className="text-slate-500 hover:text-white" aria-label="Close">
+              <button
+                type="button"
+                onClick={() => setShowDelete(false)}
+                className="text-slate-500 hover:text-white"
+                aria-label="Close"
+              >
                 <X className="h-4 w-4" />
               </button>
             </div>
 
             {snapshot.balanceCents >= 1000 && (
-              <p className="mt-3 rounded-xl border border-gold/25 bg-gold/[0.07] px-3 py-2 text-[11px] text-gold">
+              <p className="mt-3 rounded-xl border border-amber-500/25 bg-amber-500/[0.07] px-3 py-2 text-[11px] text-amber-300">
                 Cash out your balance first — closing with $10 or more is blocked.
               </p>
             )}
@@ -395,11 +380,13 @@ export default function SecurityPage() {
             <div className="mt-4 space-y-3">
               {snapshot.account.passwordSet ? (
                 <div>
-                  <label className="label" htmlFor="close-password">Password</label>
+                  <label className="text-[11px] font-semibold text-slate-300" htmlFor="close-password">
+                    Password
+                  </label>
                   <input
                     id="close-password"
                     type="password"
-                    className="input mt-1.5"
+                    className="mt-1.5 h-11 w-full rounded-xl border border-white/10 bg-[#090B10] px-3.5 text-sm text-white focus:border-rose-500/40 focus:outline-none"
                     value={password}
                     onChange={(event) => setPassword(event.target.value)}
                     autoComplete="current-password"
@@ -411,10 +398,12 @@ export default function SecurityPage() {
                 </p>
               )}
               <div>
-                <label className="label" htmlFor="close-confirm">Type DELETE to confirm</label>
+                <label className="text-[11px] font-semibold text-slate-300" htmlFor="close-confirm">
+                  Type DELETE to confirm
+                </label>
                 <input
                   id="close-confirm"
-                  className="input mt-1.5 font-mono text-xs uppercase"
+                  className="mt-1.5 h-11 w-full rounded-xl border border-white/10 bg-[#090B10] px-3.5 font-mono text-xs uppercase text-white focus:border-rose-500/40 focus:outline-none"
                   value={confirmText}
                   onChange={(event) => setConfirmText(event.target.value.toUpperCase())}
                   placeholder="DELETE"
@@ -425,14 +414,18 @@ export default function SecurityPage() {
             <div className="mt-4 flex gap-2">
               <button
                 type="button"
-                onClick={closeAccount}
+                onClick={() => void closeAccount()}
                 disabled={deleting || confirmText !== 'DELETE' || (snapshot.account.passwordSet && !password)}
-                className="btn-ghost flex-1 justify-center border-coral/30 text-coral"
+                className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-xl border border-rose-500/30 bg-rose-500/[0.08] px-3 text-xs font-semibold text-rose-300 transition hover:bg-rose-500/15 disabled:opacity-50"
               >
                 {deleting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
                 Close account
               </button>
-              <button type="button" onClick={() => setShowDelete(false)} className="btn-ghost">
+              <button
+                type="button"
+                onClick={() => setShowDelete(false)}
+                className="inline-flex min-h-[44px] items-center justify-center rounded-xl border border-white/10 bg-white/[0.03] px-4 text-xs font-semibold text-slate-300"
+              >
                 Cancel
               </button>
             </div>

@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Bell, BellRing, CheckCheck, CheckCircle2, Loader2, Send, Settings2, Smartphone, Sparkles, Trash2, XCircle } from '@/components/icons';
+import { Share } from 'lucide-react';
 import { useLive } from '@/components/live-provider';
 import { Badge, Empty, PageHeader, Segmented } from '@/components/ui';
 import { NotificationRow } from '@/components/dashboard/notification-row';
@@ -253,6 +254,19 @@ export default function NotificationsPage() {
         </div>
 
         <div className="space-y-4">
+          <div className="card p-5">
+            <div className="flex items-center gap-2">
+              <Share className="h-4 w-4 text-emerald-300" />
+              <p className="text-sm font-semibold text-white">iPhone &amp; iPad lock-screen push</p>
+            </div>
+            <ol className="mt-3 space-y-2 text-[11px] leading-relaxed text-slate-400">
+              <li className="flex gap-2"><span className="font-semibold text-emerald-300">1.</span> Tap the Share button in Safari.</li>
+              <li className="flex gap-2"><span className="font-semibold text-emerald-300">2.</span> Choose <span className="text-slate-200">Add to Home Screen</span>.</li>
+              <li className="flex gap-2"><span className="font-semibold text-emerald-300">3.</span> Open the installed app, then tap Enable Push Notifications.</li>
+              <li className="flex gap-2"><span className="font-semibold text-emerald-300">4.</span> Tap a sign-in notification to open the 1-tap Approve / Deny sheet.</li>
+            </ol>
+          </div>
+
           <PushToggle configured={snapshot.providers.push} />
 
           <div className="card p-5">

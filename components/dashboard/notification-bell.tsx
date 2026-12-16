@@ -4,7 +4,9 @@ import Link from 'next/link';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Bell, CheckCheck, ChevronRight, Sparkles, Trash2, X } from '@/components/icons';
+import { Loader2, Share, Smartphone } from 'lucide-react';
 import { useLive } from '@/components/live-provider';
+import { enablePush } from '@/lib/push-client';
 import { NotificationRow } from '@/components/dashboard/notification-row';
 import type { NotificationView } from '@/lib/types';
 
@@ -26,10 +28,13 @@ function categoryFor(notification: NotificationView): Filter {
 }
 
 export function NotificationBell() {
-  const { snapshot, refresh } = useLive();
+  const { snapshot, refresh, toast } = useLive();
   const [open, setOpen] = useState(false);
   const [mounted, setMounted] = useState(false);
   const [filter, setFilter] = useState<Filter>('all');
+  const [permission, setPermission] = useState<string | null>(null);
+  const [pwaTip, setPwaTip] = useState(false);
+  const [pushBusy, setPushBusy] = useState(false);
   const container = useRef<HTMLDivElement>(null);
   const [clearing, setClearing] = useState(false);
   const unread = snapshot.stats.unread;
@@ -37,7 +42,34 @@ export function NotificationBell() {
 
   useEffect(() => {
     setMounted(true);
+    if (typeof Notification !== 'undefined') setPermission(Notification.permission);
+    const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
+    const standalone =
+      window.matchMedia('(display-mode: standalone)').matches ||
+      Boolean((navigator as Navigator & { standalone?: boolean }).standalone);
+    setPwaTip(ios && !standalone);
+    const onSynced = () => {
+      if (typeof Notification !== 'undefined') setPermission(Notification.permission);
+    };
+    window.addEventListener('cashcade:push-synced', onSynced);
+    return () => window.removeEventListener('cashcade:push-synced', onSynced);
   }, []);
+
+  useEffect(() => {
+    if (open && typeof Notification !== 'undefined') setPermission(Notification.permission);
+  }, [open]);
+
+  async function requestPush() {
+    setPushBusy(true);
+    try {
+      const result = await enablePush();
+      if (typeof Notification !== 'undefined') setPermission(Notification.permission);
+      toast(result.message, result.ok ? 'success' : 'error');
+      if (result.ok) await refresh();
+    } finally {
+      setPushBusy(false);
+    }
+  }
 
   useEffect(() => {
     function onClick(event: MouseEvent) {
@@ -107,7 +139,7 @@ export function NotificationBell() {
               data-notification-panel
               role="dialog"
               aria-label="Notifications"
-              className="fixed inset-x-0 bottom-0 z-[72] flex max-h-[min(84dvh,36rem)] flex-col overflow-hidden rounded-t-3xl border-t border-white/10 bg-[#0B0E14] pb-[max(1rem,env(safe-area-inset-bottom))] shadow-[0_-30px_80px_-30px_rgba(0,0,0,1)] animate-sheet-up sm:inset-x-auto sm:bottom-auto sm:right-4 sm:top-[calc(env(safe-area-inset-top)_+_4.5rem)] sm:max-h-[min(72vh,28rem)] sm:w-[min(94vw,24rem)] sm:animate-pop-in sm:rounded-2xl sm:border sm:pb-0 sm:shadow-[0_28px_70px_-24px_rgba(0,0,0,0.95)]"
+              className="fixed inset-x-0 bottom-0 z-[72] flex max-h-[min(84dvh,36rem)] flex-col overflow-hidden rounded-t-3xl border-t border-white/10 bg-[#0B0E14]/98 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-[0_-30px_80px_-30px_rgba(0,0,0,1)] backdrop-blur-2xl animate-sheet-up sm:inset-x-auto sm:bottom-auto sm:right-4 sm:top-[calc(env(safe-area-inset-top)_+_4.5rem)] sm:max-h-[min(84vh,34rem)] sm:w-[min(94vw,430px)] sm:animate-pop-in sm:rounded-2xl sm:border sm:border-white/[0.11] sm:pb-0 sm:shadow-[0_28px_72px_rgba(0,0,0,0.92)]"
             >
               <div className="sheet-handle mx-auto mt-2 shrink-0 sm:hidden" />
               <div className="flex shrink-0 items-center justify-between gap-2 border-b border-white/[0.07] px-4 py-3">
@@ -174,6 +206,40 @@ export function NotificationBell() {
                 ))}
               </div>
 
+              {(pwaTip || permission === 'default' || permission === 'denied') && (
+                <div className="shrink-0 border-b border-white/[0.06] px-3.5 py-2.5">
+                  {pwaTip ? (
+                    <p className="flex items-start gap-2 text-[10.5px] leading-relaxed text-slate-400">
+                      <Share className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-300" />
+                      <span>
+                        <span className="font-semibold text-slate-200">Using iPhone or iPad?</span> Tap Share → Add to
+                        Home Screen to unlock instant lock-screen push alerts &amp; 1-tap login approvals.
+                      </span>
+                    </p>
+                  ) : permission === 'default' ? (
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <p className="flex items-center gap-1.5 text-[10.5px] text-slate-400">
+                        <Smartphone className="h-3.5 w-3.5 text-emerald-300" /> Push alerts are not enabled on this device yet.
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => void requestPush()}
+                        disabled={pushBusy}
+                        className="inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-emerald-400 to-teal-400 px-3 text-[11px] font-extrabold text-[#04130D] transition hover:brightness-110 disabled:opacity-60"
+                      >
+                        {pushBusy && <Loader2 className="h-3 w-3 animate-spin" />}
+                        Enable Push Notifications
+                      </button>
+                    </div>
+                  ) : (
+                    <p className="text-[10.5px] leading-relaxed text-amber-300/90">
+                      Push is blocked in your browser or iOS Settings → Notifications. Allow notifications for this app
+                      to receive lock-screen alerts.
+                    </p>
+                  )}
+                </div>
+              )}
+
               <div className="min-h-0 flex-1 divide-y divide-white/[0.05] overflow-y-auto overscroll-contain">
                 {notifications.length === 0 ? (
                   <div className="px-4 py-10 text-center">
@@ -221,19 +287,21 @@ export function NotificationBell() {
       <button
         type="button"
         onClick={() => setOpen((value) => !value)}
-        className="relative grid h-11 w-11 place-items-center rounded-xl border border-white/[0.08] bg-white/[0.025] text-slate-300 transition hover:border-white/20 hover:text-white"
+        className="relative inline-flex h-10 w-10 items-center justify-center rounded-xl border border-white/[0.08] bg-[#0E1117] text-slate-300 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.05)] transition-all duration-150 hover:border-white/[0.16] hover:bg-[#151A24] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/60 active:scale-[0.97]"
         aria-label={`Notifications${unread > 0 ? ` (${unread} unread)` : ''}`}
         aria-haspopup="true"
         aria-expanded={open}
       >
         <Bell className="h-4 w-4" />
         {unread > 0 && (
-          <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-emerald-400 ring-2 ring-[#07080C]" aria-hidden="true" />
-        )}
-        {unread > 9 && (
-          <span className="absolute -right-1 -top-1 grid h-4 min-w-4 place-items-center rounded-full bg-emerald-400 px-1 text-[9px] font-bold tabular-nums text-black">
-            9+
-          </span>
+          <>
+            <span className="absolute right-2 top-2.5 h-2 w-2 rounded-full bg-rose-500 shadow-[0_0_8px_#F43F5E] ring-2 ring-[#07080C]" aria-hidden="true" />
+            {unread > 9 && (
+              <span className="absolute -right-1 -top-1 grid h-4 min-w-4 place-items-center rounded-full bg-rose-500 px-1 text-[9px] font-bold tabular-nums text-white">
+                {unread > 99 ? '99+' : unread}
+              </span>
+            )}
+          </>
         )}
       </button>
       {panel}

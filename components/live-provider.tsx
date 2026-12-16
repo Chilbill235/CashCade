@@ -6,11 +6,20 @@ import { getClientDevice } from '@/lib/device-client';
 import { syncPushSubscription } from '@/lib/push-client';
 import { configureMonetag, type MonetagPublicConfig } from '@/lib/monetag';
 import { cueForTone, playChime, type SoundCue } from '@/lib/sound';
-import { AlertTriangle, CheckCircle2, Info, X } from '@/components/icons';
+import { AlertTriangle, Check, CheckCircle2, Info, Loader2, ShieldX, X } from '@/components/icons';
 import type { WalletSnapshot } from '@/lib/types';
+import { actionClass, buildNotificationActions } from '@/lib/notification-ui';
 
 type Tone = 'success' | 'error' | 'info';
-type Toast = { id: number; title?: string; message: string; tone: Tone; url?: string; duration: number };
+type ToastMeta = {
+  id?: string | null;
+  approvalId?: string | null;
+  type?: string | null;
+  kind?: string | null;
+  url?: string | null;
+  title?: string | null;
+};
+type Toast = { id: number; title?: string; message: string; tone: Tone; url?: string; duration: number; meta?: ToastMeta };
 
 /**
  * Both ad switches, resolved server-side: `allowed` is the owner's site-wide
@@ -126,7 +135,7 @@ export function LiveProvider({ initial, children }: { initial: WalletSnapshot; c
   // from an initial "everything is fine" snapshot.
   const accountStatusRef = useRef(initial.account.status);
 
-  const pushToast = useCallback((message: string, tone: Tone = 'info', title?: string, url?: string, toastKey?: string, fromServer = false, sound?: SoundCue | null) => {
+  const pushToast = useCallback((message: string, tone: Tone = 'info', title?: string, url?: string, toastKey?: string, fromServer = false, sound?: SoundCue | null, meta?: ToastMeta) => {
     // Server events become toasts while this tab is on screen. Focus is not
     // required: an installed app that is visible but not focused still has the
     // user's eyes on it, and the service worker uses the same rule before it
@@ -175,7 +184,7 @@ export function LiveProvider({ initial, children }: { initial: WalletSnapshot; c
     const cue = sound === null ? null : sound ?? cueForTone(tone);
     if (cue) playChime(cue);
     const id = ++toastSeed;
-    const duration = tone === 'error' ? 12_000 : 7_000;
+    const duration = meta?.approvalId ? 60_000 : tone === 'error' ? 12_000 : 7_000;
     // Keep the stack readable: at most four cards, newest on top. Each card owns
     // its timer and pauses while hovered or focused, so a PC toast no longer
     // vanishes mid-read. An identical card already on screen is replaced, not
@@ -190,7 +199,7 @@ export function LiveProvider({ initial, children }: { initial: WalletSnapshot; c
             (item.title ? normalized(item.title) : '') === normTitle
           ),
       );
-      return [...filtered.slice(-3), { id, message, tone, title, url, duration }];
+      return [...filtered.slice(-3), { id, message, tone, title, url, duration, meta }];
     });
   }, []);
 
@@ -357,6 +366,14 @@ export function LiveProvider({ initial, children }: { initial: WalletSnapshot; c
               typeof body.toastKey === 'string' ? body.toastKey : `notification:${body.id ?? payload.id}`,
               true,
               cue,
+              {
+                id: typeof body.id === 'string' ? body.id : null,
+                approvalId: typeof body.approvalId === 'string' ? body.approvalId : null,
+                type: kind,
+                kind,
+                url: typeof body.url === 'string' ? body.url : null,
+                title: String(body.title ?? ''),
+              },
             );
             // A sign-in request must reach the approval banner immediately, not
             // on its next 20s poll.
@@ -789,6 +806,34 @@ export function LiveProvider({ initial, children }: { initial: WalletSnapshot; c
     return () => navigator.serviceWorker.removeEventListener('message', handler);
   }, [refresh]);
 
+  // Rich in-app toast for pushes: carries the category and inline actions
+  // (Approve/Deny, View Receipt, Reply Now, Cash Out, Inspect) so a focused
+  // tab never falls back to a plain text toast without buttons.
+  useEffect(() => {
+    if (!('serviceWorker' in navigator)) return;
+    const handler = (event: MessageEvent) => {
+      if (event.data?.type !== 'SW_PUSH_RECEIVED') return;
+      const payload = event.data.payload ?? {};
+      const title = typeof payload.title === 'string' ? payload.title : 'Notification';
+      const body = typeof payload.body === 'string' ? payload.body : 'New activity on your account.';
+      const url = typeof payload.url === 'string' ? payload.url : undefined;
+      const approvalId = typeof payload.approvalId === 'string' ? payload.approvalId : null;
+      const notificationId = typeof payload.notificationId === 'string' ? payload.notificationId : null;
+      const kind = typeof payload.kind === 'string' ? payload.kind : 'system';
+      pushToast(body, 'info', title, url, `push:${notificationId ?? approvalId ?? title}`, true, undefined, {
+        id: notificationId,
+        approvalId,
+        type: kind,
+        kind,
+        url: url ?? null,
+        title,
+      });
+      void refresh();
+    };
+    navigator.serviceWorker.addEventListener('message', handler);
+    return () => navigator.serviceWorker.removeEventListener('message', handler);
+  }, [pushToast, refresh]);
+
   // Load the ad switches once; `ads_updated` and `prefs_updated` keep them in
   // sync from then on.
   useEffect(() => {
@@ -832,6 +877,11 @@ function ToastCard({ toast, onDismiss }: { toast: Toast; onDismiss: (id: number)
   const focusRef = useRef(false);
   const leavingRef = useRef(false);
   const exitTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const { refresh } = useLive();
+  const [settled, setSettled] = useState<'approved' | 'denied' | null>(null);
+  const [actionBusy, setActionBusy] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const approvalId = toast.meta?.approvalId ?? null;
 
   // Play a short exit animation before the card is removed from the stack.
   const finish = useCallback(() => {
@@ -860,12 +910,62 @@ function ToastCard({ toast, onDismiss }: { toast: Toast; onDismiss: (id: number)
   }, []);
 
   // Each toast owns its lifetime so it never disappears while being read.
+  // Sign-in approval toasts stay pinned until the user acts on them.
   useEffect(() => {
     if (paused || leaving) return;
+    if (approvalId && !settled) return;
     startedAt.current = Date.now();
     const timer = setTimeout(finish, Math.max(400, remaining.current));
     return () => clearTimeout(timer);
-  }, [paused, leaving, finish]);
+  }, [paused, leaving, finish, approvalId, settled]);
+
+  async function decide(decision: 'approve' | 'deny') {
+    if (!approvalId) return;
+    setActionBusy(decision);
+    setActionError(null);
+    try {
+      const response = await fetch('/api/auth/approvals', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ id: approvalId, decision }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        setActionError(data?.error ?? 'This sign-in request can no longer be confirmed.');
+        return;
+      }
+      const status = data.status === 'denied' ? 'denied' : 'approved';
+      setSettled(status);
+      window.dispatchEvent(new CustomEvent('cashcade:approval-resolved', { detail: { id: approvalId, status } }));
+      void refresh();
+      window.setTimeout(finish, 2200);
+    } catch {
+      setActionError('Network error. Please try again.');
+    } finally {
+      setActionBusy(null);
+    }
+  }
+
+  async function acknowledge() {
+    const id = toast.meta?.id;
+    if (!id) {
+      finish();
+      return;
+    }
+    setActionBusy('mark_read');
+    try {
+      await fetch('/api/notifications', {
+        method: 'PATCH',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ ids: [id] }),
+      }).catch(() => undefined);
+      void refresh();
+      finish();
+    } finally {
+      setActionBusy(null);
+    }
+  }
 
   const pause = () => {
     if (leavingRef.current) return;
@@ -901,6 +1001,13 @@ function ToastCard({ toast, onDismiss }: { toast: Toast; onDismiss: (id: number)
       : toast.tone === 'error'
         ? 'border-coral/25 bg-coral/10 text-coral'
         : 'border-plum-500/25 bg-plum-500/10 text-plum-300';
+  const metaActions = buildNotificationActions({
+    type: toast.meta?.type,
+    kind: toast.meta?.kind,
+    title: toast.title ?? toast.meta?.title,
+    url: toast.meta?.url ?? toast.url,
+    approvalId: null,
+  });
 
   return (
     <div
@@ -938,14 +1045,78 @@ function ToastCard({ toast, onDismiss }: { toast: Toast; onDismiss: (id: number)
             <X className="h-3.5 w-3.5" />
           </button>
         </div>
-        {toast.url && (
-          <a
-            href={toast.url}
-            onClick={() => onDismiss(toast.id)}
-            className="pointer-events-auto mt-2 inline-flex min-h-9 w-full items-center justify-center gap-1.5 rounded-xl border border-white/[0.08] bg-white/[0.04] px-3 py-2 text-[11px] font-semibold text-mint-300 transition hover:border-mint-400/35 hover:bg-mint-400/10 hover:text-mint-200 sm:w-auto"
-          >
-            View details <span aria-hidden="true">→</span>
-          </a>
+        {approvalId ? (
+          settled ? (
+            <p
+              className={`pointer-events-auto mt-2 inline-flex min-h-8 items-center gap-1.5 rounded-lg border px-2.5 text-[11px] font-bold ${
+                settled === 'approved'
+                  ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
+                  : 'border-rose-500/30 bg-rose-500/10 text-rose-300'
+              }`}
+            >
+              {settled === 'approved' ? '✓ Approved' : '✕ Denied'}
+            </p>
+          ) : (
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => void decide('approve')}
+                disabled={actionBusy !== null}
+                className="pointer-events-auto inline-flex min-h-9 items-center justify-center gap-1.5 rounded-xl border border-transparent bg-gradient-to-r from-emerald-400 to-teal-400 px-3 text-[11px] font-extrabold text-[#04130D] transition hover:brightness-110 disabled:opacity-60"
+              >
+                {actionBusy === 'approve' ? <Loader2 className="h-3 w-3 animate-spin" /> : <Check className="h-3 w-3" />}
+                ✓ Approve
+              </button>
+              <button
+                type="button"
+                onClick={() => void decide('deny')}
+                disabled={actionBusy !== null}
+                className="pointer-events-auto inline-flex min-h-9 items-center justify-center gap-1.5 rounded-xl border border-rose-500/40 bg-rose-500/10 px-3 text-[11px] font-semibold text-rose-300 transition hover:bg-rose-500/15 disabled:opacity-60"
+              >
+                {actionBusy === 'deny' ? <Loader2 className="h-3 w-3 animate-spin" /> : <ShieldX className="h-3 w-3" />}
+                ✕ Deny
+              </button>
+              {actionError && <p className="basis-full text-[10.5px] text-rose-300">{actionError}</p>}
+            </div>
+          )
+        ) : metaActions.length > 0 ? (
+          <div className="mt-2 flex flex-wrap items-center gap-1.5">
+            {metaActions.map((action) =>
+              action.href ? (
+                <a
+                  key={action.key}
+                  href={action.href}
+                  onClick={() => {
+                    if (action.intent === 'mark_read') void acknowledge();
+                    else finish();
+                  }}
+                  className={`pointer-events-auto inline-flex min-h-9 items-center justify-center rounded-xl border px-3 text-[11px] font-semibold transition ${actionClass(action.tone)}`}
+                >
+                  {action.label}
+                </a>
+              ) : (
+                <button
+                  key={action.key}
+                  type="button"
+                  onClick={() => void acknowledge()}
+                  disabled={actionBusy !== null}
+                  className={`pointer-events-auto inline-flex min-h-9 items-center justify-center rounded-xl border px-3 text-[11px] font-semibold transition disabled:opacity-60 ${actionClass(action.tone)}`}
+                >
+                  {action.label}
+                </button>
+              ),
+            )}
+          </div>
+        ) : (
+          toast.url && (
+            <a
+              href={toast.url}
+              onClick={() => onDismiss(toast.id)}
+              className="pointer-events-auto mt-2 inline-flex min-h-9 w-full items-center justify-center gap-1.5 rounded-xl border border-white/[0.08] bg-white/[0.04] px-3 py-2 text-[11px] font-semibold text-mint-300 transition hover:border-mint-400/35 hover:bg-mint-400/10 hover:text-mint-200 sm:w-auto"
+            >
+              View details <span aria-hidden="true">→</span>
+            </a>
+          )
         )}
         <span className="toast-bar" aria-hidden="true">
           <span

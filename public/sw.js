@@ -170,12 +170,20 @@ self.addEventListener('push', (event) => {
   // reaches the approval screen, because notificationclick is unreliable there.
   const baseTarget = absoluteUrl(payload.url) || absoluteUrl('/dashboard');
   let target = absoluteUrl(payload.navigate) || baseTarget;
-  const icon = absoluteUrl(payload.icon) || absoluteUrl('/icons/icon-192.png');
+  const icon = absoluteUrl(payload.icon) || absoluteUrl('/api/brand/icon?size=192&variant=default');
+  const badge = absoluteUrl(payload.badge) || absoluteUrl('/api/brand/icon?size=72&variant=badge');
+  const image = absoluteUrl(payload.image) || undefined;
+  const approvalModal =
+    absoluteUrl(payload.modalUrl) ||
+    (payload.approvalId
+      ? absoluteUrl(`/dashboard/security?notifModal=security_approval&requestId=${encodeURIComponent(payload.approvalId)}`)
+      : null);
   const ua = self.navigator.userAgent || '';
   const appleSafari = /safari/i.test(ua) && !/chrome|chromium|crios|edg|firefox/i.test(ua);
   // Safari ignores notification action buttons. For those devices, open the
-  // notification sheet on tap so the same two actions (Track payout / Got it,
-  // Approve / Deny, etc.) are still one tap away inside the app.
+  // deep-linked in-app action sheet on tap so the same actions (Approve / Deny,
+  // Track payout, Reply, etc.) are one tap away inside the app.
+  if (approvalModal) target = approvalModal;
   if (appleSafari && payload.notificationId && !payload.approvalId && baseTarget) {
     try {
       const sheet = new URL('/dashboard/notifications', self.location.origin);
@@ -198,13 +206,14 @@ self.addEventListener('push', (event) => {
   const options = {
     body: bodyText,
     icon,
-    badge: absoluteUrl(payload.badge) || icon,
+    badge,
     tag: payload.tag || undefined,
     renotify: Boolean(payload.renotify),
     requireInteraction: Boolean(payload.requireInteraction),
     data: {
       url: baseTarget || target,
-      sheetUrl: target,
+      sheetUrl: approvalModal || target,
+      title,
       notificationId: payload.notificationId || null,
       approvalId: payload.approvalId || null,
       kind: payload.kind || 'system',
@@ -218,6 +227,9 @@ self.addEventListener('push', (event) => {
     lang: 'en',
   };
 
+  // `image` is ignored by browsers that do not support expandable previews,
+  // but is a real raster PNG so iOS/Android render it when supported.
+  if (image) options.image = image;
   // `navigate` is a Safari extension. Keeping it out of Chrome/Firefox options
   // avoids any chance that one unsupported member makes showNotification throw
   // and fall back to a notification without the Approve/Deny buttons.
@@ -230,6 +242,19 @@ self.addEventListener('push', (event) => {
       const clientList = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
       for (const client of clientList) {
         client.postMessage({ type: 'PUSH_RECEIVED', title, body: options.body, url: target });
+        client.postMessage({
+          type: 'SW_PUSH_RECEIVED',
+          payload: {
+            title,
+            body: options.body,
+            url: target,
+            kind: payload.kind || 'system',
+            notificationId: payload.notificationId || null,
+            approvalId: payload.approvalId || null,
+            icon,
+            image: image || null,
+          },
+        });
       }
       // Notification policy, identical on phone and desktop:
       //  - A focused app tab/sheet already shows the in-app toast, so no OS
@@ -256,11 +281,12 @@ self.addEventListener('push', (event) => {
           .showNotification(title, {
             body: bodyText,
             icon,
-            badge: options.badge,
+            badge,
             tag: options.tag,
             data: options.data,
             actions,
             requireInteraction: options.requireInteraction,
+            ...(image ? { image } : {}),
             ...(appleSafari ? { navigate: target } : {}),
           })
           .catch(() => undefined);
@@ -269,7 +295,7 @@ self.addEventListener('push', (event) => {
   );
 });
 
-async function focusOrOpen(raw) {
+async function focusOrOpen(raw, sheetMessage) {
   const target = absoluteUrl(raw) || absoluteUrl('/dashboard');
   const clients = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
   const targetUrl = new URL(target);
@@ -289,6 +315,13 @@ async function focusOrOpen(raw) {
     if (clientUrl.origin !== targetUrl.origin) continue;
     if (!('focus' in client)) continue;
     await client.focus();
+    if (sheetMessage && client.postMessage) {
+      try {
+        client.postMessage(sheetMessage);
+      } catch (error) {
+        /* client went away */
+      }
+    }
     if (client.url !== target && 'navigate' in client) {
       await client.navigate(target).catch(() => undefined);
     }
@@ -318,7 +351,7 @@ async function confirmApproval(data, decision) {
   }
   if (data.approvalId) {
     try {
-      const response = await fetch('/api/auth/approvals', {
+      const response = await fetch('/api/security/device-approval', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ id: data.approvalId, decision }),
@@ -426,7 +459,20 @@ self.addEventListener('notificationclick', (event) => {
           credentials: 'same-origin',
         }).catch(() => undefined);
       }
-      await focusOrOpen(data.sheetUrl || data.url || '/dashboard');
+      await focusOrOpen(
+        data.sheetUrl || data.url || '/dashboard',
+        data.approvalId
+          ? {
+              type: 'SW_OPEN_ACTION_SHEET',
+              payload: {
+                approvalId: data.approvalId,
+                title: data.title || 'Sign-in waiting for approval',
+                url: data.sheetUrl || data.url || '/dashboard/security',
+                kind: 'security_approval',
+              },
+            }
+          : null,
+      );
       close();
     })(),
   );

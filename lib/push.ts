@@ -11,6 +11,8 @@ export type PushPayload = {
   tag?: string;
   icon?: string;
   badge?: string;
+  /** Receiver card image URL for browsers that render expandable notifications. */
+  image?: string;
   requireInteraction?: boolean;
   actions?: PushAction[];
   notificationId?: string;
@@ -202,12 +204,14 @@ export function withinQuietHours(prefs: {
 function defaultOpenTitle(kind: string | undefined): string {
   switch (kind) {
     case 'cashout':
-      return 'Track payout';
+      return 'View receipt';
     case 'login':
     case 'security':
       return 'Review';
     case 'offer':
       return 'View credit';
+    case 'support':
+      return 'Reply';
     case 'bonus':
       return 'View bonus';
     case 'marketing':
@@ -232,8 +236,8 @@ function normalizeActions(payload: PushPayload): PushAction[] {
 
   // A sign-in approval without Approve/Deny would be a dead end on Android.
   if (payload.approvalId) {
-    add('approve', 'Approve');
-    add('deny', 'Deny');
+    add('approve', '✓ Approve');
+    add('deny', '✕ Deny');
   }
   for (const item of payload.actions ?? []) add(item?.action, item?.title, item?.icon);
 
@@ -354,6 +358,18 @@ function absoluteUrl(path: string | undefined): string | undefined {
   }
 }
 
+function pushCategory(payload: PushPayload): string {
+  if (payload.approvalId) return 'security';
+  const kind = (payload.kind ?? '').toLowerCase();
+  if (/login|security|alert/.test(kind)) return 'security';
+  if (/cashout|payout|withdraw/.test(kind)) return 'payout';
+  if (/offer/.test(kind)) return 'offer';
+  if (/support|ticket/.test(kind)) return 'support';
+  if (/bonus|quest|reward|streak/.test(kind)) return 'quest';
+  if (/staff|owner|admin|fraud/.test(kind)) return 'staff';
+  return 'default';
+}
+
 export async function sendPushToAccount(
   accountId: string,
   payload: PushPayload,
@@ -399,14 +415,27 @@ export async function sendPushToAccount(
   }
 
   const target = payload.url ?? '/dashboard';
-  const body = JSON.stringify({
+  const kind = payload.kind ?? 'system';
+  const category = pushCategory(payload);
+  const iconPath = payload.icon && /\.(png|jpe?g|webp)$/i.test(payload.icon)
+    ? payload.icon
+    : `/api/brand/icon?size=192&variant=${category}`;
+  const badgePath = payload.badge && /\.(png|jpe?g|webp)$/i.test(payload.badge)
+    ? payload.badge
+    : '/api/brand/icon?size=72&variant=badge';
+  const imagePath = payload.image ?? `/api/push/card-image?kind=${encodeURIComponent(kind)}`;
+  const modalUrl = payload.approvalId
+    ? absoluteUrl(`/dashboard/security?notifModal=security_approval&requestId=${encodeURIComponent(payload.approvalId)}`)
+    : undefined;
+  const header = {
     title: payload.title,
-    body: payload.body,
     url: target,
-    navigate: payload.navigate ?? absoluteUrl(target),
+    navigate: modalUrl ?? payload.navigate ?? absoluteUrl(target),
+    modalUrl,
     tag: payload.tag,
-    icon: absoluteUrl(payload.icon ?? '/icons/icon-192.png'),
-    badge: absoluteUrl(payload.badge ?? '/icons/icon-192.png'),
+    icon: absoluteUrl(iconPath),
+    badge: absoluteUrl(badgePath),
+    image: absoluteUrl(imagePath),
     requireInteraction: payload.requireInteraction ?? options.priority === 'high',
     // Chrome throws when renotify is set without a tag, which used to drop the
     // whole notification and its buttons.
@@ -416,7 +445,7 @@ export async function sendPushToAccount(
     approvalId: payload.approvalId,
     // Always present: the service worker uses `kind` to tell app pushes from
     // the ad worker's payloads, which must not be rendered by our handler.
-    kind: payload.kind ?? 'system',
+    kind,
     badgeCount: payload.badgeCount,
     forceShow: Boolean(payload.forceShow),
     important:
@@ -424,18 +453,39 @@ export async function sendPushToAccount(
       Boolean(
         payload.requireInteraction ||
           options.priority === 'high' ||
-          payload.kind === 'login' ||
-          payload.kind === 'cashout' ||
-          payload.kind === 'security',
+          kind === 'login' ||
+          kind === 'cashout' ||
+          kind === 'security',
       ),
     timestamp: Date.now(),
-  });
+  };
+  const appleBodySuffix = payload.approvalId
+    ? ' — Tap to Approve or Deny sign-in'
+    : kind === 'cashout'
+      ? ' — Tap to view receipt'
+      : kind === 'support'
+        ? ' — Tap to reply'
+        : kind === 'offer'
+          ? ' — Tap to view credit'
+          : kind === 'security' || kind === 'login'
+            ? ' — Tap to review'
+            : ' — Tap to open';
 
   let delivered = 0;
   let failed = 0;
 
   await Promise.allSettled(
     targets.map(async (sub) => {
+      // Apple lock-screen previews drop native action buttons. Append a short
+      // action hint to the visible body so tapping still makes the next step
+      // obvious, while Chrome/Edge/Android keep their native buttons.
+      const appleEndpoint = /\.push\.apple\.com/i.test(sub.endpoint);
+      const body = JSON.stringify({
+        ...header,
+        body: appleEndpoint && !/tap to/i.test(payload.body)
+          ? `${payload.body.slice(0, 150)}${appleBodySuffix}`
+          : payload.body,
+      });
       const result = await deliver(sub, body, payload, options.priority ?? 'normal');
       if (result.ok) {
         delivered += 1;

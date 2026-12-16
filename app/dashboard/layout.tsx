@@ -7,6 +7,7 @@ import { DashboardShell } from '@/components/dashboard/shell';
 import { MaintenanceScreen } from '@/components/maintenance-gate';
 import { getMaintenanceSettings, isMaintenanceBypass } from '@/lib/maintenance';
 import { supportSiteName } from '@/lib/support';
+import { GlobalNotificationActionSheet } from '@/components/notifications/GlobalNotificationActionSheet';
 
 export const metadata: Metadata = {
   title: { default: 'Dashboard', template: '%s · Cashcade' },
@@ -47,6 +48,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
       >
         {children}
       </DashboardShell>
+      <GlobalNotificationActionSheet />
     </LiveProvider>
   );
 }
