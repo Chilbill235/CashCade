@@ -1,18 +1,20 @@
 import type { Metadata, Viewport } from 'next';
-import { Space_Grotesk } from 'next/font/google';
+import localFont from 'next/font/local';
 import { ChunkRecovery } from '@/components/chunk-recovery';
 import { PwaBootstrap } from '@/components/pwa-bootstrap';
 import { MaintenanceGate } from '@/components/maintenance-gate';
 import { publicSiteUrl } from '@/lib/site-url';
 import './globals.css';
 
-// Self-hosted at build time: no third-party CSS fetch, no extra preconnects,
-// and the font swaps with a metric-matched fallback.
-const displayFont = Space_Grotesk({
-  subsets: ['latin'],
-  weight: ['400', '500', '600', '700'],
+// Bundled locally so the build does not depend on fetching Google Fonts.
+// The file is the latin subset of Space Grotesk (variable, 300-700).
+const displayFont = localFont({
+  src: './fonts/space-grotesk-latin.woff2',
+  weight: '300 700',
+  style: 'normal',
   display: 'swap',
   variable: '--font-display',
+  fallback: ['system-ui', 'sans-serif'],
 });
 
 const siteUrl = publicSiteUrl();
