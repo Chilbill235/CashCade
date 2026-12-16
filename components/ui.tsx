@@ -290,7 +290,7 @@ export function CopyField({
       <div className="flex min-h-[2.7rem] items-center gap-2 rounded-xl border border-white/[0.08] bg-[#080b13] py-2 pl-3.5 pr-2">
         <code
           title={value}
-          className={`min-w-0 flex-1 font-mono text-[11.5px] text-slate-300 ${
+          className={`min-w-0 flex-1 font-mono text-xs text-slate-300 ${
             wrap ? 'break-all whitespace-pre-wrap' : 'truncate'
           }`}
         >
@@ -299,7 +299,7 @@ export function CopyField({
         <button
           type="button"
           onClick={copy}
-          className="grid h-7 w-7 shrink-0 place-items-center rounded-lg border border-white/10 text-slate-400 transition hover:border-mint-400/40 hover:text-mint-300"
+          className="press grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-white/10 text-slate-400 transition hover:border-mint-400/40 hover:text-mint-300"
           aria-label={label ? `Copy ${label}` : 'Copy to clipboard'}
         >
           {copied ? <Check className="h-3.5 w-3.5 text-mint-300" /> : <Copy className="h-3.5 w-3.5" />}

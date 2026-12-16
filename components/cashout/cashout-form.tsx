@@ -63,6 +63,14 @@ type Meta = {
   currencies: Currency[];
 };
 
+/** Keep one decimal point and at most two decimal places while typing. */
+function sanitizeAmount(raw: string): string {
+  const cleaned = raw.replace(/[^0-9.]/g, '');
+  const [whole, ...rest] = cleaned.split('.');
+  if (!rest.length) return whole;
+  return `${whole}.${rest.join('').slice(0, 2)}`;
+}
+
 /** A light format check. It warns, but never blocks a valid address. */
 function addressFormatWarning(currency: Currency | undefined, value: string): string | null {
   if (!currency || !value) return null;
@@ -289,6 +297,7 @@ export function CashoutForm() {
   const destinationReady = !addressLooksShort;
   const feeCents = currency?.feeCents ?? 0;
   const receiveCents = Math.max(0, amountCents - feeCents);
+  const amountBelowFee = amountCents > 0 && feeCents > 0 && amountCents <= feeCents;
   const currencyAddresses = savedAddresses.filter((item) => item.currency === currencyCode);
   const payoutAuthOk = meta ? meta.providers.demoPayouts || meta.providers.payoutAuth !== false : true;
   const payoutAuthError = meta?.providers.payoutAuthError ?? null;
@@ -311,6 +320,7 @@ export function CashoutForm() {
     Boolean(currency) &&
     amountCents >= effectiveMin &&
     !overBalance &&
+    !amountBelowFee &&
     !addressLooksShort;
   const progress = ownerBypass
     ? balance > 0
@@ -528,27 +538,33 @@ export function CashoutForm() {
               be reversed.
             </p>
 
-            <div className="mt-4 overflow-hidden rounded-2xl border border-white/[0.07] bg-ink-950/40">
-              <div className="flex items-center gap-3 border-b border-white/[0.06] px-4 py-4">
-                {currency && (
-                  <span
-                    className="grid h-12 w-12 shrink-0 place-items-center rounded-full"
-                    style={{ background: `${currency.brand}1f` }}
-                  >
-                    <CryptoIcon src={currency.iconPath} alt={`${currency.name} logo`} size={40} />
-                  </span>
-                )}
+            <div className="mt-4 overflow-hidden rounded-2xl border border-mint-400/20 bg-ink-950/40">
+              <div className="flex items-start justify-between gap-3 border-b border-white/[0.06] bg-mint-400/[0.05] px-4 py-4">
                 <div className="min-w-0">
-                  <p className="num text-2xl font-semibold text-white">{formatCents(amountCents)}</p>
-                  <p className="text-[11px] text-slate-500">
-                    {currency?.ticker} on {currency?.network} · approx. {formatCents(receiveCents)} after fee
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-mint-300/80">You receive</p>
+                  <p className="num mt-0.5 text-2xl font-semibold leading-tight text-mint-300">{formatCents(receiveCents)}</p>
+                  <p className="mt-1 flex items-center gap-1.5 text-[11px] text-slate-400">
+                    {currency && <CryptoIcon src={currency.iconPath} alt={`${currency.name} logo`} size={16} />}
+                    {currency?.ticker} on {currency?.network}
                   </p>
+                </div>
+                <div className="shrink-0 rounded-xl border border-white/[0.07] bg-white/[0.03] px-3 py-2 text-right">
+                  <p className="text-[10px] font-medium uppercase tracking-[0.12em] text-slate-500">You send</p>
+                  <p className="num mt-0.5 text-base font-semibold leading-none text-white">{formatCents(amountCents)}</p>
                 </div>
               </div>
 
-              <div className="space-y-2.5 px-4 py-3.5 text-[11px]">
-                <div>
-                  <span className="text-xs text-slate-500">Destination</span>
+              <div className="space-y-2.5 px-4 py-3.5 text-xs">
+                <div className="flex items-center justify-between gap-3">
+                  <span className="text-slate-500">Network fee</span>
+                  <span className="font-medium text-slate-300">{formatCents(feeCents)}</span>
+                </div>
+                <div className="flex items-center justify-between gap-3">
+                  <span className="text-slate-500">Arrival</span>
+                  <span className="font-medium text-slate-300">~{currency?.arrivalMinutes ?? 5} min</span>
+                </div>
+                <div className="pt-1">
+                  <span className="text-slate-500">Destination</span>
                   <div className="mt-1.5">
                     <CopyField value={address.trim()} wrap />
                   </div>
@@ -558,14 +574,6 @@ export function CashoutForm() {
                       {addressFormatWarning(currency, address.trim())}
                     </p>
                   )}
-                </div>
-                <div className="flex items-center justify-between">
-                  <span className="text-slate-500">Network fee (est.)</span>
-                  <span className="text-slate-300">{formatCents(feeCents)}</span>
-                </div>
-                <div className="flex items-center justify-between">
-                  <span className="text-slate-500">Estimated arrival</span>
-                  <span className="text-slate-300">~{currency?.arrivalMinutes ?? 5} min</span>
                 </div>
                 {ownerBypass && (
                   <div className="flex items-center gap-1.5 pt-1 text-gold">
@@ -586,15 +594,17 @@ export function CashoutForm() {
                 ref={confirmRef}
                 type="button"
                 onClick={confirm}
-                disabled={!providerReady || step === 'sending'}
+                disabled={!providerReady || accountFrozen || step === 'sending'}
                 className="btn-primary flex-1 py-3 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {step === 'sending' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Lock className="h-4 w-4" />}
                 {step === 'sending'
                   ? 'Submitting safely…'
-                  : providerReady
-                    ? `Confirm & send ${formatCents(amountCents)}`
-                    : 'Payouts paused'}
+                  : accountFrozen
+                    ? 'Account frozen'
+                    : providerReady
+                      ? `Confirm & send ${formatCents(amountCents)}`
+                      : 'Payouts paused'}
               </button>
               <button
                 type="button"
@@ -605,7 +615,7 @@ export function CashoutForm() {
                 Cancel
               </button>
             </div>
-            <p className="mt-3 text-center text-[10px] text-slate-600">
+            <p className="mt-3 text-center text-[11px] text-slate-500">
               Idempotency key attached — refreshing will never double-send this payout.
             </p>
           </div>
@@ -684,7 +694,7 @@ export function CashoutForm() {
                     autoComplete="off"
                     enterKeyHint="done"
                     value={amount}
-                    onChange={(event) => setAmount(event.target.value.replace(/[^0-9.]/g, ''))}
+                    onChange={(event) => setAmount(sanitizeAmount(event.target.value))}
                     className="num w-full min-w-0 bg-transparent py-1 text-4xl font-semibold text-white outline-none placeholder:text-slate-700 sm:text-5xl"
                     placeholder="0.00"
                     aria-describedby="amount-hint"
@@ -722,6 +732,11 @@ export function CashoutForm() {
                     </span>
                   )}
                   {overBalance && <span className="text-coral">More than your available balance.</span>}
+                  {amountBelowFee && (
+                    <span className="text-coral">
+                      Must be more than the {formatCents(feeCents)} network fee.
+                    </span>
+                  )}
                 </div>
               </div>
             </div>
@@ -924,7 +939,7 @@ export function CashoutForm() {
                   onChange={(event) => setAddressLabel(event.target.value)}
                   placeholder="Label (optional, e.g. Binance)"
                   maxLength={40}
-                  className="input mt-2 text-xs"
+                  className="input mt-2"
                 />
               )}
 
@@ -940,34 +955,42 @@ export function CashoutForm() {
               </p>
             )}
 
-            <div className="rounded-2xl border border-mint-400/20 bg-mint-400/[0.06] p-4">
-              <div className="flex items-end justify-between gap-3">
+            <div className="relative overflow-hidden rounded-2xl border border-mint-400/25 bg-gradient-to-br from-mint-400/[0.12] via-mint-400/[0.05] to-transparent p-4">
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute -right-8 -top-10 h-28 w-28 rounded-full bg-mint-400/15 blur-2xl"
+              />
+              <div className="relative flex items-start justify-between gap-3">
                 <div className="min-w-0">
-                  <p className="text-[11px] font-medium uppercase tracking-[0.12em] text-mint-300/80">You receive</p>
-                  <p className="num mt-0.5 text-2xl font-semibold leading-tight text-mint-300">{formatCents(receiveCents)}</p>
-                </div>
-                <div className="shrink-0 text-right">
-                  <p className="text-[11px] font-medium uppercase tracking-[0.12em] text-slate-500">Sending</p>
-                  <p className="num mt-0.5 text-base font-semibold text-white">{formatCents(amountCents)}</p>
-                </div>
-              </div>
-              <div className="mt-3 grid grid-cols-3 gap-2 border-t border-mint-400/15 pt-3">
-                <div className="min-w-0">
-                  <p className="text-[10px] uppercase tracking-wide text-slate-500">Network</p>
-                  <p className="mt-0.5 flex items-center gap-1 text-[11px] font-semibold text-slate-200">
-                    {currency && <CryptoIcon src={currency.iconPath} alt="" size={14} />}
-                    <span className="truncate">
-                      {currency?.ticker} · {currency?.network}
-                    </span>
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-mint-300/80">You receive</p>
+                  <p className="num mt-1 text-[2rem] font-semibold leading-none text-mint-300">
+                    {formatCents(receiveCents)}
+                  </p>
+                  <p className="mt-1.5 text-[11px] leading-relaxed text-slate-400">
+                    {currency ? `${currency.ticker} on ${currency.network}` : 'Choose a network'}
+                    {' · '}arrives in ~{currency?.arrivalMinutes ?? 5} min
                   </p>
                 </div>
-                <div>
-                  <p className="text-[10px] uppercase tracking-wide text-slate-500">Network fee</p>
-                  <p className="mt-0.5 text-[11px] font-semibold text-slate-200">{formatCents(feeCents)}</p>
+                <div className="shrink-0 rounded-xl border border-white/[0.07] bg-white/[0.035] px-3 py-2 text-right">
+                  <p className="text-[10px] font-medium uppercase tracking-[0.12em] text-slate-500">You send</p>
+                  <p className="num mt-1 text-base font-semibold leading-none text-white">{formatCents(amountCents)}</p>
                 </div>
-                <div className="text-right">
-                  <p className="text-[10px] uppercase tracking-wide text-slate-500">Arrival</p>
-                  <p className="mt-0.5 text-[11px] font-semibold text-slate-200">~{currency?.arrivalMinutes ?? 5} min</p>
+              </div>
+              <div className="relative mt-3.5 space-y-1.5 border-t border-white/[0.07] pt-3 text-xs">
+                <div className="flex items-center justify-between gap-3">
+                  <span className="text-slate-500">Network</span>
+                  <span className="flex items-center gap-1.5 font-medium text-slate-200">
+                    {currency && <CryptoIcon src={currency.iconPath} alt="" size={14} />}
+                    {currency ? `${currency.ticker} · ${currency.network}` : '—'}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between gap-3">
+                  <span className="text-slate-500">Network fee</span>
+                  <span className="font-medium text-slate-200">{formatCents(feeCents)}</span>
+                </div>
+                <div className="flex items-center justify-between gap-3">
+                  <span className="text-slate-500">Arrival</span>
+                  <span className="font-medium text-slate-200">~{currency?.arrivalMinutes ?? 5} min</span>
                 </div>
               </div>
             </div>
@@ -977,8 +1000,8 @@ export function CashoutForm() {
               <ArrowRight className="h-4 w-4" />
             </button>
 
-            <div className="flex items-center justify-center gap-1.5 text-[10px] text-slate-600">
-              <ShieldCheck className="h-3 w-3" />
+            <div className="flex items-center justify-center gap-1.5 text-[11px] text-slate-500">
+              <ShieldCheck className="h-3.5 w-3.5" />
               Crypto only · processed by {meta.providers.demoPayouts ? 'the demo engine' : 'NOWPayments'}
             </div>
           </div>
@@ -989,46 +1012,49 @@ export function CashoutForm() {
         {/* Desktop summary sits in normal flow above the other cards. It used
             to be sticky and taller than the viewport, which made the next cards
             scroll underneath it and look overlapped. */}
-        <div className="card hidden p-5 lg:block">
+        <div className="card hidden overflow-hidden p-5 lg:block">
           <div className="flex items-center justify-between gap-2">
             <p className="label">Payout summary</p>
             <Badge tone={destinationReady ? 'mint' : 'slate'}>
               {destinationReady ? 'ready' : 'draft'}
             </Badge>
           </div>
-          <div className="mt-3 flex items-end justify-between gap-3">
+          <div className="mt-4 flex items-start justify-between gap-3">
             <div className="min-w-0">
-              <p className="text-[10px] uppercase tracking-[0.14em] text-slate-500">You receive</p>
-              <p className="num text-2xl font-semibold leading-tight text-mint-300">{formatCents(receiveCents)}</p>
+              <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-mint-300/80">You receive</p>
+              <p className="num mt-1 text-[2rem] font-semibold leading-none text-mint-300">{formatCents(receiveCents)}</p>
+              <p className="mt-1.5 text-[11px] text-slate-500">
+                {currency ? `${currency.ticker} on ${currency.network}` : 'Choose a network'}
+              </p>
             </div>
-            <div className="shrink-0 text-right">
-              <p className="text-[10px] uppercase tracking-[0.14em] text-slate-500">Sending</p>
-              <p className="num text-sm font-semibold text-white">{formatCents(amountCents)}</p>
+            <div className="shrink-0 rounded-xl border border-white/[0.07] bg-white/[0.03] px-3 py-2 text-right">
+              <p className="text-[10px] font-medium uppercase tracking-[0.12em] text-slate-500">You send</p>
+              <p className="num mt-1 text-base font-semibold leading-none text-white">{formatCents(amountCents)}</p>
             </div>
           </div>
-          <div className="mt-3">
+          <div className="mt-4">
             <DestinationPreview currency={currency} address={address} compact />
           </div>
-          <div className="mt-3 grid grid-cols-2 gap-2 text-[10px]">
-            <div className="rounded-xl border border-white/[0.06] bg-white/[0.02] px-2.5 py-2">
-              <p className="text-slate-600">Network fee</p>
-              <p className="mt-0.5 font-semibold text-slate-300">{formatCents(feeCents)}</p>
+          <div className="mt-4 space-y-2 rounded-2xl border border-white/[0.06] bg-white/[0.02] px-3.5 py-3 text-xs">
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-slate-500">Network fee</span>
+              <span className="font-medium text-slate-200">{formatCents(feeCents)}</span>
             </div>
-            <div className="rounded-xl border border-white/[0.06] bg-white/[0.02] px-2.5 py-2">
-              <p className="text-slate-600">Arrival</p>
-              <p className="mt-0.5 font-semibold text-slate-300">~{currency?.arrivalMinutes ?? 5} min</p>
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-slate-500">Arrival</span>
+              <span className="font-medium text-slate-200">~{currency?.arrivalMinutes ?? 5} min</span>
             </div>
           </div>
           <button
             type="button"
             onClick={step === 'review' ? confirm : beginReview}
-            disabled={step === 'review' ? !providerReady : !canReview}
-            className="btn-primary mt-3 w-full py-2.5 text-xs disabled:cursor-not-allowed disabled:opacity-50"
+            disabled={step === 'review' ? !providerReady || accountFrozen : !canReview}
+            className="btn-primary mt-4 w-full py-2.5 text-xs disabled:cursor-not-allowed disabled:opacity-50"
           >
             {step === 'review' ? <Lock className="h-3.5 w-3.5" /> : <ArrowRight className="h-3.5 w-3.5" />}
             {step === 'review' ? 'Confirm withdrawal' : 'Review withdrawal'}
           </button>
-          <p className="mt-2 text-center text-[10px] text-slate-600">
+          <p className="mt-2.5 text-center text-[11px] text-slate-500">
             {destinationReady ? 'Address locked in the summary above.' : 'Add a destination to continue.'}
           </p>
         </div>
@@ -1153,18 +1179,18 @@ export function CashoutForm() {
               <p className="text-[10px] text-slate-600">cashed out</p>
             </div>
           </div>
-          <div className="mt-3 flex items-center gap-1.5 text-[10px] text-slate-600">
-            <Coins className="h-3 w-3" />
+          <div className="mt-3 flex items-center gap-1.5 text-[11px] text-slate-500">
+            <Coins className="h-3.5 w-3.5 shrink-0" />
             {snapshot.cashoutCount} completed withdrawal request{snapshot.cashoutCount === 1 ? '' : 's'}
           </div>
-          <div className="mt-2 flex items-center gap-1.5 text-[10px] text-slate-600">
-            <Zap className="h-3 w-3" />
+          <div className="mt-2 flex items-center gap-1.5 text-[11px] text-slate-500">
+            <Zap className="h-3.5 w-3.5 shrink-0" />
             Crypto payouts settle on-chain, usually in minutes.
           </div>
         </div>
 
-        <p className="flex items-center justify-center gap-1.5 text-[10px] text-slate-600">
-          <Sparkles className="h-3 w-3" /> Payouts are irreversible · always double-check the network
+        <p className="flex items-center justify-center gap-1.5 px-2 text-center text-[11px] leading-relaxed text-slate-500">
+          <Sparkles className="h-3.5 w-3.5 shrink-0" /> Payouts are irreversible · always double-check the network
         </p>
       </div>
 
@@ -1176,19 +1202,19 @@ export function CashoutForm() {
           {destinationOpen && step === 'form' && (
             <div
               id="mobile-destination-preview"
-              className="pointer-events-auto max-h-[42dvh] animate-fade-up overflow-y-auto overscroll-contain rounded-2xl bg-ink-900/95 p-2 shadow-[0_24px_60px_-24px_rgba(0,0,0,0.96)] ring-1 ring-white/10 backdrop-blur-xl"
+              className="pointer-events-auto max-h-[42dvh] animate-fade-up overflow-y-auto overscroll-contain rounded-2xl border border-white/10 bg-[#0a0d17] p-2 shadow-[0_24px_60px_-24px_rgba(0,0,0,0.96)]"
             >
               <DestinationPreview currency={currency} address={address} compact />
             </div>
           )}
-          <div className="pointer-events-auto flex items-center gap-3 rounded-2xl border border-white/10 bg-ink-900/95 px-3.5 py-2.5 shadow-[0_20px_50px_-22px_rgba(0,0,0,0.95)] backdrop-blur-xl">
+          <div className="pointer-events-auto flex items-center gap-3 rounded-2xl border border-white/10 bg-[#0a0d17] px-3.5 py-2.5 shadow-[0_20px_50px_-22px_rgba(0,0,0,0.95)]">
             <div className="min-w-0 flex-1">
-              <p className="text-[10px] font-medium uppercase tracking-[0.12em] text-slate-500">
-                {step === 'review' ? 'Arrives' : 'You receive'}
+              <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-mint-300/75">
+                You receive
               </p>
-              <p className="num truncate text-base font-semibold leading-tight text-white">
-                {formatCents(step === 'review' ? receiveCents : Math.max(0, receiveCents))}
-                {currency ? <span className="ml-1 text-[11px] font-medium text-slate-500">{currency.ticker}</span> : null}
+              <p className="num truncate text-lg font-semibold leading-tight text-mint-300">
+                {formatCents(Math.max(0, receiveCents))}
+                {currency ? <span className="ml-1.5 text-[11px] font-medium text-slate-400">{currency.ticker}</span> : null}
               </p>
               {step === 'form' ? (
                 <button
@@ -1196,21 +1222,21 @@ export function CashoutForm() {
                   onClick={() => setDestinationOpen((value) => !value)}
                   aria-expanded={destinationOpen}
                   aria-controls="mobile-destination-preview"
-                  className="mt-0.5 flex w-full items-center gap-1.5 text-left"
+                  className="mt-0.5 flex min-h-6 w-full items-center gap-1.5 text-left"
                 >
-                  <span className="truncate font-mono text-[10px] text-slate-500">
+                  <span className="truncate font-mono text-[10.5px] text-slate-400">
                     {currency ? `${currency.ticker} · ${currency.network}` : 'Choose a network'}
                     {' · '}
                     {address.trim()
                       ? `${address.trim().slice(0, 6)}…${address.trim().slice(-4)}`
                       : 'Add address'}
                   </span>
-                  <span className="ml-auto shrink-0 text-[10px] font-semibold text-mint-300/85">
+                  <span className="ml-auto shrink-0 text-[10.5px] font-semibold text-mint-300/85">
                     {destinationOpen ? 'Hide' : 'View'}
                   </span>
                 </button>
               ) : (
-                <p className="mt-0.5 truncate font-mono text-[10px] text-slate-500">
+                <p className="mt-0.5 truncate font-mono text-[10.5px] text-slate-400">
                   {currency ? `${currency.ticker} · ${currency.network}` : 'Choose a network'}
                 </p>
               )}
@@ -1218,7 +1244,7 @@ export function CashoutForm() {
             <button
               type="button"
               onClick={step === 'review' ? confirm : beginReview}
-              disabled={step === 'review' ? !providerReady : !canReview}
+              disabled={step === 'review' ? !providerReady || accountFrozen : !canReview}
               className="btn-primary ml-auto shrink-0 px-4 py-2.5 text-xs disabled:opacity-50"
             >
               {step === 'review' ? <Lock className="h-3.5 w-3.5" /> : <ArrowRight className="h-3.5 w-3.5" />}

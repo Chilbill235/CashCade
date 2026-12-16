@@ -143,6 +143,15 @@ export async function requestWithdrawal(input: {
         'below_minimum',
       );
     }
+    // A payout that is the same as or smaller than the network fee would send
+    // nothing to the wallet, so block it before any balance is held.
+    if (currency.feeCents > 0 && amountCents <= currency.feeCents) {
+      throw new HttpError(
+        400,
+        `The amount must be more than the ${formatCents(currency.feeCents)} network fee for ${currency.ticker} on ${currency.network}.`,
+        'below_fee',
+      );
+    }
     if (amountCents > fresh.balance_cents) {
       throw new HttpError(
         400,
