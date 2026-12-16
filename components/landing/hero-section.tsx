@@ -89,12 +89,12 @@ export function HeroSection({
               {signedIn ? 'Open dashboard' : 'Create free account'}
               <ArrowRight className="h-4 w-4" />
             </Link>
-            <a
-              href="#offers"
+            <Link
+              href={signedIn ? '/dashboard/offers' : `/signup?next=${encodeURIComponent('/dashboard/offers')}`}
               className="inline-flex min-h-[48px] items-center justify-center rounded-xl border border-white/10 bg-[#11151E] px-5 text-sm font-medium text-slate-200 transition-all hover:bg-[#171C28] sm:text-base"
             >
               Explore live offers
-            </a>
+            </Link>
           </div>
 
           <ul className="flex flex-wrap items-center gap-x-5 gap-y-2 pt-4 text-xs text-slate-400">
@@ -182,7 +182,7 @@ export function HeroSection({
 
             <p className="pb-2 text-[10px] text-slate-600">
               Tap an offer to test how instant server-side crediting feels. This preview starts from the sum of
-              the real live offers below.
+              the live offers in your dashboard offer wall.
             </p>
 
             <div className="space-y-2">

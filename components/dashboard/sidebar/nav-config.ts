@@ -118,10 +118,10 @@ export const SIDEBAR_GROUPS: SidebarGroup[] = [
     tone: 'emerald',
     items: [
       {
-        href: '/dashboard',
+        href: '/',
         label: 'Home',
         shortLabel: 'Home',
-        description: 'Your balance and daily overview',
+        description: 'Public home page',
         icon: Home,
         tone: 'emerald',
         exact: true,

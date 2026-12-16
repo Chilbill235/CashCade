@@ -8,7 +8,6 @@ import { PageSplash } from '@/components/page-splash';
 import { PublicNavbar } from '@/components/landing/public-navbar';
 import { HeroSection } from '@/components/landing/hero-section';
 import { CryptoNetworkMarquee } from '@/components/landing/crypto-network-marquee';
-import { LiveOfferShowcase } from '@/components/landing/live-offer-showcase';
 import { CalculatorAndCashoutSection } from '@/components/landing/calculator-and-cashout-section';
 import { FaqAndFooter } from '@/components/landing/faq-and-footer';
 
@@ -80,12 +79,6 @@ export default async function LandingPage() {
         />
 
         <CryptoNetworkMarquee />
-
-        <LiveOfferShowcase
-          offers={data.featuredOffers}
-          offerCount={data.offerCount}
-          signedIn={signedIn}
-        />
 
         <CalculatorAndCashoutSection
           averagePayoutCents={data.averagePayoutCents}

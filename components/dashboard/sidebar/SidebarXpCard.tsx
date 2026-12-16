@@ -27,9 +27,9 @@ export function SidebarXpCard({
         <Link
           href="/dashboard/rewards"
           aria-label={`Level ${level.level}, ${level.title}, ${progress}% to ${level.nextTitle ?? 'max tier'}`}
-          className="relative grid h-12 w-12 place-items-center rounded-full bg-[#11151E] transition hover:bg-[#151A24]"
+          className="relative mx-auto grid h-[52px] w-[52px] place-items-center rounded-full bg-[#11151E] transition hover:bg-[#151A24]"
         >
-          <svg viewBox="0 0 48 48" className="absolute inset-0 h-12 w-12 -rotate-90" aria-hidden="true">
+          <svg viewBox="0 0 48 48" className="absolute inset-0 mx-auto h-[52px] w-[52px] -rotate-90" aria-hidden="true">
             <circle cx="24" cy="24" r={radius} fill="none" stroke="rgba(255,255,255,0.08)" strokeWidth="3" />
             <circle
               cx="24"

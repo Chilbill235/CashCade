@@ -1,12 +1,14 @@
 import { CRYPTO_NETWORKS, type CryptoNetworkView } from '@/lib/crypto-networks';
 import { TokenBadge } from './token-badge';
 
+const EDGE_MASK =
+  '[mask-image:linear-gradient(to_right,transparent_0%,black_7%,black_93%,transparent_100%)] [-webkit-mask-image:linear-gradient(to_right,transparent_0%,black_7%,black_93%,transparent_100%)]';
+
 function MarqueePill({ network }: { network: CryptoNetworkView }) {
   return (
     <span
       title={`${network.symbol} on ${network.network} · fee ${network.estFee} · arrives ${network.estArrival}`}
-      style={{ ['--accent' as string]: network.accentHex } as React.CSSProperties}
-      className="crypto-pill relative inline-flex shrink-0 cursor-pointer items-center gap-2.5 rounded-full border border-white/[0.08] bg-[#0E1117]/90 px-4 py-2.5 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.06)] backdrop-blur-md"
+      className="crypto-pill relative inline-flex shrink-0 cursor-pointer items-center gap-2.5 rounded-full border border-white/[0.08] bg-[#0E1117] px-4 py-2.5 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.06)] transition-all duration-200 hover:-translate-y-0.5 hover:border-emerald-400/45 hover:bg-[#131822] hover:shadow-[0_8px_24px_rgba(16,185,129,0.16)]"
     >
       <TokenBadge symbol={network.symbol} accentHex={network.accentHex} size={22} glowing />
       <span className="flex items-baseline gap-1.5 whitespace-nowrap">
@@ -18,8 +20,8 @@ function MarqueePill({ network }: { network: CryptoNetworkView }) {
           {network.badge}
         </span>
       )}
-      <span className="crypto-pill-tip absolute left-1/2 top-full z-20 mt-1.5 hidden whitespace-nowrap rounded-lg border border-white/10 bg-[#0B0E14] px-2.5 py-1 text-[10px] font-medium tabular-nums text-slate-300 shadow-[0_12px_30px_rgba(0,0,0,0.7)] md:block">
-        {network.estFee} · {network.estArrival}
+      <span className="crypto-pill-tip absolute left-1/2 top-full z-20 mt-1 hidden whitespace-nowrap rounded-full border border-emerald-400/20 bg-[#0B0E14] px-2.5 py-1 text-[10px] font-semibold tabular-nums text-emerald-200 shadow-[0_12px_30px_rgba(0,0,0,0.7)] md:block">
+        {network.shortFee} · {network.shortArrival}
       </span>
     </span>
   );
@@ -28,7 +30,7 @@ function MarqueePill({ network }: { network: CryptoNetworkView }) {
 function MarqueeGroup({ networks, duplicate }: { networks: CryptoNetworkView[]; duplicate?: boolean }) {
   return (
     <div
-      className="flex shrink-0 items-center gap-3.5 pr-3.5"
+      className="flex w-max shrink-0 items-center gap-3.5 pr-3.5"
       aria-hidden={duplicate ? 'true' : undefined}
     >
       {networks.map((network) => (
@@ -59,9 +61,9 @@ export function CryptoNetworkMarquee() {
         </p>
       </div>
 
-      <div className="marquee-group relative w-full select-none py-4">
-        <div className="marquee-viewport marquee-mask relative w-full overflow-hidden">
-          <div className="marquee-track-crypto flex w-max items-center">
+      <div className="marquee-group group relative w-full select-none overflow-hidden py-2">
+        <div className={`marquee-viewport relative w-full overflow-hidden pb-8 pt-1.5 ${EDGE_MASK}`}>
+          <div className="animate-crypto-carousel group-hover:[animation-play-state:paused]">
             <MarqueeGroup networks={CRYPTO_NETWORKS} />
             <MarqueeGroup networks={CRYPTO_NETWORKS} duplicate />
           </div>

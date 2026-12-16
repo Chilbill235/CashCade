@@ -41,8 +41,7 @@ export function getLandingData(siteName: string) {
     const score = (offer: Offer) => Number(Boolean(offer.hot)) * 2 + Number(Boolean(offer.premium));
     return score(b) - score(a) || b.payoutCents - a.payoutCents;
   });
-  const featuredOffers = ranked.slice(0, 6).map(toLandingOffer);
-  const heroOffers = featuredOffers.slice(0, 3);
+  const heroOffers = ranked.slice(0, 3).map(toLandingOffer);
 
   const minCashoutCents = FIRST_CASHOUT_MIN_CENTS;
   const minCashoutLabel = formatCents(minCashoutCents);
@@ -88,7 +87,6 @@ export function getLandingData(siteName: string) {
     siteName,
     offerCount,
     averagePayoutCents,
-    featuredOffers,
     heroOffers,
     minCashoutCents,
     minCashoutLabel,

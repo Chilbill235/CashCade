@@ -31,7 +31,7 @@ import { ALL_NAV, isNavActive } from '@/components/dashboard/nav-items';
 import { formatDateTime } from '@/lib/format';
 
 const MOBILE = [
-  { href: '/dashboard', label: 'Home', icon: Home, exact: true },
+  { href: '/', label: 'Home', icon: Home, exact: true },
   { href: '/dashboard/offers', label: 'Offers', icon: BadgeDollarSign },
   { href: '/dashboard/cashout', label: 'Cash out', icon: Wallet },
   { href: '/dashboard/withdrawals', label: 'Payouts', icon: ReceiptText },

@@ -85,15 +85,13 @@ export function DashboardTopBar({
             <Menu className="h-5 w-5" />
           </button>
 
-          <Link href="/dashboard" className="hidden min-w-0 items-center gap-2.5 lg:flex">
+          <Link href="/dashboard" className="hidden min-w-0 items-center gap-2.5 sm:flex lg:hidden">
             <BrandMark className="h-8 w-8 shrink-0" />
             <span className="min-w-0">
               <span className="block text-[9px] font-semibold uppercase tracking-[0.16em] text-slate-600">Dashboard</span>
               <span className="block truncate text-[13px] font-semibold leading-tight text-white">{currentLabel}</span>
             </span>
           </Link>
-
-          <span className="hidden h-5 w-px bg-white/[0.08] lg:block" aria-hidden="true" />
 
           {/* AVAILABLE balance pill */}
           <div className="relative min-w-0">

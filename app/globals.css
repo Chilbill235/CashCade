@@ -145,7 +145,7 @@
   }
 
   @media (prefers-reduced-motion: reduce) {
-    *,
+    *:not(.animate-crypto-carousel),
     *::before,
     *::after {
       animation-duration: 0.001ms !important;
@@ -782,6 +782,7 @@
   }
 
   .no-scrollbar {
+    -ms-overflow-style: none;
     scrollbar-width: none;
   }
 
@@ -850,6 +851,26 @@
   100% { transform: translate3d(-50%, 0, 0); }
 }
 
+@keyframes crypto-carousel-loop {
+  0% {
+    transform: translate3d(0%, 0, 0);
+  }
+  100% {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+.animate-crypto-carousel {
+  display: flex;
+  width: max-content;
+  will-change: transform;
+  animation: crypto-carousel-loop 28s linear infinite;
+}
+
+.group:hover .animate-crypto-carousel {
+  animation-play-state: paused;
+}
+
 @keyframes float-slow {
   0%, 100% { transform: translate3d(0, 0px, 0); }
   50% { transform: translate3d(0, -5px, 0); }
@@ -862,19 +883,6 @@
   100% { opacity: 0; transform: translateY(-6px) scale(0.98); }
 }
 
-.marquee-track-crypto {
-  animation: marquee-scroll 34s linear infinite;
-  will-change: transform;
-}
-
-.marquee-mask {
-  mask-image: linear-gradient(to right, transparent 0%, black 8%, black 92%, transparent 100%);
-  -webkit-mask-image: linear-gradient(to right, transparent 0%, black 8%, black 92%, transparent 100%);
-}
-
-.marquee-group:hover .marquee-track-crypto {
-  animation-play-state: paused;
-}
 
 .animate-float-slow {
   animation: float-slow 6s ease-in-out infinite;
@@ -892,14 +900,6 @@
     background-color 200ms ease;
 }
 
-.crypto-pill:hover,
-.crypto-pill:focus-visible {
-  transform: translateY(-2px);
-  border-color: color-mix(in srgb, var(--accent) 58%, transparent);
-  box-shadow:
-    inset 0 1px 0 0 rgba(255, 255, 255, 0.08),
-    0 12px 28px -14px color-mix(in srgb, var(--accent) 55%, transparent);
-}
 
 .crypto-pill .crypto-pill-tip {
   opacity: 0;
@@ -914,11 +914,6 @@
   transform: translate3d(-50%, 0, 0);
 }
 
-@media (max-width: 767px) {
-  .marquee-track-crypto {
-    animation-duration: 24s;
-  }
-}
 
 .range-mint {
   -webkit-appearance: none;
@@ -959,51 +954,23 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .marquee-track-crypto {
-    animation: none !important;
-    will-change: auto;
-  }
-
-  .marquee-viewport {
-    overflow-x: auto;
-  }
-
-  .marquee-mask {
-    mask-image: none;
-    -webkit-mask-image: none;
-  }
-
   .animate-float-slow,
   .landing-flash {
     animation: none !important;
   }
-
-  .crypto-pill:hover,
-  .crypto-pill:focus-visible {
-    transform: none;
-  }
 }
 
-/* Sidebar navigation scroll area: ultra-thin scrollbar + soft fade at the
-   top and bottom edges so a long rail never looks abruptly cut off. */
+/* Sidebar navigation scroll area: no native scrollbar, with soft fade masks at
+   the top and bottom edges so a long rail never looks abruptly cut off. */
 .sidebar-nav-scroll {
-  scrollbar-width: thin;
-  scrollbar-color: rgba(255, 255, 255, 0.1) transparent;
+  -ms-overflow-style: none;
+  scrollbar-width: none;
   -webkit-mask-image: linear-gradient(to bottom, transparent 0, black 10px, black calc(100% - 10px), transparent 100%);
   mask-image: linear-gradient(to bottom, transparent 0, black 10px, black calc(100% - 10px), transparent 100%);
 }
 
 .sidebar-nav-scroll::-webkit-scrollbar {
-  width: 4px;
-}
-
-.sidebar-nav-scroll::-webkit-scrollbar-track {
-  background: transparent;
-}
-
-.sidebar-nav-scroll::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.1);
-  border-radius: 999px;
+  display: none;
 }
 
 @keyframes sidebar-drawer-in {

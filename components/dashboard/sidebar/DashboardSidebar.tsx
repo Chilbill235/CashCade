@@ -185,7 +185,7 @@ export function DashboardSidebar({
                 <kbd className="kbd ml-auto">⌘K</kbd>
               </button>
 
-              <nav className="sidebar-nav-scroll mt-3 min-h-0 flex-1 space-y-4 overflow-y-auto overflow-x-hidden overscroll-contain px-3 pb-2">
+              <nav className="no-scrollbar sidebar-nav-scroll mt-3 min-h-0 flex-1 space-y-4 overflow-y-auto overflow-x-hidden overscroll-contain px-3 pb-2">
                 {groups.map((group) => {
                   const groupActive = group.items.some((item) => isNavActive(pathname, item.href, item.exact));
                   const tone = SIDEBAR_TONES[group.tone];
@@ -241,7 +241,7 @@ export function DashboardSidebar({
         className={`sticky left-0 top-0 z-40 hidden h-dvh max-h-dvh shrink-0 flex-col self-start border-r border-white/[0.06] bg-[#090B10]/85 py-4 lg:flex ${
           collapsed ? 'px-2' : 'px-3'
         } ${ready ? 'transition-[width,padding] duration-[250ms] ease-[cubic-bezier(0.22,1,0.36,1)]' : ''}`}
-        style={{ width: collapsed ? 80 : 268 }}
+        style={{ width: collapsed ? 78 : 264 }}
         aria-label="Sidebar"
       >
         {collapsed ? (
@@ -339,7 +339,7 @@ export function DashboardSidebar({
         )}
 
         <nav
-          className={`sidebar-nav-scroll mt-3 min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain pb-1 ${
+          className={`no-scrollbar sidebar-nav-scroll mt-3 min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain pb-1 ${
             collapsed ? 'space-y-2' : 'space-y-4'
           }`}
         >

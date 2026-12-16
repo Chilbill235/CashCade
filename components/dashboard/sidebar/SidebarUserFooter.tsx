@@ -78,7 +78,7 @@ export function SidebarUserFooter({
           aria-label={`${username} — account menu`}
           aria-haspopup="menu"
           aria-expanded={showPopover}
-          className="relative grid h-12 w-12 place-items-center rounded-2xl border border-white/[0.08] bg-[#11151E] transition hover:border-emerald-500/35 hover:bg-[#151A24]"
+          className="relative mx-auto grid h-[52px] w-[52px] place-items-center rounded-2xl border border-white/[0.08] bg-[#11151E] transition hover:border-emerald-500/35 hover:bg-[#151A24]"
         >
           <span
             className={`grid h-9 w-9 place-items-center rounded-xl font-display text-sm font-semibold transition group-hover:scale-105 ${
