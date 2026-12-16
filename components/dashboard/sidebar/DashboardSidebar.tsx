@@ -1,11 +1,9 @@
 'use client';
 
-import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { PanelLeftClose, PanelLeftOpen, Search, X } from '@/components/icons';
-import { BrandMark } from '@/components/brand-mark';
 import { useLive } from '@/components/live-provider';
 import { SidebarNavItem } from './SidebarNavItem';
 import { SidebarXpCard } from './SidebarXpCard';
@@ -137,7 +135,7 @@ export function DashboardSidebar({
   const mobileDrawer =
     mounted && mobileOpen
       ? createPortal(
-          <div className="fixed inset-0 z-[75] lg:hidden" role="dialog" aria-modal="true" aria-label="Navigation">
+          <div className="fixed inset-0 z-[75] lg:hidden" role="dialog" aria-modal="true" aria-label={`${siteName} navigation`}>
             <button
               type="button"
               className="absolute inset-0 bg-black/70 backdrop-blur-sm"
@@ -146,15 +144,9 @@ export function DashboardSidebar({
             />
             <div className="animate-sidebar-drawer-in absolute inset-y-0 left-0 z-10 flex w-[288px] max-w-[85vw] flex-col border-r border-white/10 bg-[#090B10] pb-[calc(0.75rem+env(safe-area-inset-bottom))] shadow-[20px_0_60px_rgba(0,0,0,0.85)]">
               <div className="flex shrink-0 items-center justify-between gap-2 border-b border-white/[0.07] px-4 py-3.5">
-                <Link href="/dashboard" className="flex min-w-0 items-center gap-2.5" onClick={onMobileClose}>
-                  <BrandMark className="h-9 w-9 shrink-0" />
-                  <span className="min-w-0">
-                    <span className="block truncate text-[9px] font-semibold uppercase tracking-[0.14em] text-slate-600">
-                      Dashboard
-                    </span>
-                    <span className="h-display block truncate text-[16px] font-semibold text-white">{siteName}</span>
-                  </span>
-                </Link>
+                <span className="min-w-0 flex-1 truncate px-1 text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-500">
+                  Navigation
+                </span>
                 <span
                   title={livePillTitle}
                   className="flex shrink-0 items-center gap-1 rounded-full border border-white/[0.07] bg-white/[0.03] px-2 py-1 text-[9px] font-medium text-slate-500"
@@ -242,25 +234,17 @@ export function DashboardSidebar({
           collapsed ? 'px-2' : 'px-3'
         } ${ready ? 'transition-[width,padding] duration-[250ms] ease-[cubic-bezier(0.22,1,0.36,1)]' : ''}`}
         style={{ width: collapsed ? 78 : 264 }}
-        aria-label="Sidebar"
+        aria-label={`${siteName} sidebar`}
       >
         {collapsed ? (
           <div className="flex shrink-0 flex-col items-center gap-2">
-            <Link
-              href="/dashboard"
-              aria-label={`${siteName} dashboard`}
-              title={siteName}
-              className="relative grid h-10 w-10 place-items-center"
-            >
-              <BrandMark className="h-9 w-9" />
-              <span
-                title={livePillTitle}
-                className={`absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2 border-[#090B10] ${
-                  connected ? 'bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.8)]' : 'bg-slate-600'
-                }`}
-                aria-hidden="true"
-              />
-            </Link>
+            <span
+              title={livePillTitle}
+              className={`mt-2 h-2.5 w-2.5 rounded-full ${
+                connected ? 'bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.8)]' : 'bg-slate-600'
+              }`}
+              aria-hidden="true"
+            />
             <button
               type="button"
               onClick={toggleCollapse}
@@ -274,14 +258,9 @@ export function DashboardSidebar({
           </div>
         ) : (
           <div className="flex shrink-0 items-center gap-2 px-1">
-            <Link
-              href="/dashboard"
-              aria-label={`${siteName} dashboard`}
-              className="flex min-w-0 flex-1 items-center gap-2.5"
-            >
-              <BrandMark className="h-9 w-9 shrink-0" />
-              <span className="h-display truncate text-[17px] font-semibold text-white">{siteName}</span>
-            </Link>
+            <span className="min-w-0 flex-1 truncate px-1 text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-600">
+              Navigation
+            </span>
             <span
               title={livePillTitle}
               className="flex shrink-0 items-center gap-1 rounded-full border border-white/[0.07] bg-white/[0.03] px-1.5 py-1 text-[9px] font-medium text-slate-500"

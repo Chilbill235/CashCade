@@ -21,6 +21,7 @@ import {
   Wallet,
   Wrench,
 } from '@/components/icons';
+import { DomainIllustration } from '@/components/brand/DomainIllustrations';
 import type { AdminSummary } from '@/lib/admin';
 import type { OwnerAlert } from '@/lib/alerts';
 import { formatCents } from '@/lib/format';
@@ -34,7 +35,6 @@ type AlertFilter = 'all' | 'critical' | 'cashouts' | 'unread';
 export function AdminOverviewTab({
   data,
   busy,
-  canManageRoles,
   onNavigate,
   onOpenUser,
   onMarkRead,
@@ -43,7 +43,6 @@ export function AdminOverviewTab({
 }: {
   data: AdminSummary;
   busy: string | null;
-  canManageRoles: boolean;
   onNavigate: (section: AdminSection) => void;
   onOpenUser: (target: DrawerTarget) => void;
   onMarkRead: (ids?: number[]) => Promise<void>;
@@ -150,7 +149,7 @@ export function AdminOverviewTab({
 
         <button
           type="button"
-          onClick={() => onNavigate(canManageRoles ? 'alerts' : 'reports')}
+          onClick={() => onNavigate('alerts')}
           className="group rounded-2xl border border-white/[0.07] bg-[#0E1117] p-3.5 text-left shadow-[inset_0_1px_0_0_rgba(255,255,255,0.05)] transition hover:border-amber-500/30 hover:bg-[#141821]"
         >
           <span className="flex items-center justify-between">
@@ -190,7 +189,7 @@ export function AdminOverviewTab({
                 <BellRing className="h-4 w-4" />
               </span>
               <div className="min-w-0">
-                <p className="text-sm font-semibold text-white">Owner alerts</p>
+                <p className="text-sm font-semibold text-white">Trust alerts</p>
                 <p className="text-[10px] text-slate-500">Live triage feed · newest first</p>
               </div>
               {data.alertCount.unread > 0 && (
@@ -216,20 +215,17 @@ export function AdminOverviewTab({
                 >
                   <Trash2 className="h-3 w-3" /> Clear
                 </button>
-                {canManageRoles && (
-                  <button
-                    type="button"
-                    onClick={() => onNavigate('alerts')}
-                    className="admin-action admin-action-mint min-h-[40px] sm:min-h-[32px]"
-                  >
-                    All alerts <ChevronRight className="h-3 w-3" />
-                  </button>
-                )}
+                <button
+                  type="button"
+                  onClick={() => onNavigate('alerts')}
+                  className="admin-action admin-action-mint min-h-[40px] sm:min-h-[32px]"
+                >
+                  All alerts <ChevronRight className="h-3 w-3" />
+                </button>
               </div>
             </div>
 
-            {canManageRoles && (
-              <div className="flex flex-wrap items-center gap-1.5 border-b border-white/[0.06] bg-white/[0.012] px-3.5 py-2.5">
+            <div className="flex flex-wrap items-center gap-1.5 border-b border-white/[0.06] bg-white/[0.012] px-3.5 py-2.5">
                 {(
                   [
                     { key: 'all', label: 'All' },
@@ -253,18 +249,10 @@ export function AdminOverviewTab({
                   </button>
                 ))}
               </div>
-            )}
 
-            {!canManageRoles ? (
-              <div className="px-4 py-8 text-center">
-                <p className="text-xs font-medium text-slate-300">Owner alerts are visible to owners only.</p>
-                <p className="mt-1 text-[11px] text-slate-500">Use Fraud reports and IP bans to review activity.</p>
-              </div>
-            ) : alerts.length === 0 ? (
+            {alerts.length === 0 ? (
               <div className="flex flex-col items-center gap-2 px-4 py-10 text-center">
-                <span className="grid h-10 w-10 place-items-center rounded-2xl border border-dashed border-white/15 bg-white/[0.02] text-slate-500">
-                  <BellOff className="h-4 w-4" />
-                </span>
+                <DomainIllustration kind="alerts" className="h-16 w-16 drop-shadow-[0_12px_26px_rgba(0,0,0,0.5)]" />
                 <p className="text-xs font-medium text-slate-300">No alerts yet</p>
                 <p className="max-w-xs text-[11px] leading-relaxed text-slate-600">
                   Signups, cashout requests, payout failures and shared-network flags land here live.

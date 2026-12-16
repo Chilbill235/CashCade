@@ -26,8 +26,7 @@ export async function GET(req: Request) {
                 (select s.ip from sessions s where s.account_id = a.id order by s.last_seen_at desc limit 1) as last_ip,
                 a.created_at
            from accounts a
-          where a.role <> 'owner'
-            and (a.username ilike $1 or a.email ilike $1 or a.id::text = $2
+          where (a.username ilike $1 or a.email ilike $1 or a.id::text = $2
                  or exists (select 1 from wallet_addresses w where w.account_id = a.id and w.address ilike $1))
           order by a.created_at desc
           limit 5`,

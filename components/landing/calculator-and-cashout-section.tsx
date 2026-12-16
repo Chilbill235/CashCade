@@ -14,9 +14,9 @@ import {
   TrendingUp,
   Wallet,
 } from '@/components/icons';
+import { CryptoTokenIcon } from '@/components/brand/CryptoTokenIcon';
 import { formatCents } from '@/lib/format';
 import { SETTLEMENT_PREVIEW_NETWORKS } from '@/lib/crypto-networks';
-import { TokenBadge } from './token-badge';
 
 const PRESETS = [3, 10, 20];
 const TX_PREVIEW: Record<string, string> = {
@@ -78,226 +78,187 @@ export function CalculatorAndCashoutSection({
   }
 
   return (
-    <>
-      <section id="calculator" className="relative z-10 scroll-mt-20 py-11 sm:py-12 lg:py-14">
-        <div className="mx-auto grid max-w-7xl grid-cols-1 items-center gap-8 px-4 sm:px-6 lg:grid-cols-12 lg:gap-10">
-          <div className="lg:col-span-5">
-            <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-emerald-300/80">
-              Earnings calculator
-            </p>
-            <h2 className="mt-2 text-2xl font-bold tracking-tight text-white sm:text-[2rem]">
-              A few offers a week adds up fast.
-            </h2>
-            <p className="mt-3 max-w-lg text-sm leading-relaxed text-slate-400">
-              Move the slider to see a simple monthly estimate. It uses the real live average payout of{' '}
+    <section className="relative z-10 border-y border-white/[0.06] bg-[#090B10]/55 py-8">
+      <div className="mx-auto grid max-w-7xl grid-cols-1 gap-5 px-4 sm:px-6 lg:grid-cols-12">
+        {/* Earnings calculator */}
+        <div id="calculator" className="min-w-0 scroll-mt-20 lg:col-span-6">
+          <div className="h-full rounded-2xl border border-white/[0.07] bg-[#0E1117]/80 p-4 sm:p-5">
+            <div className="flex flex-wrap items-end justify-between gap-2">
+              <div>
+                <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-emerald-300/80">
+                  Earnings calculator
+                </p>
+                <h2 className="mt-1.5 text-xl font-bold tracking-tight text-white sm:text-2xl">
+                  A few offers a week adds up fast.
+                </h2>
+              </div>
+              <span className="hidden items-center gap-1 rounded-full border border-emerald-500/20 bg-emerald-500/[0.08] px-2.5 py-1 text-[9.5px] font-semibold uppercase tracking-wider text-emerald-300 sm:inline-flex">
+                <Calculator className="h-3 w-3" /> Live average
+              </span>
+            </div>
+            <p className="mt-2 text-xs leading-relaxed text-slate-400">
+              Move the slider for a simple monthly estimate based on the live average payout of{' '}
               <span className="font-semibold text-white">{formatCents(averagePayoutCents)}</span> across the active
-              offer wall, never an inflated jackpot number.
+              offer wall.
             </p>
 
-            <div className="mt-5 grid grid-cols-3 gap-2.5">
+            <div className="mt-3 grid grid-cols-3 gap-2">
               {[
                 { label: 'Avg payout', value: formatCents(averagePayoutCents), icon: Coins },
                 { label: 'Offers live', value: String(offerCount), icon: Calculator },
                 { label: 'First cashout', value: minCashoutLabel, icon: TrendingUp },
               ].map((item) => (
-                <div
-                  key={item.label}
-                  className="rounded-2xl border border-white/[0.07] bg-[#0E1117] px-3 py-3 sm:px-4 sm:py-3.5"
-                >
-                  <span className="icon-tile relative grid h-8 w-8 place-items-center rounded-lg border border-emerald-400/20 bg-emerald-500/[0.1] text-emerald-300">
-                    <item.icon className="relative z-10 h-4 w-4" />
-                  </span>
-                  <p className="mt-2.5 text-[9.5px] font-semibold uppercase tracking-[0.11em] text-slate-500">
-                    {item.label}
+                <div key={item.label} className="rounded-xl border border-white/[0.06] bg-[#121720] px-2.5 py-2">
+                  <p className="flex items-center gap-1 text-[9px] font-semibold uppercase tracking-[0.1em] text-slate-500">
+                    <item.icon className="h-3 w-3 shrink-0 text-emerald-300" />
+                    <span className="truncate">{item.label}</span>
                   </p>
-                  <p className="mt-0.5 text-sm font-bold tabular-nums text-white sm:text-base">{item.value}</p>
+                  <p className="mt-1 truncate text-[13px] font-bold tabular-nums text-white">{item.value}</p>
                 </div>
               ))}
             </div>
-          </div>
 
-          <div className="lg:col-span-7">
-            <div className="relative overflow-hidden rounded-2xl border border-white/[0.08] bg-[#0E1117]/95 p-4 shadow-[0_24px_70px_rgba(0,0,0,0.55),inset_0_1px_0_0_rgba(255,255,255,0.07)] sm:p-5">
-              <span
-                aria-hidden="true"
-                className="pointer-events-none absolute -right-24 -top-24 h-56 w-56 rounded-full bg-emerald-400/10 blur-3xl"
+            <div className="mt-3.5 rounded-xl border border-emerald-500/20 bg-[#121822] p-3.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <label htmlFor={sliderId} className="text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-400">
+                  Offers per week
+                </label>
+                <div className="flex items-center gap-1">
+                  {PRESETS.map((preset) => (
+                    <button
+                      key={preset}
+                      type="button"
+                      onClick={() => setPerWeek(preset)}
+                      aria-pressed={perWeek === preset}
+                      className={`min-h-[32px] rounded-full border px-2.5 text-[10px] font-semibold transition ${
+                        perWeek === preset
+                          ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-200'
+                          : 'border-white/10 bg-white/[0.03] text-slate-400 hover:text-white'
+                      }`}
+                    >
+                      {preset}/wk
+                    </button>
+                  ))}
+                  <span className="ml-1 rounded-full border border-emerald-500/25 bg-emerald-500/10 px-2.5 py-1 text-[10px] font-semibold tabular-nums text-emerald-300">
+                    {perWeek} offers
+                  </span>
+                </div>
+              </div>
+
+              <input
+                id={sliderId}
+                type="range"
+                min={1}
+                max={25}
+                step={1}
+                value={perWeek}
+                onChange={(event) => setPerWeek(Number(event.target.value))}
+                className="range-mint mt-3.5 min-h-[44px]"
+                style={{
+                  background: `linear-gradient(to right, #4ef2c0 0%, #22d3a0 ${sliderFill}%, rgba(255,255,255,0.08) ${sliderFill}%, rgba(255,255,255,0.08) 100%)`,
+                }}
+                aria-valuetext={`${perWeek} offers per week`}
               />
-              <div className="relative">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <label htmlFor={sliderId} className="text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-400">
-                    Offers per week
-                  </label>
-                  <div className="flex items-center gap-1.5">
-                    {PRESETS.map((preset) => (
-                      <button
-                        key={preset}
-                        type="button"
-                        onClick={() => setPerWeek(preset)}
-                        aria-pressed={perWeek === preset}
-                        className={`rounded-full border px-2.5 py-1 text-[10.5px] font-semibold transition ${
-                          perWeek === preset
-                            ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-200'
-                            : 'border-white/10 bg-white/[0.03] text-slate-400 hover:text-white'
-                        }`}
-                      >
-                        {preset}/wk
-                      </button>
-                    ))}
-                    <span className="ml-1 rounded-full border border-emerald-500/25 bg-emerald-500/10 px-2.5 py-1 text-[10.5px] font-semibold tabular-nums text-emerald-300">
-                      {perWeek} {perWeek === 1 ? 'offer' : 'offers'}
-                    </span>
-                  </div>
-                </div>
 
-                <input
-                  id={sliderId}
-                  type="range"
-                  min={1}
-                  max={25}
-                  step={1}
-                  value={perWeek}
-                  onChange={(event) => setPerWeek(Number(event.target.value))}
-                  className="range-mint mt-4"
-                  style={{
-                    background: `linear-gradient(to right, #4ef2c0 0%, #22d3a0 ${sliderFill}%, rgba(255,255,255,0.08) ${sliderFill}%, rgba(255,255,255,0.08) 100%)`,
-                  }}
-                  aria-valuetext={`${perWeek} offers per week`}
-                />
-                <div className="mt-1.5 flex justify-between text-[10px] tabular-nums text-slate-600">
-                  <span>1</span>
-                  <span>25</span>
-                </div>
-
-                <div className="mt-4 rounded-xl border border-emerald-500/25 bg-[#121822] p-4 sm:p-5">
-                  <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-emerald-200/80">
+              <div className="mt-2 flex items-end justify-between gap-3 rounded-xl border border-white/[0.06] bg-[#0B0E14]/70 px-3 py-2.5">
+                <div className="min-w-0">
+                  <p className="text-[9.5px] font-semibold uppercase tracking-[0.13em] text-emerald-200/75">
                     Estimated monthly
                   </p>
-                  <p className="mt-1 text-4xl font-extrabold leading-none tabular-nums tracking-tight text-white sm:text-5xl">
+                  <p className="mt-0.5 text-3xl font-extrabold leading-none tabular-nums tracking-tight text-white">
                     {formatCents(monthlyCents)}
                   </p>
-                  <p className="mt-2 text-[11px] tabular-nums text-slate-400">
+                  <p className="mt-1 text-[10px] tabular-nums text-slate-500">
                     {formatCents(weeklyCents)} per week at {formatCents(averagePayoutCents)} average
                   </p>
                 </div>
-
-                <div className="mt-2.5 grid grid-cols-2 gap-2.5">
-                  <div className="rounded-xl border border-white/[0.06] bg-white/[0.025] px-3 py-2.5">
-                    <p className="text-[9.5px] font-semibold uppercase tracking-[0.11em] text-slate-500">
-                      First cashout
-                    </p>
-                    <p className="mt-0.5 text-sm font-semibold tabular-nums text-white">{firstCashoutEta}</p>
-                  </div>
-                  <div className="rounded-xl border border-white/[0.06] bg-white/[0.025] px-3 py-2.5">
-                    <p className="text-[9.5px] font-semibold uppercase tracking-[0.11em] text-slate-500">
-                      Yearly pace
-                    </p>
-                    <p className="mt-0.5 text-sm font-semibold tabular-nums text-white">
-                      {formatCents(monthlyCents * 12)}
-                    </p>
-                  </div>
+                <div className="shrink-0 text-right text-[10px] tabular-nums text-slate-500">
+                  <p>
+                    First cashout
+                    <span className="mt-0.5 block font-semibold text-white">{firstCashoutEta}</span>
+                  </p>
+                  <p className="mt-1.5">
+                    Yearly pace
+                    <span className="mt-0.5 block font-semibold text-white">{formatCents(monthlyCents * 12)}</span>
+                  </p>
                 </div>
-
-                <Link
-                  href={startHref}
-                  className="mt-3.5 inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-emerald-400 to-teal-400 px-5 text-sm font-bold text-[#04130D] shadow-[0_0_26px_rgba(16,185,129,0.25)] transition-all hover:brightness-110 active:scale-[0.99]"
-                >
-                  {signedIn ? 'Open dashboard' : 'Start earning'}
-                  <ArrowRight className="h-4 w-4" />
-                </Link>
-                <p className="mt-2 text-center text-[10px] leading-relaxed text-slate-600">
-                  Estimates only. Actual payouts depend on the offers you complete and verify.
-                </p>
               </div>
             </div>
+
+            <Link
+              href={startHref}
+              className="mt-3 inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-emerald-400 to-teal-400 px-4 text-sm font-bold text-[#04130D] shadow-[0_0_26px_rgba(16,185,129,0.25)] transition-all hover:brightness-110 active:scale-[0.99]"
+            >
+              {signedIn ? 'Open dashboard' : 'Start earning'}
+              <ArrowRight className="h-4 w-4" />
+            </Link>
+            <p className="mt-1.5 text-center text-[10px] leading-relaxed text-slate-600">
+              Estimates only. Actual payouts depend on the offers you complete and verify.
+            </p>
           </div>
         </div>
-      </section>
 
-      <section
-        id="payouts"
-        className="relative z-10 scroll-mt-20 border-y border-white/[0.06] bg-[#090B10]/60 py-11 sm:py-12 lg:py-14"
-      >
-        <div className="mx-auto grid max-w-7xl grid-cols-1 items-center gap-8 px-4 sm:px-6 lg:grid-cols-12 lg:gap-10">
-          <div className="lg:col-span-5">
-            <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-emerald-300/80">
-              Instant crypto cashouts
-            </p>
-            <h2 className="mt-2 text-2xl font-bold tracking-tight text-white sm:text-[2rem]">
-              Crypto only.{' '}
-              <span className="text-emerald-300">No bank, no waiting week.</span>
-            </h2>
-            <p className="mt-3 max-w-lg text-sm leading-relaxed text-slate-400">
-              Withdrawals run through NOWPayments payout batches. Your first cashout unlocks at{' '}
+        {/* Live on-chain cashout proof */}
+        <div id="payouts" className="min-w-0 scroll-mt-20 lg:col-span-6">
+          <div className="h-full rounded-2xl border border-white/[0.07] bg-[#0E1117]/80 p-4 sm:p-5">
+            <div className="flex flex-wrap items-end justify-between gap-2">
+              <div>
+                <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-emerald-300/80">
+                  Instant crypto cashouts
+                </p>
+                <h2 className="mt-1.5 text-xl font-bold tracking-tight text-white sm:text-2xl">
+                  Crypto only. <span className="text-emerald-300">No bank, no waiting week.</span>
+                </h2>
+              </div>
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 text-[9.5px] font-semibold text-emerald-300">
+                <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-400" />
+                confirmed preview
+              </span>
+            </div>
+            <p className="mt-2 text-xs leading-relaxed text-slate-400">
+              Withdrawals run through NOWPayments payout batches. First cashout unlocks at{' '}
               <span className="font-semibold text-white">{minCashoutLabel}</span>. After that, the minimum is{' '}
-              {laterPercent}% of lifetime earnings with a {laterFloorLabel} floor. Every stage sends a notification
-              and a public receipt with its transaction hash.
+              {laterPercent}% of lifetime earnings with a {laterFloorLabel} floor.
             </p>
 
-            <div className="mt-5 grid grid-cols-2 gap-2.5">
+            <div className="mt-3 grid grid-cols-2 gap-2">
               {[
-                { label: 'First cashout', value: `${minCashoutLabel} minimum`, hint: 'Unlocks after your first tasks', icon: Wallet, tone: 'text-teal-300' },
-                {
-                  label: 'After first payout',
-                  value: `${laterPercent}% of lifetime earned`,
-                  hint: `${laterFloorLabel} floor`,
-                  icon: TrendingUp,
-                  tone: 'text-emerald-300',
-                },
-                {
-                  label: 'Fees',
-                  value: 'Network fee only',
-                  hint: `From ${formatCents(cheapestFeeCents)} on ${cheapestNetworkLabel}`,
-                  icon: Coins,
-                  tone: 'text-amber-300',
-                },
-                { label: 'Tracking', value: 'Tx hash + explorer URL', hint: 'Public receipt page', icon: BadgeCheck, tone: 'text-sky-300' },
+                { label: 'First cashout', value: `${minCashoutLabel} minimum`, icon: Wallet, tone: 'text-teal-300' },
+                { label: 'After first payout', value: `${laterPercent}% of lifetime`, icon: TrendingUp, tone: 'text-emerald-300' },
+                { label: 'Fees', value: 'Network fee only', icon: Coins, tone: 'text-amber-300' },
+                { label: 'Tracking', value: 'Tx hash + explorer', icon: BadgeCheck, tone: 'text-sky-300' },
               ].map((item) => (
-                <div key={item.label} className="rounded-xl border border-white/[0.07] bg-[#0E1117] px-3.5 py-3 transition hover:border-white/[0.14]">
-                  <div className="flex items-center justify-between gap-2">
-                    <p className="text-[9.5px] font-semibold uppercase tracking-[0.11em] text-slate-500">
-                      {item.label}
+                <div key={item.label} className="rounded-xl border border-white/[0.06] bg-[#121720] px-2.5 py-2">
+                  <p className="flex items-center justify-between gap-2 text-[9px] font-semibold uppercase tracking-[0.1em] text-slate-500">
+                    <span className="truncate">{item.label}</span>
+                    <item.icon className={`h-3 w-3 shrink-0 ${item.tone}`} />
+                  </p>
+                  <p className="mt-1 truncate text-[12px] font-semibold text-white">{item.value}</p>
+                  {item.label === 'Fees' && (
+                    <p className="mt-0.5 truncate text-[9.5px] text-slate-500">
+                      From {formatCents(cheapestFeeCents)} on {cheapestNetworkLabel}
                     </p>
-                    <span className={`icon-tile grid h-6 w-6 shrink-0 place-items-center rounded-lg border border-white/[0.08] bg-white/[0.04] ${item.tone}`}>
-                      <item.icon className="relative z-10 h-3.5 w-3.5" />
-                    </span>
-                  </div>
-                  <p className="mt-1 text-[13px] font-semibold text-white">{item.value}</p>
-                  <p className="mt-0.5 text-[10px] leading-snug text-slate-500">{item.hint}</p>
+                  )}
+                  {item.label === 'After first payout' && (
+                    <p className="mt-0.5 truncate text-[9.5px] text-slate-500">{laterFloorLabel} floor</p>
+                  )}
                 </div>
               ))}
             </div>
 
-            <p className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-slate-500">
-              <span className="inline-flex items-center gap-1.5">
-                <Clock3 className="h-3.5 w-3.5 text-emerald-300" />
-                Typical arrival {fastestArrivalMinutes}–{slowestArrivalMinutes} min
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <BadgeCheck className="h-3.5 w-3.5 text-emerald-300" />
-                Server-verified payouts
-              </span>
-            </p>
-          </div>
-
-          <div className="lg:col-span-7">
-            <div className="relative overflow-hidden rounded-2xl border border-white/[0.08] bg-[#0E1117]/95 p-4 shadow-[0_24px_70px_rgba(0,0,0,0.55),inset_0_1px_0_0_rgba(255,255,255,0.07)] sm:p-5">
+            <div className="mt-3.5 overflow-hidden rounded-xl border border-white/[0.07] bg-[#0B0E14]/70 p-3.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-400">
-                    Settlement tracker
-                  </p>
-                  <span className="rounded-full border border-white/10 bg-white/[0.04] px-2 py-0.5 text-[9.5px] font-semibold uppercase tracking-wider text-slate-400">
-                    Preview
-                  </span>
-                </div>
-                <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 text-[10px] font-semibold text-emerald-300">
-                  <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-400" />
-                  confirmed
+                <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-400">
+                  Settlement tracker <span className="ml-1 text-slate-600">· preview</span>
+                </p>
+                <span className="inline-flex items-center gap-1.5 text-[10px] text-slate-500">
+                  <Clock3 className="h-3 w-3 text-emerald-300" />
+                  {fastestArrivalMinutes}–{slowestArrivalMinutes} min typical
                 </span>
               </div>
 
               {SETTLEMENT_PREVIEW_NETWORKS.length > 1 && (
-                <div className="mt-3 flex flex-wrap gap-2">
+                <div className="mt-2.5 flex flex-wrap gap-1.5">
                   {SETTLEMENT_PREVIEW_NETWORKS.map((rail) => {
                     const active = rail.id === activeRail?.id;
                     return (
@@ -307,13 +268,13 @@ export function CalculatorAndCashoutSection({
                         onClick={() => setRailId(rail.id)}
                         aria-pressed={active}
                         style={active ? { borderColor: `${rail.accentHex}80`, backgroundColor: `${rail.accentHex}18` } : undefined}
-                        className={`inline-flex min-h-[38px] items-center gap-2 rounded-full border px-3 text-[11px] font-semibold transition ${
+                        className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-full border px-2.5 text-[10.5px] font-semibold transition ${
                           active
                             ? 'text-white'
                             : 'border-white/[0.08] bg-white/[0.025] text-slate-400 hover:border-white/20 hover:text-white'
                         }`}
                       >
-                        <TokenBadge symbol={rail.symbol} accentHex={rail.accentHex} size={18} />
+                        <CryptoTokenIcon symbol={rail.symbol} accentHex={rail.accentHex} network={rail.network} size={18} />
                         {rail.symbol} · {rail.network}
                       </button>
                     );
@@ -323,19 +284,19 @@ export function CalculatorAndCashoutSection({
 
               {activeRail && (
                 <div key={activeRail.id} className="animate-tab-in">
-                  <div className="mt-4 flex flex-wrap items-end justify-between gap-2 border-b border-white/[0.06] pb-4">
+                  <div className="mt-3 flex flex-wrap items-end justify-between gap-2 border-b border-white/[0.06] pb-3">
                     <div>
                       <p className="text-[9.5px] font-semibold uppercase tracking-[0.11em] text-slate-500">
                         Withdrawal amount
                       </p>
-                      <p className="mt-0.5 text-3xl font-extrabold leading-none tabular-nums tracking-tight text-white sm:text-4xl">
+                      <p className="mt-0.5 text-2xl font-extrabold leading-none tabular-nums tracking-tight text-white sm:text-3xl">
                         {minCashoutLabel}
                       </p>
-                      <p className="mt-1 text-xs text-slate-400">
+                      <p className="mt-1 text-[11px] text-slate-400">
                         in {activeRail.symbol} · {activeRail.network}
                       </p>
                     </div>
-                    <div className="text-right text-[10.5px] tabular-nums text-slate-400">
+                    <div className="text-right text-[10px] tabular-nums text-slate-400">
                       <p>
                         Fee <span className="font-semibold text-white">{activeRail.estFee}</span>
                       </p>
@@ -345,54 +306,53 @@ export function CalculatorAndCashoutSection({
                     </div>
                   </div>
 
-                  <div className="mt-4 space-y-3">
+                  <div className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 sm:grid-cols-4">
                     {[
-                      ['Requested', 'From your available balance'],
-                      ['Payout queued', 'NOWPayments payout batch accepted'],
+                      ['Requested', 'From balance'],
+                      ['Queued', 'Batch accepted'],
                       ['Broadcast', `Sent on ${activeRail.network}`],
-                      ['Confirmed', 'Wallet balance updated on-chain'],
-                    ].map(([title, detail], index) => (
-                      <div key={title} className="flex gap-3">
-                        <div className="flex flex-col items-center">
-                          <span className="mt-0.5 grid h-5 w-5 place-items-center rounded-full border border-emerald-500/40 bg-emerald-500/15 text-emerald-300">
-                            <Check className="h-3 w-3" />
-                          </span>
-                          {index < 3 && <span className="mt-1 h-5 w-px bg-white/10" />}
-                        </div>
+                      ['Confirmed', 'Wallet updated'],
+                    ].map(([title, detail]) => (
+                      <div key={title} className="flex gap-2">
+                        <span className="mt-0.5 grid h-4 w-4 shrink-0 place-items-center rounded-full border border-emerald-500/40 bg-emerald-500/15 text-emerald-300">
+                          <Check className="h-2.5 w-2.5" />
+                        </span>
                         <div className="min-w-0">
-                          <p className="text-[13px] font-medium text-white">{title}</p>
-                          <p className="text-[11px] text-slate-500">{detail}</p>
+                          <p className="truncate text-[11px] font-semibold text-white">{title}</p>
+                          <p className="truncate text-[9.5px] text-slate-500">{detail}</p>
                         </div>
                       </div>
                     ))}
                   </div>
 
-                  <div className="mt-4 flex items-center gap-2 rounded-xl border border-white/[0.06] bg-[#0B0E14]/70 px-3 py-2.5">
-                    <Fingerprint className="h-4 w-4 shrink-0 text-emerald-300/80" />
-                    <code className="min-w-0 flex-1 truncate font-mono text-[11px] text-slate-400">
+                  <div className="mt-3 flex items-center gap-2 rounded-lg border border-white/[0.06] bg-white/[0.02] px-2.5 py-2">
+                    <Fingerprint className="h-3.5 w-3.5 shrink-0 text-emerald-300/80" />
+                    <code className="min-w-0 flex-1 truncate font-mono text-[10px] text-slate-400">
                       {txHash.slice(0, 8)}…{txHash.slice(-4)}
                     </code>
                     <button
                       type="button"
                       onClick={() => void copyHash()}
-                      className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-white/10 bg-white/[0.04] px-2 py-1 text-[10px] font-medium text-slate-300 transition hover:border-white/20 hover:text-white"
+                      className="inline-flex min-h-[32px] shrink-0 items-center gap-1 rounded-md border border-white/10 bg-white/[0.04] px-2 text-[10px] font-medium text-slate-300 transition hover:border-white/20 hover:text-white"
                       aria-label="Copy preview transaction hash"
                     >
                       {copied ? <Check className="h-3 w-3 text-emerald-300" /> : <Copy className="h-3 w-3" />}
                       {copied ? 'Copied' : 'Copy'}
                     </button>
-                    <span className="shrink-0 text-[10px] font-medium text-slate-500">{activeRail.explorerHost}</span>
+                    <span className="hidden shrink-0 text-[9.5px] font-medium text-slate-500 sm:inline">
+                      {activeRail.explorerHost}
+                    </span>
                   </div>
-                  <p className="mt-2 text-[10px] leading-relaxed text-slate-600">
-                    Interactive preview with illustrative values. Real withdrawals show the confirmed{activeRail ? ` ${activeRail.network}` : ''}{' '}
-                    transaction hash and a public receipt link.
+                  <p className="mt-1.5 text-[9.5px] leading-relaxed text-slate-600">
+                    Interactive preview with illustrative values. Real withdrawals show the confirmed{' '}
+                    {activeRail.network} transaction hash and a public receipt link.
                   </p>
                 </div>
               )}
             </div>
           </div>
         </div>
-      </section>
-    </>
+      </div>
+    </section>
   );
 }

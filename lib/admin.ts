@@ -136,7 +136,7 @@ export type AdminSummary = {
   deviceBans: AdminDeviceBan[];
   audit: AdminModAction[];
   signals: AdminSignal[];
-  /** Owner-only feed: empty for moderators. */
+  /** Trust & safety alert feed for staff accounts. */
   alerts: OwnerAlert[];
   alertCount: { unread: number; total: number };
   maintenance: {
@@ -163,7 +163,7 @@ export async function getAdminSummary(
 ): Promise<AdminSummary> {
   const term = search.trim();
   const pattern = `%${term.replace(/[%_]/g, '')}%`;
-  const showAlerts = viewerRole === 'owner';
+  const showAlerts = viewerRole === 'owner' || viewerRole === 'admin' || viewerRole === 'mod';
   await ensureSecuritySchema().catch(() => undefined);
 
   const [statsRow, userRows, reportRows, banRows, deviceBanRows, auditRows, signalRows] = await Promise.all([
@@ -220,8 +220,7 @@ export async function getAdminSummary(
              from device_profiles where account_id = a.id
             order by last_seen_at desc limit 1
          ) d on true
-        where a.role <> 'owner'
-          and ($1 = ''
+        where ($1 = ''
             or a.email ilike $2 or a.username ilike $2 or a.id::text = $1
             or exists (select 1 from sessions s where s.account_id = a.id and s.ip = $1)
             or exists (select 1 from device_profiles dp where dp.account_id = a.id and dp.ip = $1)
@@ -483,7 +482,7 @@ export type AdminActionInput =
   | { action: 'revoke_sessions'; accountId: string }
   | { action: 'credit'; accountId: string; amountCents: number; reason: string }
   | { action: 'warn'; accountId: string; reason: string }
-  | { action: 'set_role'; accountId: string; role: 'user' | 'mod' }
+  | { action: 'set_role'; accountId: string; role: 'user' | 'mod' | 'admin' | 'owner' }
   | { action: 'ban_ip'; ip: string; reason?: string; hours?: number }
   | { action: 'unban_ip'; ip: string }
   | { action: 'dismiss_report'; ip: string; reason?: string }
@@ -503,11 +502,89 @@ function untilSuffix(until: Date | null): string {
   return ` until ${until.toISOString().slice(0, 16).replace('T', ' ')} UTC`;
 }
 
-/** Owner accounts are immutable from the moderation console. */
-function assertOwnerProtected(_admin: Account, target: { role: string }) {
-  if (target.role === 'owner') {
-    throw new HttpError(403, 'Owner accounts are protected from moderation actions.', 'owner_protected');
+export type AssignableRole = 'user' | 'mod' | 'admin' | 'owner';
+
+/** Balance adjustments are owner/admin-only unless explicitly enabled for mods in config. */
+export function canAdjustBalancesFor(role: string | null | undefined): boolean {
+  if (role === 'owner' || role === 'admin') return true;
+  if (role === 'mod') return process.env.MOD_BALANCE_ADJUSTMENTS === 'true' || process.env.MOD_BALANCE_ADJUSTMENTS === '1';
+  return false;
+}
+
+export function roleDisplayLabel(role: string | null | undefined): string {
+  switch ((role ?? 'user').toLowerCase()) {
+    case 'owner':
+      return 'Owner';
+    case 'admin':
+      return 'Admin';
+    case 'mod':
+      return 'Mod';
+    default:
+      return 'User';
   }
+}
+
+function actorBadge(role: string): string {
+  return role === 'owner' ? '👑' : '🛡️';
+}
+
+/**
+ * Role hierarchy:
+ * - owner: any target (other owners included), all role changes.
+ * - admin: users and mods only; can assign user/mod.
+ * - mod: regular users only; cannot change roles or balances.
+ */
+function assertTargetAccess(
+  admin: Account,
+  target: { id: string; role: string },
+  options: { roleChange?: boolean; assignRole?: string; balance?: boolean } = {},
+) {
+  const actor = admin.role;
+  const targetRole = target.role;
+  const elevatedTarget = targetRole === 'admin' || targetRole === 'owner';
+
+  if (options.roleChange) {
+    if (actor !== 'owner' && actor !== 'admin') {
+      throw new HttpError(403, 'Only owners and admins can change roles.', 'forbidden');
+    }
+    if (actor === 'admin') {
+      if (targetRole !== 'user' && targetRole !== 'mod') {
+        throw new HttpError(403, 'Only an owner can change admin or owner roles.', 'owner_required');
+      }
+      if (options.assignRole && options.assignRole !== 'user' && options.assignRole !== 'mod') {
+        throw new HttpError(403, 'Only an owner can assign admin or owner roles.', 'owner_required');
+      }
+    }
+    return;
+  }
+
+  if (options.balance) {
+    if (!canAdjustBalancesFor(actor)) {
+      throw new HttpError(403, 'Only owners and admins can adjust balances.', 'forbidden');
+    }
+    if (actor === 'mod' && targetRole !== 'user') {
+      throw new HttpError(403, 'Moderators can only adjust regular user accounts.', 'forbidden');
+    }
+    if (actor === 'admin' && elevatedTarget) {
+      throw new HttpError(403, 'Only an owner can adjust admin or owner balances.', 'owner_required');
+    }
+    return;
+  }
+
+  if (actor === 'owner') return;
+  if (actor === 'admin') {
+    if (elevatedTarget) {
+      throw new HttpError(403, 'Only an owner can modify admin or owner accounts.', 'owner_required');
+    }
+    return;
+  }
+  if (actor === 'mod') {
+    if (targetRole !== 'user') {
+      throw new HttpError(403, 'Moderators can only act on regular user accounts.', 'forbidden');
+    }
+    return;
+  }
+  throw new HttpError(403, 'You do not have permission to perform this action.', 'forbidden');
 }
 
 async function requireTargetAccount(accountId: string) {
@@ -546,7 +623,7 @@ async function writeModAction(input: {
  */
 async function publishStaffRefresh(action: string, targetId: string | null) {
   const staff = await query<{ id: string }>(
-    `select id from accounts where role in ('owner', 'mod')`,
+    `select id from accounts where role in ('owner', 'admin', 'mod')`,
   ).catch(() => []);
   await Promise.allSettled(
     staff.map((row) => publish(row.id, 'admin_users_changed', { action, targetId })),
@@ -560,7 +637,7 @@ export async function runAdminAction(admin: Account, input: AdminActionInput) {
     case 'unban':
     case 'unfreeze': {
       const target = await requireTargetAccount(input.accountId);
-      assertOwnerProtected(admin, target);
+      assertTargetAccess(admin, target);
       if (target.id === admin.id) {
         throw new HttpError(400, 'You cannot change your own account status.', 'self_action');
       }
@@ -669,7 +746,10 @@ export async function runAdminAction(admin: Account, input: AdminActionInput) {
         throw new HttpError(403, 'Only an owner can reset two-factor authentication.', 'forbidden');
       }
       const target = await requireTargetAccount(input.accountId);
-      assertOwnerProtected(admin, target);
+      assertTargetAccess(admin, target);
+      if (target.id === admin.id) {
+        throw new HttpError(400, 'You cannot reset your own two-factor authentication.', 'self_action');
+      }
       await ensureSecuritySchema();
       await query(
         `update accounts
@@ -695,7 +775,7 @@ export async function runAdminAction(admin: Account, input: AdminActionInput) {
 
     case 'revoke_sessions': {
       const target = await requireTargetAccount(input.accountId);
-      assertOwnerProtected(admin, target);
+      assertTargetAccess(admin, target);
       const removed = await deleteSessions(target.id);
       if (removed.deleted > 0) {
         await publish(target.id, 'sessions_revoked', { deleted: removed.deleted, by: 'admin' });
@@ -711,7 +791,7 @@ export async function runAdminAction(admin: Account, input: AdminActionInput) {
 
     case 'credit': {
       const target = await requireTargetAccount(input.accountId);
-      assertOwnerProtected(admin, target);
+      assertTargetAccess(admin, target, { balance: true });
       const amount = Math.trunc(input.amountCents);
       if (!Number.isFinite(amount) || amount === 0) {
         throw new HttpError(400, 'Enter a non-zero amount.', 'bad_amount');
@@ -761,7 +841,7 @@ export async function runAdminAction(admin: Account, input: AdminActionInput) {
 
     case 'warn': {
       const target = await requireTargetAccount(input.accountId);
-      assertOwnerProtected(admin, target);
+      assertTargetAccess(admin, target);
       if (target.id === admin.id) {
         throw new HttpError(400, 'You cannot warn your own account.', 'self_action');
       }
@@ -787,32 +867,56 @@ export async function runAdminAction(admin: Account, input: AdminActionInput) {
     }
 
     case 'set_role': {
-      if (admin.role !== 'owner') {
-        throw new HttpError(403, 'Only an owner can change roles.', 'forbidden');
-      }
       const target = await requireTargetAccount(input.accountId);
-      if (target.role === 'owner') {
-        throw new HttpError(403, 'Owner roles cannot be changed from the console.', 'owner_protected');
+      if (admin.role !== 'owner' && admin.role !== 'admin') {
+        throw new HttpError(403, 'Only owners and admins can change roles.', 'forbidden');
       }
       if (target.id === admin.id) {
         throw new HttpError(400, 'You cannot change your own role.', 'self_action');
+      }
+      assertTargetAccess(admin, target, { roleChange: true, assignRole: input.role });
+      if (input.role === target.role) {
+        return { ok: true, role: input.role, unchanged: true };
+      }
+      if (target.role === 'owner' && input.role !== 'owner') {
+        const owners = await one<{ count: number }>(`select count(*)::int as count from accounts where role = 'owner'`);
+        if (Number(owners?.count ?? 0) <= 1) {
+          throw new HttpError(400, 'At least one owner account is required.', 'last_owner');
+        }
       }
       await query(`update accounts set role = $2, updated_at = now() where id = $1`, [target.id, input.role]);
       // Publish before the notification write so an open moderator tab is
       // kicked even if notification delivery has a transient failure.
       await publish(target.id, 'account_role', { role: input.role });
       await publishStaffRefresh('set_role', target.id);
+      const nextIsStaff = input.role === 'mod' || input.role === 'admin' || input.role === 'owner';
       await notify({
         accountId: target.id,
         type: 'system',
         title: 'Account permissions updated',
-        body: `Your account role is now ${input.role}. ${input.role === 'mod' ? 'You can open the moderation console.' : 'Moderator tools are no longer available.'}`,
-        url: input.role === 'mod' ? '/dashboard/admin' : '/dashboard',
+        body: `Your account role is now ${roleDisplayLabel(input.role)}. ${nextIsStaff ? 'You can open the staff console.' : 'Staff tools are no longer available.'}`,
+        url: nextIsStaff ? '/dashboard/admin' : '/dashboard',
         priority: 'high',
         toastKey: `account-role:${input.role}`,
         bypassPrefs: true,
       });
-      await writeModAction({ admin, targetId: target.id, action: 'set_role', meta: { role: input.role } });
+      const fromLabel = roleDisplayLabel(target.role);
+      const toLabel = roleDisplayLabel(input.role);
+      const changeSummary = `Role changed: ${fromLabel} → ${toLabel} by ${actorBadge(admin.role)} ${admin.username}`;
+      await writeModAction({
+        admin,
+        targetId: target.id,
+        action: 'set_role',
+        reason: changeSummary,
+        meta: {
+          fromRole: target.role,
+          toRole: input.role,
+          role: input.role,
+          actor: admin.username,
+          actorRole: admin.role,
+          summary: changeSummary,
+        },
+      });
       return { ok: true, role: input.role };
     }
 
@@ -1073,6 +1177,16 @@ export type AdminSearchResults = {
   }>;
 };
 
+export type AdminUserHistoryEntry = {
+  id: number;
+  action: string;
+  reason: string | null;
+  createdAt: string;
+  admin: string | null;
+  adminRole: string | null;
+  meta: Record<string, unknown>;
+};
+
 export type AdminUserDetail = {
   user: AdminUser & {
     totalCashedOutCents: number;
@@ -1099,4 +1213,5 @@ export type AdminUserDetail = {
     completedAt: string | null;
   }>;
   knownIps: Array<{ ip: string; accounts: number; banned: boolean; lastSeen: string }>;
+  modHistory: AdminUserHistoryEntry[];
 };

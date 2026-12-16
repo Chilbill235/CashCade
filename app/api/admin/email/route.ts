@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { handler, ok, readJson, assertSameOrigin, HttpError } from '@/lib/api';
-import { requireOwner } from '@/lib/auth';
+import { requireOwnerOrAdmin } from '@/lib/auth';
 import { query } from '@/lib/db';
 import { ensurePrefsSchema } from '@/lib/notify';
 import { emailConfigStatus, promoEmailHtml, promoEmailSubject, sendEmail } from '@/lib/email';
@@ -29,7 +29,7 @@ export const dynamic = 'force-dynamic';
 
 export async function GET() {
   return handler(async () => {
-    await requireOwner();
+    await requireOwnerOrAdmin();
     await ensurePrefsSchema();
     const [counts, users] = await Promise.all([
     query<{
@@ -122,7 +122,7 @@ const schema = z.object({
 export async function POST(req: Request) {
   return handler(async () => {
     assertSameOrigin(req);
-    const owner = await requireOwner();
+    const owner = await requireOwnerOrAdmin();
     await rateLimit(`admin-email:${owner.id}`, 12, 600);
     const status = emailConfigStatus();
     if (!status.configured) {

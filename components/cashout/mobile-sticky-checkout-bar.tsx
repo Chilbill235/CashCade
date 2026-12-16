@@ -71,7 +71,7 @@ export function MobileStickyCheckoutBar({
             style={currency ? { background: `${currency.brand}1f` } : undefined}
           >
             {currency ? (
-              <CryptoIcon src={currency.iconPath} alt="" size={22} />
+              <CryptoIcon src={currency.iconPath} ticker={currency.ticker} network={currency.network} alt="" size={22} />
             ) : (
               <Wallet className="h-4 w-4 text-slate-500" />
             )}

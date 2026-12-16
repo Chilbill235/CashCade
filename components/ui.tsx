@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { Check, Copy } from '@/components/icons';
+import { DomainIllustration, type DomainIllustrationKind } from '@/components/brand/DomainIllustrations';
 import { statusMeta } from '@/lib/currencies';
 
 export function Card({
@@ -233,11 +234,13 @@ export function SectionTitle({
 
 export function Empty({
   icon,
+  illustration,
   title,
   body,
   action,
 }: {
   icon?: React.ReactNode;
+  illustration?: DomainIllustrationKind;
   title: string;
   body?: string;
   action?: React.ReactNode;
@@ -248,11 +251,16 @@ export function Empty({
         aria-hidden="true"
         className="pointer-events-none absolute left-1/2 top-0 h-28 w-28 -translate-x-1/2 -translate-y-1/2 rounded-full bg-mint-400/[0.08] blur-2xl"
       />
-      {icon && (
+      {illustration ? (
+        <DomainIllustration
+          kind={illustration}
+          className="relative mb-3 h-16 w-16 drop-shadow-[0_12px_26px_rgba(0,0,0,0.5)]"
+        />
+      ) : icon ? (
         <div className="icon-tile relative mb-3 grid h-12 w-12 place-items-center rounded-2xl border border-white/[0.1] bg-gradient-to-br from-white/[0.1] to-white/[0.02] text-slate-300 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.1)]">
           <span className="relative z-10">{icon}</span>
         </div>
-      )}
+      ) : null}
       <p className="relative text-sm font-semibold text-white">{title}</p>
       {body && <p className="relative mt-1.5 max-w-sm text-xs leading-relaxed text-slate-500">{body}</p>}
       {action && <div className="relative mt-4 w-full [&>*]:w-full sm:w-auto sm:[&>*]:w-auto">{action}</div>}

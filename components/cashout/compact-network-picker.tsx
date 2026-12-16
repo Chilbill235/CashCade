@@ -85,7 +85,7 @@ export function CompactNetworkPicker({
                 className="grid h-8 w-8 shrink-0 place-items-center rounded-full"
                 style={{ background: `${item.brand}1f` }}
               >
-                <CryptoIcon src={item.iconPath} alt={`${item.name} logo`} size={22} />
+                <CryptoIcon src={item.iconPath} ticker={item.ticker} network={item.network} alt={`${item.name} logo`} size={22} />
               </span>
               <span className="min-w-0 flex-1">
                 <span className="flex items-center gap-1 text-[13px] font-semibold text-white">
@@ -171,7 +171,7 @@ export function CompactNetworkPicker({
                       className="grid h-8 w-8 shrink-0 place-items-center rounded-full"
                       style={{ background: `${item.brand}1f` }}
                     >
-                      <CryptoIcon src={item.iconPath} alt={`${item.name} logo`} size={20} />
+                      <CryptoIcon src={item.iconPath} ticker={item.ticker} network={item.network} alt={`${item.name} logo`} size={20} />
                     </span>
                     <span className="min-w-0 flex-1">
                       <span className="flex items-center gap-1.5">

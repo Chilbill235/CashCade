@@ -785,12 +785,7 @@ export function UserSupportPortal({ bootstrap }: { bootstrap: SupportBootstrap }
                 ) : null}
 
                 {activeSummary && activeSummary.status !== 'closed' && (
-                  <div className="border-t border-white/[0.07] bg-[#0B0D13] px-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] pt-2.5 sm:px-4">
-                    {agentTyping.length > 0 && (
-                      <p className="mb-1.5 animate-pulse text-[10.5px] text-mint-300">
-                        {agentTyping[0].userName} is typing…
-                      </p>
-                    )}
+                  <div className="border-t border-white/[0.07] bg-[#0B0D13] px-3 pb-[calc(0.5rem+env(safe-area-inset-bottom))] pt-2.5 sm:px-4">
                     <div className="flex items-end gap-2 rounded-2xl border border-white/[0.09] bg-[#141821] p-1.5">
                       <textarea
                         value={composerText}

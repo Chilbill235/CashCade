@@ -35,16 +35,23 @@ const ALL_KEYS: AdminSection[] = [
 export function AdminConsole({
   initial,
   section,
-  canManageRoles,
+  role,
+  viewerId,
+  canAdjustBalances,
   canManageMaintenance = false,
 }: {
   initial: AdminSummary;
   section: AdminSection;
-  canManageRoles: boolean;
+  role: string;
+  viewerId?: string;
+  canAdjustBalances?: boolean;
   canManageMaintenance?: boolean;
 }) {
   const router = useRouter();
   const pathname = usePathname();
+  const canManageRoles = role === 'owner' || role === 'admin';
+  const isOwner = role === 'owner';
+  const canAdjust = canAdjustBalances ?? canManageRoles;
   const [data, setData] = useState<AdminSummary>(initial);
   const [activeSection, setActiveSection] = useState<AdminSection>(section);
   const [query, setQuery] = useState(initial.search);
@@ -61,8 +68,9 @@ export function AdminConsole({
 
   const queryRef = useRef(query);
   queryRef.current = query;
-  const allowedTabs = useMemo(() => tabsFor(canManageRoles ? 'owner' : 'mod', canManageMaintenance), [canManageRoles, canManageMaintenance]);
+  const allowedTabs = useMemo(() => tabsFor(role, canManageMaintenance), [role, canManageMaintenance]);
   const allowedKeys = useMemo(() => new Set(allowedTabs.map((tab) => tab.key)), [allowedTabs]);
+  const unlockedKeys = useMemo(() => new Set(allowedTabs.filter((tab) => !tab.locked).map((tab) => tab.key)), [allowedTabs]);
 
   // Keep the tab in sync when navigating between /dashboard/admin subroutes.
   useEffect(() => {
@@ -289,12 +297,12 @@ export function AdminConsole({
     selectSection('users');
   }
 
-  const hasAccessToCurrent = allowedKeys.has(activeSection);
+  const hasAccessToCurrent = unlockedKeys.has(activeSection);
 
   return (
     <div className="mx-auto w-full max-w-7xl space-y-3.5 overflow-x-hidden">
       <AdminHeaderBanner
-        canManageRoles={canManageRoles}
+        role={role}
         maintenanceEnabled={data.maintenance.enabled}
         maintenanceEndsAt={data.maintenance.endsAt}
         refreshing={refreshing}
@@ -353,19 +361,25 @@ export function AdminConsole({
         </div>
       )}
 
-      {canManageRoles && <PayoutAuthBanner />}
+      {isOwner && <PayoutAuthBanner />}
 
       {!hasAccessToCurrent ? (
         <div className="rounded-2xl border border-white/[0.07] bg-[#0E1117] p-8 text-center">
-          <Lock className="mx-auto h-5 w-5 text-slate-500" />
+          <span className="mx-auto grid h-10 w-10 place-items-center rounded-xl border border-white/[0.08] bg-white/[0.03] text-slate-400">
+            <Lock className="h-5 w-5" />
+          </span>
           <p className="mt-2 text-sm font-semibold text-white">This section is restricted</p>
-          <p className="mt-1 text-xs text-slate-500">Your role cannot open this tab.</p>
+          <p className="mt-1 text-xs text-slate-500">
+            {activeSection === 'emails' ? 'Promo emails are available to owners and admins only.' : 'Maintenance controls are available to owners, admins and senior moderators only.'}
+          </p>
+          <span className="pill mt-3 border-amber-500/30 bg-amber-500/10 text-amber-300">
+            <Lock className="h-3 w-3" /> Owner / Admin only
+          </span>
         </div>
       ) : activeSection === 'overview' ? (
         <AdminOverviewTab
           data={data}
           busy={busy}
-          canManageRoles={canManageRoles}
           onNavigate={selectSection}
           onOpenUser={setDrawerTarget}
           onMarkRead={markAlertsRead}
@@ -403,7 +417,7 @@ export function AdminConsole({
         <AdminIpBansTab
           data={data}
           busy={busy}
-          canManageRoles={canManageRoles}
+          canManageRoles={isOwner}
           initialIp={ipParam}
           focusForm={focusIpForm}
           onSearchUsersByIp={openUsersByIp}
@@ -417,7 +431,9 @@ export function AdminConsole({
 
       <UserInspectorDrawer
         target={drawerTarget}
-        canManageRoles={canManageRoles}
+        viewerRole={role}
+        viewerId={viewerId}
+        canAdjustBalances={canAdjust}
         onClose={() => setDrawerTarget(null)}
         runAction={runAction}
         refreshSummary={(silent) => loadSummary(silent ?? true)}

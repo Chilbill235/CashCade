@@ -62,6 +62,8 @@
     scroll-behavior: smooth;
     max-width: 100%;
     overflow-x: clip;
+    /* Reserve the scrollbar gutter so opening overlay drawers never shifts the sidebar. */
+    scrollbar-gutter: stable;
   }
 
   body {

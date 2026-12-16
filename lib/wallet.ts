@@ -190,9 +190,10 @@ export async function getWalletSnapshot(accountId: string): Promise<WalletSnapsh
   const available = OFFERS.filter((offer) => offer.repeatable || !completed.has(offer.slug)).length;
 
   const rule = computeCashoutRule(account);
-  // One tiny extra query, and only for owners, so the sidebar and header can
-  // show the owner-alert badge without loading the whole admin console.
-  const adminUnread = account.role === 'owner' ? (await getOwnerAlertCount().catch(() => ({ unread: 0 }))).unread : 0;
+  // One tiny extra query, and only for staff, so the sidebar and header can
+  // show the alert badge without loading the whole admin console.
+  const isStaff = account.role === 'owner' || account.role === 'admin' || account.role === 'mod';
+  const adminUnread = isStaff ? (await getOwnerAlertCount().catch(() => ({ unread: 0 }))).unread : 0;
   // Support-reply badge for the sidebar. The support tables are created lazily,
   // so a fresh database without them must never block the dashboard snapshot.
   const supportUnreadRow = await one<{ count: number }>(

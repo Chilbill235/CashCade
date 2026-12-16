@@ -36,7 +36,7 @@ export type Account = {
   status_until: string | null;
   /** False for Google-created accounts until they choose a password. */
   password_set: boolean;
-  role: 'user' | 'mod' | 'owner';
+  role: 'user' | 'mod' | 'admin' | 'owner';
   referral_code: string;
   referred_by: string | null;
   referral_rewarded: boolean;
@@ -735,13 +735,22 @@ export function assertNotFrozen(account: Account) {
 }
 
 export function canModerate(account: Pick<Account, 'role'> | null | undefined) {
-  return account?.role === 'owner' || account?.role === 'mod';
+  return account?.role === 'owner' || account?.role === 'admin' || account?.role === 'mod';
+}
+
+/** Owner and admin accounts can promote/demote users and mods and change site settings. */
+export function canAdminister(account: Pick<Account, 'role'> | null | undefined) {
+  return account?.role === 'owner' || account?.role === 'admin';
+}
+
+export function isAdminRole(role: string | null | undefined) {
+  return role === 'owner' || role === 'admin';
 }
 
 export async function requireModerator(): Promise<Account> {
   const account = await requireAccount();
   if (!canModerate(account)) {
-    throw new HttpError(403, 'You do not have access to the owner console.', 'forbidden');
+    throw new HttpError(403, 'You do not have access to the staff console.', 'forbidden');
   }
   return account;
 }
@@ -750,6 +759,14 @@ export async function requireOwner(): Promise<Account> {
   const account = await requireAccount();
   if (account.role !== 'owner') {
     throw new HttpError(403, 'Owner access required.', 'forbidden');
+  }
+  return account;
+}
+
+export async function requireOwnerOrAdmin(): Promise<Account> {
+  const account = await requireAccount();
+  if (!isAdminRole(account.role)) {
+    throw new HttpError(403, 'Owner or admin access required.', 'forbidden');
   }
   return account;
 }

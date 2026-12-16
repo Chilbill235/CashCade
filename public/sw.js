@@ -6,7 +6,7 @@
  * off in settings. Every notification this worker shows is now one of our own
  * pushes, and the app's rewarded break is in-app only.
  */
-const VERSION = 'cashcade-v17';
+const VERSION = 'cashcade-v18';
 const SHELL = ['/offline', '/icon.svg', '/manifest.webmanifest'];
 
 self.addEventListener('install', (event) => {

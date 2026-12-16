@@ -22,7 +22,7 @@ import {
   Wallet,
   Wrench,
 } from '@/components/icons';
-import { BrandMark } from '@/components/brand-mark';
+import { BrandLogo } from '@/components/brand/BrandLogo';
 import { BalanceAmount } from '@/components/balance-display';
 import { NotificationBell } from '@/components/dashboard/notification-bell';
 import { canAccessAdmin } from '@/components/dashboard/nav-items';
@@ -30,6 +30,7 @@ import { useLive } from '@/components/live-provider';
 import { formatCents } from '@/lib/format';
 
 type TopBarProps = {
+  siteName: string;
   account: { id: string; username: string; email: string; role: string };
   liveRole: string;
   maintenanceOn: boolean;
@@ -40,6 +41,7 @@ type TopBarProps = {
 };
 
 export function DashboardTopBar({
+  siteName,
   account,
   liveRole,
   maintenanceOn,
@@ -55,7 +57,21 @@ export function DashboardTopBar({
 
   const adminAccess = canAccessAdmin(liveRole);
   const isOwner = liveRole === 'owner';
-  const RoleIcon = isOwner ? Crown : ShieldHalf;
+  const isAdmin = liveRole === 'admin';
+  const isMod = liveRole === 'mod';
+  const RoleIcon = isOwner ? Crown : isMod ? ShieldCheck : ShieldHalf;
+  const RoleLabel = isOwner ? 'Owner' : isAdmin ? 'Admin' : 'Mod';
+  const ConsoleLabel = isMod ? 'Mod Console' : 'Owner Console';
+  const ConsoleIcon = isMod ? ShieldCheck : Crown;
+  const staffMenuItems = [
+    { href: '/dashboard/admin', label: ConsoleLabel, icon: ConsoleIcon, badge: 'alerts' as const },
+    { href: '/dashboard/admin/alerts', label: 'Alert triage', icon: Bell, badge: 'alerts' as const },
+    { href: '/dashboard/support', label: 'Live Support Desk', icon: LifeBuoy, badge: 'support' as const },
+    { href: '/dashboard/withdrawals', label: 'Payout Queue', icon: Wallet, badge: null },
+    ...(isOwner || isAdmin
+      ? [{ href: '/dashboard/admin/maintenance', label: maintenanceOn ? 'Maintenance · Active' : 'Maintenance Status', icon: Wrench, badge: null }]
+      : []),
+  ];
 
   useEffect(() => {
     setOpenMenu(null);
@@ -85,11 +101,18 @@ export function DashboardTopBar({
             <Menu className="h-5 w-5" />
           </button>
 
-          <Link href="/dashboard" className="hidden min-w-0 items-center gap-2.5 sm:flex lg:hidden">
-            <BrandMark className="h-8 w-8 shrink-0" />
-            <span className="min-w-0">
-              <span className="block text-[9px] font-semibold uppercase tracking-[0.16em] text-slate-600">Dashboard</span>
-              <span className="block truncate text-[13px] font-semibold leading-tight text-white">{currentLabel}</span>
+          <Link
+            href="/"
+            className="flex min-h-[44px] min-w-0 shrink-0 items-center gap-2"
+            aria-label={`${siteName} home`}
+          >
+            <BrandLogo
+              siteName={siteName}
+              markClassName="h-7 w-7 sm:h-8 sm:w-8"
+              nameClassName="hidden font-display text-[14px] font-semibold tracking-[-0.03em] text-white sm:inline"
+            />
+            <span className="hidden truncate text-[9px] font-semibold uppercase tracking-[0.12em] text-slate-600 xl:inline">
+              {currentLabel}
             </span>
           </Link>
 
@@ -159,11 +182,11 @@ export function DashboardTopBar({
           </div>
 
           {/* Right zone */}
-          <div className="ml-auto flex items-center gap-1.5 sm:gap-2">
+          <div className="ml-auto flex items-center gap-1 sm:gap-2">
             <button
               type="button"
               onClick={onOpenPalette}
-              className="grid h-11 w-11 shrink-0 place-items-center rounded-xl border border-white/[0.08] bg-white/[0.025] text-slate-300 transition hover:border-white/20 hover:text-white md:hidden"
+              className="hidden h-11 w-11 shrink-0 place-items-center rounded-xl border border-white/[0.08] bg-white/[0.025] text-slate-300 transition hover:border-white/20 hover:text-white sm:grid md:hidden"
               aria-label="Search"
             >
               <Search className="h-4 w-4" />
@@ -174,15 +197,32 @@ export function DashboardTopBar({
                 <button
                   type="button"
                   onClick={() => setOpenMenu((value) => (value === 'staff' ? null : 'staff'))}
-                  className="flex min-h-[44px] items-center gap-1.5 rounded-xl border border-amber-500/30 bg-amber-500/[0.12] px-2 text-[11px] font-semibold text-amber-300 transition hover:bg-amber-500/[0.18] sm:px-2.5"
+                  className={`flex min-h-[44px] items-center gap-1.5 rounded-xl border px-2 text-[11px] font-semibold transition sm:px-2.5 ${
+                    isMod
+                      ? 'border-emerald-500/30 bg-emerald-500/[0.12] text-emerald-300 hover:bg-emerald-500/[0.18]'
+                      : 'border-amber-500/30 bg-amber-500/[0.12] text-amber-300 hover:bg-amber-500/[0.18]'
+                  }`}
                   aria-label="Staff command menu"
                   aria-expanded={openMenu === 'staff'}
                 >
                   <RoleIcon className="h-3.5 w-3.5 shrink-0" />
-                  <span className="hidden sm:inline">{isOwner ? 'Owner' : 'Staff'}</span>
+                  <span className="hidden sm:inline">{isMod ? '🛡️ ' : ''}{RoleLabel}</span>
                   {snapshot.adminUnread > 0 && (
-                    <span className="grid h-4 min-w-4 place-items-center rounded-full bg-amber-400 px-1 text-[9px] font-bold tabular-nums text-black">
+                    <span
+                      className={`grid h-4 min-w-4 place-items-center rounded-full px-1 text-[9px] font-bold tabular-nums text-black ${
+                        isMod ? 'bg-emerald-400' : 'bg-amber-400'
+                      }`}
+                      title={`${snapshot.adminUnread} unread alert${snapshot.adminUnread === 1 ? '' : 's'}`}
+                    >
                       {snapshot.adminUnread > 99 ? '99+' : snapshot.adminUnread}
+                    </span>
+                  )}
+                  {snapshot.supportUnread > 0 && (
+                    <span
+                      className="grid h-4 min-w-4 place-items-center rounded-full bg-sky-400 px-1 text-[9px] font-bold tabular-nums text-black"
+                      title={`${snapshot.supportUnread} unread support ticket${snapshot.supportUnread === 1 ? '' : 's'}`}
+                    >
+                      {snapshot.supportUnread > 99 ? '99+' : snapshot.supportUnread}
                     </span>
                   )}
                 </button>
@@ -195,30 +235,36 @@ export function DashboardTopBar({
                       aria-hidden="true"
                     />
                     <div className="absolute right-0 top-[calc(100%+0.5rem)] z-50 w-64 animate-pop-in overflow-hidden rounded-2xl border border-white/10 bg-[#0B0E14] p-1.5 shadow-[0_28px_70px_-24px_rgba(0,0,0,0.95)]">
-                      <p className="px-3 pb-1 pt-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-amber-300/70">
-                        Staff commands
+                      <p className={`px-3 pb-1 pt-2 text-[10px] font-semibold uppercase tracking-[0.14em] ${isMod ? 'text-emerald-300/70' : 'text-amber-300/70'}`}>
+                        {isMod ? 'Mod commands' : 'Staff commands'}
                       </p>
-                      {[
-                        { href: '/dashboard/admin', label: 'Trust & Safety Console', icon: ShieldHalf },
-                        { href: '/dashboard/support', label: 'Live Support Desk', icon: LifeBuoy },
-                        { href: '/dashboard/withdrawals', label: 'Payout Queue', icon: Wallet },
-                        { href: '/dashboard/admin/maintenance', label: maintenanceOn ? 'Maintenance · Active' : 'Maintenance Status', icon: Wrench },
-                      ].map((item) => (
-                        <Link
-                          key={item.href}
-                          href={item.href}
-                          onClick={() => setOpenMenu(null)}
-                          className="flex min-h-[44px] items-center gap-2.5 rounded-xl px-3 text-xs font-medium text-slate-300 transition hover:bg-white/[0.05] hover:text-white"
-                        >
-                          <item.icon className="h-3.5 w-3.5 text-amber-300/80" />
-                          <span className="min-w-0 flex-1 truncate">{item.label}</span>
-                          {item.href === '/dashboard/admin' && snapshot.adminUnread > 0 && (
-                            <span className="rounded-full bg-amber-400/15 px-1.5 py-0.5 text-[9px] font-bold tabular-nums text-amber-300">
-                              {snapshot.adminUnread}
-                            </span>
-                          )}
-                        </Link>
-                      ))}
+                      {staffMenuItems.map((item) => {
+                        const count = item.badge === 'alerts' ? snapshot.adminUnread : item.badge === 'support' ? snapshot.supportUnread : 0;
+                        return (
+                          <Link
+                            key={item.href}
+                            href={item.href}
+                            onClick={() => setOpenMenu(null)}
+                            className="flex min-h-[44px] items-center gap-2.5 rounded-xl px-3 text-xs font-medium text-slate-300 transition hover:bg-white/[0.05] hover:text-white"
+                          >
+                            <item.icon className={`h-3.5 w-3.5 ${isMod ? 'text-emerald-300/80' : 'text-amber-300/80'}`} />
+                            <span className="min-w-0 flex-1 truncate">{item.label}</span>
+                            {count > 0 && (
+                              <span
+                                className={`rounded-full px-1.5 py-0.5 text-[9px] font-bold tabular-nums ${
+                                  item.badge === 'support'
+                                    ? 'bg-sky-400/15 text-sky-300'
+                                    : isMod
+                                      ? 'bg-emerald-400/15 text-emerald-300'
+                                      : 'bg-amber-400/15 text-amber-300'
+                                }`}
+                              >
+                                {count}
+                              </span>
+                            )}
+                          </Link>
+                        );
+                      })}
                     </div>
                   </>
                 )}
@@ -227,7 +273,7 @@ export function DashboardTopBar({
 
             <Link
               href="/dashboard/cashout"
-              className="flex min-h-[44px] items-center gap-1 rounded-xl border border-emerald-500/35 bg-emerald-500/[0.15] px-2 text-[11px] font-semibold text-emerald-300 transition hover:bg-emerald-500/[0.22] sm:gap-1.5 sm:px-3 sm:text-xs"
+              className="hidden min-h-[44px] items-center gap-1 rounded-xl border border-emerald-500/35 bg-emerald-500/[0.15] px-2 text-[11px] font-semibold text-emerald-300 transition hover:bg-emerald-500/[0.22] sm:flex sm:gap-1.5 sm:px-3 sm:text-xs"
             >
               <span className="truncate">Cash out</span>
               <ArrowUpRight className="hidden h-3.5 w-3.5 shrink-0 sm:block" />
@@ -240,7 +286,13 @@ export function DashboardTopBar({
                 type="button"
                 onClick={() => setOpenMenu((value) => (value === 'avatar' ? null : 'avatar'))}
                 className={`grid h-11 w-11 place-items-center rounded-xl font-display text-sm font-semibold ring-1 transition hover:ring-white/30 ${
-                  isOwner ? 'bg-amber-500/20 text-amber-300 ring-amber-500/25' : 'bg-emerald-500/15 text-emerald-300 ring-white/10'
+                  isOwner
+                    ? 'bg-amber-500/20 text-amber-300 ring-amber-500/25'
+                    : isAdmin
+                      ? 'bg-violet-500/20 text-violet-300 ring-violet-500/25'
+                      : isMod
+                        ? 'bg-emerald-500/20 text-emerald-300 ring-emerald-500/25'
+                        : 'bg-emerald-500/15 text-emerald-300 ring-white/10'
                 }`}
                 aria-label="Account menu"
                 aria-haspopup="true"
@@ -298,7 +350,7 @@ export function DashboardTopBar({
                         onClick={() => setOpenMenu(null)}
                         className="flex min-h-[44px] items-center gap-2.5 border-t border-white/[0.06] px-4 text-xs font-semibold text-amber-300 transition hover:bg-amber-500/10"
                       >
-                        <Crown className="h-3.5 w-3.5" /> Owner console
+                        <ConsoleIcon className="h-3.5 w-3.5" /> {ConsoleLabel}
                       </Link>
                     )}
                     <button
@@ -330,9 +382,23 @@ function RoleBadge({ role, compact }: { role: string; compact?: boolean }) {
       </span>
     );
   }
+  if (role === 'admin') {
+    return (
+      <span className={`pill border-violet-400/30 bg-violet-400/10 text-violet-300 ${compact ? '!px-1.5 !py-0.5 !text-[9px]' : ''}`}>
+        <ShieldHalf className="h-3 w-3" /> Admin
+      </span>
+    );
+  }
+  if (role === 'mod') {
+    return (
+      <span className={`pill border-emerald-400/30 bg-emerald-400/10 text-emerald-300 ${compact ? '!px-1.5 !py-0.5 !text-[9px]' : ''}`}>
+        <ShieldCheck className="h-3 w-3" /> Mod
+      </span>
+    );
+  }
   return (
-    <span className={`pill border-sky-400/30 bg-sky-400/10 text-sky-300 ${compact ? '!px-1.5 !py-0.5 !text-[9px]' : ''}`}>
-      <ShieldHalf className="h-3 w-3" /> Mod
+    <span className={`pill border-white/10 bg-white/[0.04] text-slate-400 ${compact ? '!px-1.5 !py-0.5 !text-[9px]' : ''}`}>
+      User
     </span>
   );
 }

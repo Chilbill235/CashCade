@@ -27,7 +27,7 @@ const schema = z.object({
   accountId: z.string().uuid().optional(),
   reason: z.string().trim().max(300).optional(),
   amountCents: z.number().int().min(-10_000_000).max(10_000_000).optional(),
-  role: z.enum(['user', 'mod']).optional(),
+  role: z.enum(['user', 'mod', 'admin', 'owner']).optional(),
   ip: z.string().trim().max(45).optional(),
   deviceId: z.string().trim().max(80).optional(),
   fingerprint: z.string().trim().regex(/^[a-f0-9]{64}$/).optional(),

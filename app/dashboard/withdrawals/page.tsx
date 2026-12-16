@@ -186,7 +186,7 @@ export default function WithdrawalsPage() {
         ) : withdrawals.length === 0 ? (
           <div className="p-5">
             <Empty
-              icon={<Banknote className="h-5 w-5" />}
+              illustration="vault"
               title="No withdrawals yet"
               body="Once you hit the minimum you can request a crypto payout. It will show up here with live status."
               action={
@@ -218,8 +218,10 @@ export default function WithdrawalsPage() {
                     {currencyIconPath(withdrawal.currency) ? (
                       <CryptoIcon
                         src={currencyIconPath(withdrawal.currency)!}
+                        ticker={withdrawal.ticker}
+                        network={withdrawal.network}
                         alt={`${withdrawal.ticker} logo`}
-                        size={24}
+                        size={26}
                       />
                     ) : (
                       withdrawal.ticker.slice(0, 1)

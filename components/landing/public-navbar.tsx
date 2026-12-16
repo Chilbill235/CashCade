@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { ArrowRight, Menu, Wallet, X } from '@/components/icons';
-import { BrandMark } from '@/components/brand-mark';
+import { BrandLogo } from '@/components/brand/BrandLogo';
 import { formatCents } from '@/lib/format';
 
 const LINKS = [
@@ -60,7 +60,7 @@ export function PublicNavbar({
   }
 
   return (
-    <header className="sticky top-0 z-50 h-16 w-full border-b border-white/[0.07] bg-[#07080C]/80 backdrop-blur-xl">
+    <header className="sticky top-0 z-50 h-14 w-full border-b border-white/[0.07] bg-[#07080C]/80 backdrop-blur-xl sm:h-16">
       <div className="relative mx-auto flex h-full max-w-7xl items-center justify-between gap-2 px-4 sm:px-6">
         <Link
           href="/"
@@ -69,11 +69,10 @@ export function PublicNavbar({
             event.preventDefault();
             window.scrollTo({ top: 0, behavior: 'smooth' });
           }}
-          className="flex shrink-0 items-center gap-2"
+          className="flex min-h-[44px] shrink-0 items-center"
           aria-label={`${siteName} home`}
         >
-          <BrandMark className="h-8 w-8" />
-          <span className="h-display text-[15px] font-semibold tracking-tight text-white sm:text-base">{siteName}</span>
+          <BrandLogo siteName={siteName} markClassName="h-8 w-8" />
         </Link>
 
         <nav className="absolute left-1/2 hidden -translate-x-1/2 items-center gap-1 md:flex" aria-label="Page sections">
@@ -103,7 +102,7 @@ export function PublicNavbar({
               </span>
               <Link
                 href="/dashboard"
-                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-gradient-to-r from-emerald-400 to-teal-400 px-3.5 text-[13px] font-semibold text-[#04130D] shadow-[0_0_24px_rgba(16,185,129,0.28)] transition-all hover:brightness-110 active:scale-[0.98]"
+                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-gradient-to-r from-emerald-400 to-teal-400 px-3.5 text-[13px] font-semibold text-[#04130D] shadow-[0_0_24px_rgba(16,185,129,0.28)] transition-all hover:brightness-110 active:scale-[0.98]"
               >
                 <span className="hidden sm:inline">Open Dashboard</span>
                 <span className="sm:hidden">Dashboard</span>
@@ -114,13 +113,13 @@ export function PublicNavbar({
             <>
               <Link
                 href="/login"
-                className="hidden min-h-[40px] items-center px-3.5 text-[13px] font-medium text-slate-300 transition hover:text-white sm:inline-flex"
+                className="hidden min-h-[44px] items-center px-3.5 text-[13px] font-medium text-slate-300 transition hover:text-white sm:inline-flex"
               >
                 Sign in
               </Link>
               <Link
                 href="/signup"
-                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-gradient-to-r from-emerald-400 to-teal-400 px-3.5 text-[13px] font-semibold text-[#04130D] shadow-[0_0_24px_rgba(16,185,129,0.28)] transition-all hover:brightness-110 active:scale-[0.98]"
+                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-gradient-to-r from-emerald-400 to-teal-400 px-3.5 text-[13px] font-semibold text-[#04130D] shadow-[0_0_24px_rgba(16,185,129,0.28)] transition-all hover:brightness-110 active:scale-[0.98]"
               >
                 Start earning
                 <ArrowRight className="hidden h-3.5 w-3.5 sm:block" />

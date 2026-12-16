@@ -70,22 +70,13 @@ function originOf(url: string): string {
 
 /**
  * Email clients load images from a public URL, not from the Next.js bundle.
- * These hosted copies keep every template working before the site is deployed.
- * Set EMAIL_ASSET_BASE_URL to serve the same files from your own domain.
+ * Assets live under /public/email on the app's own origin; EMAIL_ASSET_BASE_URL
+ * can point them at a dedicated CDN when one is configured.
  */
-const HOSTED_EMAIL_ASSETS: Record<string, string> = {
-  'logo.gif': 'https://files.catbox.moe/0t30n4.gif',
-  'logo.png': 'https://files.catbox.moe/6d2itd.png',
-  'promo-hero.jpg': 'https://files.catbox.moe/8uksbt.jpg',
-  'security-hero.jpg': 'https://files.catbox.moe/sxfd4g.jpg',
-  'reset-hero.jpg': 'https://files.catbox.moe/2h7bvy.jpg',
-  'payout-hero.jpg': 'https://files.catbox.moe/qsn1f9.jpg',
-};
-
 function emailAssetUrl(base: string, file: string): string {
   const override = (process.env.EMAIL_ASSET_BASE_URL || '').trim();
   if (override) return `${safeBaseUrl(override)}/email/${file}`;
-  return HOSTED_EMAIL_ASSETS[file] ?? `${base}/email/${file}`;
+  return `${base}/email/${file}`;
 }
 
 export type EmailPriority = 'high' | 'normal' | 'low';
@@ -286,7 +277,7 @@ function detailRows(details: EmailDetail[]): string {
 function emailShell(input: EmailShellInput): string {
   const accent = input.accent ?? '#4ef2c0';
   const base = safeBaseUrl(input.baseUrl);
-  const logo = emailAssetUrl(base, 'logo.gif');
+  const logo = emailAssetUrl(base, 'logo.png');
   const hero = input.hero ? emailAssetUrl(base, input.hero.file) : null;
   const paragraphs = input.paragraphs
     .filter(Boolean)

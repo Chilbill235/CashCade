@@ -156,7 +156,7 @@ export default function RewardsPage() {
           ) : ledger.length === 0 ? (
             <div className="p-5">
               <Empty
-                icon={<Sparkles className="h-5 w-5" />}
+                illustration="rewards"
                 title="Your ledger is empty"
                 body="Complete your first offer to create the first credit."
                 action={

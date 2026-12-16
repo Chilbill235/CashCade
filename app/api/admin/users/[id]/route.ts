@@ -48,7 +48,7 @@ export async function GET(_req: Request, context: { params: Promise<{ id: string
     );
     if (!row) throw new HttpError(404, 'Account not found.', 'not_found');
 
-    const [withdrawals, offers, ipRows] = await Promise.all([
+    const [withdrawals, offers, ipRows, historyRows] = await Promise.all([
       query<any>(
         `select id, amount_cents::float8 as amount_cents, currency, network, status, tx_hash, created_at, completed_at
            from withdrawals where account_id = $1 order by created_at desc limit 12`,
@@ -72,6 +72,16 @@ export async function GET(_req: Request, context: { params: Promise<{ id: string
           group by ip
           order by last_seen desc
           limit 12`,
+        [id],
+      ).catch(() => []),
+      query<any>(
+        `select m.id, m.action, m.reason, m.created_at, m.meta,
+                admin.username as admin, admin.role as admin_role
+           from mod_actions m
+           left join accounts admin on admin.id = m.admin_id
+          where m.target_account_id = $1
+          order by m.created_at desc
+          limit 5`,
         [id],
       ).catch(() => []),
     ]);
@@ -130,6 +140,15 @@ export async function GET(_req: Request, context: { params: Promise<{ id: string
         accounts: Number(ip.accounts ?? 0),
         banned: Boolean(ip.banned),
         lastSeen: iso(ip.last_seen) ?? new Date().toISOString(),
+      })),
+      modHistory: historyRows.map((entry) => ({
+        id: Number(entry.id),
+        action: String(entry.action ?? ''),
+        reason: entry.reason ?? null,
+        createdAt: iso(entry.created_at) ?? new Date().toISOString(),
+        admin: entry.admin ?? null,
+        adminRole: entry.admin_role ?? null,
+        meta: (entry.meta ?? {}) as Record<string, unknown>,
       })),
     };
 

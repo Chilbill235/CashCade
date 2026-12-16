@@ -42,6 +42,7 @@ export function getLandingData(siteName: string) {
     return score(b) - score(a) || b.payoutCents - a.payoutCents;
   });
   const heroOffers = ranked.slice(0, 3).map(toLandingOffer);
+  const wallOffers = ranked.slice(0, 9).map(toLandingOffer);
 
   const minCashoutCents = FIRST_CASHOUT_MIN_CENTS;
   const minCashoutLabel = formatCents(minCashoutCents);
@@ -88,6 +89,7 @@ export function getLandingData(siteName: string) {
     offerCount,
     averagePayoutCents,
     heroOffers,
+    wallOffers,
     minCashoutCents,
     minCashoutLabel,
     laterPercent,

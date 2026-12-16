@@ -48,7 +48,7 @@ export function StickyPayoutSummary({
               {formatCents(receiveCents)}
             </p>
             <span className="mt-2 inline-flex items-center gap-1.5 rounded-lg border border-white/[0.07] bg-white/[0.03] px-2 py-1 text-[10.5px] font-medium text-slate-300">
-              {currency && <CryptoIcon src={currency.iconPath} alt="" size={14} />}
+              {currency && <CryptoIcon src={currency.iconPath} ticker={currency.ticker} network={currency.network} alt="" size={14} />}
               <span className="num">
                 {currency ? `${currency.ticker} · ${currency.network}` : 'Choose a network'}
               </span>

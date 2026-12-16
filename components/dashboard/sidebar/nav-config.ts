@@ -11,6 +11,7 @@ import {
   KeyRound,
   ReceiptText,
   Settings,
+  ShieldCheck,
   Smartphone,
   Trophy,
   UsersRound,
@@ -272,13 +273,36 @@ export const SIDEBAR_GROUPS: SidebarGroup[] = [
 export const OWNER_GROUP: SidebarGroup = SIDEBAR_GROUPS[0];
 
 export function canAccessAdmin(role?: string | null) {
-  return role === 'owner' || role === 'mod';
+  return role === 'owner' || role === 'admin' || role === 'mod';
 }
 
-/** Owner/staff tools first, then the regular earn, wallet, grow and account groups. */
+/** Staff console entry is role-specific: Mod Console for mods, Owner Console for owners/admins. */
+function staffGroupFor(role?: string | null): SidebarGroup | null {
+  if (!canAccessAdmin(role)) return null;
+  const isMod = role === 'mod';
+  return {
+    ...OWNER_GROUP,
+    label: isMod ? 'Mod' : 'Owner',
+    tone: isMod ? 'emerald' : 'amber',
+    items: [
+      {
+        ...OWNER_GROUP.items[0],
+        label: isMod ? 'Mod Console' : 'Owner Console',
+        shortLabel: isMod ? 'Mod' : 'Owner',
+        description: isMod
+          ? 'Alerts, users, fraud reports, IP bans and mod log'
+          : 'Moderation, payouts and site controls',
+        icon: isMod ? ShieldCheck : Crown,
+        tone: isMod ? 'emerald' : 'amber',
+      },
+    ],
+  };
+}
+
+/** Staff tools first, then the regular earn, wallet, grow and account groups. */
 export function sidebarGroupsFor(role?: string | null): SidebarGroup[] {
-  const staff = canAccessAdmin(role);
-  return SIDEBAR_GROUPS.filter((group) => group.id !== 'owner' || staff);
+  const staff = staffGroupFor(role);
+  return [...(staff ? [staff] : []), ...SIDEBAR_GROUPS.filter((group) => group.id !== 'owner')];
 }
 
 export function isNavActive(pathname: string, href: string, exact?: boolean) {

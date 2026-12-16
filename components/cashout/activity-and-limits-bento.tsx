@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { ArrowRight, Coins, ExternalLink, ShieldCheck, Sparkles, Wallet } from '@/components/icons';
 import { CryptoIcon } from '@/components/crypto-icon';
+import { DomainIllustration } from '@/components/brand/DomainIllustrations';
 import { Badge, Progress, StatusPill } from '@/components/ui';
 import { currencyIconPath } from '@/lib/currencies';
 import { formatCents } from '@/lib/format';
@@ -23,16 +24,19 @@ function RecentActivity({ recent }: { recent: WithdrawalView[] }) {
       </div>
 
       {recent.length === 0 ? (
-        <p className="px-4 py-4 text-[11px] leading-relaxed text-slate-500">
-          No payouts yet. Your first withdrawal appears here with its status, tx hash and explorer link.
-        </p>
+        <div className="flex items-center gap-3 px-4 py-4">
+          <DomainIllustration kind="payout" className="h-12 w-12 shrink-0 drop-shadow-[0_8px_18px_rgba(0,0,0,0.45)]" />
+          <p className="text-[11px] leading-relaxed text-slate-500">
+            No payouts yet. Your first withdrawal appears here with its status, tx hash and explorer link.
+          </p>
+        </div>
       ) : (
         <div className="divide-y divide-white/[0.05]">
           {recent.map((item) => (
             <div key={item.id} className="flex items-center gap-2.5 px-4 py-2.5">
               <span className="grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-white/[0.04]">
                 {currencyIconPath(item.currency) ? (
-                  <CryptoIcon src={currencyIconPath(item.currency)!} alt={`${item.ticker} logo`} size={20} />
+                  <CryptoIcon src={currencyIconPath(item.currency)!} ticker={item.ticker} network={item.network} alt={`${item.ticker} logo`} size={22} />
                 ) : (
                   <Wallet className="h-3.5 w-3.5 text-slate-400" />
                 )}

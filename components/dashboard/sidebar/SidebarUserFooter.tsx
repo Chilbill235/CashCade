@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
-import { Crown, LogOut, Settings, ShieldHalf } from '@/components/icons';
+import { Crown, LogOut, Settings, ShieldCheck, ShieldHalf } from '@/components/icons';
 
 function RoleBadge({ role }: { role: string }) {
   if (role === 'owner') {
@@ -12,10 +12,17 @@ function RoleBadge({ role }: { role: string }) {
       </span>
     );
   }
+  if (role === 'admin') {
+    return (
+      <span className="inline-flex items-center gap-1 rounded-full border border-violet-400/30 bg-violet-400/10 px-2 py-0.5 text-[9.5px] font-semibold text-violet-300">
+        <ShieldHalf className="h-3 w-3" /> Admin
+      </span>
+    );
+  }
   if (role === 'mod') {
     return (
-      <span className="inline-flex items-center gap-1 rounded-full border border-sky-400/30 bg-sky-400/10 px-2 py-0.5 text-[9.5px] font-semibold text-sky-300">
-        <ShieldHalf className="h-3 w-3" /> Mod
+      <span className="inline-flex items-center gap-1 rounded-full border border-emerald-400/30 bg-emerald-500/10 px-2 py-0.5 text-[9.5px] font-semibold text-emerald-300">
+        <ShieldCheck className="h-3 w-3" /> Mod
       </span>
     );
   }
@@ -42,7 +49,9 @@ export function SidebarUserFooter({
   onNavigate?: () => void;
 }) {
   const isOwner = role === 'owner';
+  const isAdmin = role === 'admin';
   const isMod = role === 'mod';
+  const isStaff = isOwner || isAdmin || isMod;
   const [open, setOpen] = useState(false);
   const [hovered, setHovered] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -82,18 +91,18 @@ export function SidebarUserFooter({
         >
           <span
             className={`grid h-9 w-9 place-items-center rounded-xl font-display text-sm font-semibold transition group-hover:scale-105 ${
-              isOwner ? 'bg-amber-500/20 text-amber-300' : isMod ? 'bg-sky-500/20 text-sky-300' : 'bg-emerald-500/15 text-emerald-300'
+              isOwner ? 'bg-amber-500/20 text-amber-300' : isAdmin ? 'bg-violet-500/20 text-violet-300' : isMod ? 'bg-emerald-500/20 text-emerald-300' : 'bg-emerald-500/15 text-emerald-300'
             }`}
           >
             {username.slice(0, 1).toUpperCase()}
           </span>
-          {(isOwner || isMod) && (
+          {isStaff && (
             <span
               className={`absolute -right-1 -top-1 grid h-5 w-5 place-items-center rounded-full border-2 border-[#090B10] ${
-                isOwner ? 'bg-amber-400 text-[#1A1203]' : 'bg-sky-400 text-[#041221]'
+                isOwner ? 'bg-amber-400 text-[#1A1203]' : isAdmin ? 'bg-violet-400 text-[#150A24]' : 'bg-emerald-400 text-[#042016]'
               }`}
             >
-              {isOwner ? <Crown className="h-2.5 w-2.5" /> : <ShieldHalf className="h-2.5 w-2.5" />}
+              {isOwner ? <Crown className="h-2.5 w-2.5" /> : isMod ? <ShieldCheck className="h-2.5 w-2.5" /> : <ShieldHalf className="h-2.5 w-2.5" />}
             </span>
           )}
         </button>
@@ -148,24 +157,30 @@ export function SidebarUserFooter({
         onClick={onNavigate}
         aria-label={`${username} — account settings`}
         className={`relative grid h-9 w-9 shrink-0 place-items-center rounded-xl font-display text-sm font-semibold transition hover:scale-105 ${
-          isOwner ? 'bg-amber-500/20 text-amber-300' : isMod ? 'bg-sky-500/20 text-sky-300' : 'bg-emerald-500/15 text-emerald-300'
+          isOwner
+            ? 'bg-amber-500/20 text-amber-300'
+            : isAdmin
+              ? 'bg-violet-500/20 text-violet-300'
+              : isMod
+                ? 'bg-emerald-500/20 text-emerald-300'
+                : 'bg-emerald-500/15 text-emerald-300'
         }`}
       >
         {username.slice(0, 1).toUpperCase()}
-        {(isOwner || isMod) && (
+        {isStaff && (
           <span
             className={`absolute -right-1 -top-1 grid h-4 w-4 place-items-center rounded-full border-2 border-[#11151E] ${
-              isOwner ? 'bg-amber-400 text-[#1A1203]' : 'bg-sky-400 text-[#041221]'
+              isOwner ? 'bg-amber-400 text-[#1A1203]' : isAdmin ? 'bg-violet-400 text-[#150A24]' : 'bg-emerald-400 text-[#042016]'
             }`}
           >
-            {isOwner ? <Crown className="h-2 w-2" /> : <ShieldHalf className="h-2 w-2" />}
+            {isOwner ? <Crown className="h-2 w-2" /> : isMod ? <ShieldCheck className="h-2 w-2" /> : <ShieldHalf className="h-2 w-2" />}
           </span>
         )}
       </Link>
       <div className="min-w-0 flex-1">
         <p className="flex items-center gap-1.5 truncate text-xs font-semibold text-white">
           <span className="truncate">{username}</span>
-          {(isOwner || isMod) && <RoleBadge role={role} />}
+          {isStaff && <RoleBadge role={role} />}
         </p>
         <p className="mt-0.5 truncate text-[10px] text-slate-500">{email}</p>
       </div>

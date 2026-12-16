@@ -27,7 +27,7 @@ import { InstallPrompt } from '@/components/install-prompt';
 import { ApprovalBanner } from '@/components/dashboard/approval-banner';
 import { PwaTracker } from '@/components/pwa-tracker';
 import { FirstOfferTour } from '@/components/tour/first-offer-tour';
-import { ALL_NAV, isNavActive } from '@/components/dashboard/nav-items';
+import { isNavActive, sidebarGroupsFor } from '@/components/dashboard/nav-items';
 import { formatDateTime } from '@/lib/format';
 
 const MOBILE = [
@@ -115,13 +115,14 @@ export function DashboardShell({
   const liveReason = snapshot.account.statusReason ?? account.statusReason;
   const frozen = liveStatus === 'frozen';
   const currentLabel =
-    [...ALL_NAV]
+    sidebarGroupsFor(liveRole)
+      .flatMap((group) => group.items)
       .sort((a, b) => b.href.length - a.href.length)
       .find((item) => isNavActive(pathname, item.href, item.exact))?.label ?? 'Dashboard';
   const pendingWithdrawals = snapshot.stats.pendingWithdrawals > 0;
 
   return (
-    <div className="relative min-h-dvh w-full max-w-full lg:flex">
+    <div className="relative min-h-dvh w-full max-w-full overflow-x-hidden lg:flex">
       <PwaTracker />
       <a
         href="#dashboard-main"
@@ -141,6 +142,7 @@ export function DashboardShell({
 
       <div className="flex min-w-0 max-w-full flex-1 flex-col">
         <DashboardTopBar
+          siteName={siteName}
           account={{
             id: account.id,
             username: account.username,

@@ -14,7 +14,7 @@ import { formatCents, formatDateTime } from '@/lib/format';
 import { MaskedIp, RelativeTime, RoleBadge } from './admin-ui';
 import type { DrawerTarget } from './user-inspector-drawer';
 
-type ActorFilter = 'all' | 'owner' | 'mod';
+type ActorFilter = 'all' | 'owner' | 'admin' | 'mod';
 type CategoryFilter = 'all' | 'balance' | 'ip' | 'user' | 'alerts' | 'promo' | 'maintenance' | 'other';
 
 const CATEGORIES: Array<{ key: CategoryFilter; label: string }> = [
@@ -83,6 +83,7 @@ export function AdminModLogTab({ data, onOpenUser }: { data: AdminSummary; onOpe
     return data.audit.filter((entry) => {
       if (category !== 'all' && categoryFor(entry.action) !== category) return false;
       if (actor === 'owner' && entry.adminRole !== 'owner') return false;
+      if (actor === 'admin' && entry.adminRole !== 'admin') return false;
       if (actor === 'mod' && entry.adminRole !== 'mod') return false;
       if (!needle) return true;
       const haystack = [
@@ -135,7 +136,7 @@ export function AdminModLogTab({ data, onOpenUser }: { data: AdminSummary; onOpe
           </div>
           <div className="mt-2.5 flex flex-col gap-2.5 lg:flex-row lg:items-center">
             <div className="flex flex-wrap items-center gap-1.5">
-              {(['all', 'owner', 'mod'] as ActorFilter[]).map((item) => (
+              {(['all', 'owner', 'admin', 'mod'] as ActorFilter[]).map((item) => (
                 <button
                   key={item}
                   type="button"
@@ -147,7 +148,7 @@ export function AdminModLogTab({ data, onOpenUser }: { data: AdminSummary; onOpe
                       : 'border-white/[0.07] bg-white/[0.02] text-slate-400 hover:border-white/20 hover:text-white'
                   }`}
                 >
-                  {item === 'all' ? 'All staff' : item === 'owner' ? 'Owners' : 'Mods'}
+                  {item === 'all' ? 'All staff' : item === 'owner' ? 'Owners' : item === 'admin' ? 'Admins' : 'Mods'}
                 </button>
               ))}
             </div>

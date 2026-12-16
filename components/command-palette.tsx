@@ -21,8 +21,8 @@ import {
   Wrench,
 } from '@/components/icons';
 import { useLive } from '@/components/live-provider';
-import { ALL_NAV, canAccessAdmin } from '@/components/dashboard/nav-items';
-import { ADMIN_TABS } from '@/components/admin/admin-tabs';
+import { canAccessAdmin, sidebarGroupsFor } from '@/components/dashboard/nav-items';
+import { tabsFor } from '@/components/admin/admin-tabs';
 import { enablePush } from '@/lib/push-client';
 import { formatCents, shortId } from '@/lib/format';
 import type { AdminSearchResults } from '@/lib/admin';
@@ -51,6 +51,8 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
   const role = snapshot.account.role || 'user';
   const staff = canAccessAdmin(role);
   const isOwner = role === 'owner';
+  const adminAccess = role === 'owner' || role === 'admin';
+  const consoleLabel = role === 'mod' ? 'Mod Console' : 'Owner Console';
 
   useEffect(() => {
     if (!open) return;
@@ -97,28 +99,28 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
   }, [open, query, staff]);
 
   const items = useMemo<PaletteItem[]>(() => {
-    const nav: PaletteItem[] = ALL_NAV.map((item) => ({
-      id: `nav:${item.href}`,
-      label: item.label,
-      hint: 'Go to',
-      group: 'Quick navigation',
-      glyph: <item.icon className="h-4 w-4" />,
-      run: () => router.push(item.href),
-    }));
+    const nav: PaletteItem[] = sidebarGroupsFor(role)
+      .flatMap((group) => group.items)
+      .map((item) => ({
+        id: `nav:${item.href}`,
+        label: item.label,
+        hint: 'Go to',
+        group: 'Quick navigation',
+        glyph: <item.icon className="h-4 w-4" />,
+        run: () => router.push(item.href),
+      }));
 
     const adminNav: PaletteItem[] = staff
-      ? ADMIN_TABS.filter((tab) => {
-          if (tab.access === 'owner') return isOwner;
-          if (tab.access === 'maintenance') return isOwner;
-          return true;
-        }).map((tab) => ({
-          id: `admin:${tab.key}`,
-          label: `Owner Console · ${tab.label}`,
-          hint: 'Staff workspace',
-          group: 'Quick navigation',
-          glyph: <tab.icon className="h-4 w-4 text-amber-300" />,
-          run: () => router.push(tab.key === 'overview' ? '/dashboard/admin' : `/dashboard/admin?tab=${tab.key}`),
-        }))
+      ? tabsFor(role, adminAccess)
+          .filter((tab) => !tab.locked)
+          .map((tab) => ({
+            id: `admin:${tab.key}`,
+            label: `${consoleLabel} · ${tab.label}`,
+            hint: 'Staff workspace',
+            group: 'Quick navigation',
+            glyph: <tab.icon className={`h-4 w-4 ${role === 'mod' ? 'text-emerald-300' : 'text-amber-300'}`} />,
+            run: () => router.push(tab.key === 'overview' ? '/dashboard/admin' : `/dashboard/admin?tab=${tab.key}`),
+          }))
       : [];
 
     const actions: PaletteItem[] = [

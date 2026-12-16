@@ -1,5 +1,5 @@
 import { CRYPTO_NETWORKS, type CryptoNetworkView } from '@/lib/crypto-networks';
-import { TokenBadge } from './token-badge';
+import { CryptoTokenIcon } from '@/components/brand/CryptoTokenIcon';
 
 const EDGE_MASK =
   '[mask-image:linear-gradient(to_right,transparent_0%,black_7%,black_93%,transparent_100%)] [-webkit-mask-image:linear-gradient(to_right,transparent_0%,black_7%,black_93%,transparent_100%)]';
@@ -10,7 +10,13 @@ function MarqueePill({ network }: { network: CryptoNetworkView }) {
       title={`${network.symbol} on ${network.network} · fee ${network.estFee} · arrives ${network.estArrival}`}
       className="crypto-pill relative inline-flex shrink-0 cursor-pointer items-center gap-2.5 rounded-full border border-white/[0.08] bg-[#0E1117] px-4 py-2.5 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.06)] transition-all duration-200 hover:-translate-y-0.5 hover:border-emerald-400/45 hover:bg-[#131822] hover:shadow-[0_8px_24px_rgba(16,185,129,0.16)]"
     >
-      <TokenBadge symbol={network.symbol} accentHex={network.accentHex} size={22} glowing />
+      <CryptoTokenIcon
+        symbol={network.symbol}
+        accentHex={network.accentHex}
+        network={network.network}
+        size={28}
+        glowing
+      />
       <span className="flex items-baseline gap-1.5 whitespace-nowrap">
         <span className="text-[13px] font-bold tracking-tight text-white">{network.symbol}</span>
         <span className="text-[11px] font-medium text-slate-400">{network.network}</span>
@@ -44,7 +50,7 @@ export function CryptoNetworkMarquee() {
   return (
     <section
       aria-label="Supported crypto payout networks"
-      className="relative z-10 border-y border-white/[0.06] bg-[#090B10]/70 py-3.5"
+      className="relative z-10 border-y border-white/[0.06] bg-[#090B10]/70 py-3"
     >
       <div className="mx-auto mb-1 flex max-w-7xl flex-wrap items-center justify-between gap-2 px-4 sm:px-6">
         <p className="inline-flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-500">
@@ -56,12 +62,12 @@ export function CryptoNetworkMarquee() {
           <span className="hidden text-slate-700 sm:inline">·</span>
           <span className="hidden text-slate-500 sm:inline">Powered by NOWPayments</span>
         </p>
-        <p className="text-[10px] text-slate-600">
+        <p className="hidden text-[10px] text-slate-600 sm:block">
           {CRYPTO_NETWORKS.length} networks · fees and arrival estimates from the live cashout config
         </p>
       </div>
 
-      <div className="marquee-group group relative w-full select-none overflow-hidden py-2">
+      <div className="marquee-group group relative w-full select-none overflow-hidden py-1.5">
         <div className={`marquee-viewport relative w-full overflow-hidden pb-8 pt-1.5 ${EDGE_MASK}`}>
           <div className="animate-crypto-carousel group-hover:[animation-play-state:paused]">
             <MarqueeGroup networks={CRYPTO_NETWORKS} />

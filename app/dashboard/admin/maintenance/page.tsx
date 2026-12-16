@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 import { getSessionAccount } from '@/lib/auth';
-import { getAdminSummary } from '@/lib/admin';
+import { canAdjustBalancesFor, getAdminSummary } from '@/lib/admin';
 import { canManageMaintenance } from '@/lib/maintenance';
 import { AdminConsole } from '@/components/admin/admin-console';
 
@@ -17,7 +17,9 @@ export default async function AdminMaintenancePage() {
     <AdminConsole
       initial={summary}
       section="maintenance"
-      canManageRoles={account.role === 'owner'}
+      role={account.role}
+      viewerId={account.id}
+      canAdjustBalances={canAdjustBalancesFor(account.role)}
       canManageMaintenance
     />
   );

@@ -86,7 +86,7 @@ export function ReceiptHeroCard({
           <div className="flex flex-wrap items-center gap-2">
             <span className="inline-flex min-h-9 items-center gap-2 rounded-xl border border-white/[0.07] bg-white/[0.03] px-3 text-xs font-semibold text-slate-200">
               {iconPath ? (
-                <CryptoIcon src={iconPath} alt={`${ticker} logo`} size={18} />
+                <CryptoIcon src={iconPath} ticker={ticker} network={network} alt={`${ticker} logo`} size={20} />
               ) : (
                 <span className="grid h-4 w-4 place-items-center text-[10px] text-slate-400">{ticker.slice(0, 1)}</span>
               )}

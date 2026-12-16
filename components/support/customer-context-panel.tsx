@@ -69,7 +69,7 @@ export function CustomerContextPanel({
   );
 
   return (
-    <div className="flex h-full min-h-0 flex-col overflow-y-auto bg-[#0B0D13] p-3.5">
+    <div className="no-scrollbar flex h-full min-h-0 flex-col overflow-y-auto bg-[#0B0E14] p-3.5">
       <section className="rounded-2xl border border-white/[0.07] bg-[#0E1117] p-3.5 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.06)]">
         <div className="flex items-start gap-2.5">
           <Avatar name={customer?.username ?? ticket.username} seed={customer?.avatarSeed ?? ticket.avatarSeed} size={40} />
@@ -80,9 +80,11 @@ export function CustomerContextPanel({
                 className={`rounded-md border px-1.5 py-0.5 text-[10px] font-semibold ${
                   customer?.role === 'owner'
                     ? 'border-gold/30 bg-gold/10 text-gold'
-                    : customer?.role === 'mod'
-                      ? 'border-mint-400/25 bg-mint-400/10 text-mint-300'
-                      : 'border-white/10 bg-white/[0.03] text-slate-400'
+                    : customer?.role === 'admin'
+                      ? 'border-violet-400/30 bg-violet-400/10 text-violet-300'
+                      : customer?.role === 'mod'
+                        ? 'border-emerald-400/25 bg-emerald-500/10 text-emerald-300'
+                        : 'border-white/10 bg-white/[0.03] text-slate-400'
                 }`}
               >
                 {supportRoleLabel(customer?.role ?? ticket.userRole)}
@@ -117,7 +119,7 @@ export function CustomerContextPanel({
           {[
             ['Available', customer?.balanceCents ?? 0, 'text-mint-300'],
             ['Earned', customer?.lifetimeEarnedCents ?? 0, 'text-white'],
-            ['Cashed out', customer?.totalCashedOutCents ?? 0, 'text-slate-200'],
+            ['Cashed Out', customer?.totalCashedOutCents ?? 0, 'text-slate-200'],
           ].map(([label, cents, tone]) => (
             <div key={label as string} className="rounded-xl border border-white/[0.06] bg-[#141821] px-2 py-2">
               <p className="text-[9.5px] uppercase tracking-[0.08em] text-slate-500">{label as string}</p>
@@ -153,7 +155,7 @@ export function CustomerContextPanel({
           )}
           {withdrawals
             .filter((item) => item.id !== linkedWithdrawal?.id)
-            .slice(0, 5)
+            .slice(0, 3)
             .map((item) => (
               <Link
                 key={item.id}
@@ -253,7 +255,7 @@ function WithdrawalLine({ item }: { item: CustomerWithdrawal }) {
   const icon = currencyIconPath(item.currency);
   return (
     <div className="mt-1.5 flex items-center gap-2">
-      {icon ? <CryptoIcon src={icon} alt={`${item.ticker} logo`} size={16} /> : null}
+      {icon ? <CryptoIcon src={icon} ticker={item.ticker} network={item.network} alt={`${item.ticker} logo`} size={18} /> : null}
       <div className="min-w-0 flex-1">
         <p className="num truncate text-xs font-semibold tabular-nums text-white">
           {formatCents(item.amountCents)} <span className="font-normal text-slate-400">· {item.ticker} · {item.network}</span>

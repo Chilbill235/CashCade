@@ -52,7 +52,7 @@ export function DestinationPreview({
             className="grid h-8 w-8 shrink-0 place-items-center rounded-full"
             style={{ background: `${currency.brand}1f` }}
           >
-            <CryptoIcon src={currency.iconPath} alt={`${currency.name} logo`} size={22} />
+            <CryptoIcon src={currency.iconPath} ticker={currency.ticker} network={currency.network} alt={`${currency.name} logo`} size={22} />
           </span>
         ) : (
           <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-white/[0.05] text-slate-500">

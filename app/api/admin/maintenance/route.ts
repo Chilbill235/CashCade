@@ -71,7 +71,7 @@ export async function POST(req: Request) {
       enabled: next.enabled,
     });
 
-    if (admin.role !== 'owner' && (patch.enabled !== undefined || patch.title !== undefined || patch.message !== undefined)) {
+    if (admin.role !== 'owner' && admin.role !== 'admin' && (patch.enabled !== undefined || patch.title !== undefined || patch.message !== undefined)) {
       await raiseOwnerAlert({
         kind: 'moderation',
         severity: next.enabled ? 'critical' : 'warning',

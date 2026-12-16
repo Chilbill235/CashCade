@@ -463,7 +463,7 @@ export function CashoutForm() {
                     {formatCents(receiveCents)}
                   </p>
                   <p className="mt-1 flex items-center gap-1.5 text-[11px] text-slate-400">
-                    {currency && <CryptoIcon src={currency.iconPath} alt={`${currency.name} logo`} size={16} />}
+                    {currency && <CryptoIcon src={currency.iconPath} ticker={currency.ticker} network={currency.network} alt={`${currency.name} logo`} size={18} />}
                     {currency?.ticker} on {currency?.network}
                   </p>
                 </div>

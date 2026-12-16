@@ -46,6 +46,14 @@ export function AgentComposerDock({
     requestAnimationFrame(() => textareaRef.current?.focus());
   }, [focusSignal, onModeChange]);
 
+  // Auto-grow between one line and 120px so the dock stays compact.
+  useEffect(() => {
+    const el = textareaRef.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${Math.min(120, Math.max(44, el.scrollHeight))}px`;
+  }, [text]);
+
   const firstToken = text.trimStart().split(/\s/)[0] ?? '';
   const slashActive = firstToken.startsWith('/') && !dismissedSlash && !text.includes('\n');
   const filteredMacros = useMemo(() => {
@@ -79,6 +87,12 @@ export function AgentComposerDock({
     if (!value.startsWith('/') || value.length <= 1) setDismissedSlash(false);
     if (value.trim().length > 0) notifyTyping();
     else stopTyping();
+  }
+
+  function openMacroList() {
+    setDismissedSlash(false);
+    setText((current) => (current.startsWith('/') ? current : `/${current}`));
+    requestAnimationFrame(() => textareaRef.current?.focus());
   }
 
   async function submit() {
@@ -136,7 +150,7 @@ export function AgentComposerDock({
 
   return (
     <div
-      className={`relative border-t px-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] pt-2.5 sm:px-4 ${
+      className={`relative shrink-0 border-t px-3 pb-[calc(0.5rem+env(safe-area-inset-bottom))] pt-2 sm:px-4 ${
         internal ? 'border-amber-500/25 bg-[#14110c]' : 'border-white/[0.07] bg-[#0B0D13]'
       }`}
     >
@@ -154,22 +168,6 @@ export function AgentComposerDock({
           {otherTyping.map((person) => `${person.name} (${supportRoleLabel(person.role)})`).join(', ')} writing an
           internal note…
         </p>
-      )}
-
-      {quickChips.length > 0 && (
-        <div className="mb-2 flex gap-1.5 overflow-x-auto pb-0.5">
-          {quickChips.map((macro) => (
-            <button
-              key={macro.id}
-              type="button"
-              onClick={() => applyMacro(macro)}
-              className="press inline-flex min-h-8 shrink-0 items-center gap-1 rounded-lg border border-white/[0.08] bg-white/[0.03] px-2 text-[10.5px] text-slate-300 transition hover:border-mint-400/30 hover:text-mint-200"
-              title={macro.title}
-            >
-              <Terminal className="h-3 w-3" /> {macro.shortcut}
-            </button>
-          ))}
-        </div>
       )}
 
       {popoverOpen && (
@@ -202,37 +200,68 @@ export function AgentComposerDock({
         </div>
       )}
 
-      <div className="mb-2 flex items-center gap-1.5">
-        <div className="flex rounded-xl border border-white/[0.08] bg-[#0E1117] p-0.5">
+      <div className="mb-2 flex items-center justify-between gap-2">
+        <div className="flex shrink-0 items-center rounded-xl border border-white/[0.08] bg-[#0E1117] p-0.5">
           <button
             type="button"
             onClick={() => onModeChange('reply')}
-            className={`press inline-flex min-h-[44px] items-center gap-1.5 rounded-[10px] px-3 text-[11px] font-semibold transition ${
+            className={`press inline-flex min-h-[36px] items-center gap-1.5 rounded-[10px] px-2.5 text-[11px] font-semibold transition ${
               !internal ? 'bg-mint-500/[0.14] text-mint-200' : 'text-slate-400 hover:text-white'
             }`}
           >
-            <MessageSquare className="h-3.5 w-3.5" /> Public Reply
+            <MessageSquare className="h-3.5 w-3.5" />
+            <span className="hidden sm:inline">Public Reply</span>
+            <span className="sm:hidden">Reply</span>
           </button>
           <button
             type="button"
             onClick={() => onModeChange('internal_note')}
-            className={`press inline-flex min-h-[44px] items-center gap-1.5 rounded-[10px] px-3 text-[11px] font-semibold transition ${
+            className={`press inline-flex min-h-[36px] items-center gap-1.5 rounded-[10px] px-2.5 text-[11px] font-semibold transition ${
               internal ? 'bg-amber-500/15 text-amber-200' : 'text-slate-400 hover:text-white'
             }`}
           >
-            <Lock className="h-3.5 w-3.5" /> Internal Note
+            <Lock className="h-3.5 w-3.5" />
+            <span className="hidden sm:inline">Internal Note</span>
+            <span className="sm:hidden">Note</span>
           </button>
         </div>
-        <span className="ml-auto hidden text-[10px] text-slate-600 sm:inline">
-          Enter sends · Shift+Enter newline · / macros
-        </span>
+
+        {quickChips.length > 0 && (
+          <div className="no-scrollbar hidden min-w-0 flex-1 items-center justify-end gap-1 overflow-x-auto sm:flex">
+            {quickChips.map((macro) => (
+              <button
+                key={macro.id}
+                type="button"
+                onClick={() => applyMacro(macro)}
+                className="press inline-flex h-8 shrink-0 items-center gap-1 rounded-lg border border-white/[0.08] bg-white/[0.03] px-2 text-[10px] text-slate-300 transition hover:border-mint-400/30 hover:text-mint-200"
+                title={macro.title}
+              >
+                <Terminal className="h-3 w-3" /> {macro.shortcut}
+              </button>
+            ))}
+          </div>
+        )}
+        {macroStatus && (
+          <span className="hidden shrink-0 rounded border border-white/10 bg-white/[0.04] px-1.5 py-0.5 text-[10px] text-slate-400 lg:inline">
+            sets status: {macroStatus.replace('_', ' ')}
+          </span>
+        )}
       </div>
 
       <div
-        className={`overflow-hidden rounded-2xl border shadow-[inset_0_1px_0_0_rgba(255,255,255,0.04)] ${
+        className={`flex items-end gap-1.5 rounded-2xl border p-1.5 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.04)] ${
           internal ? 'border-amber-500/30 bg-[#1A1610]' : 'border-white/[0.09] bg-[#141821]'
         }`}
       >
+        <button
+          type="button"
+          onClick={openMacroList}
+          className="press grid min-h-[44px] min-w-[44px] shrink-0 place-items-center rounded-xl border border-white/[0.07] bg-white/[0.03] text-slate-400 transition hover:border-mint-400/30 hover:text-mint-200 sm:hidden"
+          aria-label="Insert macro"
+          title="Macros"
+        >
+          <Terminal className="h-4 w-4" />
+        </button>
         <textarea
           ref={textareaRef}
           value={text}
@@ -245,48 +274,31 @@ export function AgentComposerDock({
           }
           aria-label={internal ? 'Internal note' : 'Public reply'}
           rows={2}
-          className={`block max-h-40 min-h-[56px] w-full resize-y bg-transparent px-3.5 py-3 text-xs leading-relaxed outline-none placeholder:text-slate-500 ${
+          className={`block max-h-[120px] min-h-[44px] flex-1 resize-none bg-transparent px-2 py-2 text-xs leading-relaxed outline-none placeholder:text-slate-500 ${
             internal ? 'text-amber-50' : 'text-slate-100'
           }`}
         />
-        <div className="flex items-center justify-between gap-2 border-t border-white/[0.06] px-2.5 py-2">
-          <div className="flex min-w-0 items-center gap-1.5 text-[10px] text-slate-500">
-            {internal ? (
-              <span className="inline-flex items-center gap-1 text-amber-300/90">
-                <Lock className="h-3 w-3" /> Only staff can see this note
-              </span>
-            ) : (
-              <span className="inline-flex items-center gap-1">
-                <MessageSquare className="h-3 w-3" /> Visible to the user
-              </span>
-            )}
-            {macroStatus && (
-              <span className="rounded border border-white/10 bg-white/[0.04] px-1.5 py-0.5 text-slate-400">
-                sets status: {macroStatus.replace('_', ' ')}
-              </span>
-            )}
-          </div>
-          <button
-            type="button"
-            onClick={() => void submit()}
-            disabled={sending || !text.trim()}
-            className={`press inline-flex min-h-[44px] shrink-0 items-center justify-center gap-1.5 rounded-xl px-4 text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-45 ${
-              internal
-                ? 'border border-amber-400/35 bg-amber-400/15 text-amber-100 hover:bg-amber-400/20'
-                : 'btn-primary'
-            }`}
-          >
-            {sending ? (
-              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-            ) : internal ? (
-              <Lock className="h-3.5 w-3.5" />
-            ) : (
-              <Send className="h-3.5 w-3.5" />
-            )}
-            {internal ? 'Add Internal Note' : 'Send Reply'}
-            <CornerDownLeft className="hidden h-3 w-3 opacity-70 sm:inline" />
-          </button>
-        </div>
+        <button
+          type="button"
+          onClick={() => void submit()}
+          disabled={sending || !text.trim()}
+          className={`press inline-flex min-h-[44px] shrink-0 items-center justify-center gap-1.5 self-end rounded-full px-3 text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-45 sm:rounded-xl ${
+            internal
+              ? 'border border-amber-400/35 bg-amber-400/15 text-amber-100 hover:bg-amber-400/20'
+              : 'btn-primary'
+          }`}
+          aria-label={internal ? 'Add internal note' : 'Send reply'}
+        >
+          {sending ? (
+            <Loader2 className="h-4 w-4 animate-spin" />
+          ) : internal ? (
+            <Lock className="h-3.5 w-3.5" />
+          ) : (
+            <Send className="h-3.5 w-3.5" />
+          )}
+          <span className="hidden sm:inline">{internal ? 'Add Internal Note' : 'Send Reply'}</span>
+          <CornerDownLeft className="hidden h-3 w-3 opacity-70 sm:inline" />
+        </button>
       </div>
     </div>
   );

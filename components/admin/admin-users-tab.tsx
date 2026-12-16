@@ -45,7 +45,7 @@ export function AdminUsersTab({
   const counts = useMemo(
     () => ({
       all: data.users.length,
-      staff: data.users.filter((user) => user.role === 'mod' || user.role === 'owner').length,
+      staff: data.users.filter((user) => user.role !== 'user').length,
       high: data.users.filter((user) => user.balanceCents >= HIGH_BALANCE_CENTS).length,
       restricted: data.users.filter((user) => user.status === 'banned' || user.status === 'frozen').length,
     }),
@@ -55,7 +55,7 @@ export function AdminUsersTab({
   const visible = useMemo(() => {
     const filtered = data.users.filter((user) => {
       if (filter === 'all') return true;
-      if (filter === 'staff') return user.role === 'mod' || user.role === 'owner';
+      if (filter === 'staff') return user.role !== 'user';
       if (filter === 'high') return user.balanceCents >= HIGH_BALANCE_CENTS;
       return user.status === 'banned' || user.status === 'frozen';
     });
@@ -73,7 +73,7 @@ export function AdminUsersTab({
 
   const FILTERS: Array<{ key: FilterKey; label: string }> = [
     { key: 'all', label: 'All users' },
-    { key: 'staff', label: 'Owners & mods' },
+    { key: 'staff', label: 'Staff accounts' },
     { key: 'high', label: 'High balance' },
     { key: 'restricted', label: 'Restricted / banned' },
   ];
@@ -289,7 +289,7 @@ export function AdminUsersTab({
       </section>
       {!canManageRoles && (
         <p className="text-[10.5px] text-slate-500">
-          Some controls (role changes, device blocks, device 2FA resets) are owner-only and are hidden for moderators.
+          Role changes, balance adjustments and device blocks are limited by role. Locked controls appear inside the inspector.
         </p>
       )}
     </div>

@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Check, Copy, Crown, Eye, EyeOff, ShieldHalf, User as UserIcon } from '@/components/icons';
+import { Check, Copy, Crown, Eye, EyeOff, ShieldCheck, ShieldHalf, User as UserIcon } from '@/components/icons';
 import { formatDateTime, relativeTime } from '@/lib/format';
 
 /** Masks the network part of an IP so screenshots and streams do not leak it. */
@@ -31,10 +31,18 @@ export function RoleBadge({ role, compact = false }: { role: string | null | und
       </span>
     );
   }
-  if (value === 'mod' || value === 'admin') {
+  if (value === 'admin') {
     return (
-      <span className={`pill border-sky-400/30 bg-sky-400/10 text-sky-300 ${compact ? '!px-1.5 !py-0.5 !text-[9px]' : ''}`}>
+      <span className={`pill border-violet-400/30 bg-violet-400/10 text-violet-300 ${compact ? '!px-1.5 !py-0.5 !text-[9px]' : ''}`}>
         <ShieldHalf className="h-3 w-3" />
+        Admin
+      </span>
+    );
+  }
+  if (value === 'mod') {
+    return (
+      <span className={`pill border-emerald-400/30 bg-emerald-400/10 text-emerald-300 ${compact ? '!px-1.5 !py-0.5 !text-[9px]' : ''}`}>
+        <ShieldCheck className="h-3 w-3" />
         Mod
       </span>
     );
@@ -65,7 +73,17 @@ export function StatusPill({ status }: { status: string }) {
   );
 }
 
-function CopyButton({ value, className = '', label = 'Copy' }: { value: string; className?: string; label?: string }) {
+function CopyButton({
+  value,
+  className = '',
+  label = 'Copy',
+  onCopied,
+}: {
+  value: string;
+  className?: string;
+  label?: string;
+  onCopied?: () => void;
+}) {
   const [copied, setCopied] = useState(false);
   return (
     <button
@@ -75,6 +93,7 @@ function CopyButton({ value, className = '', label = 'Copy' }: { value: string; 
         void navigator.clipboard?.writeText(value).then(
           () => {
             setCopied(true);
+            onCopied?.();
             window.setTimeout(() => setCopied(false), 1400);
           },
           () => undefined,
@@ -121,11 +140,21 @@ export function MaskedIp({
   );
 }
 
-export function CopyValue({ value, label, mono = true }: { value: string; label?: string; mono?: boolean }) {
+export function CopyValue({
+  value,
+  label,
+  mono = true,
+  onCopied,
+}: {
+  value: string;
+  label?: string;
+  mono?: boolean;
+  onCopied?: () => void;
+}) {
   return (
     <span className="inline-flex min-w-0 items-center gap-1">
       <span className={`min-w-0 break-all ${mono ? 'font-mono text-[11px]' : 'text-[11px]'} text-slate-300`}>{value}</span>
-      <CopyButton value={value} className="!h-6 !w-6" label={label ?? 'Copy'} />
+      <CopyButton value={value} className="!h-6 !w-6" label={label ?? 'Copy'} onCopied={onCopied} />
     </span>
   );
 }

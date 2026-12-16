@@ -17,7 +17,7 @@ export const OWNER_NAV: NavGroup = OWNER_GROUP;
 export const NAV_GROUPS: NavGroup[] = SIDEBAR_GROUPS.filter((group) => group.id !== 'owner');
 export const ALL_NAV: NavItem[] = ALL_SIDEBAR_NAV;
 
-export { canAccessAdmin, isNavActive };
+export { canAccessAdmin, isNavActive, sidebarGroupsFor };
 
 export function navGroupsFor(role?: string | null): NavGroup[] {
   return sidebarGroupsFor(role);

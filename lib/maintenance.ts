@@ -207,16 +207,16 @@ export async function modTenureMonths(account: Pick<Account, 'id' | 'role' | 'cr
   return Math.max(0, months);
 }
 
-/** Owners always can. Moderators unlock this after five months of service. */
+/** Owners and admins always can. Moderators unlock this after five months of service. */
 export async function canManageMaintenance(
   account: Pick<Account, 'id' | 'role' | 'created_at'> | null | undefined,
 ): Promise<boolean> {
   if (!account) return false;
-  if (account.role === 'owner') return true;
+  if (account.role === 'owner' || account.role === 'admin') return true;
   return isSeniorModerator(account);
 }
 
-/** Owners bypass maintenance. Senior moderators bypass while allowed. */
+/** Owners and admins bypass maintenance. Senior moderators bypass while allowed. */
 export async function isMaintenanceBypass(
   account: Pick<Account, 'id' | 'role' | 'created_at'> | null | undefined,
   settings?: MaintenanceSettings,
@@ -224,7 +224,7 @@ export async function isMaintenanceBypass(
   const active = settings ?? (await getMaintenanceSettings());
   if (!active.enabled) return true;
   if (!account) return false;
-  if (account.role === 'owner') return true;
+  if (account.role === 'owner' || account.role === 'admin') return true;
   if (!active.allowStaff) return false;
   return isSeniorModerator(account);
 }

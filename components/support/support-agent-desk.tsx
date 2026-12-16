@@ -1,13 +1,11 @@
 'use client';
 
-import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   BarChart3,
   Check,
   Copy,
-  ExternalLink,
   Info,
   Keyboard,
   LifeBuoy,
@@ -77,6 +75,7 @@ export function SupportAgentDesk({ bootstrap }: { bootstrap: SupportBootstrap })
 
   const [mobileChat, setMobileChat] = useState(false);
   const [contextOpen, setContextOpen] = useState(false);
+  const [contextCollapsed, setContextCollapsed] = useState(false);
   const [composerMode, setComposerMode] = useState<ComposerMode>('reply');
   const [focusSignal, setFocusSignal] = useState<{ mode: ComposerMode; seq: number } | null>(null);
   const [macrosOpen, setMacrosOpen] = useState(false);
@@ -583,6 +582,14 @@ export function SupportAgentDesk({ bootstrap }: { bootstrap: SupportBootstrap })
     );
   }
 
+  function toggleContext() {
+    if (typeof window !== 'undefined' && window.matchMedia('(min-width: 1440px)').matches) {
+      setContextCollapsed((value) => !value);
+    } else {
+      setContextOpen(true);
+    }
+  }
+
   const viewers = staffTyping.length
     ? selectedPresence.filter((item) => item.userRole !== 'user')
     : selectedPresence.filter((item) => item.userRole !== 'user');
@@ -608,7 +615,7 @@ export function SupportAgentDesk({ bootstrap }: { bootstrap: SupportBootstrap })
   );
 
   return (
-    <div className="-mx-4 -mb-24 -mt-4 flex h-[calc(100dvh-7.5rem)] flex-col overflow-hidden bg-[#07080C] sm:-mx-6 sm:-mt-6 lg:-mx-8 lg:-mb-12 lg:h-[calc(100vh-4rem)]">
+    <div className="-mx-4 -mb-24 -mt-4 flex h-[calc(100dvh-7.25rem)] flex-col overflow-hidden bg-[#07080C] sm:-mx-6 sm:-mt-6 sm:h-[calc(100dvh-7.75rem)] lg:-mx-8 lg:-mb-12 lg:h-[calc(100vh-4rem)]">
       <SupportAnalyticsBar
         counts={counts}
         analytics={analytics}
@@ -622,7 +629,7 @@ export function SupportAgentDesk({ bootstrap }: { bootstrap: SupportBootstrap })
       />
       <div className="flex min-h-0 flex-1">
         <div
-          className={`${mobileChat ? 'hidden md:flex' : 'flex'} min-h-0 w-full shrink-0 flex-col border-r border-white/[0.07] md:w-[300px] xl:w-[340px]`}
+          className={`${mobileChat ? 'hidden md:flex' : 'flex'} min-h-0 w-full shrink-0 flex-col border-r border-white/[0.07] md:w-[280px] min-[1024px]:w-[300px]`}
         >
           <TicketQueueSidebar
             tickets={tickets}
@@ -665,81 +672,83 @@ export function SupportAgentDesk({ bootstrap }: { bootstrap: SupportBootstrap })
         <div className={`${mobileChat ? 'flex' : 'hidden md:flex'} min-h-0 min-w-0 flex-1 flex-col bg-[#07080C]`}>
           {activeTicket ? (
             <>
-              <div className="border-b border-white/[0.07] bg-[#0E1117] px-3 py-2.5 sm:px-4">
-                <div className="flex flex-wrap items-start gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setMobileChat(false)}
-                    className="press inline-flex min-h-[44px] items-center gap-1 rounded-lg border border-white/10 px-2 text-[11px] text-slate-300 md:hidden"
-                    aria-label="Back to queue"
-                  >
-                    <ArrowLeft className="h-3.5 w-3.5" /> Queue
-                  </button>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                      <button
-                        type="button"
-                        onClick={copyTicketNumber}
-                        className="press inline-flex items-center gap-1 rounded-lg border border-white/[0.08] bg-white/[0.03] px-1.5 py-1 font-mono text-[11px] text-mint-300 hover:border-mint-400/30"
-                        title="Copy ticket number"
-                      >
-                        #{activeTicket.ticketNumber}
-                        {copiedId ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3 text-slate-500" />}
-                      </button>
-                      <h2 className="min-w-0 truncate text-sm font-semibold text-white">{activeTicket.subject}</h2>
-                      <span className={`rounded-md border px-1.5 py-0.5 text-[10px] font-medium ${CATEGORY_TONE[activeTicket.category] ?? CATEGORY_TONE.general}`}>
-                        {categoryLabel(activeTicket.category)}
-                      </span>
-                      <span className={`rounded-md border px-1.5 py-0.5 text-[10px] font-semibold ${STATUS_TONE[activeTicket.status] ?? STATUS_TONE.open}`}>
-                        {STATUS_LABEL[activeTicket.status] ?? activeTicket.status}
-                      </span>
-                    </div>
-                    <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[10.5px] text-slate-400">
-                      <span className="inline-flex items-center gap-1.5">
-                        <span className={`h-1.5 w-1.5 rounded-full ${userOnline ? 'bg-mint-400' : 'bg-slate-600'}`} />
-                        {activeTicket.username}
-                        {userOnline ? ' · Online' : ''}
-                      </span>
-                      {viewers.length > 0 && (
-                        <span className="inline-flex flex-wrap items-center gap-1">
-                          Viewing:
-                          {viewers.map((viewer) => (
-                            <span key={viewer.userId} className="inline-flex items-center gap-0.5 rounded-md border border-white/[0.08] bg-white/[0.04] px-1.5 py-0.5 text-[10px] text-slate-300">
-                              {viewer.userRole === 'owner' ? '👑' : '🛡️'} {viewer.userName} ({supportRoleLabel(viewer.userRole)})
-                            </span>
-                          ))}
-                        </span>
-                      )}
-                      {activeTicket.assignedAgentName ? (
-                        <span>
-                          Assigned to {activeTicket.assignedAgentRole === 'owner' ? '👑' : '🛡️'} {activeTicket.assignedAgentName}
-                        </span>
-                      ) : (
-                        <span className="rounded border border-dashed border-amber-400/30 px-1.5 py-0.5 text-amber-300/90">
-                          Unassigned
-                        </span>
-                      )}
-                    </div>
+              <header className="flex h-14 shrink-0 items-center gap-2 border-b border-white/[0.07] bg-[#0B0D13] px-3 md:hidden">
+                <button
+                  type="button"
+                  onClick={() => setMobileChat(false)}
+                  className="press grid min-h-[44px] min-w-[44px] shrink-0 place-items-center rounded-xl border border-white/10 bg-white/[0.03] text-slate-300"
+                  aria-label="Back to queue"
+                >
+                  <ArrowLeft className="h-4 w-4" />
+                </button>
+                <div className="min-w-0 flex-1">
+                  <div className="flex min-w-0 items-center gap-1.5">
+                    <p className="min-w-0 flex-1 truncate text-[13px] font-semibold text-white">{activeTicket.subject}</p>
+                    <span className={`shrink-0 rounded-md border px-1.5 py-0.5 text-[9.5px] font-semibold ${STATUS_TONE[activeTicket.status] ?? STATUS_TONE.open}`}>
+                      {STATUS_LABEL[activeTicket.status] ?? activeTicket.status}
+                    </span>
+                  </div>
+                  <p className="mt-0.5 truncate font-mono text-[10px] text-slate-500">
+                    #{activeTicket.ticketNumber} · {activeTicket.username}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => void patchTicket({ action: 'status', status: 'resolved' })}
+                  disabled={activeTicket.status === 'resolved' || activeTicket.status === 'closed'}
+                  className="press grid min-h-[44px] min-w-[44px] shrink-0 place-items-center rounded-xl border border-mint-500/25 bg-mint-500/[0.12] text-mint-200 disabled:opacity-40"
+                  aria-label="Resolve ticket"
+                  title="Resolve ticket"
+                >
+                  <Check className="h-4 w-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={toggleContext}
+                  className="press grid min-h-[44px] min-w-[44px] shrink-0 place-items-center rounded-xl border border-white/10 bg-white/[0.03] text-slate-300"
+                  aria-label="User info"
+                  title="User info"
+                >
+                  <Info className="h-4 w-4" />
+                </button>
+              </header>
+
+              <div className="hidden shrink-0 border-b border-white/[0.07] bg-[#0E1117] px-4 py-2.5 md:block">
+                <div className="flex min-w-0 flex-wrap items-center gap-2">
+                  <div className="flex min-w-0 flex-1 items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={copyTicketNumber}
+                      className="press inline-flex shrink-0 items-center gap-1 rounded-lg border border-white/[0.08] bg-white/[0.03] px-1.5 py-1 font-mono text-[11px] text-mint-300 hover:border-mint-400/30"
+                      title="Copy ticket number"
+                    >
+                      #{activeTicket.ticketNumber}
+                      {copiedId ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3 text-slate-500" />}
+                    </button>
+                    <h2 className="min-w-0 flex-1 truncate text-base font-bold text-white">{activeTicket.subject}</h2>
+                    <span className={`shrink-0 rounded-md border px-1.5 py-0.5 text-[10px] font-semibold ${STATUS_TONE[activeTicket.status] ?? STATUS_TONE.open}`}>
+                      {STATUS_LABEL[activeTicket.status] ?? activeTicket.status}
+                    </span>
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-1.5">
+                  <div className="flex min-w-0 max-w-full flex-wrap items-center justify-end gap-1.5">
                     {(!activeTicket.assignedAgentId || activeTicket.assignedAgentId !== me.id) &&
                       activeTicket.status !== 'resolved' &&
                       activeTicket.status !== 'closed' && (
                         <button
                           type="button"
                           onClick={() => void patchTicket({ action: activeTicket.assignedAgentId ? 'join' : 'claim' })}
-                          className="btn-primary min-h-[44px] px-3 text-xs sm:min-h-9"
+                          className="btn-primary h-8 min-h-8 px-2.5 text-[11px]"
                         >
                           <UserCheck className="h-3.5 w-3.5" />
-                          {activeTicket.assignedAgentId ? 'Join Chat' : 'Take Chat'}
+                          {activeTicket.assignedAgentId ? 'Join' : 'Take'}
                         </button>
                       )}
                     <select
                       aria-label="Assignee"
                       value={activeTicket.assignedAgentId ?? ''}
                       onChange={(event) => void patchTicket({ action: 'transfer', agentId: event.target.value || null })}
-                      className="min-h-[44px] rounded-xl border border-white/[0.08] bg-[#141821] px-2 text-[11px] text-slate-200 sm:min-h-9"
+                      className="h-8 max-w-[140px] rounded-lg border border-white/[0.08] bg-[#141821] px-2 text-[11px] text-slate-200"
                     >
                       <option value="">Unassigned</option>
                       {agents.map((agent) => (
@@ -752,7 +761,7 @@ export function SupportAgentDesk({ bootstrap }: { bootstrap: SupportBootstrap })
                       aria-label="Priority"
                       value={activeTicket.priority}
                       onChange={(event) => void patchTicket({ action: 'priority', priority: event.target.value as TicketPriority })}
-                      className={`min-h-[44px] rounded-xl border bg-[#141821] px-2 text-[11px] sm:min-h-9 ${PRIORITY_TONE[activeTicket.priority] ?? PRIORITY_TONE.normal}`}
+                      className={`h-8 rounded-lg border bg-[#141821] px-2 text-[11px] ${PRIORITY_TONE[activeTicket.priority] ?? PRIORITY_TONE.normal}`}
                     >
                       {(Object.keys(PRIORITY_LABEL) as TicketPriority[]).map((priority) => (
                         <option key={priority} value={priority}>
@@ -760,12 +769,12 @@ export function SupportAgentDesk({ bootstrap }: { bootstrap: SupportBootstrap })
                         </option>
                       ))}
                     </select>
-                    <div className="flex overflow-hidden rounded-xl border border-white/[0.08]">
+                    <div className="flex h-8 overflow-hidden rounded-lg border border-white/[0.08]">
                       <button
                         type="button"
                         onClick={() => void patchTicket({ action: 'status', status: 'resolved' })}
                         disabled={activeTicket.status === 'resolved' || activeTicket.status === 'closed'}
-                        className="press inline-flex min-h-[44px] items-center gap-1 bg-mint-500/[0.12] px-2.5 text-[11px] font-semibold text-mint-200 transition hover:bg-mint-500/[0.18] disabled:opacity-40 sm:min-h-9"
+                        className="press inline-flex items-center gap-1 bg-emerald-500/[0.14] px-2.5 text-[11px] font-semibold text-emerald-200 transition hover:bg-emerald-500/[0.22] disabled:opacity-40"
                       >
                         <Check className="h-3.5 w-3.5" /> Resolve
                       </button>
@@ -773,7 +782,7 @@ export function SupportAgentDesk({ bootstrap }: { bootstrap: SupportBootstrap })
                         aria-label="Ticket status"
                         value={activeTicket.status}
                         onChange={(event) => void patchTicket({ action: 'status', status: event.target.value as TicketStatus })}
-                        className="min-h-[44px] border-l border-white/[0.08] bg-[#141821] px-1.5 text-[11px] text-slate-200 sm:min-h-9"
+                        className="h-8 border-l border-white/[0.08] bg-[#141821] px-1.5 text-[11px] text-slate-200"
                       >
                         {(Object.keys(STATUS_LABEL) as TicketStatus[]).map((status) => (
                           <option key={status} value={status}>
@@ -782,20 +791,49 @@ export function SupportAgentDesk({ bootstrap }: { bootstrap: SupportBootstrap })
                         ))}
                       </select>
                     </div>
-                    <Link
-                      href={`/dashboard/withdrawals`}
-                      className="press hidden min-h-9 items-center gap-1 rounded-xl border border-white/[0.08] bg-white/[0.03] px-2.5 text-[11px] text-slate-300 hover:text-white sm:inline-flex xl:hidden"
-                    >
-                      Payouts <ExternalLink className="h-3 w-3" />
-                    </Link>
                     <button
                       type="button"
-                      onClick={() => setContextOpen(true)}
-                      className="press inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-white/[0.08] bg-white/[0.03] px-2.5 text-[11px] font-medium text-slate-200 hover:border-mint-400/30 hover:text-mint-200 sm:min-h-9 xl:hidden"
+                      onClick={toggleContext}
+                      aria-expanded={!contextCollapsed || contextOpen}
+                      className="press inline-flex h-8 items-center gap-1.5 rounded-lg border border-white/[0.08] bg-white/[0.03] px-2.5 text-[11px] font-medium text-slate-200 hover:border-mint-400/30 hover:text-mint-200"
                     >
                       <Info className="h-3.5 w-3.5" /> User Context
                     </button>
                   </div>
+                </div>
+
+                <div className="mt-1.5 flex items-center gap-3 overflow-hidden whitespace-nowrap text-xs text-slate-400">
+                  <span className="inline-flex shrink-0 items-center gap-1.5">
+                    <span className={`h-1.5 w-1.5 rounded-full ${userOnline ? 'bg-mint-400' : 'bg-slate-600'}`} />
+                    {activeTicket.username}
+                    {userOnline ? ' · Online' : ''}
+                  </span>
+                  <span className={`shrink-0 rounded-md border px-1.5 py-0.5 text-[10px] font-medium ${CATEGORY_TONE[activeTicket.category] ?? CATEGORY_TONE.general}`}>
+                    {categoryLabel(activeTicket.category)}
+                  </span>
+                  <span className="inline-flex min-w-0 shrink items-center gap-1 truncate">
+                    <span className="text-slate-500">Viewing:</span>
+                    {viewers.length > 0 ? (
+                      viewers.map((viewer, index) => (
+                        <span key={viewer.userId} className="shrink-0 text-slate-300">
+                          {viewer.userRole === 'owner' ? '👑' : '🛡️'} {viewer.userName}
+                          {index < viewers.length - 1 ? ',' : ''}
+                        </span>
+                      ))
+                    ) : (
+                      <span className="text-slate-600">—</span>
+                    )}
+                  </span>
+                  {activeTicket.assignedAgentName ? (
+                    <span className="inline-flex shrink-0 items-center gap-1 text-slate-300">
+                      <span className="text-slate-500">Assigned:</span>
+                      {activeTicket.assignedAgentRole === 'owner' ? '👑' : '🛡️'} {activeTicket.assignedAgentName}
+                    </span>
+                  ) : (
+                    <span className="shrink-0 rounded border border-dashed border-amber-400/30 px-1.5 py-0.5 text-[10px] text-amber-300/90">
+                      Unassigned
+                    </span>
+                  )}
                 </div>
               </div>
 
@@ -845,15 +883,25 @@ export function SupportAgentDesk({ bootstrap }: { bootstrap: SupportBootstrap })
           )}
         </div>
 
-        <aside className="hidden min-h-0 w-[340px] shrink-0 flex-col border-l border-white/[0.07] xl:flex">
+        <aside
+          className={`${
+            contextCollapsed ? 'hidden' : 'hidden min-[1440px]:flex'
+          } min-h-0 w-[300px] shrink-0 flex-col border-l border-white/[0.07]`}
+        >
           {contextPanel}
         </aside>
       </div>
 
       {/* Tablet / mobile telemetry slide-over */}
       {contextOpen && (
-        <div className="fixed inset-0 z-[60] flex justify-end bg-black/65 backdrop-blur-sm xl:hidden" role="dialog" aria-modal="true">
-          <div className="flex h-full w-[min(370px,94vw)] flex-col border-l border-white/10 bg-[#0B0D13]">
+        <div className="fixed inset-0 z-50 flex justify-end bg-black/65 backdrop-blur-sm min-[1440px]:hidden" role="dialog" aria-modal="true">
+          <button
+            type="button"
+            className="absolute inset-0 cursor-default"
+            onClick={() => setContextOpen(false)}
+            aria-label="Close customer context"
+          />
+          <div className="relative z-10 flex h-full w-[min(370px,94vw)] flex-col border-l border-white/10 bg-[#0B0E14] shadow-2xl">
             <div className="flex items-center justify-between border-b border-white/[0.07] px-3.5 py-3">
               <p className="text-xs font-semibold text-white">Customer telemetry & details</p>
               <button

@@ -1,10 +1,10 @@
 import type { Metadata } from 'next';
 import { getSessionAccount } from '@/lib/auth';
-import { getAdminSummary } from '@/lib/admin';
+import { canAdjustBalancesFor, getAdminSummary } from '@/lib/admin';
 import { AdminConsole } from '@/components/admin/admin-console';
 import { canManageMaintenance } from '@/lib/maintenance';
 
-export const metadata: Metadata = { title: 'Owner console', robots: { index: false, follow: false } };
+export const metadata: Metadata = { title: 'Staff console', robots: { index: false, follow: false } };
 export const dynamic = 'force-dynamic';
 
 export default async function AdminOverviewPage() {
@@ -15,7 +15,9 @@ export default async function AdminOverviewPage() {
     <AdminConsole
       initial={summary}
       section="overview"
-      canManageRoles={account?.role === 'owner'}
+      role={account?.role ?? 'user'}
+      viewerId={account?.id}
+      canAdjustBalances={canAdjustBalancesFor(account?.role)}
       canManageMaintenance={canMaintenance}
     />
   );

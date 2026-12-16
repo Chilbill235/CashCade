@@ -14,44 +14,33 @@ const outDir = path.join(root, 'public', 'icons');
 
 const svg = await readFile(source, 'utf8');
 
-// Maskable icons must keep their content inside a 80% safe circle, so the same
+// Maskable icons must keep their content inside an 80% safe circle, so the same
 // artwork is re-centred and scaled down instead of being cropped by the launcher.
 const inner = svg
   .replace(/^[\s\S]*?<svg[^>]*>/, '')
   .replace(/<\/svg>\s*$/, '')
-  .replace(/<rect width="1024" height="1024" fill="url\(#bg\)"\/>/, '');
+  .replace(/<rect width="1024" height="1024" fill="url\(#bg\)"\s*\/>/, '');
+
 const maskable = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
   <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#0c1512"/>
-      <stop offset="60%" stop-color="#070a11"/>
-      <stop offset="100%" stop-color="#04050a"/>
+    <linearGradient id="mBg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#061813"/>
+      <stop offset="56%" stop-color="#08131A"/>
+      <stop offset="100%" stop-color="#0B1219"/>
     </linearGradient>
-    <radialGradient id="glow" cx="50%" cy="30%" r="60%">
-      <stop offset="0%" stop-color="#22d3a0" stop-opacity="0.34"/>
-      <stop offset="100%" stop-color="#22d3a0" stop-opacity="0"/>
+    <radialGradient id="mGlow" cx="50%" cy="26%" r="64%">
+      <stop offset="0%" stop-color="#10B981" stop-opacity="0.34"/>
+      <stop offset="58%" stop-color="#10B981" stop-opacity="0.08"/>
+      <stop offset="100%" stop-color="#10B981" stop-opacity="0"/>
     </radialGradient>
-    <radialGradient id="plumGlow" cx="80%" cy="86%" r="56%">
-      <stop offset="0%" stop-color="#8b5cf6" stop-opacity="0.28"/>
-      <stop offset="100%" stop-color="#8b5cf6" stop-opacity="0"/>
-    </radialGradient>
-    <linearGradient id="mark" x1="0.12" y1="0.08" x2="0.9" y2="0.92">
-      <stop offset="0%" stop-color="#b7ffe9"/>
-      <stop offset="42%" stop-color="#4ef2c0"/>
-      <stop offset="100%" stop-color="#0ea97b"/>
-    </linearGradient>
-    <linearGradient id="coin" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0%" stop-color="#ffe9a8"/>
-      <stop offset="100%" stop-color="#eda51a"/>
-    </linearGradient>
   </defs>
-  <rect width="1024" height="1024" fill="url(#bg)"/>
-  <rect width="1024" height="1024" fill="url(#glow)"/>
-  <rect width="1024" height="1024" fill="url(#plumGlow)"/>
-  <g transform="translate(512 512) scale(0.76) translate(-512 -512)">${inner}</g>
+  <rect width="1024" height="1024" fill="url(#mBg)"/>
+  <rect width="1024" height="1024" fill="url(#mGlow)"/>
+  <g transform="translate(512 512) scale(0.74) translate(-512 -512)">${inner}</g>
 </svg>`;
 
 const targets = [
+  { file: path.join(outDir, 'icon-64.png'), size: 64, input: svg },
   { file: path.join(outDir, 'icon-192.png'), size: 192, input: svg },
   { file: path.join(outDir, 'icon-384.png'), size: 384, input: svg },
   { file: path.join(outDir, 'icon-512.png'), size: 512, input: svg },
@@ -60,9 +49,12 @@ const targets = [
   { file: path.join(outDir, 'icon-maskable-512.png'), size: 512, input: maskable },
   // iOS reads the root apple-touch-icon.png first; 180x180 is the largest slot.
   { file: path.join(root, 'public', 'apple-touch-icon.png'), size: 180, input: svg },
+  // Inline email header logo.
+  { file: path.join(root, 'public', 'email', 'logo.png'), size: 128, input: svg },
 ];
 
 await mkdir(outDir, { recursive: true });
+await mkdir(path.join(root, 'public', 'email'), { recursive: true });
 for (const target of targets) {
   const png = await sharp(Buffer.from(target.input), { density: 384 })
     .resize(target.size, target.size, { fit: 'cover' })

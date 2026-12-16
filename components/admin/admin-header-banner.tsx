@@ -1,11 +1,11 @@
 'use client';
 
 import Link from 'next/link';
-import { Check, Clock, Crown, Loader2, RefreshCw, ShieldHalf, Wrench } from '@/components/icons';
+import { Check, Clock, Crown, Loader2, RefreshCw, ShieldCheck, Wrench } from '@/components/icons';
 import { RelativeTime } from './admin-ui';
 
 export function AdminHeaderBanner({
-  canManageRoles,
+  role,
   maintenanceEnabled,
   maintenanceEndsAt,
   refreshing,
@@ -15,7 +15,7 @@ export function AdminHeaderBanner({
   onToggleAutoRefresh,
   onOpenMaintenance,
 }: {
-  canManageRoles: boolean;
+  role: string;
   maintenanceEnabled: boolean;
   maintenanceEndsAt: string | null;
   refreshing: boolean;
@@ -25,21 +25,32 @@ export function AdminHeaderBanner({
   onToggleAutoRefresh: () => void;
   onOpenMaintenance: () => void;
 }) {
-  const ConsoleIcon = canManageRoles ? Crown : ShieldHalf;
+  const isMod = role === 'mod';
+  const ConsoleIcon = isMod ? ShieldCheck : Crown;
   return (
     <header className="relative isolate overflow-hidden rounded-2xl border border-white/[0.07] bg-[#0E1117] px-3.5 py-3 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.05)] sm:px-4">
       <span
         aria-hidden="true"
-        className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-amber-400/40 to-transparent"
+        className={`pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent to-transparent ${isMod ? 'via-emerald-400/40' : 'via-amber-400/40'}`}
       />
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-amber-500/25 bg-amber-500/10 text-amber-300">
+        <span
+          className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl border ${
+            isMod
+              ? 'border-emerald-500/25 bg-emerald-500/10 text-emerald-300'
+              : 'border-amber-500/25 bg-amber-500/10 text-amber-300'
+          }`}
+        >
           <ConsoleIcon className="h-4.5 w-4.5" />
         </span>
         <div className="min-w-0 flex-1">
-          <p className="flex flex-wrap items-center gap-x-1.5 text-[10px] font-semibold uppercase tracking-[0.15em] text-amber-300/85">
-            <span className="h-1 w-1 rounded-full bg-amber-400" aria-hidden="true" />
-            {canManageRoles ? 'Owner Console' : 'Staff Console'}
+          <p
+            className={`flex flex-wrap items-center gap-x-1.5 text-[10px] font-semibold uppercase tracking-[0.15em] ${
+              isMod ? 'text-emerald-300/85' : 'text-amber-300/85'
+            }`}
+          >
+            <span className={`h-1 w-1 rounded-full ${isMod ? 'bg-emerald-400' : 'bg-amber-400'}`} aria-hidden="true" />
+            {isMod ? 'Mod Console' : 'Owner Console'}
             <span className="text-slate-600">·</span>
             <span className="text-slate-400">Trust &amp; safety</span>
           </p>

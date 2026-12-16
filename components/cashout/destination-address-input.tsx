@@ -131,7 +131,7 @@ export function DestinationAddressInput({
         }`}
       >
         {currency ? (
-          <CryptoIcon src={currency.iconPath} alt="" size={20} />
+          <CryptoIcon src={currency.iconPath} ticker={currency.ticker} network={currency.network} alt="" size={20} />
         ) : (
           <Wallet className="h-4 w-4 text-slate-500" />
         )}

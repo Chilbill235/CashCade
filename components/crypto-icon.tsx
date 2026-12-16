@@ -1,29 +1,36 @@
-import Image from 'next/image';
+import { CryptoTokenIcon } from '@/components/brand/CryptoTokenIcon';
+
+function symbolFromPath(src: string): string {
+  const file = src.split('/').pop() ?? '';
+  return file.replace(/\.svg$/i, '').toUpperCase() || 'COIN';
+}
 
 /**
- * Renders an official coin mark from /public/crypto. `unoptimized` keeps the
- * SVG served as-is (the Next image optimizer does not process SVG), so the
- * marks stay crisp at every density without a raster source.
+ * Backwards-compatible coin icon. Callers that already know the token or
+ * network can pass `ticker` / `network` for the sharper medallion + badge.
  */
 export function CryptoIcon({
   src,
   alt,
   size = 32,
   className = '',
+  ticker,
+  network,
 }: {
   src: string;
   alt: string;
   size?: number;
   className?: string;
+  ticker?: string;
+  network?: string | null;
 }) {
   return (
-    <Image
-      src={src}
-      alt={alt}
-      width={size}
-      height={size}
-      unoptimized
-      className={`shrink-0 rounded-full drop-shadow-[0_2px_5px_rgba(0,0,0,0.45)] ${className}`}
+    <CryptoTokenIcon
+      symbol={ticker ?? symbolFromPath(src)}
+      network={network}
+      size={size}
+      className={className}
+      title={alt || undefined}
     />
   );
 }

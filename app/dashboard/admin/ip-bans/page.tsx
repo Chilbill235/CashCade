@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { getSessionAccount } from '@/lib/auth';
-import { getAdminSummary } from '@/lib/admin';
+import { canAdjustBalancesFor, getAdminSummary } from '@/lib/admin';
 import { AdminConsole } from '@/components/admin/admin-console';
 import { canManageMaintenance } from '@/lib/maintenance';
 
@@ -15,7 +15,9 @@ export default async function AdminIpBansPage() {
     <AdminConsole
       initial={summary}
       section="ip-bans"
-      canManageRoles={account?.role === 'owner'}
+      role={account?.role ?? 'user'}
+      viewerId={account?.id}
+      canAdjustBalances={canAdjustBalancesFor(account?.role)}
       canManageMaintenance={canMaintenance}
     />
   );

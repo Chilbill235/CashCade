@@ -513,7 +513,7 @@ export function LiveProvider({ initial, children }: { initial: WalletSnapshot; c
           if (payload.type === 'account_role') {
             const role = String(body.role ?? 'user');
             setSnapshot((prev) => ({ ...prev, account: { ...prev.account, role } }));
-            const elevated = role === 'owner' || role === 'mod';
+            const elevated = role === 'owner' || role === 'admin' || role === 'mod';
             // Demotion must close an already-open moderator console immediately.
             if (!elevated && window.location.pathname.startsWith('/dashboard/admin')) {
               router.replace('/dashboard');

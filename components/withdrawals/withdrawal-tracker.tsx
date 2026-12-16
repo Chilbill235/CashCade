@@ -255,8 +255,10 @@ export function WithdrawalTracker({ id }: { id: string }) {
                       {currencyIconPath(withdrawal.currency) && (
                         <CryptoIcon
                           src={currencyIconPath(withdrawal.currency)!}
+                          ticker={withdrawal.ticker}
+                          network={withdrawal.network}
                           alt={`${withdrawal.ticker} logo`}
-                          size={16}
+                          size={18}
                         />
                       )}
                       {withdrawal.ticker} · {withdrawal.network}
