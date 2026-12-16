@@ -1,6 +1,7 @@
 import { one, query } from './db';
 import { publish } from './realtime';
 import { pushConfigured, sendPushToAccount, withinQuietHours, type PushAction } from './push';
+import { notifyUserOnTelegram } from './telegram-otp';
 
 export type NotificationType = 'login' | 'cashout' | 'offer' | 'bonus' | 'system' | 'marketing';
 
@@ -280,6 +281,22 @@ export async function notify(input: NotifyInput): Promise<string | null> {
       console.warn('[notify] push delivery failed', error);
       return null;
     });
+  }
+
+  // Mirror payout and sign-in alerts to linked Telegram chats as a free side channel.
+  if (input.push !== false && (input.type === 'cashout' || input.type === 'login' || isUrgent)) {
+    void notifyUserOnTelegram(input.accountId, {
+      title: input.title,
+      body: input.body,
+      buttonLabel: input.url
+        ? input.type === 'cashout'
+          ? 'View Payout ↗'
+          : input.type === 'login'
+            ? 'Review Session ↗'
+            : 'Open App ↗'
+        : undefined,
+      buttonUrl: input.url,
+    }).catch(() => false);
   }
 
   return row.id;

@@ -28,6 +28,9 @@ const ACTION_LABELS: Record<string, string> = {
   totp_enabled: 'Authenticator 2FA enabled',
   totp_disabled: 'Authenticator 2FA disabled',
   totp_backup_codes_regenerated: 'Backup codes regenerated',
+  telegram_verified: 'Telegram mobile verification enabled',
+  telegram_unlinked: 'Telegram verification unlinked',
+  telegram_code_sent: 'Telegram verification code sent',
   phone_verified: 'Phone number verified',
   phone_removed: 'Phone number removed',
   phone_code_sent: 'SMS verification code sent',
@@ -42,7 +45,7 @@ function labelFor(action: string): string {
 function categoryFor(action: string): Filter {
   const value = action.toLowerCase();
   if (value.includes('revoke') || value.includes('logout') || value.includes('sessions_revoked')) return 'revokes';
-  if (value.includes('totp') || value.includes('2fa') || value.includes('backup') || value.includes('phone')) return '2fa';
+  if (value.includes('totp') || value.includes('2fa') || value.includes('backup') || value.includes('phone') || value.includes('telegram')) return '2fa';
   if (value.includes('login')) return 'logins';
   return 'logins';
 }
@@ -52,7 +55,7 @@ function dotTone(action: string): string {
   if (value.includes('failed') || value.includes('revoke') || value.includes('denied') || value.includes('disabled')) {
     return 'bg-rose-400';
   }
-  if (value.includes('2fa') || value.includes('totp') || value.includes('backup') || value.includes('phone')) {
+  if (value.includes('2fa') || value.includes('totp') || value.includes('backup') || value.includes('phone') || value.includes('telegram')) {
     return 'bg-amber-400';
   }
   return 'bg-emerald-400';

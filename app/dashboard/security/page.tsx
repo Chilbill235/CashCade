@@ -13,7 +13,6 @@ import {
 } from 'lucide-react';
 import { useLive } from '@/components/live-provider';
 import { formatCents } from '@/lib/format';
-import type { CountryDial } from '@/lib/country-calling-codes';
 import { SecurityHeroBanner } from '@/components/security/SecurityHeroBanner';
 import { SecurityTelemetryStrip } from '@/components/security/SecurityTelemetryStrip';
 import {
@@ -21,7 +20,7 @@ import {
   type PendingApproval,
 } from '@/components/security/TwoStepDeviceApprovalCard';
 import { AuthenticatorTwoFactorCard } from '@/components/security/AuthenticatorTwoFactorCard';
-import { PhoneVerificationCard } from '@/components/security/PhoneVerificationCard';
+import { TelegramVerificationCard } from '@/components/security/TelegramVerificationCard';
 import {
   PasswordAndSessionsColumn,
   type SessionItem,
@@ -36,6 +35,10 @@ type SecurityOverview = {
   phoneNumber: string | null;
   phoneVerified: boolean;
   phoneVerifiedAt: string | null;
+  telegramChatId: string | null;
+  telegramUsername: string | null;
+  telegramVerified: boolean;
+  telegramVerifiedAt: string | null;
 };
 
 type Stats = { logins: number; failed: number; revocations: number };
@@ -46,7 +49,6 @@ export default function SecurityPage() {
   const [events, setEvents] = useState<AuditEvent[] | null>(null);
   const [stats, setStats] = useState<Stats>({ logins: 0, failed: 0, revocations: 0 });
   const [overview, setOverview] = useState<SecurityOverview | null>(null);
-  const [phoneCountry, setPhoneCountry] = useState<CountryDial | null>(null);
   const [sessions, setSessions] = useState<SessionItem[] | null>(null);
   const [sessionsLoading, setSessionsLoading] = useState(true);
   const [approvals, setApprovals] = useState<PendingApproval[]>([]);
@@ -70,7 +72,6 @@ export default function SecurityPage() {
     setEvents(data.events ?? []);
     setStats(data.stats ?? { logins: 0, failed: 0, revocations: 0 });
     setOverview(data.security ?? null);
-    setPhoneCountry(data.phoneCountry ?? null);
   }, []);
 
   const loadSessions = useCallback(async () => {
@@ -210,14 +211,14 @@ export default function SecurityPage() {
   }
 
   const authenticatorEnabled = Boolean(overview?.totpEnabled);
-  const phoneVerified = Boolean(overview?.phoneVerified);
+  const telegramVerified = Boolean(overview?.telegramVerified || overview?.phoneVerified);
   const activeDevices = sessions === null ? null : sessions.length;
 
   return (
     <div className="mx-auto max-w-6xl space-y-5 overflow-x-hidden px-3.5 py-4 sm:space-y-6 sm:px-6 sm:py-6">
       <SecurityHeroBanner
         authenticatorEnabled={authenticatorEnabled}
-        phoneVerified={phoneVerified}
+        telegramVerified={telegramVerified}
         deviceApprovalEnabled={prefsLoaded ? loginApprovalEnabled : false}
         onJump={jumpTo}
       />
@@ -231,7 +232,7 @@ export default function SecurityPage() {
       />
 
       <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-12">
-        {/* Left column (7 cols): Two-step sign-in, authenticator 2FA, phone verification */}
+        {/* Left column (7 cols): Two-step sign-in, authenticator 2FA, Telegram verification */}
         <div className="space-y-5 lg:col-span-7">
           <TwoStepDeviceApprovalCard
             enabled={prefsLoaded ? loginApprovalEnabled : false}
@@ -262,16 +263,17 @@ export default function SecurityPage() {
             onRefresh={loadSecurity}
           />
 
-          <PhoneVerificationCard
+          <TelegramVerificationCard
             overview={
-              overview ?? {
-                phoneNumber: null,
-                phoneVerified: false,
-                phoneVerifiedAt: null,
-              }
+              overview
+                ? {
+                    telegramChatId: overview.telegramChatId,
+                    telegramUsername: overview.telegramUsername,
+                    telegramVerified: Boolean(overview.telegramVerified || overview.phoneVerified),
+                    telegramVerifiedAt: overview.telegramVerifiedAt ?? overview.phoneVerifiedAt,
+                  }
+                : null
             }
-            phoneCountry={phoneCountry}
-            accountCountry={snapshot.account.country}
             onRefresh={loadSecurity}
           />
         </div>

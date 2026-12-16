@@ -4,18 +4,18 @@ import { ShieldCheck } from 'lucide-react';
 
 type Props = {
   authenticatorEnabled: boolean;
-  phoneVerified: boolean;
+  telegramVerified: boolean;
   deviceApprovalEnabled: boolean;
   onJump: (id: string) => void;
 };
 
 export function SecurityHeroBanner({
   authenticatorEnabled,
-  phoneVerified,
+  telegramVerified,
   deviceApprovalEnabled,
   onJump,
 }: Props) {
-  const active = [authenticatorEnabled, phoneVerified, deviceApprovalEnabled].filter(Boolean).length;
+  const active = [authenticatorEnabled, telegramVerified, deviceApprovalEnabled].filter(Boolean).length;
   const level =
     active >= 3
       ? { label: 'Maximum Protection', dot: 'bg-emerald-400', tone: 'border-emerald-500/35 bg-emerald-500/12 text-emerald-300' }
@@ -27,7 +27,7 @@ export function SecurityHeroBanner({
 
   const jumps: Array<[string, string]> = [
     ['security-two-step', 'Two-Step & 2FA'],
-    ['security-phone', 'Phone & Password'],
+    ['security-telegram', 'Telegram & Password'],
     ['active-sessions', 'Sessions'],
     ['security-history', 'Audit Log'],
   ];
@@ -43,7 +43,7 @@ export function SecurityHeroBanner({
             <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-emerald-400">Protection</p>
             <h1 className="mt-1 text-2xl font-extrabold tracking-tight text-white sm:text-3xl">Security center</h1>
             <p className="mt-1.5 max-w-xl text-xs leading-relaxed text-slate-400 sm:text-[13px]">
-              Two-step sign-in, authenticator 2FA, verified phone, active devices, and immutable audit trail.
+              Two-step sign-in, authenticator 2FA, verified Telegram, active devices, and immutable audit trail.
             </p>
           </div>
         </div>

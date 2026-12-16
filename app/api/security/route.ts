@@ -2,12 +2,11 @@ import { handler, ok } from '@/lib/api';
 import { requireAccount } from '@/lib/auth';
 import { query } from '@/lib/db';
 import { getSecurityOverview } from '@/lib/security';
-import { resolvePhoneCountry } from '@/lib/phone-country';
-import { firebaseAdminConfigured } from '@/lib/firebase-admin';
+import { telegramBotConfigured } from '@/lib/telegram-otp';
 
 export const dynamic = 'force-dynamic';
 
-export async function GET(req: Request) {
+export async function GET() {
   return handler(async () => {
     const account = await requireAccount();
     const rows = await query<any>(
@@ -40,11 +39,9 @@ export async function GET(req: Request) {
         revocations: Number(stats[0]?.revocations ?? 0),
       },
       security: await getSecurityOverview(account.id),
-      phoneAuth: {
-        provider: 'firebase',
-        configured: firebaseAdminConfigured(),
+      telegram: {
+        configured: telegramBotConfigured(),
       },
-      phoneCountry: await resolvePhoneCountry(req, account.country),
     });
   });
 }

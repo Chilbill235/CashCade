@@ -3,7 +3,7 @@ import { one, query } from './db';
 let schemaReady: Promise<void> | null = null;
 
 /**
- * Adds the 2FA/phone columns and the phone challenge table to older databases.
+ * Adds the 2FA/Telegram columns to older databases.
  * Idempotent and cached per server process.
  */
 export function ensureSecuritySchema(): Promise<void> {
@@ -18,27 +18,10 @@ export function ensureSecuritySchema(): Promise<void> {
              add column if not exists totp_backup_codes jsonb not null default '[]'::jsonb,
              add column if not exists phone_number text,
              add column if not exists phone_verified boolean not null default false,
-             add column if not exists phone_verified_at timestamptz`,
-        );
-        await query(
-          `create table if not exists phone_verifications (
-             id bigserial primary key,
-             account_id uuid not null references accounts(id) on delete cascade,
-             phone text not null,
-             code_hash text not null,
-             attempts integer not null default 0,
-             expires_at timestamptz not null,
-             consumed_at timestamptz,
-             created_at timestamptz not null default now()
-           )`,
-        );
-        await query(
-          `alter table phone_verifications
-             add column if not exists provider text not null default 'code'`,
-        );
-        await query(
-          `create index if not exists phone_verifications_account_idx
-             on phone_verifications (account_id, created_at desc)`,
+             add column if not exists phone_verified_at timestamptz,
+             add column if not exists telegram_chat_id text,
+             add column if not exists telegram_username text,
+             add column if not exists telegram_verified_at timestamptz`,
         );
       } catch (error: any) {
         console.warn('[security] schema check failed (run `npm run db:push`)', error?.message ?? error);
@@ -56,13 +39,18 @@ export type SecurityOverview = {
   phoneNumber: string | null;
   phoneVerified: boolean;
   phoneVerifiedAt: string | null;
+  telegramChatId: string | null;
+  telegramUsername: string | null;
+  telegramVerified: boolean;
+  telegramVerifiedAt: string | null;
 };
 
 export async function getSecurityOverview(accountId: string): Promise<SecurityOverview> {
   await ensureSecuritySchema();
   const row = await one<any>(
     `select totp_secret, totp_enabled, totp_confirmed_at, totp_backup_codes,
-            phone_number, phone_verified, phone_verified_at
+            phone_number, phone_verified, phone_verified_at,
+            telegram_chat_id, telegram_username, telegram_verified_at
        from accounts where id = $1`,
     [accountId],
   ).catch(() => null);
@@ -82,6 +70,10 @@ export async function getSecurityOverview(accountId: string): Promise<SecurityOv
     phoneNumber: row?.phone_number ? String(row.phone_number) : null,
     phoneVerified: Boolean(row?.phone_verified),
     phoneVerifiedAt: row?.phone_verified_at ? new Date(row.phone_verified_at).toISOString() : null,
+    telegramChatId: row?.telegram_chat_id ? String(row.telegram_chat_id) : null,
+    telegramUsername: row?.telegram_username ? String(row.telegram_username) : null,
+    telegramVerified: Boolean(row?.telegram_verified_at),
+    telegramVerifiedAt: row?.telegram_verified_at ? new Date(row.telegram_verified_at).toISOString() : null,
   };
 }
 

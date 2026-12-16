@@ -52,8 +52,10 @@ type EmailConfig = {
 
 type SecurityOverview = {
   totpEnabled: boolean;
-  phoneVerified: boolean;
-  phoneNumber: string | null;
+  telegramVerified?: boolean;
+  telegramUsername?: string | null;
+  phoneVerified?: boolean;
+  phoneNumber?: string | null;
 };
 
 const TABS: Array<{ id: Tab; label: string; icon: IconComponent }> = [
@@ -225,9 +227,9 @@ export default function SettingsPage() {
 
   // Live security badges for the summary card — never hardcoded.
   const twoFa = Boolean(overview?.totpEnabled);
-  const phone = Boolean(overview?.phoneVerified);
+  const telegram = Boolean(overview?.telegramVerified ?? overview?.phoneVerified);
   const approval = prefsLoaded ? Boolean(prefs?.loginApprovalEnabled) : false;
-  const activeLayers = [twoFa, phone, approval].filter(Boolean).length;
+  const activeLayers = [twoFa, telegram, approval].filter(Boolean).length;
 
   return (
     <div className="mx-auto w-full max-w-5xl space-y-4 overflow-x-hidden sm:space-y-5">
@@ -249,7 +251,7 @@ export default function SettingsPage() {
           <div className="min-w-0">
             <p className="text-sm font-bold text-white">Account security</p>
             <p className="mt-0.5 text-[11px] text-slate-400">
-              {activeLayers}/3 protection layers active · Manage Two-Step Sign-In, Authenticator 2FA, Phone Verification
+              {activeLayers}/3 protection layers active · Manage Two-Step Sign-In, Authenticator 2FA, Telegram Verification
               &amp; Password in Security Center
             </p>
             <div className="mt-2 flex flex-wrap gap-1.5">
@@ -264,12 +266,12 @@ export default function SettingsPage() {
               </span>
               <span
                 className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${
-                  phone
+                  telegram
                     ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
                     : 'border-white/[0.08] bg-white/[0.03] text-slate-400'
                 }`}
               >
-                Phone · {phone ? 'Verified' : 'Not verified'}
+                Telegram · {telegram ? 'Verified' : 'Not linked'}
               </span>
               <span
                 className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${

@@ -28,6 +28,9 @@ create table if not exists accounts (
   phone_number text,
   phone_verified boolean not null default false,
   phone_verified_at timestamptz,
+  telegram_chat_id text,
+  telegram_username text,
+  telegram_verified_at timestamptz,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
@@ -224,7 +227,7 @@ create unique index if not exists app_events_dedupe_idx
 -- proof of an install. Browser-reported rows are telemetry and never pay out.
 alter table app_events add column if not exists source text not null default 'client';
 
--- Optional 2FA/phone columns for older databases (also healed lazily at runtime).
+-- Optional 2FA/Telegram columns for older databases (also healed lazily at runtime).
 alter table accounts add column if not exists totp_secret text;
 alter table accounts add column if not exists totp_enabled boolean not null default false;
 alter table accounts add column if not exists totp_confirmed_at timestamptz;
@@ -232,19 +235,22 @@ alter table accounts add column if not exists totp_backup_codes jsonb not null d
 alter table accounts add column if not exists phone_number text;
 alter table accounts add column if not exists phone_verified boolean not null default false;
 alter table accounts add column if not exists phone_verified_at timestamptz;
-create table if not exists phone_verifications (
+alter table accounts add column if not exists telegram_chat_id text;
+alter table accounts add column if not exists telegram_username text;
+alter table accounts add column if not exists telegram_verified_at timestamptz;
+create table if not exists telegram_verifications (
   id bigserial primary key,
   account_id uuid not null references accounts(id) on delete cascade,
-  phone text not null,
-  code_hash text not null,
-  provider text not null default 'code',
+  code_hash text,
+  link_token text,
   attempts integer not null default 0,
   expires_at timestamptz not null,
   consumed_at timestamptz,
   created_at timestamptz not null default now()
 );
-alter table phone_verifications add column if not exists provider text not null default 'code';
-create index if not exists phone_verifications_account_idx on phone_verifications (account_id, created_at desc);
+create unique index if not exists telegram_verifications_link_token_idx
+  on telegram_verifications (link_token) where link_token is not null;
+create index if not exists telegram_verifications_account_idx on telegram_verifications (account_id, created_at desc);
 
 create table if not exists audit_log (
   id bigserial primary key,

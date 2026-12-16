@@ -535,8 +535,8 @@ never pays. Two ways to get those events in:
   "waiting for events" instead of paying on a timer. That is intentional.
 
 
-10. EMAIL + SMS + PASSWORD RESET + 2FA
----------------------------------------
+10. EMAIL + TELEGRAM + PASSWORD RESET + 2FA
+-------------------------------------------
 EMAIL (Brevo - free 300 emails/day, no time limit)
   1. Create a free account: https://onboarding.brevo.com/account/register
   2. Verify a sender email or domain under Senders & Domains.
@@ -547,7 +547,7 @@ EMAIL (Brevo - free 300 emails/day, no time limit)
        BREVO_FROM_NAME=Cashcade
        BREVO_REPLY_TO=you@yourdomain.com   (optional)
   Used for: password reset links, security alerts (new device sign-in,
-  2FA enabled/disabled, backup codes regenerated, phone verified, password
+  2FA enabled/disabled, backup codes regenerated, Telegram verified, password
   changed/reset), withdrawal updates (submitted, broadcast, confirmed,
   refunded), and promo emails.
   Optional: PASSWORD_RESET_TTL_MINUTES=30 (5-120).
@@ -559,37 +559,42 @@ PROMO EMAILS
   - Test send first, preview the message, and see per-send failure details.
   - The send API is POST /api/admin/email (owner-only).
 
-PHONE / SMS VERIFICATION (Firebase Phone Authentication)
-  Uses Google's pre-approved carrier pool: 10 free SMS per day. No Android
-  device and no 10DLC setup required.
+TELEGRAM MOBILE VERIFICATION (unlimited free 6-digit OTP codes)
+  Uses a Telegram Bot instead of paid SMS. No per-message fees, no 10DLC,
+  no carrier limits. Users connect once and receive codes in Telegram chat.
 
-  1. Create a Firebase project and add a Web app:
-       https://console.firebase.google.com
-  2. Authentication -> Sign-in method -> enable Phone.
-  3. Authentication -> Settings -> Authorized domains: add localhost and
-     your production domain (required for the invisible reCAPTCHA).
-  4. Add the public Web config to .env and Vercel, then redeploy:
-          NEXT_PUBLIC_FIREBASE_API_KEY=...
-          NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN=your-project.firebaseapp.com
-          NEXT_PUBLIC_FIREBASE_PROJECT_ID=your-project
-          NEXT_PUBLIC_FIREBASE_APP_ID=...   (optional)
-  5. Add a server-only Firebase Admin credential (Project settings ->
-     Service accounts -> Generate new private key):
-          FIREBASE_PROJECT_ID=your-project
-          FIREBASE_CLIENT_EMAIL=firebase-adminsdk-...@your-project.iam.gserviceaccount.com
-          FIREBASE_PRIVATE_KEY="-----BEGIN PRIVATE KEY-----\n...\n-----END PRIVATE KEY-----\n"
-     Or set FIREBASE_SERVICE_ACCOUNT_KEY to the full service-account JSON
-     (raw JSON or base64-encoded JSON).
-  6. Users enter their local number in Settings/Security; the page sends the
-     SMS with Firebase signInWithPhoneNumber and an invisible reCAPTCHA, then
-     confirms the 6-digit code on the client. The client sends the Firebase
-     ID token to POST /api/security/phone/verify; the server verifies it with
-     firebase-admin, checks that decoded.phone_number matches the submitted
-     E.164 number, marks the account phone verified in Neon Postgres and logs
-     phone_verified to the security audit log.
-  The phone field pre-fills the +country code from the sign-up country first,
-  then the edge/IP country (Vercel/Cloudflare header or IP lookup). Users type
-  only their local mobile number.
+  1. Open @BotFather in Telegram, send /newbot, and create a bot.
+     Copy the HTTP API token.
+  2. Add these to .env and Vercel (Production + Preview), then redeploy:
+          TELEGRAM_BOT_TOKEN=123456789:AA...
+          TELEGRAM_WEBHOOK_SECRET=change-this-to-a-long-random-secret
+     Optional but recommended:
+          APP_URL=https://your-domain.com
+          NEXT_PUBLIC_APP_URL=https://your-domain.com
+  3. The app resolves the bot @username with Telegram getMe, so do not
+     hardcode it anywhere. The webhook is registered automatically on the
+     first Connect Telegram click, and bot profile, description and slash
+     commands are synced automatically.
+  4. To register or repair the webhook manually, sign in as an owner/admin
+     and open:
+          GET /api/telegram/webhook/setup
+     This calls Telegram setWebhook with:
+          url: <APP_URL>/api/telegram/webhook
+          secret_token: TELEGRAM_WEBHOOK_SECRET
+  5. How verification works:
+     - Security Center -> Telegram Mobile Verification -> Connect Telegram.
+     - POST /api/security/telegram/start returns a single-use 15-minute
+       link token and a t.me deep link. Telegram opens; the user taps Start.
+     - POST /api/telegram/webhook validates the secret header, links
+       chat.id and @username to the account, and immediately DMs a 6-digit
+       code that expires in 10 minutes (max 5 attempts).
+     - POST /api/security/telegram/verify checks the SHA-256 code hash,
+       marks the account verified, and logs "Telegram mobile verification
+       enabled" to the security audit log.
+     - DELETE /api/security/telegram unlinks the chat and logs the change.
+  6. Telegram bot commands: /start, /code, /status, /help. Inline buttons
+     open Security Center, Cash Out, Support, or regenerate a code.
+  No SMS provider (Twilio, TextBee, Textbelt, Vonage, Firebase) is used.
 
 PASSWORD RESET
   Standalone pages: /forgot-password -> emailed link -> /reset-password/<token>.

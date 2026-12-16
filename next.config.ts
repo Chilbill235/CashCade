@@ -32,7 +32,7 @@ const nextConfig: NextConfig = {
   distDir: process.env.NEXT_DIST_DIR || '.next',
   reactStrictMode: true,
   poweredByHeader: false,
-  serverExternalPackages: ['ws', 'web-push', 'firebase-admin'],
+  serverExternalPackages: ['ws', 'web-push'],
   async headers() {
     return [
       { source: '/:path*', headers: securityHeaders },
