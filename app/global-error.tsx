@@ -38,23 +38,20 @@ export default function GlobalError({ error, reset }: { error: Error & { digest?
             textAlign: 'center',
           }}
         >
-          <div
+          <img
+            src="/brand/logo.svg"
+            width={48}
+            height={48}
+            alt=""
             style={{
               width: '48px',
               height: '48px',
               margin: '0 auto 14px',
-              display: 'grid',
-              placeItems: 'center',
+              display: 'block',
               borderRadius: '14px',
-              background: 'linear-gradient(135deg, #8bfad9, #4ef2c0)',
-              color: '#04050a',
-              fontWeight: 700,
-              fontSize: '20px',
               boxShadow: '0 16px 36px -18px rgba(78,242,192,0.8)',
             }}
-          >
-            C
-          </div>
+          />
           <p style={{ fontWeight: 700, letterSpacing: '0.08em', fontSize: '11px', margin: '0 0 6px', color: '#fca5a5' }}>ERROR 500</p>
           <p style={{ fontWeight: 700, letterSpacing: '-0.01em', fontSize: '20px', margin: 0 }}>Cashcade could not load</p>
           <p style={{ marginTop: '10px', fontSize: '14px', lineHeight: 1.6, color: '#94a3b8' }}>

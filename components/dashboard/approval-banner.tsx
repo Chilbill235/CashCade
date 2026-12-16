@@ -34,7 +34,8 @@ export function ApprovalBanner() {
   const [approvals, setApprovals] = useState<PendingApproval[]>([]);
   const [dismissed, setDismissed] = useState<string[]>([]);
   const [mounted, setMounted] = useState(false);
-  const [now, setNow] = useState(() => Date.now());
+  // Starts at 0 so server and client render the same countdown state.
+  const [now, setNow] = useState(0);
 
   const load = useCallback(async () => {
     try {

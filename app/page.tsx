@@ -19,7 +19,10 @@ import { OFFERS } from '@/lib/offers/catalog';
 import { formatCents } from '@/lib/format';
 import { CURRENCIES } from '@/lib/currencies';
 import { CryptoIcon } from '@/components/crypto-icon';
+import { BrandMark } from '@/components/brand-mark';
 import { PageSplash } from '@/components/page-splash';
+import { EarningsCalculator } from '@/components/landing/earnings-calculator';
+import { Faq, FAQ_ITEMS } from '@/components/landing/faq';
 
 const stats = [
   { label: 'Offers live', value: `${OFFERS.length}`, hint: 'surveys · apps · games' },
@@ -76,10 +79,24 @@ const features = [
 export default function LandingPage() {
   const featured = OFFERS.filter((offer) => offer.hot || offer.premium).slice(0, 3);
   const max = Math.max(...featured.map((offer) => offer.payoutCents));
+  const averagePayout = Math.round(OFFERS.reduce((sum, offer) => sum + offer.payoutCents, 0) / OFFERS.length);
+  const faqJsonLd = {
+    '@context': 'https://schema.org',
+    '@type': 'FAQPage',
+    mainEntity: FAQ_ITEMS.map((item) => ({
+      '@type': 'Question',
+      name: item.question,
+      acceptedAnswer: { '@type': 'Answer', text: item.answer },
+    })),
+  };
 
   return (
     <div className="relative overflow-hidden">
       <PageSplash />
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(faqJsonLd) }}
+      />
       <div className="pointer-events-none absolute inset-x-0 top-0 h-[680px] grid-lines opacity-40" aria-hidden="true" />
       <div
         className="pointer-events-none absolute -left-40 top-[-10rem] h-[30rem] w-[30rem] animate-aurora rounded-full bg-mint-400/[0.10] blur-3xl"
@@ -89,18 +106,17 @@ export default function LandingPage() {
       <header className="sticky top-0 z-30 border-b border-white/[0.07] bg-ink-950/75 shadow-[0_18px_50px_-42px_rgba(0,0,0,0.95)] backdrop-blur-xl">
         <div className="shell flex h-16 items-center justify-between gap-3">
           <Link href="/" className="flex items-center gap-2.5">
-            <span className="grid h-9 w-9 place-items-center rounded-xl bg-gradient-to-br from-mint-300 to-mint-500 font-display text-lg font-bold text-ink-950 shadow-glow">
-              C
-            </span>
+            <BrandMark className="h-9 w-9" />
             <span className="h-display text-lg font-semibold">Cashcade</span>
           </Link>
 
           <nav className="hidden items-center gap-1 text-sm text-slate-400 md:flex" aria-label="Sections">
             {[
               ['#offers', 'Offers'],
+              ['#calculator', 'Calculator'],
               ['#how', 'How it works'],
               ['#payouts', 'Payouts'],
-              ['#tracking', 'Platform'],
+              ['#faq', 'FAQ'],
             ].map(([href, label]) => (
               <a
                 key={href}
@@ -173,17 +189,34 @@ export default function LandingPage() {
                   />
                   <dd className="num text-[1.35rem] font-semibold leading-none text-white">{stat.value}</dd>
                   <dt className="mt-1.5 text-[11px] font-medium text-slate-400">{stat.label}</dt>
-                  <p className="mt-0.5 truncate text-[10px] text-slate-600">{stat.hint}</p>
+                  <p className="mt-0.5 text-[10px] leading-snug text-slate-600">{stat.hint}</p>
                 </div>
               ))}
             </dl>
           </div>
 
-          <div className="relative animate-fade-up [animation-delay:120ms]">
+          <div className="relative isolate animate-fade-up [animation-delay:120ms]">
+            <div
+              className="pointer-events-none absolute left-1/2 top-1/2 -z-20 hidden h-[32rem] w-[32rem] -translate-x-1/2 -translate-y-1/2 md:block"
+              aria-hidden="true"
+            >
+              <span className="orbit-slow absolute inset-0 rounded-full border border-dashed border-mint-400/20" />
+              <span className="orbit-slow-reverse absolute inset-10 rounded-full border border-plum-400/20" />
+              <span className="absolute inset-24 animate-glow rounded-full bg-mint-400/[0.12] blur-3xl" />
+            </div>
             <div
               className="absolute -inset-4 -z-10 rounded-[40px] bg-gradient-to-br from-mint-400/20 via-transparent to-plum-500/20 blur-2xl"
               aria-hidden="true"
             />
+            <div className="pointer-events-none absolute -top-12 left-8 z-20 hidden animate-float items-center gap-2 rounded-2xl border border-white/10 bg-ink-900/95 px-2.5 py-2 shadow-card backdrop-blur lg:flex [animation-delay:-1.4s]">
+              <CryptoIcon src="/crypto/btc.svg" alt="" size={22} />
+              <span className="num text-[11px] font-semibold text-white">BTC</span>
+              <span className="text-[10px] text-slate-500">payout ready</span>
+            </div>
+            <div className="pointer-events-none absolute -bottom-12 right-2 z-20 hidden animate-float items-center gap-2 rounded-2xl border border-gold/25 bg-ink-900/95 px-2.5 py-2 shadow-card backdrop-blur lg:flex [animation-delay:-3.2s]">
+              <CryptoIcon src="/crypto/usdt.svg" alt="" size={22} />
+              <span className="num text-[11px] font-semibold text-gold">+$12.50</span>
+            </div>
             <div className="card glow-ring overflow-hidden p-0">
               <div className="flex items-center justify-between border-b border-white/[0.06] px-4 py-4 sm:px-6">
                 <div>
@@ -273,7 +306,7 @@ export default function LandingPage() {
 
       {/* Supported currencies — a quiet marquee that adds motion without JS. */}
       <div className="relative z-10 overflow-hidden border-y border-white/[0.06] bg-ink-900/40 py-3">
-        <div className="flex w-max animate-marquee items-center gap-2 [animation-duration:60s]">
+        <div className="marquee-track flex w-max animate-marquee items-center gap-2 [animation-duration:60s]">
           {[0, 1].map((copy) => (
             <div key={copy} className="flex items-center gap-2" aria-hidden={copy === 1}>
               {CURRENCIES.map((currency) => (
@@ -335,6 +368,8 @@ export default function LandingPage() {
           </div>
         </div>
       </section>
+
+      <EarningsCalculator averagePayoutCents={averagePayout} offerCount={OFFERS.length} />
 
       <section id="how" className="relative z-10 border-y border-white/[0.06] bg-ink-900/40 py-14 sm:py-20">
         <div className="shell">
@@ -464,6 +499,8 @@ export default function LandingPage() {
         </div>
       </section>
 
+      <Faq />
+
       <section className="relative z-10 py-14 sm:py-20">
         <div className="shell">
           <div className="card relative overflow-hidden px-5 py-10 text-center sm:px-12 sm:py-12">
@@ -507,9 +544,7 @@ export default function LandingPage() {
       <footer className="relative z-10 border-t border-white/[0.06] py-8 sm:py-10">
         <div className="shell flex flex-col gap-5 text-xs text-slate-600 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-center gap-2">
-            <span className="grid h-6 w-6 place-items-center rounded-md bg-mint-400 font-display text-[11px] font-bold text-ink-950">
-              C
-            </span>
+            <BrandMark className="h-6 w-6" />
             <span className="text-slate-400">Cashcade</span>
             <span>· demo offer wall</span>
           </div>
@@ -523,6 +558,9 @@ export default function LandingPage() {
             <Link className="transition hover:text-slate-300" href="/download">
               Get the app
             </Link>
+            <a className="transition hover:text-slate-300" href="#faq">
+              FAQ
+            </a>
             <span>Payouts by NOWPayments</span>
           </div>
         </div>

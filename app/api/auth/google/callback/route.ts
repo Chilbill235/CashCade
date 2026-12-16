@@ -1,6 +1,7 @@
 import { cookies } from 'next/headers';
 import { NextResponse, type NextRequest } from 'next/server';
 import { one, query } from '@/lib/db';
+import { signPayload } from '@/lib/crypto';
 import {
   createGoogleAccount,
   createSession,
@@ -8,6 +9,7 @@ import {
   logAudit,
   releaseExpiredRestriction,
   requestAuditContext,
+  sessionCookieDomain,
   setSessionCookie,
   type Account,
 } from '@/lib/auth';
@@ -16,6 +18,7 @@ import { clientIp, userAgent, HttpError } from '@/lib/api';
 import { notify } from '@/lib/notify';
 import { createLoginApproval, loginApprovalContext, notifyApprovalRequest } from '@/lib/approvals';
 import {
+  GOOGLE_2FA_COOKIE,
   GOOGLE_DEVICE_COOKIE,
   GOOGLE_NEXT_COOKIE,
   GOOGLE_STATE_COOKIE,
@@ -120,11 +123,35 @@ export async function GET(req: NextRequest) {
         if (existing.status_until) suspended.searchParams.set('until', new Date(existing.status_until).toISOString());
         return NextResponse.redirect(suspended);
       }
-      // Strict 2FA: Google OAuth must never bypass an enabled authenticator.
-      // Send the user to the password + 2FA code flow instead of creating a session.
+      // Google proved the email, but an authenticator is still required. Keep
+      // the verified account in a short-lived signed cookie and finish the
+      // sign-in on the dedicated 2FA screen. This never creates a session yet.
       if (existing.totp_enabled) {
-        await logAudit(existing.id, 'login_google_blocked_2fa', requestAuditContext(ip, ua, device));
-        return failRedirect(req, 'google_2fa_required');
+        const challenge = signPayload(
+          {
+            kind: 'google_2fa',
+            accountId: existing.id,
+            next: nextPath,
+            email: profile.email,
+            device,
+          },
+          10 * 60,
+        );
+        store.set({
+          name: GOOGLE_2FA_COOKIE,
+          value: challenge,
+          httpOnly: true,
+          sameSite: 'lax',
+          secure: process.env.NODE_ENV === 'production',
+          path: '/',
+          domain: sessionCookieDomain(),
+          maxAge: 10 * 60,
+        });
+        await logAudit(existing.id, 'login_google_2fa_required', requestAuditContext(ip, ua, device));
+        const next = new URL('/login', req.url);
+        next.searchParams.set('google_2fa', '1');
+        if (nextPath !== '/dashboard') next.searchParams.set('next', nextPath);
+        return NextResponse.redirect(next);
       }
     }
 

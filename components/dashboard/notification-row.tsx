@@ -83,14 +83,17 @@ export function NotificationRow({
           {notification.body}
         </p>
         <p
+          suppressHydrationWarning
           className="mt-1 flex flex-wrap items-center gap-x-1.5 text-[10px] text-slate-600"
           title={`Exact time: ${formatDateTime(notification.createdAt)}`}
         >
-          <span className="font-medium text-slate-500">
+          <span className="font-medium text-slate-500" suppressHydrationWarning>
             <LiveTime iso={notification.createdAt} />
           </span>
           {!compact && (
-            <span className="text-slate-700">· {formatDateTime(notification.createdAt)}</span>
+            <span suppressHydrationWarning className="text-slate-700">
+              · {formatDateTime(notification.createdAt)}
+            </span>
           )}
         </p>
       </div>

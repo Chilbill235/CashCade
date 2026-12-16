@@ -12,6 +12,8 @@ export const GOOGLE_NEXT_COOKIE = 'cashcade_google_next';
  * callback can tell a known browser from a new one (and gate it accordingly).
  */
 export const GOOGLE_DEVICE_COOKIE = 'cashcade_google_device';
+/** Short-lived signed challenge after Google proves the email but 2FA is on. */
+export const GOOGLE_2FA_COOKIE = 'cashcade_google_2fa';
 
 export function googleConfigured() {
   return Boolean(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET);

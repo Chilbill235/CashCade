@@ -18,6 +18,41 @@
   animation: cc-tab-in 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
+/* Brand mark motion: the dashed orbit turns slowly, the C breathes, and the
+   coin floats. All three are pure CSS and stop for reduced-motion users. */
+@keyframes cc-brand-ring {
+  to { transform: rotate(360deg); }
+}
+
+@keyframes cc-brand-breathe {
+  0%, 100% { opacity: 0.92; }
+  50% { opacity: 1; }
+}
+
+@keyframes cc-brand-coin {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-34px); }
+}
+
+@keyframes cc-gradient-pan {
+  0%, 100% { background-position: 0% 50%; }
+  50% { background-position: 100% 50%; }
+}
+
+.cc-brand-ring {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: cc-brand-ring 22s linear infinite;
+}
+
+.cc-brand-c {
+  animation: cc-brand-breathe 4.5s ease-in-out infinite;
+}
+
+.cc-brand-coin {
+  animation: cc-brand-coin 2.8s ease-in-out infinite;
+}
+
 @layer base {
   :root {
     color-scheme: dark;
@@ -30,16 +65,18 @@
   }
 
   body {
-    @apply bg-ink-950 font-sans text-slate-200 antialiased;
+    @apply bg-ink-950 font-sans text-[14px] leading-relaxed text-slate-300 antialiased;
     max-width: 100%;
+    background-color: #05060b;
     background-image:
-      radial-gradient(1100px 620px at 48% -12%, rgba(34, 211, 160, 0.15), transparent 72%),
-      radial-gradient(900px 520px at 92% -4%, rgba(139, 92, 246, 0.15), transparent 70%),
-      radial-gradient(700px 420px at 8% 108%, rgba(34, 211, 160, 0.06), transparent 72%);
+      radial-gradient(1200px 680px at 42% -18%, rgba(78, 242, 192, 0.085), transparent 70%),
+      radial-gradient(900px 560px at 100% -8%, rgba(139, 92, 246, 0.09), transparent 72%),
+      radial-gradient(760px 460px at 0% 105%, rgba(78, 242, 192, 0.035), transparent 74%);
     background-attachment: fixed;
     min-height: 100dvh;
     -webkit-text-size-adjust: 100%;
     text-rendering: optimizeLegibility;
+    font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
   }
 
   ::selection {
@@ -72,8 +109,16 @@
   }
 
   :focus-visible {
-    outline: 2px solid rgba(78, 242, 192, 0.7);
+    outline: 2px solid rgba(78, 242, 192, 0.8);
     outline-offset: 2px;
+  }
+
+  h1, h2, h3, h4 {
+    text-wrap: balance;
+  }
+
+  p {
+    text-wrap: pretty;
   }
 
   textarea {
@@ -131,23 +176,23 @@
     @apply mx-auto w-full max-w-6xl px-5 sm:px-8;
   }
 
-  /* One card recipe for every panel in the app: a hairline top highlight, a
-     very shallow vertical gradient and a border that reads at 2% brightness.
-     The single inset line is what makes the dark panels feel built rather than
-     flat without adding a shadow per card. */
+  /* Shared panel recipe: a quiet dark glass surface with one crisp top light
+     and a soft ambient shadow. Tighter radius and lower contrast gradients keep
+     dense pages (settings, admin, cashout) calm and readable. */
   .card {
-    @apply rounded-2xl border border-white/[0.085];
+    @apply rounded-[20px] border border-white/[0.065];
+    background-color: rgba(9, 12, 21, 0.72);
     background-image:
-      linear-gradient(180deg, rgba(255, 255, 255, 0.05), rgba(255, 255, 255, 0.014)),
-      radial-gradient(120% 80% at 100% 0%, rgba(78, 242, 192, 0.035), transparent 55%);
+      linear-gradient(180deg, rgba(255, 255, 255, 0.042), rgba(255, 255, 255, 0.008)),
+      radial-gradient(120% 90% at 100% 0%, rgba(78, 242, 192, 0.022), transparent 58%);
     box-shadow:
-      inset 0 1px 0 0 rgba(255, 255, 255, 0.065),
-      0 22px 54px -40px rgba(0, 0, 0, 0.95);
+      inset 0 1px 0 0 rgba(255, 255, 255, 0.055),
+      0 18px 46px -36px rgba(0, 0, 0, 0.95);
     transition:
-      border-color 280ms ease,
-      box-shadow 280ms ease,
-      background-color 280ms ease,
-      transform 280ms cubic-bezier(0.22, 1, 0.36, 1);
+      border-color 240ms ease,
+      box-shadow 240ms ease,
+      background-color 240ms ease,
+      transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
   }
 
   /* Soft light travelling across the live watch progress bar while the video
@@ -189,17 +234,25 @@
   }
 
   .card-hover:hover {
-    background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.075), rgba(255, 255, 255, 0.025));
+    background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.058), rgba(255, 255, 255, 0.014));
     box-shadow:
-      inset 0 1px 0 0 rgba(255, 255, 255, 0.08),
-      0 22px 52px -34px rgba(0, 0, 0, 0.95),
-      0 0 40px -26px rgba(78, 242, 192, 0.5);
+      inset 0 1px 0 0 rgba(255, 255, 255, 0.07),
+      0 22px 52px -36px rgba(0, 0, 0, 0.95),
+      0 0 34px -26px rgba(78, 242, 192, 0.35);
   }
 
   /* Standard header strip inside a card. Pages that stack a title and a hint
      above a list use this so the divider and padding never drift page to page. */
   .card-head {
-    @apply flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-white/[0.06] bg-white/[0.015] px-4 py-3.5 sm:px-5;
+    @apply flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-white/[0.055] bg-white/[0.012] px-4 py-3.5 sm:px-5;
+  }
+
+  .card-pad {
+    @apply p-4 sm:p-5;
+  }
+
+  .soft-panel {
+    @apply rounded-2xl border border-white/[0.06] bg-white/[0.022];
   }
 
   .card-title {
@@ -252,13 +305,14 @@
   }
 
   .btn {
-    @apply inline-flex select-none items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition duration-150 disabled:cursor-not-allowed disabled:opacity-50;
+    @apply inline-flex min-h-10 select-none items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-[13px] font-semibold transition duration-150 disabled:cursor-not-allowed disabled:opacity-45;
   }
 
   .btn-primary {
-    @apply inline-flex select-none items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] disabled:cursor-not-allowed disabled:opacity-50;
-    @apply text-ink-950 shadow-[0_14px_44px_-18px_rgba(78,242,192,0.8)] hover:-translate-y-px hover:brightness-105 hover:shadow-[0_18px_50px_-18px_rgba(78,242,192,0.95)] active:translate-y-0 active:scale-[0.985];
-    background-image: linear-gradient(180deg, #8bfad9, #4ef2c0 55%, #34dfa9);
+    @apply inline-flex min-h-10 select-none items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-[13px] font-semibold transition duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] disabled:cursor-not-allowed disabled:opacity-45;
+    @apply text-[#04110d] shadow-[0_12px_32px_-18px_rgba(78,242,192,0.65)] hover:-translate-y-px hover:brightness-[1.04] hover:shadow-[0_16px_38px_-18px_rgba(78,242,192,0.8)] active:translate-y-0 active:scale-[0.985];
+    background-image: linear-gradient(180deg, #7df8d3, #4ef2c0 62%, #34dca6);
+    border: 1px solid rgba(147, 255, 226, 0.45);
     position: relative;
     overflow: hidden;
     isolation: isolate;
@@ -293,13 +347,13 @@
   }
 
   .btn-violet {
-    @apply inline-flex select-none items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] disabled:cursor-not-allowed disabled:opacity-50;
-    @apply bg-plum-500 text-white hover:-translate-y-px hover:bg-plum-400 hover:shadow-[0_14px_38px_-18px_rgba(139,92,246,0.9)] active:translate-y-0 active:scale-[0.985];
+    @apply inline-flex min-h-10 select-none items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-[13px] font-semibold transition duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] disabled:cursor-not-allowed disabled:opacity-45;
+    @apply bg-plum-500 text-white hover:-translate-y-px hover:bg-plum-400 hover:shadow-[0_14px_38px_-18px_rgba(139,92,246,0.75)] active:translate-y-0 active:scale-[0.985];
   }
 
   .btn-ghost {
-    @apply inline-flex select-none items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] disabled:cursor-not-allowed disabled:opacity-50;
-    @apply border border-white/10 bg-white/[0.03] text-slate-200 hover:-translate-y-px hover:border-white/20 hover:bg-white/[0.07] active:translate-y-0 active:scale-[0.985];
+    @apply inline-flex min-h-10 select-none items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-[13px] font-semibold transition duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] disabled:cursor-not-allowed disabled:opacity-45;
+    @apply border border-white/[0.09] bg-white/[0.028] text-slate-200 hover:-translate-y-px hover:border-white/[0.18] hover:bg-white/[0.06] active:translate-y-0 active:scale-[0.985];
   }
 
   .btn-sm {
@@ -359,9 +413,9 @@
   }
 
   .input {
-    @apply w-full rounded-xl border border-white/10 bg-ink-900/80 px-3.5 py-2.5 text-base text-white outline-none transition duration-200 placeholder:text-slate-500 hover:border-white/20 focus:border-mint-400/60 focus:bg-ink-900 focus:ring-2 focus:ring-mint-400/20 sm:text-sm;
-    box-shadow: inset 0 1px 2px 0 rgba(0, 0, 0, 0.35), 0 1px 0 0 rgba(255, 255, 255, 0.03);
-    min-height: 2.75rem;
+    @apply w-full rounded-xl border border-white/[0.09] bg-[#080b13] px-3.5 py-2.5 text-base text-white outline-none transition duration-200 placeholder:text-slate-600 hover:border-white/[0.17] focus:border-mint-400/55 focus:bg-[#0a0e18] focus:ring-2 focus:ring-mint-400/15 sm:text-[13.5px];
+    box-shadow: inset 0 1px 2px 0 rgba(0, 0, 0, 0.32);
+    min-height: 2.7rem;
   }
 
   /* Native select popups are OS-rendered; keep the option rows dark. */
@@ -376,7 +430,7 @@
 
   /* Taller auth field with room for a leading icon and a trailing action. */
   .input-auth {
-    @apply min-h-[3.25rem] rounded-2xl border-white/10 bg-ink-950/60 pl-11 pr-11 text-base shadow-[inset_0_1px_0_0_rgba(255,255,255,0.04)] sm:text-[15px];
+    @apply min-h-[3.1rem] rounded-2xl border-white/[0.09] bg-ink-950/70 pl-11 pr-11 text-base shadow-[inset_0_1px_0_0_rgba(255,255,255,0.035)] sm:text-[14.5px];
   }
 
   /* Chrome paints autofilled fields bright yellow-white, which breaks the dark
@@ -401,11 +455,13 @@
   }
 
   .text-gradient {
-    @apply bg-gradient-to-r from-mint-300 via-mint-400 to-plum-300 bg-clip-text text-transparent;
+    @apply bg-gradient-to-r from-mint-300 via-plum-300 to-mint-400 bg-clip-text text-transparent;
+    background-size: 220% 100%;
+    animation: cc-gradient-pan 8s ease-in-out infinite;
   }
 
   .eyebrow {
-    @apply text-[10px] font-semibold uppercase tracking-[0.24em] text-slate-500;
+    @apply text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-400/80;
   }
 
   .lift {
@@ -430,12 +486,40 @@
     box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.055), 0 14px 34px -28px rgba(0, 0, 0, 0.9);
   }
 
+  .quick-tile svg {
+    transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
   .quick-tile:hover {
     background-image: linear-gradient(160deg, rgba(255, 255, 255, 0.075), rgba(78, 242, 192, 0.035));
     box-shadow:
       inset 0 1px 0 0 rgba(255, 255, 255, 0.08),
       0 18px 40px -28px rgba(0, 0, 0, 0.95),
       0 0 30px -22px rgba(78, 242, 192, 0.6);
+  }
+
+  .quick-tile:hover svg {
+    transform: scale(1.1) rotate(-4deg);
+  }
+
+  .chip img {
+    transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .chip:hover img {
+    transform: scale(1.16) rotate(-8deg);
+  }
+
+  .marquee-track:hover {
+    animation-play-state: paused;
+  }
+
+  .orbit-slow {
+    animation: cc-brand-ring 42s linear infinite;
+  }
+
+  .orbit-slow-reverse {
+    animation: cc-brand-ring 30s linear infinite reverse;
   }
 
   @media (hover: none) {
@@ -446,12 +530,12 @@
   }
 
   .label {
-    @apply text-[11px] font-semibold uppercase tracking-[0.16em] text-slate-500;
+    @apply text-[10.5px] font-semibold uppercase tracking-[0.12em] text-slate-400/80;
   }
 
   .pill {
-    @apply inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold leading-none;
-    box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.07);
+    @apply inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[10.5px] font-semibold leading-none;
+    box-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.06);
   }
 
   .muted {
@@ -459,7 +543,7 @@
   }
 
   .h-display {
-    @apply font-display tracking-tight text-white;
+    @apply font-display tracking-[-0.025em] text-white;
   }
 
   .live-dot {
@@ -505,6 +589,14 @@
     @apply relative flex min-h-[2.125rem] items-center gap-2.5 rounded-xl px-3 py-2 text-[13px] font-medium leading-tight text-slate-400 transition duration-150 hover:bg-white/[0.05] hover:text-white;
   }
 
+  .nav-link svg {
+    transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .nav-link:hover svg {
+    transform: scale(1.1);
+  }
+
   .nav-link-active {
     @apply bg-gradient-to-r from-mint-400/[0.16] to-mint-400/[0.03] text-mint-300;
     box-shadow: inset 0 0 0 1px rgba(78, 242, 192, 0.14);
@@ -529,30 +621,44 @@
      settings, owner console). One swipeable row on phones, an inline pill set
      on desktop, with the active pill travelling between tabs. */
   .segmented {
-    @apply flex gap-1 overflow-x-auto rounded-2xl border border-white/[0.07] bg-white/[0.025] p-1 no-scrollbar;
+    @apply inline-flex max-w-full gap-1 overflow-x-auto rounded-2xl border border-white/[0.065] bg-[#090c15]/80 p-1 no-scrollbar;
     scroll-padding-inline: 0.25rem;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.035), 0 12px 30px -24px rgba(0, 0, 0, 0.9);
   }
 
   .segmented-item {
-    @apply inline-flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-3.5 py-2 text-[11px] font-semibold text-slate-400 transition duration-150 hover:bg-white/[0.05] hover:text-white;
+    @apply inline-flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-3.5 py-2 text-[12px] font-semibold text-slate-400 transition-all duration-200 hover:bg-white/[0.045] hover:text-slate-100;
   }
 
   .segmented-item[aria-selected='true'],
   .segmented-item-active {
-    @apply text-ink-950;
-    background-image: linear-gradient(180deg, #7df8d3, #4ef2c0);
-    box-shadow: 0 8px 22px -12px rgba(78, 242, 192, 0.9);
+    color: #d9fff3;
+    background-image: linear-gradient(180deg, rgba(78, 242, 192, 0.2), rgba(78, 242, 192, 0.075));
+    box-shadow:
+      inset 0 0 0 1px rgba(78, 242, 192, 0.24),
+      0 10px 24px -18px rgba(78, 242, 192, 0.65);
   }
 
   .segmented-item[aria-selected='true']:hover,
   .segmented-item-active:hover {
-    color: #04050a;
-    background-image: linear-gradient(180deg, #8efad9, #5af5c7);
+    color: #ffffff;
+    background-image: linear-gradient(180deg, rgba(78, 242, 192, 0.25), rgba(78, 242, 192, 0.1));
+  }
+
+  .segmented-item[aria-selected='true'] svg,
+  .segmented-item-active svg {
+    color: #6ff8d2;
   }
 
   @media (max-width: 640px) {
+    .segmented {
+      display: flex;
+      width: 100%;
+    }
+
     .segmented-item {
-      min-height: 2.375rem;
+      flex: 1 0 auto;
+      min-height: 2.5rem;
       padding-inline: 0.85rem;
     }
   }

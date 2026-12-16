@@ -3,6 +3,7 @@ import { Space_Grotesk } from 'next/font/google';
 import { ChunkRecovery } from '@/components/chunk-recovery';
 import { PwaBootstrap } from '@/components/pwa-bootstrap';
 import { MaintenanceGate } from '@/components/maintenance-gate';
+import { publicSiteUrl } from '@/lib/site-url';
 import './globals.css';
 
 // Self-hosted at build time: no third-party CSS fetch, no extra preconnects,
@@ -14,7 +15,7 @@ const displayFont = Space_Grotesk({
   variable: '--font-display',
 });
 
-const siteUrl = process.env.APP_URL || 'http://localhost:3000';
+const siteUrl = publicSiteUrl();
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
@@ -26,12 +27,41 @@ export const metadata: Metadata = {
     'Complete surveys, app installs and micro-tasks, then cash out in crypto from $10. Live payout tracking, push notifications and on-chain confirmations.',
   applicationName: 'Cashcade',
   manifest: '/manifest.webmanifest',
+  category: 'finance',
+  keywords: [
+    'cashcade',
+    'paid surveys',
+    'app trials',
+    'micro tasks',
+    'crypto payouts',
+    'USDT payouts',
+    'earn crypto',
+  ],
+  robots: {
+    index: true,
+    follow: true,
+    googleBot: { index: true, follow: true, 'max-image-preview': 'large', 'max-snippet': -1 },
+  },
   openGraph: {
     title: 'Cashcade — crypto payouts for real tasks',
     description: 'Surveys, app trials and micro-tasks that pay. Crypto cashouts with live on-chain tracking.',
     url: siteUrl,
     siteName: 'Cashcade',
     type: 'website',
+    images: [
+      {
+        url: '/og.png',
+        width: 1200,
+        height: 630,
+        alt: 'Cashcade — small tasks, real crypto payouts',
+      },
+    ],
+  },
+  twitter: {
+    card: 'summary_large_image',
+    title: 'Cashcade — crypto payouts for real tasks',
+    description: 'Surveys, app trials and micro-tasks that pay. Crypto cashouts with live on-chain tracking.',
+    images: ['/og.png'],
   },
   icons: {
     icon: [

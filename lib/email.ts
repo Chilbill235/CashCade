@@ -1,4 +1,8 @@
 import { HttpError } from './api';
+import { publicSiteUrl } from './site-url';
+import { promoRewardAmount, promoRewardLabel, type PromoRewardType } from './promo-shared';
+
+export { PROMO_REWARD_TYPES, promoEmailSubject, promoRewardAmount, type PromoRewardType } from './promo-shared';
 
 export type EmailConfigStatus = {
   provider: 'brevo';
@@ -46,6 +50,40 @@ function escapeHtml(value: string): string {
     .replace(/'/g, '&#39;');
 }
 
+function safeBaseUrl(value: string): string {
+  return value.trim().replace(/\/$/, '');
+}
+
+function originOf(url: string): string {
+  try {
+    return new URL(url).origin;
+  } catch {
+    return publicSiteUrl();
+  }
+}
+
+/**
+ * Email clients load images from a public URL, not from the Next.js bundle.
+ * These hosted copies keep every template working before the site is deployed.
+ * Set EMAIL_ASSET_BASE_URL to serve the same files from your own domain.
+ */
+const HOSTED_EMAIL_ASSETS: Record<string, string> = {
+  'logo.gif': 'https://files.catbox.moe/0t30n4.gif',
+  'logo.png': 'https://files.catbox.moe/6d2itd.png',
+  'promo-hero.jpg': 'https://files.catbox.moe/8uksbt.jpg',
+  'security-hero.jpg': 'https://files.catbox.moe/sxfd4g.jpg',
+  'reset-hero.jpg': 'https://files.catbox.moe/2h7bvy.jpg',
+  'payout-hero.jpg': 'https://files.catbox.moe/qsn1f9.jpg',
+};
+
+function emailAssetUrl(base: string, file: string): string {
+  const override = (process.env.EMAIL_ASSET_BASE_URL || '').trim();
+  if (override) return `${safeBaseUrl(override)}/email/${file}`;
+  return HOSTED_EMAIL_ASSETS[file] ?? `${base}/email/${file}`;
+}
+
+export type EmailPriority = 'high' | 'normal' | 'low';
+
 export type EmailInput = {
   to: string;
   toName?: string | null;
@@ -54,7 +92,51 @@ export type EmailInput = {
   text?: string;
   replyTo?: string;
   tags?: string[];
+  headers?: Record<string, string>;
+  /** High-priority mail asks the inbox to sort it as important. */
+  priority?: EmailPriority;
 };
+
+export function passwordResetEmailSubject(username: string): string {
+  return `Reset your Cashcade password, ${username}`;
+}
+
+export function securityEmailSubject(title: string): string {
+  const clean = title.trim();
+  return /^security/i.test(clean) ? clean : `Security alert: ${clean}`;
+}
+
+export function withdrawalEmailSubject(input: {
+  title: string;
+  status?: string;
+  amount?: string;
+  currency?: string;
+}): string {
+  const amount = [input.amount, input.currency].filter(Boolean).join(' ');
+  if (input.status && amount) return `Payout ${input.status.toLowerCase()}: ${amount}`;
+  if (amount) return `Payout update: ${amount}`;
+  return input.title;
+}
+
+function priorityHeaders(priority: EmailPriority | undefined): Record<string, string> {
+  if (priority === 'high') {
+    return {
+      'X-Priority': '1 (Highest)',
+      'X-MSMail-Priority': 'High',
+      Importance: 'High',
+      Priority: 'urgent',
+    };
+  }
+  if (priority === 'low') {
+    return {
+      'X-Priority': '5 (Lowest)',
+      'X-MSMail-Priority': 'Low',
+      Importance: 'Low',
+      Priority: 'non-urgent',
+    };
+  }
+  return {};
+}
 
 /** Sends one transactional or promotional email through Brevo's REST API. */
 export async function sendEmail(input: EmailInput): Promise<{ messageId: string | null }> {
@@ -73,6 +155,10 @@ export async function sendEmail(input: EmailInput): Promise<{ messageId: string 
   }
   const apiKey = (process.env.BREVO_API_KEY || '').trim();
   const endpoint = (process.env.BREVO_API_URL || 'https://api.brevo.com/v3/smtp/email').trim();
+  const headers: Record<string, string> = {
+    ...priorityHeaders(input.priority),
+    ...(input.headers ?? {}),
+  };
   const response = await fetch(endpoint, {
     method: 'POST',
     headers: {
@@ -88,6 +174,7 @@ export async function sendEmail(input: EmailInput): Promise<{ messageId: string 
       htmlContent: input.html,
       ...(input.text ? { textContent: input.text.slice(0, 20_000) } : {}),
       ...(input.tags?.length ? { tags: input.tags.map((tag) => tag.slice(0, 40)).slice(0, 5) } : {}),
+      ...(Object.keys(headers).length ? { headers } : {}),
     }),
     signal: AbortSignal.timeout(15_000),
   }).catch((error) => {
@@ -122,42 +209,146 @@ export async function sendEmailSafely(input: EmailInput): Promise<boolean> {
   }
 }
 
-function emailShell(input: {
+type EmailDetail = { label: string; value: string };
+
+type EmailShellInput = {
   subject: string;
+  preheader?: string;
   heading: string;
   intro: string;
   paragraphs: string[];
   button?: { href: string; label: string; accent?: string };
   footer?: string;
   accent?: string;
-}) {
+  badge?: string;
+  baseUrl: string;
+  hero?: { file: string; alt: string };
+  details?: EmailDetail[];
+  callout?: { title: string; body: string; tone?: 'mint' | 'gold' };
+};
+
+function detailRows(details: EmailDetail[]): string {
+  return details
+    .filter((item) => item.value)
+    .map(
+      (item, index, list) => `<tr>
+        <td style="padding:10px 0;${index < list.length - 1 ? 'border-bottom:1px solid #1a2433;' : ''}font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:11px;line-height:1.4;letter-spacing:0.08em;text-transform:uppercase;color:#7f8ea3;vertical-align:top;">${escapeHtml(item.label)}</td>
+        <td align="right" style="padding:10px 0 10px 16px;${index < list.length - 1 ? 'border-bottom:1px solid #1a2433;' : ''}font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:13px;line-height:1.45;color:#e8eef7;word-break:break-word;vertical-align:top;">${escapeHtml(item.value)}</td>
+      </tr>`,
+    )
+    .join('');
+}
+
+function emailShell(input: EmailShellInput): string {
   const accent = input.accent ?? '#4ef2c0';
+  const base = safeBaseUrl(input.baseUrl);
+  const logo = emailAssetUrl(base, 'logo.gif');
+  const hero = input.hero ? emailAssetUrl(base, input.hero.file) : null;
   const paragraphs = input.paragraphs
     .filter(Boolean)
     .map((line) =>
-      /^<(table|div|ul|ol)\b/i.test(line)
+      /^<(table|div|ul|ol|p)\b/i.test(line)
         ? line
-        : `<p style="margin:0 0 14px;font-size:15px;line-height:1.65;color:#cbd5e1">${line}</p>`,
+        : `<p style="margin:0 0 15px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:15px;line-height:1.7;color:#c5d0df;">${line}</p>`,
     )
     .join('');
+  const details = input.details?.length
+    ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:4px 0 18px;border-collapse:separate;background-color:#0e1521;border:1px solid #1e2a3b;border-radius:16px;">
+        <tr><td style="padding:4px 16px;">
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">${detailRows(input.details)}</table>
+        </td></tr>
+      </table>`
+    : '';
+  const calloutTone =
+    input.callout?.tone === 'gold'
+      ? { bg: '#1b1710', border: '#4b3a16', title: '#f7c948', body: '#c9b98f' }
+      : { bg: '#0b1a17', border: '#1c4a3d', title: '#7df8d3', body: '#a9c9bf' };
+  const callout = input.callout
+    ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:4px 0 18px;border-collapse:separate;background-color:${calloutTone.bg};border:1px solid ${calloutTone.border};border-radius:16px;">
+        <tr><td style="padding:14px 16px;">
+          <p style="margin:0 0 4px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:12px;line-height:1.4;font-weight:700;color:${calloutTone.title};">${escapeHtml(input.callout.title)}</p>
+          <p style="margin:0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:12px;line-height:1.65;color:${calloutTone.body};">${input.callout.body}</p>
+        </td></tr>
+      </table>`
+    : '';
+  const button = input.button
+    ? `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:2px 0 24px;">
+        <tr><td align="center" bgcolor="${input.button.accent ?? accent}" style="border-radius:13px;mso-padding-alt:14px 26px;">
+          <a href="${escapeHtml(input.button.href)}" style="display:inline-block;padding:14px 26px;border-radius:13px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:14px;line-height:1.2;font-weight:800;color:#04110d;text-decoration:none;letter-spacing:-0.01em;">${escapeHtml(input.button.label)} &rarr;</a>
+        </td></tr>
+      </table>`
+    : '';
+  const badge = input.badge
+    ? `<span style="display:inline-block;padding:6px 10px;border-radius:999px;border:1px solid ${accent}55;background-color:${accent}14;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:9px;line-height:1;font-weight:800;letter-spacing:0.14em;text-transform:uppercase;color:${accent};">${escapeHtml(input.badge)}</span>`
+    : '';
+
   return `<!doctype html>
 <html lang="en">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(input.subject)}</title></head>
-<body style="margin:0;padding:0;background:#04050a;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif">
-  <div style="display:none;max-height:0;overflow:hidden;opacity:0">${escapeHtml(input.subject)}</div>
-  <div style="padding:32px 16px">
-    <div style="max-width:560px;margin:0 auto;border-radius:20px;border:1px solid rgba(255,255,255,0.1);background:linear-gradient(180deg,#0d1320,#080b13);padding:28px">
-      <div style="display:flex;align-items:center;gap:10px;margin-bottom:22px">
-        <span style="display:inline-grid;place-items:center;width:36px;height:36px;border-radius:12px;background:linear-gradient(135deg,#8bfad9,#4ef2c0);color:#04050a;font-weight:800;font-size:18px">C</span>
-        <span style="font-size:18px;font-weight:700;color:#f8fafc;letter-spacing:-0.02em">Cashcade</span>
-      </div>
-      <h1 style="margin:0 0 16px;font-size:22px;line-height:1.3;color:#f8fafc;letter-spacing:-0.02em">${escapeHtml(input.heading)}</h1>
-      <p style="margin:0 0 14px;font-size:15px;line-height:1.65;color:#94a3b8">${input.intro}</p>
-      ${paragraphs}
-      ${input.button ? `<a href="${escapeHtml(input.button.href)}" style="display:inline-block;margin-top:8px;padding:12px 20px;border-radius:12px;background:${input.button.accent ?? accent};color:#04050a;font-weight:700;font-size:14px;text-decoration:none">${escapeHtml(input.button.label)}</a>` : ''}
-      <p style="margin:24px 0 0;padding-top:18px;border-top:1px solid rgba(255,255,255,0.08);font-size:12px;line-height:1.6;color:#64748b">${input.footer ?? 'This is an automated security message from Cashcade.'}</p>
-    </div>
-  </div>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="supported-color-schemes" content="dark">
+  <meta name="x-apple-disable-message-reformatting">
+  <meta name="format-detection" content="telephone=no,address=no,email=no,date=no,url=no">
+  <title>${escapeHtml(input.subject)}</title>
+  <style>
+    @media only screen and (max-width:620px) {
+      .cc-wrap { padding:14px 8px !important; }
+      .cc-card { width:100% !important; border-radius:20px !important; }
+      .cc-pad { padding-left:20px !important; padding-right:20px !important; }
+      .cc-title { font-size:24px !important; line-height:1.2 !important; }
+      .cc-hero { height:auto !important; }
+      .cc-btn a { display:block !important; text-align:center !important; }
+    }
+  </style>
+</head>
+<body style="margin:0;padding:0;width:100%;background-color:#05070d;-webkit-text-size-adjust:100%;-ms-text-size-adjust:100%;">
+  <div style="display:none;font-size:1px;line-height:1px;max-height:0;max-width:0;opacity:0;overflow:hidden;mso-hide:all;color:#05070d;">${escapeHtml(input.preheader ?? input.subject)}</div>
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#05070d" style="background-color:#05070d;">
+    <tr>
+      <td align="center" class="cc-wrap" style="padding:28px 12px;">
+        <table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" class="cc-card" style="width:600px;max-width:600px;border-collapse:separate;background-color:#0b101a;border:1px solid #1b2534;border-radius:24px;overflow:hidden;">
+          <tr><td style="height:4px;background-color:${accent};font-size:0;line-height:0;">&nbsp;</td></tr>
+          <tr>
+            <td class="cc-pad" style="padding:22px 28px 18px;background-color:#0b101a;">
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+                <tr>
+                  <td width="42" valign="middle">
+                    <img src="${escapeHtml(logo)}" width="40" height="40" alt="Cashcade" style="display:block;width:40px;height:40px;border:0;border-radius:12px;outline:none;text-decoration:none;">
+                  </td>
+                  <td style="padding-left:12px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:20px;line-height:1.2;font-weight:800;letter-spacing:-0.03em;color:#f8fafc;vertical-align:middle;">Cashcade</td>
+                  <td align="right" valign="middle">${badge}</td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+          ${
+            hero
+              ? `<tr><td bgcolor="#0e1521" style="padding:0;font-size:0;line-height:0;background-color:#0e1521;"><img src="${escapeHtml(hero)}" width="600" height="210" alt="${escapeHtml(input.hero?.alt ?? 'Cashcade')}" class="cc-hero" style="display:block;width:100%;max-width:600px;height:auto;border:0;outline:none;text-decoration:none;"></td></tr>`
+              : ''
+          }
+          <tr>
+            <td class="cc-pad" style="padding:26px 28px 4px;background-color:#0b101a;">
+              <p style="margin:0 0 10px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:10px;line-height:1.4;font-weight:800;letter-spacing:0.16em;text-transform:uppercase;color:${accent};">${escapeHtml(input.badge ?? 'Cashcade')}</p>
+              <h1 class="cc-title" style="margin:0 0 14px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:28px;line-height:1.18;font-weight:800;letter-spacing:-0.035em;color:#f8fafc;">${escapeHtml(input.heading)}</h1>
+              <p style="margin:0 0 15px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:15px;line-height:1.7;color:#c5d0df;">${input.intro}</p>
+              ${paragraphs}
+              ${details}
+              ${callout}
+              ${button}
+            </td>
+          </tr>
+          <tr>
+            <td class="cc-pad" style="padding:20px 28px 24px;background-color:#070b12;border-top:1px solid #18202d;">
+              <p style="margin:0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:12px;line-height:1.7;color:#7f8ea3;">${input.footer ?? 'This is an automated security message from Cashcade.'}</p>
+              <p style="margin:12px 0 0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:10px;line-height:1.6;color:#4b5a6d;">Cashcade · Paid offers, surveys and app tasks · Payouts by NOWPayments</p>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
 </body>
 </html>`;
 }
@@ -168,25 +359,42 @@ export function passwordResetEmailHtml(input: {
   expiresMinutes: number;
   ip?: string | null;
   device?: string | null;
+  baseUrl?: string;
 }) {
+  const base = safeBaseUrl(input.baseUrl ?? originOf(input.resetUrl));
   const detail = [input.device, input.ip].filter(Boolean).join(' · ');
   return emailShell({
     subject: 'Reset your Cashcade password',
+    preheader: `Your password reset link expires in ${input.expiresMinutes} minutes.`,
     heading: 'Reset your password',
     intro: `Hi ${escapeHtml(input.username)},`,
+    badge: 'Account security',
+    accent: '#4ef2c0',
+    baseUrl: base,
+    hero: { file: 'reset-hero.jpg', alt: 'A secure lock and key' },
     paragraphs: [
-      'We received a request to reset the password for your Cashcade account.',
-      `Use the button below within ${input.expiresMinutes} minutes. The link works once.`,
-      ...(detail ? [`Request details: ${escapeHtml(detail)}`] : []),
-      'If you did not request this, ignore this email. Your password stays the same and your account is safe.',
+      'We received a request to reset the password for your Cashcade account. Choose a new password with the button below.',
+      ...(detail ? [`<p style="margin:0 0 15px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:12px;line-height:1.65;color:#7f8ea3;">Request details: ${escapeHtml(detail)}</p>`] : []),
     ],
+    callout: {
+      title: `This link expires in ${input.expiresMinutes} minutes`,
+      body: 'It works once. If you did not request a reset, ignore this email. Your password stays the same and your account is safe.',
+      tone: 'mint',
+    },
     button: { href: input.resetUrl, label: 'Reset password' },
-    footer: `If the button does not work, paste this link into your browser:<br><span style="color:#94a3b8;word-break:break-all">${escapeHtml(input.resetUrl)}</span>`,
+    footer: `If the button does not work, paste this link into your browser:<br><span style="color:#a8b6c8;word-break:break-all;">${escapeHtml(input.resetUrl)}</span><br><br>For your safety, never share this link with anyone.`,
   });
 }
 
 export function passwordResetEmailText(input: { username: string; resetUrl: string; expiresMinutes: number }) {
-  return `Hi ${input.username},\n\nReset your Cashcade password within ${input.expiresMinutes} minutes:\n${input.resetUrl}\n\nThis link works once. If you did not request it, ignore this email.`;
+  return `Hi ${input.username},
+
+Reset your Cashcade password within ${input.expiresMinutes} minutes:
+${input.resetUrl}
+
+This link works once. If you did not request it, ignore this email. Your password stays the same.
+
+For your safety, never share this link with anyone.`;
 }
 
 export function securityAlertEmailHtml(input: {
@@ -196,30 +404,43 @@ export function securityAlertEmailHtml(input: {
   actionUrl?: string;
   actionLabel?: string;
   details?: Array<{ label: string; value: string }>;
+  baseUrl?: string;
 }) {
-  const detailLines = (input.details ?? [])
-    .filter((item) => item.value)
-    .map(
-      (item) =>
-        `<tr><td style="padding:6px 0;color:#64748b;font-size:12px;width:38%">${escapeHtml(item.label)}</td><td style="padding:6px 0;color:#e2e8f0;font-size:12px;word-break:break-all">${escapeHtml(item.value)}</td></tr>`,
-    )
-    .join('');
+  const base = safeBaseUrl(input.baseUrl ?? (input.actionUrl ? originOf(input.actionUrl) : 'https://cash-cade.vercel.app'));
   return emailShell({
-    subject: input.title,
+    subject: securityEmailSubject(input.title),
+    preheader: input.message,
     heading: input.title,
     intro: `Hi ${escapeHtml(input.username)},`,
+    badge: 'Security alert',
+    accent: '#f7c948',
+    baseUrl: base,
+    hero: { file: 'security-hero.jpg', alt: 'A protected account shield' },
     paragraphs: [
-      escapeHtml(input.message),
-      ...(detailLines ? [`<table style="width:100%;border-collapse:collapse;margin:4px 0 14px">${detailLines}</table>`] : []),
+      `<p style="margin:0 0 15px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:15px;line-height:1.7;color:#c5d0df;">${escapeHtml(input.message)}</p>`,
     ],
-    button: input.actionUrl ? { href: input.actionUrl, label: input.actionLabel ?? 'Open security center', accent: '#facc15' } : undefined,
-    footer: 'If this was not you, secure your account now: reset your password and sign out all sessions.',
-    accent: '#facc15',
+    details: input.details,
+    callout: {
+      title: 'If this was not you',
+      body: 'Reset your password and sign out all sessions now. If you need help, contact Cashcade support.',
+      tone: 'gold',
+    },
+    button: input.actionUrl
+      ? { href: input.actionUrl, label: input.actionLabel ?? 'Review security', accent: '#f7c948' }
+      : undefined,
+    footer: 'You received this security email because something changed on your Cashcade account. We never ask for your password or authenticator code by email.',
   });
 }
 
 export function securityAlertEmailText(input: { username: string; title: string; message: string; actionUrl?: string }) {
-  return `Hi ${input.username},\n\n${input.title}\n\n${input.message}\n${input.actionUrl ? `\nReview: ${input.actionUrl}` : ''}\n\nIf this was not you, reset your password and sign out all sessions.`;
+  return `Hi ${input.username},
+
+${input.title}
+
+${input.message}
+${input.actionUrl ? `\nReview: ${input.actionUrl}` : ''}
+
+If this was not you, reset your password and sign out all sessions.`;
 }
 
 export function withdrawalEmailHtml(input: {
@@ -230,18 +451,27 @@ export function withdrawalEmailHtml(input: {
   currency?: string;
   status?: string;
   actionUrl: string;
+  baseUrl?: string;
 }) {
-  return securityAlertEmailHtml({
-    username: input.username,
-    title: input.title,
-    message: input.message,
-    actionUrl: input.actionUrl,
-    actionLabel: 'Track withdrawal',
+  return emailShell({
+    subject: withdrawalEmailSubject(input),
+    preheader: input.message,
+    heading: input.title,
+    intro: `Hi ${escapeHtml(input.username)},`,
+    badge: 'Payout update',
+    accent: '#4ef2c0',
+    baseUrl: safeBaseUrl(input.baseUrl ?? originOf(input.actionUrl)),
+    hero: { file: 'payout-hero.jpg', alt: 'A completed payout' },
+    paragraphs: [
+      `<p style="margin:0 0 15px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:15px;line-height:1.7;color:#c5d0df;">${escapeHtml(input.message)}</p>`,
+    ],
     details: [
       { label: 'Amount', value: input.amount ?? '' },
       { label: 'Currency', value: input.currency ?? '' },
       { label: 'Status', value: input.status ?? '' },
     ],
+    button: { href: input.actionUrl, label: 'Track withdrawal' },
+    footer: 'Payouts are processed by NOWPayments. You can follow every status change from your Cashcade withdrawals page.',
   });
 }
 
@@ -250,25 +480,60 @@ export function promoEmailHtml(input: {
   subject: string;
   message: string;
   baseUrl: string;
+  reward?: {
+    type: PromoRewardType;
+    amountCents: number;
+    claimUrl: string;
+    expiresInDays?: number;
+  };
 }) {
-  const base = input.baseUrl.replace(/\/$/, '');
+  const base = safeBaseUrl(input.baseUrl);
   const safeName = escapeHtml(input.username);
-  const safeSubject = escapeHtml(input.subject);
   const paragraphs = input.message
     .split(/\n{2,}|\r?\n/)
     .map((line) => line.trim())
     .filter(Boolean)
     .map(
       (line) =>
-        `<p style="margin:0 0 14px;font-size:15px;line-height:1.65;color:#cbd5e1">${escapeHtml(line)}</p>`,
+        `<p style="margin:0 0 15px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:15px;line-height:1.7;color:#c5d0df;">${escapeHtml(line)}</p>`,
     )
     .join('');
+  const firstLine = input.message.split(/\n{2,}|\r?\n/).map((line) => line.trim()).find(Boolean) ?? input.subject;
+  const rewardLabel = input.reward ? promoRewardLabel(input.reward.type) : null;
+  const rewardAmount = input.reward ? promoRewardAmount(input.reward.amountCents) : null;
+  const rewardBlock = input.reward
+    ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:4px 0 18px;border-collapse:separate;background-color:#1b1710;border:1px solid #4b3a16;border-radius:16px;">
+        <tr><td style="padding:16px;">
+          <p style="margin:0 0 4px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:10px;line-height:1.4;font-weight:800;letter-spacing:0.14em;text-transform:uppercase;color:#f7c948;">${escapeHtml(rewardLabel ?? 'Your reward')}</p>
+          <p style="margin:0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:34px;line-height:1.1;font-weight:800;letter-spacing:-0.04em;color:#fff8e6;">${escapeHtml(rewardAmount ?? '')}</p>
+          <p style="margin:8px 0 0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:12px;line-height:1.6;color:#c9b98f;">One claim per account${input.reward.expiresInDays ? ` · link expires in ${input.reward.expiresInDays} days` : ''}. Sign in, then tap the claim button.</p>
+        </td></tr>
+      </table>`
+    : '';
+  const preheader = input.reward ? `${rewardLabel} ${rewardAmount} is ready to claim.` : firstLine;
   return emailShell({
     subject: input.subject,
+    preheader,
     heading: input.subject,
     intro: `Hi ${safeName},`,
-    paragraphs: [paragraphs],
-    button: { href: `${base}/dashboard`, label: 'Open Cashcade' },
-    footer: `You get this email because promotional emails are on for your Cashcade account. <a href="${base}/dashboard/settings?tab=notifications" style="color:#5eead4;text-decoration:underline">Unsubscribe or change email preferences</a>.`,
+    badge: input.reward ? rewardLabel ?? 'Fresh offers' : 'Fresh offers',
+    accent: '#4ef2c0',
+    baseUrl: base,
+    hero: { file: 'promo-hero.jpg', alt: 'Cashcade rewards and offers' },
+    paragraphs: [
+      paragraphs,
+      rewardBlock,
+      `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:2px 0 18px;">
+        <tr>
+          <td style="padding:10px 12px;border:1px solid #1e2a3b;border-radius:12px 0 0 12px;background-color:#0e1521;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:11px;line-height:1.4;color:#c5d0df;text-align:center;">New offers</td>
+          <td style="padding:10px 12px;border-top:1px solid #1e2a3b;border-bottom:1px solid #1e2a3b;background-color:#0e1521;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:11px;line-height:1.4;color:#c5d0df;text-align:center;">Fast payouts</td>
+          <td style="padding:10px 12px;border:1px solid #1e2a3b;border-radius:0 12px 12px 0;background-color:#0e1521;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:11px;line-height:1.4;color:#c5d0df;text-align:center;">Daily bonuses</td>
+        </tr>
+      </table>`,
+    ],
+    button: input.reward
+      ? { href: input.reward.claimUrl, label: `Claim ${rewardAmount ?? 'reward'}`, accent: '#f7c948' }
+      : { href: `${base}/dashboard`, label: 'Open Cashcade' },
+    footer: `You get this email because promotional emails are on for your Cashcade account.<br><a href="${base}/dashboard/settings?tab=notifications" style="color:#7df8d3;text-decoration:underline;">Change email preferences</a>.`,
   });
 }

@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { ArrowLeft, Check, Download, Loader2, Radio, Rocket, Smartphone } from 'lucide-react';
 import { Badge } from '@/components/ui';
+import { BrandMark } from '@/components/brand-mark';
 
 type InstallPromptEvent = Event & {
   prompt: () => Promise<void>;
@@ -84,9 +85,7 @@ export function DownloadClient({
       <div className="shell relative py-8 sm:py-10">
         <div className="flex items-center justify-between">
           <Link href="/" className="flex items-center gap-2.5">
-            <span className="grid h-9 w-9 place-items-center rounded-xl bg-gradient-to-br from-mint-300 to-mint-500 font-display text-lg font-bold text-ink-950 shadow-glow">
-              C
-            </span>
+            <BrandMark className="h-9 w-9" />
             <span className="h-display text-lg font-semibold">Cashcade</span>
           </Link>
           <Link href="/dashboard" className="btn-ghost btn-sm">

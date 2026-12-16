@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import {
   BellRing,
   Check,
+  ChevronDown,
   Copy,
   Download,
   KeyRound,
@@ -19,6 +20,7 @@ import {
   Save,
   ShieldAlert,
   ShieldCheck,
+  SlidersHorizontal,
   Smartphone,
   Trash2,
   User,
@@ -126,23 +128,25 @@ function Toggle({
   description: string;
 }) {
   return (
-    <div className="flex items-start justify-between gap-4 border-b border-white/[0.05] py-3.5 last:border-0">
-      <div>
-        <p className="text-xs font-medium text-white">{label}</p>
-        <p className="mt-0.5 text-[11px] leading-relaxed text-slate-500">{description}</p>
+    <div className="flex items-start justify-between gap-4 border-b border-white/[0.055] py-3 last:border-0">
+      <div className="min-w-0">
+        <p className="text-[12.5px] font-medium text-white">{label}</p>
+        <p className="mt-1 text-[11px] leading-relaxed text-slate-500">{description}</p>
       </div>
       <button
         type="button"
         role="switch"
         aria-checked={checked}
         onClick={() => onChange(!checked)}
-        className={`relative h-5 w-9 shrink-0 rounded-full transition ${
-          checked ? 'bg-mint-400' : 'bg-white/[0.12]'
+        className={`relative mt-0.5 h-6 w-11 shrink-0 rounded-full border transition-all duration-200 ${
+          checked
+            ? 'border-mint-400/40 bg-mint-400/90 shadow-[0_0_18px_-6px_rgba(78,242,192,0.75)]'
+            : 'border-white/10 bg-white/[0.09]'
         }`}
       >
         <span
-          className={`absolute top-0.5 h-4 w-4 rounded-full bg-ink-950 transition-all ${
-            checked ? 'left-[1.15rem]' : 'left-0.5'
+                        className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow-[0_2px_6px_rgba(0,0,0,0.4)] transition-all duration-200 ${
+            checked ? 'left-[1.35rem] bg-white' : 'left-0.5 bg-slate-300'
           }`}
         />
       </button>
@@ -154,6 +158,7 @@ export default function SettingsPage() {
   const router = useRouter();
   const { snapshot, refresh, refreshAds, toast } = useLive();
   const [tab, setTab] = useState<Tab>('profile');
+  const [totpManageOpen, setTotpManageOpen] = useState(false);
   const [prefs, setPrefs] = useState<Prefs | null>(null);
   const [account, setAccount] = useState({ username: snapshot.account.username, country: snapshot.account.country ?? '' });
   const [timezone, setTimezone] = useState('UTC');
@@ -184,10 +189,31 @@ export default function SettingsPage() {
     setSoundsOn(!isSoundMuted());
   }, []);
 
+  function selectTab(next: Tab) {
+    setTab(next);
+    const url = new URL(window.location.href);
+    if (next === 'profile') url.searchParams.delete('tab');
+    else url.searchParams.set('tab', next);
+    window.history.pushState(null, '', `${url.pathname}${url.search}${url.hash}`);
+  }
+
+  // Read the tab from the URL on first load and keep browser back/forward in
+  // sync. Previously clicking a tab never wrote ?tab=… back to the address bar,
+  // so reloads and shared links snapped back to Profile.
   useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const requested = params.get('tab') as Tab | null;
-    if (requested && TABS.some((item) => item.id === requested)) setTab(requested);
+    const applyFromUrl = () => {
+      const url = new URL(window.location.href);
+      const requested = url.searchParams.get('tab') as Tab | null;
+      const valid = Boolean(requested && TABS.some((item) => item.id === requested));
+      setTab(valid && requested ? requested : 'profile');
+      if (requested && !valid) {
+        url.searchParams.delete('tab');
+        window.history.replaceState(null, '', `${url.pathname}${url.search}${url.hash}`);
+      }
+    };
+    applyFromUrl();
+    window.addEventListener('popstate', applyFromUrl);
+    return () => window.removeEventListener('popstate', applyFromUrl);
   }, []);
 
   useEffect(() => {
@@ -274,6 +300,7 @@ export default function SettingsPage() {
       setBackupCodes(data.backupCodes ?? []);
       setTotpSetup(null);
       setTotpCode('');
+      setTotpManageOpen(true);
       toast('Authenticator 2FA is on. Save your backup codes now.', 'success', '2FA enabled');
       await refreshSecurity();
     } finally {
@@ -300,6 +327,7 @@ export default function SettingsPage() {
       }
       setDisableCode('');
       setBackupCodes([]);
+      setTotpManageOpen(false);
       toast('Authenticator 2FA turned off.', 'success');
       await refreshSecurity();
     } finally {
@@ -326,6 +354,7 @@ export default function SettingsPage() {
       }
       setBackupCodes(data.backupCodes ?? []);
       setDisableCode('');
+      setTotpManageOpen(true);
       toast('New backup codes generated. Old codes no longer work.', 'success');
       await refreshSecurity();
     } finally {
@@ -358,6 +387,7 @@ export default function SettingsPage() {
 
   function acknowledgeBackupCodes() {
     setBackupCodes([]);
+    setTotpManageOpen(false);
     toast('Backup codes hidden. Generate new codes anytime with a current authenticator code.', 'success', 'Saved');
     void refreshSecurity();
   }
@@ -604,30 +634,32 @@ export default function SettingsPage() {
   const referralUrl = origin ? `${origin}/join/${snapshot.account.referralCode}` : '';
 
   return (
-    <div className="space-y-5">
+    <div className="mx-auto w-full max-w-5xl space-y-4 sm:space-y-5">
       <PageHeader
         eyebrow="Account"
         title="Settings"
-        subtitle={`Member since ${new Date(snapshot.account.memberSince).toLocaleDateString('en-US', { month: 'long', year: 'numeric' })} · ${formatCents(snapshot.lifetimeEarnedCents)} earned`}
+        subtitle={`Member since ${new Date(snapshot.account.memberSince).toLocaleDateString('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' })} · ${formatCents(snapshot.lifetimeEarnedCents)} earned`}
       />
 
       {/* One swipeable row on phones instead of tabs wrapping onto a second
           line with a lone tab under them. */}
-      <Segmented
-        ariaLabel="Settings sections"
-        value={tab}
-        onChange={setTab}
-        items={TABS.map((item) => ({
-          id: item.id,
-          label: item.label,
-          icon: <item.icon className="h-3.5 w-3.5" />,
-        }))}
-        className="sm:w-fit"
-      />
+      <div className="flex sm:block">
+        <Segmented
+          ariaLabel="Settings sections"
+          value={tab}
+          onChange={selectTab}
+          items={TABS.map((item) => ({
+            id: item.id,
+            label: item.label,
+            icon: <item.icon className="h-3.5 w-3.5" />,
+          }))}
+          className="sm:w-fit"
+        />
+      </div>
 
       {tab === 'profile' && (
-        <div className="grid gap-4 grid-cols-1 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
-          <div className="card p-5">
+        <div className="grid animate-tab-in grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
+          <div className="card p-4 sm:p-5">
             <p className="card-title">Public profile</p>
             <p className="card-sub">Your username appears on your dashboard and referral links.</p>
 
@@ -669,7 +701,7 @@ export default function SettingsPage() {
           </div>
 
           <div className="space-y-4">
-            <div className="card p-5">
+            <div className="card p-4 sm:p-5">
               <p className="label">Referral link</p>
               <div className="mt-2">
                 <CopyField value={referralUrl} hint={`Code ${snapshot.account.referralCode} · $0.50 per active invite`} />
@@ -689,7 +721,7 @@ export default function SettingsPage() {
               </button>
             </div>
 
-            <div className="card p-5">
+            <div className="card p-4 sm:p-5">
               <p className="label">Tier</p>
               <p className="num mt-2 text-xl font-semibold text-white">
                 Lv {snapshot.level.level} · {snapshot.level.title}
@@ -707,8 +739,8 @@ export default function SettingsPage() {
       )}
 
       {tab === 'notifications' && (
-        <div className="grid gap-4 grid-cols-1 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
-          <div className="card p-5">
+        <div className="grid animate-tab-in grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
+          <div className="card p-4 sm:p-5">
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-sm font-semibold text-white">Notification preferences</p>
@@ -782,7 +814,7 @@ export default function SettingsPage() {
                 <div className="flex items-center justify-between gap-3 rounded-xl border border-white/[0.07] bg-white/[0.02] px-3 py-2.5">
                   <p className="text-[11px] leading-relaxed text-slate-500">
                     Two-step sign-in lives in{' '}
-                    <button type="button" onClick={() => setTab('security')} className="font-medium text-mint-300 hover:underline">
+                    <button type="button" onClick={() => selectTab('security')} className="font-medium text-mint-300 hover:underline">
                       Security
                     </button>
                     , next to your password and devices.
@@ -803,9 +835,9 @@ export default function SettingsPage() {
                       role="switch"
                       aria-checked={prefs.quietHoursEnabled}
                       onClick={() => void updatePref('quietHoursEnabled', !prefs.quietHoursEnabled)}
-                      className={`relative h-5 w-9 shrink-0 rounded-full transition ${prefs.quietHoursEnabled ? 'bg-mint-400' : 'bg-white/[0.12]'}`}
+                      className={`relative mt-0.5 h-6 w-11 shrink-0 rounded-full border transition-all duration-200 ${prefs.quietHoursEnabled ? 'border-mint-400/40 bg-mint-400/90' : 'border-white/10 bg-white/[0.09]'}`}
                     >
-                      <span className={`absolute top-0.5 h-4 w-4 rounded-full bg-ink-950 transition-all ${prefs.quietHoursEnabled ? 'left-[1.15rem]' : 'left-0.5'}`} />
+                      <span className={`absolute top-0.5 h-5 w-5 rounded-full transition-all duration-200 ${prefs.quietHoursEnabled ? 'left-[1.35rem] bg-white' : 'left-0.5 bg-slate-300'}`} />
                     </button>
                   </div>
 
@@ -867,7 +899,7 @@ export default function SettingsPage() {
           </div>
 
           <div className="space-y-4">
-            <div className="card p-5">
+            <div className="card p-4 sm:p-5">
               <div className="flex items-start justify-between gap-3">
                 <div className="flex items-center gap-2">
                   <span className="grid h-9 w-9 place-items-center rounded-xl bg-mint-400/10 text-mint-300">
@@ -895,7 +927,7 @@ export default function SettingsPage() {
               </div>
             </div>
             <PushToggle configured={snapshot.providers.push} />
-            <div className="card p-5">
+            <div className="card p-4 sm:p-5">
               <p className="text-sm font-semibold text-white">Device subscriptions</p>
               <p className="mt-1 text-[11px] leading-relaxed text-slate-500">
                 Push subscriptions are stored per device. Disabling on this browser leaves other devices intact.
@@ -910,19 +942,18 @@ export default function SettingsPage() {
       )}
 
       {tab === 'security' && (
-        <>
-        <div className="card p-5">
+        <div className="animate-tab-in space-y-4">
+        <div className="card p-4 sm:p-5">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="flex items-start gap-3">
               <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-gold/10 text-gold">
                 <ShieldCheck className="h-5 w-5" />
               </span>
               <div className="min-w-0">
-                <p className="text-sm font-semibold text-white">Two-step sign-in</p>
-                <p className="mt-1 max-w-xl text-[11px] leading-relaxed text-slate-500">
-                  When another device on your network is signed in, a sign-in from a new browser on that network stays
-                  locked — nothing loads there until you confirm it on the device that is already in. Sign-ins from
-                  anywhere else go through with the usual new-device notification, so you can never lock yourself out.
+                <p className="text-[13.5px] font-semibold text-white">Two-step sign-in</p>
+                <p className="mt-1 max-w-2xl text-[11.5px] leading-relaxed text-slate-400">
+                  A sign-in from a new browser on your home network stays locked until you approve it on a device that is
+                  already signed in. Sign-ins from anywhere else get the usual new-device alert, so you never lock yourself out.
                 </p>
               </div>
             </div>
@@ -942,22 +973,22 @@ export default function SettingsPage() {
                   checked={prefs.loginApprovalEnabled}
                   onChange={(value) => void updatePref('loginApprovalEnabled', value)}
                   label="Ask before a new device signs in"
-                  description="Approve or deny from the push notification, the notification center, or this page. The prompt reaches the device that is already signed in on your network — push makes it instant, an open dashboard is enough to confirm too."
+                  description="Approve or deny from the push notification, the notification center, or this page. Push is instant; an open dashboard on a signed-in device is enough too."
                 />
               </div>
 
-              <div className="mt-4 grid grid-cols-3 gap-2 text-center">
-                <div className="rounded-xl border border-white/[0.06] bg-white/[0.02] px-2 py-2.5">
-                  <p className="num text-lg font-semibold text-white">{sessions?.length ?? '—'}</p>
-                  <p className="text-[10px] leading-tight text-slate-600">signed-in devices</p>
+              <div className="mt-3 grid grid-cols-3 gap-2 text-center">
+                <div className="soft-panel px-2 py-2.5">
+                  <p className="num text-base font-semibold leading-none text-white">{sessions?.length ?? '—'}</p>
+                  <p className="mt-1.5 text-[10px] leading-tight text-slate-500">signed-in devices</p>
                 </div>
-                <div className="rounded-xl border border-white/[0.06] bg-white/[0.02] px-2 py-2.5">
-                  <p className="num text-lg font-semibold text-white">{pushDevices ?? '—'}</p>
-                  <p className="text-[10px] leading-tight text-slate-600">push devices</p>
+                <div className="soft-panel px-2 py-2.5">
+                  <p className="num text-base font-semibold leading-none text-white">{pushDevices ?? '—'}</p>
+                  <p className="mt-1.5 text-[10px] leading-tight text-slate-500">push devices</p>
                 </div>
-                <div className="rounded-xl border border-white/[0.06] bg-white/[0.02] px-2 py-2.5">
-                  <p className="num text-lg font-semibold text-white">{approvals.length}</p>
-                  <p className="text-[10px] leading-tight text-slate-600">waiting now</p>
+                <div className="soft-panel px-2 py-2.5">
+                  <p className="num text-base font-semibold leading-none text-white">{approvals.length}</p>
+                  <p className="mt-1.5 text-[10px] leading-tight text-slate-500">waiting now</p>
                 </div>
               </div>
 
@@ -1008,120 +1039,143 @@ export default function SettingsPage() {
         </div>
 
         <div className="grid gap-3 sm:grid-cols-3">
-          <div className="card flex items-start gap-3 p-4">
-            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-mint-400/10 text-mint-300">
+          <div className="card flex h-full min-w-0 items-center gap-3 p-4">
+            <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-mint-400/10 text-mint-300">
               <Mail className="h-4 w-4" />
             </span>
             <div className="min-w-0">
-              <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-slate-600">Email &amp; password</p>
-              <p className="mt-1 truncate text-xs font-semibold text-white">{snapshot.account.email}</p>
-              <p className="mt-0.5 text-[10px] text-slate-500">
+              <p className="label">Email &amp; password</p>
+              <p className="mt-1 truncate text-[12.5px] font-semibold text-white">{snapshot.account.email}</p>
+              <p className="mt-0.5 truncate text-[11px] text-slate-500">
                 {snapshot.account.passwordSet ? 'Password sign-in enabled' : 'Google sign-in only'}
               </p>
             </div>
           </div>
-          <div className="card flex items-start gap-3 p-4">
-            <span className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl ${securityOverview?.totpEnabled ? 'bg-mint-400/10 text-mint-300' : 'bg-white/[0.04] text-slate-500'}`}>
+          <div className="card flex h-full min-w-0 items-center gap-3 p-4">
+            <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-xl ${securityOverview?.totpEnabled ? 'bg-mint-400/10 text-mint-300' : 'bg-white/[0.04] text-slate-500'}`}>
               <ShieldCheck className="h-4 w-4" />
             </span>
             <div className="min-w-0">
-              <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-slate-600">Authenticator app</p>
-              <p className="mt-1 text-xs font-semibold text-white">{securityOverview?.totpEnabled ? 'Protected' : 'Not set up'}</p>
-              <p className="mt-0.5 text-[10px] text-slate-500">
+              <p className="label">Authenticator app</p>
+              <p className="mt-1 text-[12.5px] font-semibold text-white">{securityOverview?.totpEnabled ? 'Protected' : 'Not set up'}</p>
+              <p className="mt-0.5 truncate text-[11px] text-slate-500">
                 {securityOverview?.totpEnabled ? `${securityOverview.backupCodesRemaining} backup codes left` : 'Add a 6-digit code at sign-in'}
               </p>
             </div>
           </div>
-          <div className="card flex items-start gap-3 p-4">
-            <span className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl ${securityOverview?.phoneVerified ? 'bg-sky-400/10 text-sky-300' : 'bg-white/[0.04] text-slate-500'}`}>
+          <div className="card flex h-full min-w-0 items-center gap-3 p-4">
+            <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-xl ${securityOverview?.phoneVerified ? 'bg-sky-400/10 text-sky-300' : 'bg-white/[0.04] text-slate-500'}`}>
               <Phone className="h-4 w-4" />
             </span>
             <div className="min-w-0">
-              <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-slate-600">Phone number</p>
-              <p className="mt-1 truncate text-xs font-semibold text-white">
+              <p className="label">Phone number</p>
+              <p className="mt-1 truncate text-[12.5px] font-semibold text-white">
                 {securityOverview?.phoneVerified ? securityOverview.phoneNumber : 'Not verified'}
               </p>
-              <p className="mt-0.5 text-[10px] text-slate-500">
+              <p className="mt-0.5 truncate text-[11px] text-slate-500">
                 {securityOverview?.phoneVerified ? 'Security alerts and recovery' : 'Verify with an SMS code'}
               </p>
             </div>
           </div>
         </div>
 
-        <div className="grid gap-4 lg:grid-cols-2">
-          <div className="card overflow-hidden">
-            <div className="flex items-center justify-between gap-3 border-b border-white/[0.06] px-4 py-3.5">
-              <div className="flex items-center gap-2">
-                <span className="grid h-9 w-9 place-items-center rounded-xl bg-mint-400/10 text-mint-300">
+        <div className="grid items-stretch gap-4 lg:grid-cols-2">
+          <div className="card flex flex-col overflow-hidden">
+            <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-white/[0.055] px-4 py-3 sm:px-5">
+              <div className="flex min-w-0 items-center gap-2.5">
+                <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-mint-400/10 text-mint-300">
                   <QrCode className="h-4 w-4" />
                 </span>
-                <div>
-                  <p className="text-sm font-semibold text-white">Authenticator app</p>
-                  <p className="text-[10px] text-slate-500">Google Authenticator, Authy, 1Password, Bitwarden</p>
+                <div className="min-w-0">
+                  <p className="text-[13.5px] font-semibold text-white">Authenticator app</p>
+                  <p className="text-[10.5px] leading-snug text-slate-500">Google Authenticator, Authy, 1Password, Bitwarden</p>
                 </div>
               </div>
-              <Badge tone={securityOverview?.totpEnabled ? 'mint' : securityOverview?.totpPending ? 'gold' : 'slate'}>
-                {securityOverview?.totpEnabled ? 'on' : securityOverview?.totpPending ? 'pending' : 'off'}
-              </Badge>
+              <div className="ml-auto flex shrink-0 items-center gap-2">
+                <Badge tone={securityOverview?.totpEnabled ? 'mint' : securityOverview?.totpPending ? 'gold' : 'slate'}>
+                  {securityOverview?.totpEnabled ? 'on' : securityOverview?.totpPending ? 'pending' : 'off'}
+                </Badge>
+                {securityOverview?.totpEnabled && (
+                  <button
+                    type="button"
+                    onClick={() => setTotpManageOpen((open) => !open)}
+                    aria-expanded={totpManageOpen}
+                    aria-controls="totp-manage-panel"
+                    className="btn-ghost btn-sm min-h-8 gap-1.5 rounded-lg px-2.5 py-1.5"
+                  >
+                    <SlidersHorizontal className="h-3.5 w-3.5" />
+                    {totpManageOpen ? 'Hide' : 'Manage'}
+                    <ChevronDown className={`h-3.5 w-3.5 transition-transform duration-200 ${totpManageOpen ? 'rotate-180' : ''}`} />
+                  </button>
+                )}
+              </div>
             </div>
-            <div className="p-4">
+            <div className="flex flex-1 flex-col p-4 sm:p-5">
               {!securityOverview ? (
                 <div className="flex items-center gap-2 text-xs text-slate-500">
                   <Loader2 className="h-3.5 w-3.5 animate-spin" /> Loading…
                 </div>
               ) : securityOverview.totpEnabled ? (
                 <div className="space-y-3">
-                  <p className="text-[11px] leading-relaxed text-slate-400">
+                  <p className="text-[12px] leading-relaxed text-slate-400">
                     2FA is active. Each sign-in asks for a 6-digit code from your authenticator app or a single-use backup code.
                   </p>
-                  <div className="grid grid-cols-2 gap-2">
-                    <div className="rounded-xl border border-white/[0.06] bg-white/[0.02] px-3 py-2.5">
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <div className="soft-panel px-3 py-2.5">
                       <p className="label">Enabled</p>
-                      <p className="mt-1 text-[11px] font-medium text-slate-200">
+                      <p className="mt-1 truncate text-[11.5px] font-medium text-slate-200">
                         {securityOverview.totpConfirmedAt ? formatDateTime(securityOverview.totpConfirmedAt) : 'Active'}
                       </p>
                     </div>
-                    <div className="rounded-xl border border-white/[0.06] bg-white/[0.02] px-3 py-2.5">
+                    <div className="soft-panel px-3 py-2.5">
                       <p className="label">Backup codes</p>
-                      <p className="num mt-1 text-sm font-semibold text-white">{securityOverview.backupCodesRemaining}</p>
+                      <p className="num mt-0.5 text-lg font-semibold leading-tight text-white">{securityOverview.backupCodesRemaining}</p>
                     </div>
                   </div>
-                  <div>
-                    <label className="label" htmlFor="totp-disable-code">
-                      Current authenticator code
-                    </label>
-                    <input
-                      id="totp-disable-code"
-                      className="input mt-1.5 font-mono tracking-[0.16em]"
-                      placeholder="123456 or backup code"
-                      autoComplete="one-time-code"
-                      value={disableCode}
-                      onChange={(event) => setDisableCode(event.target.value)}
-                    />
-                    <p className="mt-1 text-[10px] leading-relaxed text-slate-500">
-                      Use a current code to regenerate backup codes, or a current/backup code to turn 2FA off.
+                  {totpManageOpen ? (
+                    <div id="totp-manage-panel" className="animate-tab-in space-y-3 rounded-2xl border border-white/[0.07] bg-white/[0.022] p-3.5">
+                      <div>
+                        <label className="label" htmlFor="totp-disable-code">
+                          Current authenticator code
+                        </label>
+                        <input
+                          id="totp-disable-code"
+                          className="input mt-1.5 font-mono tracking-[0.16em]"
+                          placeholder="123456 or backup code"
+                          autoComplete="one-time-code"
+                          value={disableCode}
+                          onChange={(event) => setDisableCode(event.target.value)}
+                        />
+                        <p className="mt-1.5 text-[11px] leading-relaxed text-slate-500">
+                          Use a current code to regenerate backup codes, or a current/backup code to turn 2FA off.
+                        </p>
+                      </div>
+                      <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+                        <button
+                          type="button"
+                          onClick={() => void regenerateBackupCodes()}
+                          disabled={Boolean(totpBusy)}
+                          className="btn-ghost btn-sm flex-1 justify-center sm:flex-none"
+                        >
+                          {totpBusy === 'backup' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
+                          New backup codes
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void disableTotp()}
+                          disabled={Boolean(totpBusy)}
+                          className="btn-ghost btn-sm flex-1 justify-center border-coral/30 text-coral hover:border-coral/50 hover:bg-coral/[0.08] sm:flex-none"
+                        >
+                          {totpBusy === 'disable' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <ShieldAlert className="h-3.5 w-3.5" />}
+                          Disable 2FA
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <p className="rounded-2xl border border-white/[0.05] bg-white/[0.015] px-3.5 py-2.5 text-[11px] leading-relaxed text-slate-500">
+                      Need new backup codes or want to turn 2FA off? Use <span className="font-semibold text-slate-300">Manage</span> in the header.
                     </p>
-                  </div>
-                  <div className="flex flex-wrap gap-2">
-                    <button
-                      type="button"
-                      onClick={() => void regenerateBackupCodes()}
-                      disabled={Boolean(totpBusy)}
-                      className="btn-ghost btn-sm"
-                    >
-                      {totpBusy === 'backup' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
-                      New backup codes
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => void disableTotp()}
-                      disabled={Boolean(totpBusy)}
-                      className="btn-ghost btn-sm border-coral/30 text-coral"
-                    >
-                      {totpBusy === 'disable' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <ShieldAlert className="h-3.5 w-3.5" />}
-                      Disable 2FA
-                    </button>
-                  </div>
+                  )}
                 </div>
               ) : totpSetup ? (
                 <div className="space-y-3">
@@ -1238,22 +1292,22 @@ export default function SettingsPage() {
             </div>
           </div>
 
-          <div className="card overflow-hidden">
-            <div className="flex items-center justify-between gap-3 border-b border-white/[0.06] px-4 py-3.5">
-              <div className="flex items-center gap-2">
-                <span className="grid h-9 w-9 place-items-center rounded-xl bg-sky-400/10 text-sky-300">
+          <div className="card flex flex-col overflow-hidden">
+            <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-white/[0.055] px-4 py-3 sm:px-5">
+              <div className="flex min-w-0 items-center gap-2.5">
+                <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-sky-400/10 text-sky-300">
                   <Phone className="h-4 w-4" />
                 </span>
-                <div>
-                  <p className="text-sm font-semibold text-white">Phone number</p>
-                  <p className="text-[10px] text-slate-500">SMS verification with a one-time code</p>
+                <div className="min-w-0">
+                  <p className="text-[13.5px] font-semibold text-white">Phone number</p>
+                  <p className="text-[10.5px] leading-snug text-slate-500">SMS verification with a one-time code</p>
                 </div>
               </div>
-              <Badge tone={securityOverview?.phoneVerified ? 'mint' : 'slate'}>
+              <Badge tone={securityOverview?.phoneVerified ? 'mint' : 'slate'} className="ml-auto shrink-0">
                 {securityOverview?.phoneVerified ? 'verified' : 'not verified'}
               </Badge>
             </div>
-            <div className="p-4">
+            <div className="flex flex-1 flex-col p-4 sm:p-5">
               {securityOverview?.phoneVerified ? (
                 <div className="space-y-3">
                   <div className="rounded-2xl border border-mint-400/20 bg-mint-400/[0.05] p-3.5">
@@ -1283,11 +1337,11 @@ export default function SettingsPage() {
                     <label className="label" htmlFor="phone-number">
                       Phone number
                     </label>
-                    <div className="mt-1.5 flex gap-2">
+                    <div className="mt-1.5 flex flex-col gap-2 sm:flex-row">
                       <input
                         id="phone-number"
                         type="tel"
-                        className="input font-mono"
+                        className="input min-w-0 flex-1 font-mono"
                         placeholder="+15551234567"
                         autoComplete="tel"
                         value={phoneInput}
@@ -1297,7 +1351,7 @@ export default function SettingsPage() {
                         type="button"
                         onClick={() => void sendPhoneCode()}
                         disabled={Boolean(phoneBusy) || phoneInput.trim().length < 6}
-                        className="btn-primary btn-sm shrink-0"
+                        className="btn-primary btn-sm shrink-0 justify-center"
                       >
                         {phoneBusy === 'send' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Phone className="h-3.5 w-3.5" />}
                         Send code
@@ -1310,9 +1364,9 @@ export default function SettingsPage() {
                     <div className="rounded-2xl border border-mint-400/20 bg-mint-400/[0.04] p-3.5">
                       <p className="text-xs font-semibold text-white">Enter the code sent to {phoneSent.phone}</p>
                       {phoneSent.message && <p className="mt-1 text-[10px] leading-relaxed text-slate-500">{phoneSent.message}</p>}
-                      <div className="mt-2 flex gap-2">
+                      <div className="mt-2 flex flex-col gap-2 sm:flex-row">
                         <input
-                          className="input font-mono tracking-[0.24em]"
+                          className="input min-w-0 flex-1 font-mono tracking-[0.24em]"
                           placeholder="000000"
                           inputMode="numeric"
                           maxLength={6}
@@ -1324,7 +1378,7 @@ export default function SettingsPage() {
                           type="button"
                           onClick={() => void verifyPhoneCode()}
                           disabled={Boolean(phoneBusy) || phoneCode.length !== 6}
-                          className="btn-primary btn-sm shrink-0"
+                          className="btn-primary btn-sm shrink-0 justify-center"
                         >
                           {phoneBusy === 'verify' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />}
                           Verify
@@ -1343,34 +1397,36 @@ export default function SettingsPage() {
                 </div>
               )}
 
-              <div className="mt-4 rounded-xl border border-white/[0.06] bg-white/[0.02] px-3 py-2.5">
-                <p className="flex flex-wrap items-center gap-1.5 text-[10px] font-semibold text-slate-300">
-                  SMS provider
-                  <span className="pill border-white/10 bg-white/[0.04] text-[9px] text-slate-400">
-                    {smsConfig
-                      ? `${smsConfig.provider} · ${
-                          smsConfig.mode === 'free-test'
-                            ? 'free test'
-                            : smsConfig.provider === 'textbee'
-                              ? 'free tier'
-                              : 'live'
-                        }`
-                      : 'checking…'}
-                  </span>
-                </p>
-                <p className="mt-1 text-[10px] leading-relaxed text-slate-600">
-                  {smsConfig?.note ?? 'The server chooses the configured SMS provider automatically.'}
-                </p>
+              <div className="mt-auto pt-4">
+                <div className="rounded-2xl border border-white/[0.06] bg-white/[0.022] px-3.5 py-3">
+                  <p className="flex flex-wrap items-center gap-1.5 text-[11px] font-semibold text-slate-300">
+                    SMS provider
+                    <span className="pill border-white/10 bg-white/[0.04] text-[9.5px] font-medium normal-case tracking-normal text-slate-400">
+                      {smsConfig
+                        ? `${smsConfig.provider} · ${
+                            smsConfig.mode === 'free-test'
+                              ? 'free test'
+                              : smsConfig.provider === 'textbee'
+                                ? 'free tier'
+                                : 'live'
+                          }`
+                        : 'checking…'}
+                    </span>
+                  </p>
+                  <p className="mt-1.5 text-[10.5px] leading-relaxed text-slate-500">
+                    {smsConfig?.note ?? 'The server chooses the configured SMS provider automatically.'}
+                  </p>
+                </div>
               </div>
             </div>
           </div>
         </div>
 
-        <div className="grid gap-4 grid-cols-1 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
-          <div className="card p-5">
+        <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
+          <div className="card p-4 sm:p-5">
             <div className="flex items-center gap-2">
               <KeyRound className="h-4 w-4 text-mint-300" />
-              <p className="text-sm font-semibold text-white">
+              <p className="text-[13.5px] font-semibold text-white">
                 {snapshot.account.passwordSet ? 'Change password' : 'Create a password'}
               </p>
             </div>
@@ -1434,9 +1490,9 @@ export default function SettingsPage() {
           </div>
 
           <div className="space-y-4">
-            <div className="card p-5">
-              <p className="text-sm font-semibold text-white">Session security</p>
-              <ul className="mt-3 space-y-2 text-[11px] text-slate-500">
+            <div className="card p-4 sm:p-5">
+              <p className="text-[13.5px] font-semibold text-white">Session security</p>
+              <ul className="mt-3 space-y-2 text-[11.5px] text-slate-500">
                 {[
                   'Opaque 256-bit session tokens, hashed at rest',
                   'httpOnly + sameSite cookies, secure in production',
@@ -1458,14 +1514,14 @@ export default function SettingsPage() {
             </button>
           </div>
         </div>
-        </>
+        </div>
       )}
 
       {tab === 'sessions' && (
-        <div className="card overflow-hidden">
-          <div className="flex items-center justify-between border-b border-white/[0.06] px-5 py-4">
+        <div className="card animate-tab-in overflow-hidden">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.055] px-4 py-3.5 sm:px-5">
             <div>
-              <p className="text-sm font-semibold text-white">Active sessions</p>
+              <p className="text-[13.5px] font-semibold text-white">Active sessions</p>
               <p className="text-[11px] text-slate-500">Revoke anything you do not recognise.</p>
             </div>
             <button type="button" onClick={revokeOthers} className="btn-ghost btn-sm">

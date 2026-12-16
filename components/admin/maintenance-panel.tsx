@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { AlertTriangle, Check, Clock, Loader2, RefreshCw, ShieldHalf, Wrench } from 'lucide-react';
 import { formatDateTime } from '@/lib/format';
 import type { MaintenanceSettings } from '@/lib/maintenance';
+import { BrandMark } from '@/components/brand-mark';
 
 function toLocalInput(value: string | null): string {
   if (!value) return '';
@@ -41,7 +42,8 @@ export function MaintenancePanel() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
-  const [now, setNow] = useState(() => Date.now());
+  // Starts at 0 so the first render never depends on the clock.
+  const [now, setNow] = useState(0);
 
   useEffect(() => {
     setNow(Date.now());
@@ -394,9 +396,7 @@ export function MaintenancePanel() {
                 <span className="inline-flex items-center gap-1.5 rounded-full border border-gold/25 bg-gold/10 px-2 py-0.5 text-[9px] font-semibold uppercase tracking-[0.14em] text-gold">
                   <span className="h-1.5 w-1.5 rounded-full bg-gold" /> Maintenance in progress
                 </span>
-                <span className="grid h-6 w-6 place-items-center rounded-lg bg-gradient-to-br from-mint-300 to-mint-500 font-display text-[11px] font-bold text-ink-950">
-                  C
-                </span>
+                <BrandMark className="h-6 w-6" />
               </div>
               <span className="mt-4 grid h-10 w-10 place-items-center rounded-xl border border-mint-400/25 bg-mint-400/10 text-mint-300">
                 <Wrench className="h-5 w-5" />

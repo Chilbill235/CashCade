@@ -109,24 +109,24 @@ export function PageHeader({
   icon?: React.ReactNode;
 }) {
   return (
-    <header className="relative isolate animate-fade-up overflow-hidden rounded-[1.75rem] border border-white/[0.08] bg-gradient-to-br from-white/[0.065] via-white/[0.024] to-transparent px-4 py-5 shadow-[0_28px_80px_-52px_rgba(0,0,0,0.96)] sm:px-6 sm:py-6">
+    <header className="relative isolate animate-fade-up overflow-hidden rounded-[22px] border border-white/[0.07] bg-[#0a0d17]/80 px-4 py-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.05),0_22px_60px_-46px_rgba(0,0,0,0.95)] sm:px-5 sm:py-5">
       <span
         aria-hidden="true"
-        className="pointer-events-none absolute -right-20 -top-24 h-64 w-64 rounded-full bg-mint-400/[0.14] blur-3xl"
+        className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-mint-400/45 to-transparent"
       />
       <span
         aria-hidden="true"
-        className="pointer-events-none absolute -bottom-28 left-1/4 h-56 w-56 rounded-full bg-plum-500/[0.14] blur-3xl"
+        className="pointer-events-none absolute -right-24 -top-28 h-56 w-56 rounded-full bg-mint-400/[0.09] blur-3xl"
       />
       <span
         aria-hidden="true"
-        className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-white/25 to-transparent"
+        className="pointer-events-none absolute -bottom-32 left-1/4 h-48 w-48 rounded-full bg-plum-500/[0.09] blur-3xl"
       />
 
-      <div className="relative flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-        <div className="flex min-w-0 items-start gap-3.5">
+      <div className="relative flex flex-col gap-3.5 sm:flex-row sm:items-end sm:justify-between">
+        <div className="flex min-w-0 items-start gap-3">
           {icon && (
-            <span className="mt-0.5 grid h-11 w-11 shrink-0 place-items-center rounded-2xl border border-mint-400/20 bg-gradient-to-br from-mint-400/[0.22] via-mint-400/[0.08] to-plum-500/[0.16] text-mint-300 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.14),0_16px_36px_-22px_rgba(78,242,192,0.8)] sm:h-12 sm:w-12">
+            <span className="mt-0.5 grid h-10 w-10 shrink-0 place-items-center rounded-2xl border border-mint-400/15 bg-mint-400/[0.09] text-mint-300 sm:h-11 sm:w-11">
               {icon}
             </span>
           )}
@@ -134,29 +134,26 @@ export function PageHeader({
             <div className="flex flex-wrap items-center gap-2">
               {eyebrow && (
                 <span className="flex items-center gap-1.5">
-                  <span className="h-1 w-1 rounded-full bg-mint-400 shadow-[0_0_8px_rgba(78,242,192,0.8)]" aria-hidden="true" />
+                  <span className="h-1 w-1 rounded-full bg-mint-400" aria-hidden="true" />
                   <p className="label text-slate-400">{eyebrow}</p>
                 </span>
               )}
               {badge}
             </div>
-            <h1 className="h-display mt-1.5 text-[1.7rem] font-semibold leading-[1.12] tracking-tight sm:text-[2rem]">
+            <h1 className="h-display mt-1 text-[1.55rem] font-semibold leading-[1.15] sm:text-[1.8rem]">
               {titleNode ?? title}
             </h1>
             {subtitle && (
-              <p className="mt-2 max-w-2xl text-[13px] leading-relaxed text-slate-400 sm:text-sm">{subtitle}</p>
+              <p className="mt-1.5 max-w-2xl text-[12.5px] leading-relaxed text-slate-400 sm:text-[13px]">{subtitle}</p>
             )}
           </div>
         </div>
-        {/* Actions stretch across the phone width, then collapse to inline on
-            larger screens so the primary action is never a tiny tap target. */}
         {actions && (
           <div className="relative flex w-full flex-wrap gap-2 sm:w-auto sm:justify-end [&>*]:grow [&>*]:whitespace-nowrap sm:[&>*]:grow-0">
             {actions}
           </div>
         )}
       </div>
-      <div className="hairline relative mt-4 opacity-50" aria-hidden="true" />
     </header>
   );
 }
@@ -201,7 +198,7 @@ export function Segmented<T extends string>({
             {item.count != null && item.count > 0 && (
               <span
                 className={`grid h-4 min-w-4 place-items-center rounded-full px-1 text-[9px] font-bold ${
-                  active ? 'bg-ink-950/15 text-ink-950' : 'bg-white/[0.08] text-slate-300'
+                  active ? 'bg-mint-400/20 text-mint-100' : 'bg-white/[0.07] text-slate-300'
                 }`}
               >
                 {item.count > 99 ? '99+' : item.count}
@@ -290,10 +287,10 @@ export function CopyField({
   return (
     <div>
       {label && <p className="label mb-1.5">{label}</p>}
-      <div className="flex items-center gap-2 rounded-xl border border-white/10 bg-ink-950/60 py-2 pl-3.5 pr-2">
+      <div className="flex min-h-[2.7rem] items-center gap-2 rounded-xl border border-white/[0.08] bg-[#080b13] py-2 pl-3.5 pr-2">
         <code
           title={value}
-          className={`min-w-0 flex-1 font-mono text-[11px] text-slate-300 ${
+          className={`min-w-0 flex-1 font-mono text-[11.5px] text-slate-300 ${
             wrap ? 'break-all whitespace-pre-wrap' : 'truncate'
           }`}
         >

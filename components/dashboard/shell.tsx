@@ -6,6 +6,7 @@ import { useEffect, useState } from 'react';
 import { signOutToLogin } from '@/lib/logout-client';
 
 import { SponsoredBreak } from '@/components/ads/sponsored-break';
+import { BrandMark } from '@/components/brand-mark';
 import { PushPrompt } from '@/components/push-prompt';
 import { SetPasswordPrompt } from '@/components/dashboard/set-password-prompt';
 import {
@@ -214,10 +215,7 @@ export function DashboardShell({
             aria-label="Cashcade dashboard"
             title={collapsed ? 'Cashcade' : undefined}
           >
-            <span className="relative grid h-9 w-9 shrink-0 place-items-center overflow-hidden rounded-xl bg-gradient-to-br from-mint-300 to-mint-500 font-display text-lg font-bold text-ink-950 shadow-glow">
-              C
-              <span className="pointer-events-none absolute inset-0 bg-gradient-to-b from-white/40 to-transparent opacity-50" aria-hidden="true" />
-            </span>
+            <BrandMark className="h-9 w-9" />
             {!collapsed && <span className="h-display truncate text-lg font-semibold">Cashcade</span>}
           </Link>
           {!collapsed && (
@@ -423,14 +421,12 @@ export function DashboardShell({
       <div className="flex min-w-0 max-w-full flex-1 flex-col">
         {/* No backdrop-filter here: a blur on a sticky bar is the usual cause of
             jumpy headers while scrolling on phones. */}
-        <header className="sticky top-0 z-50 shrink-0 border-b border-white/[0.07] bg-ink-950/95 pt-[env(safe-area-inset-top)] shadow-[0_18px_50px_-42px_rgba(0,0,0,0.95)]">
+        <header className="sticky top-0 z-50 shrink-0 border-b border-white/[0.06] bg-[#05060b]/90 pt-[env(safe-area-inset-top)] shadow-[inset_0_-1px_0_rgba(255,255,255,0.025),0_18px_50px_-42px_rgba(0,0,0,0.95)] backdrop-blur-xl">
           <div className="mx-auto flex h-14 w-full max-w-7xl items-center gap-3 px-4 sm:h-16 sm:px-6 lg:px-8">
             {/* Phones get an app bar that names the current section. The logo
                 alone told you nothing once you were three taps deep. */}
             <Link href="/dashboard" className="flex min-w-0 items-center gap-2.5 lg:hidden">
-              <span className="grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-mint-300 to-mint-500 font-display text-sm font-bold text-ink-950">
-                C
-              </span>
+              <BrandMark className="h-8 w-8" />
               <span className="min-w-0">
                 <span className="block truncate text-[9px] font-semibold uppercase tracking-[0.16em] text-slate-600">
                   Cashcade
@@ -545,7 +541,7 @@ export function DashboardShell({
           </div>
         </header>
 
-        <main id="dashboard-main" className="relative isolate mx-auto w-full min-w-0 max-w-7xl overflow-x-clip px-4 pb-28 pt-5 sm:px-6 sm:pt-6 lg:px-8 lg:pb-12">
+        <main id="dashboard-main" className="relative isolate mx-auto w-full min-w-0 max-w-7xl overflow-x-clip px-4 pb-28 pt-4 sm:px-6 sm:pt-6 lg:px-8 lg:pb-12">
           <span
             aria-hidden="true"
             className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-[460px] bg-[radial-gradient(700px_260px_at_50%_-10%,rgba(78,242,192,0.10),transparent_72%)]"
@@ -601,7 +597,7 @@ export function DashboardShell({
                 {liveReason || 'Earning and cashouts are paused while we review your account.'}
               </p>
               {account.statusUntil && new Date(account.statusUntil) > new Date() && (
-                <p className="mt-1 text-[11px] text-sky-200/80">
+                <p suppressHydrationWarning className="mt-1 text-[11px] text-sky-200/80">
                   Lifts automatically on {formatDateTime(account.statusUntil)}.
                 </p>
               )}

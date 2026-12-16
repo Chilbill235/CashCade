@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { Check, ShieldCheck, Sparkles } from 'lucide-react';
+import { BrandMark } from '@/components/brand-mark';
 
 /**
  * Two purpose-built loading experiences:
@@ -66,21 +67,6 @@ const DESKTOP_STEPS = [
   'payout rails · live',
 ];
 
-function BrandMark({ size = 'lg' }: { size?: 'lg' | 'sm' }) {
-  const box = size === 'lg' ? 'h-20 w-20 rounded-[26px] text-4xl' : 'h-14 w-14 rounded-[20px] text-2xl';
-  return (
-    <span
-      className={`relative grid ${box} place-items-center bg-gradient-to-br from-mint-300 via-mint-400 to-mint-500 font-display font-bold text-ink-950 shadow-[0_0_80px_-10px_rgba(78,242,192,0.8)]`}
-    >
-      <span className="absolute inset-0 rounded-[inherit] bg-gradient-to-t from-ink-950/20 to-transparent" />
-      <span className="relative">C</span>
-      <span className="absolute -bottom-1.5 -right-1.5 grid h-7 w-7 place-items-center rounded-full border border-ink-950/50 bg-gold font-display text-[11px] font-bold text-ink-950 shadow-lg">
-        $
-      </span>
-    </span>
-  );
-}
-
 function ProgressBar({ progress, thin = false }: { progress: number; thin?: boolean }) {
   return (
     <div className={`relative w-full overflow-hidden rounded-full bg-white/[0.07] ${thin ? 'h-1.5' : 'h-2'}`}>
@@ -130,7 +116,7 @@ function MobileLoading({ label, detail }: { label: string; detail: string }) {
           <span className="absolute inset-9 rounded-full bg-mint-400/15 blur-xl" />
           <span className="absolute inset-0 grid place-items-center">
             <span className="animate-float">
-              <BrandMark />
+              <BrandMark className="h-20 w-20" />
             </span>
           </span>
         </div>
@@ -205,7 +191,7 @@ function DesktopLoading({ label, detail }: { label: string; detail: string }) {
           <span className="absolute inset-8 animate-pulse-ring rounded-full" />
           <span className="absolute inset-0 grid place-items-center">
             <span className="animate-bob">
-              <BrandMark />
+              <BrandMark className="h-20 w-20" />
             </span>
           </span>
         </div>

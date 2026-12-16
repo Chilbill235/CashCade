@@ -13,6 +13,7 @@ import {
   type VideoWatchKind,
 } from '@/lib/video';
 import { findOffer } from '@/lib/offers/catalog';
+import { BrandMark } from '@/components/brand-mark';
 import { VideoWatch } from '@/components/video-watch';
 import { LiveProvider } from '@/components/live-provider';
 import { getWalletSnapshot } from '@/lib/wallet';
@@ -199,9 +200,7 @@ function Shell({ children }: { children: React.ReactNode }) {
       <div className="pointer-events-none absolute left-1/2 top-0 h-72 w-72 -translate-x-1/2 -translate-y-1/3 rounded-full bg-mint-400/[0.10] blur-3xl" aria-hidden="true" />
       <div className="relative mx-auto w-full max-w-3xl px-4 pt-[max(1.25rem,env(safe-area-inset-top))] pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:px-6 sm:py-6">
         <Link href="/dashboard" className="flex items-center gap-2.5">
-          <span className="grid h-9 w-9 place-items-center rounded-xl bg-gradient-to-br from-mint-300 to-mint-500 font-display text-lg font-bold text-ink-950 shadow-glow">
-            C
-          </span>
+          <BrandMark className="h-9 w-9" />
           <span className="h-display text-lg font-semibold">Cashcade</span>
           <span className="ml-auto flex items-center gap-1.5 text-[10px] text-slate-600">
             <Clock className="h-3 w-3" /> watch verification

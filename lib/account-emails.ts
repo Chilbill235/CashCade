@@ -5,9 +5,11 @@ import {
   promoEmailHtml,
   securityAlertEmailHtml,
   securityAlertEmailText,
+  securityEmailSubject,
   sendEmail,
   sendEmailSafely,
   withdrawalEmailHtml,
+  withdrawalEmailSubject,
 } from './email';
 
 function baseUrl(): string {
@@ -33,7 +35,8 @@ export async function queueSecurityEmail(input: {
   return sendEmailSafely({
     to: account.email,
     toName: account.username,
-    subject: input.title,
+    subject: securityEmailSubject(input.title),
+    priority: 'high',
     html: securityAlertEmailHtml({
       username: account.username,
       title: input.title,
@@ -41,6 +44,7 @@ export async function queueSecurityEmail(input: {
       actionUrl,
       actionLabel: input.actionLabel,
       details: input.details,
+      baseUrl: baseUrl(),
     }),
     text: securityAlertEmailText({
       username: account.username,
@@ -72,7 +76,8 @@ export async function queueWithdrawalEmail(input: {
   return sendEmailSafely({
     to: account.email,
     toName: account.username,
-    subject: input.title,
+    subject: withdrawalEmailSubject(input),
+    priority: 'high',
     html: withdrawalEmailHtml({
       username: account.username,
       title: input.title,
@@ -81,6 +86,7 @@ export async function queueWithdrawalEmail(input: {
       currency: input.currency,
       status: input.status,
       actionUrl,
+      baseUrl: baseUrl(),
     }),
     text: `${input.title}\n\n${input.message}\n\nTrack: ${actionUrl}`,
     tags: ['withdrawal'],
@@ -105,5 +111,10 @@ export async function sendPromoEmailToAccount(input: {
     }),
     text: `${input.subject}\n\n${input.message}\n\nManage emails: ${baseUrl()}/dashboard/settings?tab=notifications`,
     tags: ['promo'],
+    priority: 'normal',
+    headers: {
+      Precedence: 'bulk',
+      'List-Unsubscribe': `<${baseUrl()}/dashboard/settings?tab=notifications>`,
+    },
   });
 }

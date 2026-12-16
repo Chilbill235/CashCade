@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Braces, Check, Copy, ExternalLink, KeyRound, Loader2, Radio, ShieldCheck, Webhook } from 'lucide-react';
 import { useLive } from '@/components/live-provider';
 import { Badge, CopyField, PageHeader } from '@/components/ui';
@@ -11,9 +11,16 @@ export default function PartnersPage() {
   const [form, setForm] = useState<{ offer: string; user: string; txid: string; payout: string }>({
     offer: OFFER_OPTIONS[0]?.slug ?? 'daily-pulse',
     user: snapshot.account.referralCode,
-    txid: `txn_${Math.random().toString(36).slice(2, 10)}`,
+    // Generated after mount so the server HTML and the first client render match.
+    txid: '',
     payout: '',
   });
+
+  useEffect(() => {
+    setForm((prev) =>
+      prev.txid ? prev : { ...prev, txid: `txn_${Math.random().toString(36).slice(2, 10)}` },
+    );
+  }, []);
   const [result, setResult] = useState<{
     url: string;
     signature: string;
@@ -25,10 +32,12 @@ export default function PartnersPage() {
   async function generate() {
     setBusy(true);
     try {
+      const txid = form.txid.trim() || `txn_${Math.random().toString(36).slice(2, 10)}`;
+      if (txid !== form.txid) setForm((prev) => ({ ...prev, txid }));
       const response = await fetch('/api/postback', {
         method: 'PUT',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify(form),
+        body: JSON.stringify({ ...form, txid }),
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) {

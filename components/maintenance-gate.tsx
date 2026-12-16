@@ -6,6 +6,7 @@ import { useEffect, useState } from 'react';
 import { ArrowRight, Clock, ShieldHalf, Wrench } from 'lucide-react';
 import type { MaintenanceSettings } from '@/lib/maintenance';
 import { formatDateTime } from '@/lib/format';
+import { BrandMark } from '@/components/brand-mark';
 
 type MaintenanceStatus = MaintenanceSettings & {
   bypass: boolean;
@@ -112,9 +113,7 @@ export function MaintenanceScreen({
               Maintenance in progress
             </span>
             <span className="flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-600">
-              <span className="grid h-6 w-6 place-items-center rounded-lg bg-gradient-to-br from-mint-300 to-mint-500 font-display text-[11px] font-bold text-ink-950">
-                C
-              </span>
+              <BrandMark className="h-6 w-6" />
               Cashcade
             </span>
           </div>
@@ -143,7 +142,7 @@ export function MaintenanceScreen({
                 <TimeBox value={parts.minutes} label="Minutes" />
                 <TimeBox value={parts.seconds} label="Seconds" />
               </div>
-              <p className="mt-2.5 text-[11px] text-slate-500">
+              <p suppressHydrationWarning className="mt-2.5 text-[11px] text-slate-500">
                 {remaining === 0
                   ? 'The maintenance window has ended. Refreshing to check the live site…'
                   : `Ends at ${formatDateTime(settings.endsAt)}. This page checks automatically and reopens the site when the timer finishes.`}

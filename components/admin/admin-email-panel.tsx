@@ -6,7 +6,9 @@ import {
   Check,
   CheckCircle2,
   ChevronDown,
+  Coins,
   Eye,
+  Gift,
   Loader2,
   Mail,
   Search,
@@ -15,6 +17,13 @@ import {
   Users,
   X,
 } from 'lucide-react';
+import {
+  PROMO_REWARD_TYPES,
+  promoEmailSubject,
+  promoRewardAmount,
+  promoRewardLabel,
+  type PromoRewardType,
+} from '@/lib/promo-shared';
 
 type EmailStatus = {
   email: {
@@ -26,6 +35,7 @@ type EmailStatus = {
     dailyLimit: number;
     docsUrl: string;
   };
+  promoTypes?: Array<{ value: string; label: string; hint: string }>;
   optedIn: number;
   activeUsers: number;
   totalUsers: number;
@@ -47,10 +57,11 @@ export function AdminEmailPanel() {
   const [audience, setAudience] = useState<Audience>('selected');
   const [search, setSearch] = useState('');
   const [selected, setSelected] = useState<Set<string>>(new Set());
-  const [subject, setSubject] = useState('New paid offers are live on Cashcade');
-  const [message, setMessage] = useState(
-    'Fresh offers and bonus tasks are ready on your dashboard.\n\nOpen Cashcade to see what pays best today.',
-  );
+  const [subject, setSubject] = useState('');
+  const [message, setMessage] = useState('');
+  const [includeReward, setIncludeReward] = useState(false);
+  const [promoType, setPromoType] = useState<PromoRewardType>('credit');
+  const [rewardAmount, setRewardAmount] = useState('');
   const [testEmail, setTestEmail] = useState('');
   const [showPreview, setShowPreview] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
@@ -87,7 +98,14 @@ export function AdminEmailPanel() {
   const selectedVisible = filtered.filter((user) => selected.has(user.id)).length;
   const allVisibleSelected = filtered.length > 0 && selectedVisible === filtered.length;
   const email = status?.email;
-  const canCompose = subject.trim().length >= 2 && message.trim().length >= 5;
+  const rewardCents = Math.round(Number(rewardAmount) * 100);
+  const rewardValid = !includeReward || (Number.isFinite(rewardCents) && rewardCents >= 100 && rewardCents <= 1_000_000);
+  const generatedSubject =
+    subject.trim() ||
+    (includeReward && Number.isFinite(rewardCents) && rewardCents >= 100
+      ? promoEmailSubject({ type: promoType, amountCents: rewardCents })
+      : '');
+  const canCompose = message.trim().length >= 5 && generatedSubject.length >= 2 && rewardValid;
   const recipientCount = audience === 'selected' ? selected.size : (status?.optedIn ?? 0);
   const canSend = Boolean(email?.configured) && canCompose && recipientCount > 0 && !busy;
 
@@ -119,10 +137,20 @@ export function AdminEmailPanel() {
     try {
       const body =
         kind === 'test'
-          ? { subject, message, testEmail }
+          ? {
+              subject,
+              message,
+              includeReward,
+              promoType,
+              rewardCents: includeReward ? rewardCents : undefined,
+              testEmail,
+            }
           : {
               subject,
               message,
+              includeReward,
+              promoType,
+              rewardCents: includeReward ? rewardCents : undefined,
               ...(audience === 'selected' ? { accountIds: Array.from(selected) } : {}),
             };
       const response = await fetch('/api/admin/email', {
@@ -136,12 +164,15 @@ export function AdminEmailPanel() {
         return;
       }
       if (kind === 'test') {
-        setResult(`Test email sent to ${data.recipient}.`);
+        setResult(`Test email sent to ${data.recipient}.${data.rewardLink ? ` Reward link: ${data.rewardLink}` : ''}`);
       } else {
         const target = data.target === 'selected' ? 'selected user' : 'opted-in user';
         setResult(
           `Sent ${data.sent} ${target}${data.sent === 1 ? '' : 's'}${data.failed ? `, ${data.failed} failed` : ''}.${data.limited ? ` ${data.limited}` : ''}${data.errors?.length ? ` First error: ${data.errors[0]}` : ''}`,
         );
+        if (data.rewardLink && data.sent > 0) {
+          setResult((prev) => `${prev} Reward link: ${data.rewardLink}`);
+        }
         if (data.sent > 0 && audience === 'selected') setSelected(new Set());
       }
     } catch {
@@ -384,7 +415,7 @@ export function AdminEmailPanel() {
             <div className="mt-2 space-y-2">
               <input
                 className="input text-xs"
-                placeholder="Subject"
+                placeholder="Subject (leave empty to auto-generate from a reward)"
                 maxLength={120}
                 value={subject}
                 onChange={(event) => setSubject(event.target.value)}
@@ -396,10 +427,88 @@ export function AdminEmailPanel() {
                 value={message}
                 onChange={(event) => setMessage(event.target.value)}
               />
-              <div className="flex items-center justify-between text-[9.5px] text-slate-600">
+              <div className="flex items-center justify-between gap-2 text-[9.5px] text-slate-600">
                 <span>Blank lines create separate paragraphs.</span>
                 <span>{message.trim().length}/5000</span>
               </div>
+              {generatedSubject && generatedSubject !== subject && (
+                <p className="rounded-lg border border-gold/20 bg-gold/[0.06] px-2.5 py-2 text-[10px] leading-relaxed text-gold">
+                  Auto subject: <span className="font-semibold">{generatedSubject}</span>
+                </p>
+              )}
+            </div>
+
+            <div className="mt-3 rounded-2xl border border-white/[0.07] bg-ink-950/40 p-3">
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex min-w-0 items-start gap-2.5">
+                  <span className={`grid h-8 w-8 shrink-0 place-items-center rounded-xl ${includeReward ? 'bg-gold/15 text-gold' : 'bg-white/[0.04] text-slate-500'}`}>
+                    <Gift className="h-4 w-4" />
+                  </span>
+                  <div className="min-w-0">
+                    <p className="text-[11px] font-semibold text-slate-200">Attach a claimable reward</p>
+                    <p className="mt-0.5 text-[10px] leading-relaxed text-slate-500">
+                      Add a bonus credit the recipient claims once from the email button.
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={includeReward}
+                  aria-label="Attach a claimable reward"
+                  onClick={() => setIncludeReward((value) => !value)}
+                  className={`relative mt-0.5 h-6 w-11 shrink-0 rounded-full border transition ${
+                    includeReward ? 'border-gold/40 bg-gold/25' : 'border-white/10 bg-white/[0.06]'
+                  }`}
+                >
+                  <span
+                    className={`absolute top-0.5 h-4.5 w-4.5 rounded-full bg-white shadow transition ${
+                      includeReward ? 'left-[1.45rem]' : 'left-0.5'
+                    }`}
+                    style={{ width: 18, height: 18 }}
+                  />
+                </button>
+              </div>
+
+              {includeReward && (
+                <div className="mt-3 space-y-2 animate-tab-in">
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    <select
+                      className="input text-xs"
+                      value={promoType}
+                      onChange={(event) => setPromoType(event.target.value as PromoRewardType)}
+                      aria-label="Reward type"
+                    >
+                      {(status?.promoTypes?.length
+                        ? status.promoTypes
+                        : PROMO_REWARD_TYPES
+                      ).map((item) => (
+                        <option key={item.value} value={item.value}>
+                          {item.label}
+                        </option>
+                      ))}
+                    </select>
+                    <div className="relative">
+                      <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[11px] text-slate-500">$</span>
+                      <input
+                        className="input !pl-7 text-xs"
+                        inputMode="decimal"
+                        placeholder="5.00"
+                        value={rewardAmount}
+                        onChange={(event) => setRewardAmount(event.target.value.replace(/[^0-9.]/g, ''))}
+                        aria-label="Reward amount in dollars"
+                      />
+                    </div>
+                  </div>
+                  <p className="text-[10px] leading-relaxed text-slate-500">
+                    {PROMO_REWARD_TYPES.find((item) => item.value === promoType)?.hint}
+                  </p>
+                  <p className="flex items-center gap-1.5 text-[10px] text-slate-600">
+                    <Coins className="h-3 w-3 text-gold" />
+                    One claim per account. The claim link expires in 14 days for real sends.
+                  </p>
+                </div>
+              )}
             </div>
 
             {showPreview && (
@@ -407,7 +516,7 @@ export function AdminEmailPanel() {
                 <div className="border-b border-white/[0.06] bg-white/[0.02] px-3 py-2 text-[9.5px] text-slate-500">
                   From <span className="text-slate-300">{email?.fromName || 'Cashcade'}</span> ·{' '}
                   {email?.fromEmail || 'not configured'} · Subject{' '}
-                  <span className="text-slate-300">{subject || '—'}</span>
+                  <span className="text-slate-300">{generatedSubject || '—'}</span>
                 </div>
                 <div className="p-3">
                   <p className="text-[11px] text-slate-400">Hi @username,</p>
@@ -422,8 +531,23 @@ export function AdminEmailPanel() {
                         </p>
                       ))}
                   </div>
-                  <span className="mt-3 inline-flex rounded-xl bg-mint-400 px-3 py-1.5 text-[10px] font-bold text-ink-950">
-                    Open Cashcade
+                  {includeReward && Number.isFinite(rewardCents) && rewardCents >= 100 && (
+                    <div className="mt-3 rounded-xl border border-gold/25 bg-gold/[0.08] p-3">
+                      <p className="text-[9px] font-bold uppercase tracking-[0.13em] text-gold">
+                        {promoRewardLabel(promoType)}
+                      </p>
+                      <p className="num mt-1 text-2xl font-semibold text-white">{promoRewardAmount(rewardCents)}</p>
+                      <p className="mt-1 text-[10px] text-slate-500">One claim per account. Claim link is created when you send.</p>
+                    </div>
+                  )}
+                  <span
+                    className={`mt-3 inline-flex rounded-xl px-3 py-1.5 text-[10px] font-bold ${
+                      includeReward ? 'bg-gold text-ink-950' : 'bg-mint-400 text-ink-950'
+                    }`}
+                  >
+                    {includeReward && Number.isFinite(rewardCents) && rewardCents >= 100
+                      ? `Claim ${promoRewardAmount(rewardCents)}`
+                      : 'Open Cashcade'}
                   </span>
                 </div>
               </div>

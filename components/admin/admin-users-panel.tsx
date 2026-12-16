@@ -37,11 +37,13 @@ const STATUS_TONE: Record<string, string> = {
 
 function fmtDate(value: string | null) {
   if (!value) return '—';
-  return new Date(value).toLocaleString(undefined, {
+  // Fixed locale and UTC keep server-rendered and hydrated text identical.
+  return new Date(value).toLocaleString('en-US', {
     month: 'short',
     day: 'numeric',
     hour: '2-digit',
     minute: '2-digit',
+    timeZone: 'UTC',
   });
 }
 

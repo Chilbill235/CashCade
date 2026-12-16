@@ -5,6 +5,7 @@ import { WITHDRAWAL_STEPS, statusMeta } from '@/lib/currencies';
 import { formatCents, formatCryptoAmount, formatDateTime } from '@/lib/format';
 import { CopyField } from '@/components/ui';
 import { ReceiptActions, ReceiptLive } from '@/components/receipt/receipt-live';
+import { BrandMark } from '@/components/brand-mark';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Payout receipt' };
@@ -60,9 +61,7 @@ export default async function ReceiptPage({ params }: { params: Promise<{ token:
       <div className="shell relative py-6 sm:py-10">
         <div className="flex items-center justify-between gap-3">
           <Link href="/" className="flex items-center gap-2.5">
-            <span className="grid h-9 w-9 place-items-center rounded-xl bg-mint-400 font-display text-lg font-bold text-ink-950">
-              C
-            </span>
+            <BrandMark className="h-9 w-9" />
             <span className="h-display text-lg font-semibold">Cashcade</span>
           </Link>
           <Link

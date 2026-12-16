@@ -538,7 +538,7 @@ export function SuspendedView({
                 <Clock3 className="h-3 w-3" />
                 {expired ? 'Lifting now' : 'Temporary restriction'}
               </p>
-              <p className="mt-1 text-sm text-white">
+              <p suppressHydrationWarning className="mt-1 text-sm text-white">
                 {expired ? (
                   'This restriction has ended — access returns on the next check.'
                 ) : (
@@ -797,7 +797,7 @@ export function SuspendedSignedOut({
             <p className="mt-1 break-words text-sm leading-relaxed text-slate-200">
               {reason || 'No reason was included with this restriction.'}
             </p>
-            <p className="mt-2 inline-flex items-center gap-1.5 rounded-full border border-gold/25 bg-gold/[0.08] px-3 py-1 text-[11px] text-gold">
+            <p suppressHydrationWarning className="mt-2 inline-flex items-center gap-1.5 rounded-full border border-gold/25 bg-gold/[0.08] px-3 py-1 text-[11px] text-gold">
               <Clock3 className="h-3 w-3" />
               {until ? `Lifts automatically on ${formatDateTime(until)}` : 'This restriction has no automatic end date.'}
             </p>
@@ -805,7 +805,7 @@ export function SuspendedSignedOut({
         )}
 
         {blocked && live?.expiresAt && (
-          <p className="mt-2 inline-flex items-center gap-1.5 rounded-full border border-gold/25 bg-gold/[0.08] px-3 py-1 text-[11px] text-gold">
+          <p suppressHydrationWarning className="mt-2 inline-flex items-center gap-1.5 rounded-full border border-gold/25 bg-gold/[0.08] px-3 py-1 text-[11px] text-gold">
             <Clock3 className="h-3 w-3" /> Lifts automatically on {formatDateTime(live.expiresAt)}
           </p>
         )}

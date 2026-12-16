@@ -610,3 +610,29 @@ create table if not exists password_resets (
 );
 create index if not exists password_resets_account_idx on password_resets (account_id, created_at desc);
 create index if not exists password_resets_expiry_idx on password_resets (expires_at) where used_at is null;
+
+-- Promo email rewards. Each link is claimable once per account, with an optional
+-- global claim cap and expiry so a forwarded email cannot drain the balance.
+create table if not exists promo_campaigns (
+  id uuid primary key default gen_random_uuid(),
+  code text not null unique,
+  promo_type text not null default 'credit',
+  amount_cents integer not null check (amount_cents > 0 and amount_cents <= 1000000),
+  subject text not null default '',
+  message text not null default '',
+  max_claims integer,
+  claims_count integer not null default 0,
+  expires_at timestamptz,
+  active boolean not null default true,
+  created_by uuid references accounts(id) on delete set null,
+  created_at timestamptz not null default now()
+);
+create table if not exists promo_claims (
+  id uuid primary key default gen_random_uuid(),
+  campaign_id uuid not null references promo_campaigns(id) on delete cascade,
+  account_id uuid not null references accounts(id) on delete cascade,
+  amount_cents integer not null,
+  claimed_at timestamptz not null default now(),
+  unique (campaign_id, account_id)
+);
+create index if not exists promo_claims_account_idx on promo_claims (account_id, claimed_at desc);

@@ -138,11 +138,13 @@ function StatusBadge({ status }: { status: string }) {
 
 function fmtDate(value: string | null) {
   if (!value) return '—';
-  return new Date(value).toLocaleString(undefined, {
+  // Fixed locale and UTC keep server-rendered and hydrated text identical.
+  return new Date(value).toLocaleString('en-US', {
     month: 'short',
     day: 'numeric',
     hour: '2-digit',
     minute: '2-digit',
+    timeZone: 'UTC',
   });
 }
 
@@ -824,48 +826,52 @@ export function AdminConsole({
 
   return (
     <div className="space-y-4">
-      <header className="relative isolate overflow-hidden rounded-3xl border border-gold/20 bg-gradient-to-br from-gold/[0.11] via-ink-900/40 to-plum-500/[0.11] p-4 shadow-[0_28px_80px_-52px_rgba(0,0,0,0.96)] animate-rise sm:p-5">
+      <header className="relative isolate animate-fade-up overflow-hidden rounded-[22px] border border-white/[0.07] bg-[#0a0d17]/80 px-4 py-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.05),0_22px_60px_-46px_rgba(0,0,0,0.95)] sm:px-5 sm:py-5">
         <span
           aria-hidden="true"
-          className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-gold/70 to-transparent"
+          className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-gold/55 to-transparent"
         />
         <span
           aria-hidden="true"
-          className="pointer-events-none absolute -right-12 -top-20 h-48 w-48 rounded-full bg-gold/[0.12] blur-3xl"
+          className="pointer-events-none absolute -right-24 -top-28 h-52 w-52 rounded-full bg-gold/[0.07] blur-3xl"
         />
         <span
           aria-hidden="true"
-          className="pointer-events-none absolute -bottom-24 left-1/3 h-40 w-40 rounded-full bg-plum-500/[0.16] blur-3xl"
+          className="pointer-events-none absolute -bottom-28 left-1/3 h-44 w-44 rounded-full bg-plum-500/[0.07] blur-3xl"
         />
         <div className="relative flex flex-wrap items-start justify-between gap-3">
-          <div className="min-w-0">
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-gold/25 bg-gold/10 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.18em] text-gold">
-              <ConsoleIcon className="h-3 w-3" /> {consoleLabel}
+          <div className="flex min-w-0 items-start gap-3">
+            <span className="mt-0.5 grid h-10 w-10 shrink-0 place-items-center rounded-2xl border border-gold/20 bg-gold/[0.09] text-gold sm:h-11 sm:w-11">
+              <ConsoleIcon className="h-5 w-5" />
             </span>
-            <h1 className="h-display mt-2.5 text-2xl font-semibold sm:text-3xl">Trust &amp; safety</h1>
-            <p className="mt-1 max-w-xl text-[13px] leading-relaxed text-slate-400">
-              Accounts, offer fraud, IP bans and balance tools. Every action is written to the mod log.
-            </p>
+            <div className="min-w-0">
+              <span className="inline-flex items-center gap-1.5 text-[10.5px] font-semibold uppercase tracking-[0.14em] text-gold/90">
+                <span className="h-1 w-1 rounded-full bg-gold" aria-hidden="true" /> {consoleLabel}
+              </span>
+              <h1 className="h-display mt-1 text-[1.55rem] font-semibold leading-[1.15] sm:text-[1.8rem]">Trust &amp; safety</h1>
+              <p className="mt-1.5 max-w-xl text-[12.5px] leading-relaxed text-slate-400 sm:text-[13px]">
+                Accounts, offer fraud, IP bans and balance tools. Every action is written to the mod log.
+              </p>
+            </div>
           </div>
           <button
             type="button"
             onClick={refreshConsole}
             disabled={refreshing}
-            className="press inline-flex min-h-9 items-center gap-2 rounded-xl border border-white/10 bg-white/[0.05] px-3 text-[11px] font-semibold text-slate-200 backdrop-blur-sm transition hover:border-white/25 hover:bg-white/[0.08] sm:text-xs"
+            className="btn-ghost btn-sm press"
             aria-label="Refresh console data"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin' : ''}`} />
             {refreshing ? 'Refreshing' : 'Refresh'}
           </button>
         </div>
-        <div className="hairline relative mt-4 opacity-50" aria-hidden="true" />
       </header>
 
       {/* Swipeable segmented control: one row on a phone instead of six pills
           wrapping onto three lines. */}
-      <div className="-mx-4 overflow-x-auto px-4 no-scrollbar sm:mx-0 sm:px-0">
+      <div className="overflow-x-auto no-scrollbar">
         <div
-          className="flex w-max gap-1.5 rounded-2xl border border-white/[0.07] bg-ink-900/60 p-1 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.04),0_16px_40px_-32px_rgba(0,0,0,0.9)] backdrop-blur-sm"
+          className="inline-flex w-max gap-1 rounded-2xl border border-white/[0.065] bg-[#090c15]/80 p-1 shadow-[inset_0_1px_0_rgba(255,255,255,0.035),0_12px_30px_-24px_rgba(0,0,0,0.9)]"
           role="tablist"
           aria-label="Owner console sections"
         >
@@ -877,10 +883,10 @@ export function AdminConsole({
                 href={tab.href}
                 role="tab"
                 aria-selected={active}
-                className={`press relative flex shrink-0 items-center gap-1.5 rounded-xl px-3 py-2 text-[11.5px] font-semibold transition-all duration-200 ${
+                className={`press relative flex shrink-0 items-center gap-1.5 rounded-xl px-3.5 py-2 text-[12px] font-semibold transition-all duration-200 ${
                   active
-                    ? 'bg-gold/15 text-gold shadow-[inset_0_1px_0_0_rgba(255,255,255,0.06),0_10px_30px_-16px_rgba(250,204,21,0.75)] ring-1 ring-inset ring-gold/35'
-                    : 'text-slate-400 hover:bg-white/[0.05] hover:text-white'
+                    ? 'bg-gold/[0.14] text-gold shadow-[inset_0_0_0_1px_rgba(250,204,21,0.24),0_10px_24px_-18px_rgba(250,204,21,0.6)]'
+                    : 'text-slate-400 hover:bg-white/[0.045] hover:text-slate-100'
                 }`}
               >
                 <tab.icon className={`h-3.5 w-3.5 transition ${active ? 'text-gold' : 'text-slate-500'}`} />

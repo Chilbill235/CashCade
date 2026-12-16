@@ -3,7 +3,9 @@ import { handler, ok, readJson, assertSameOrigin, HttpError } from '@/lib/api';
 import { requireOwner } from '@/lib/auth';
 import { query } from '@/lib/db';
 import { ensurePrefsSchema } from '@/lib/notify';
-import { emailConfigStatus, promoEmailHtml, sendEmail } from '@/lib/email';
+import { emailConfigStatus, promoEmailHtml, promoEmailSubject, sendEmail } from '@/lib/email';
+import { PROMO_REWARD_TYPES, type PromoRewardType } from '@/lib/promo-shared';
+import { createPromoCampaign } from '@/lib/promo';
 import { requestBaseUrl } from '@/lib/app-tracking';
 import { rateLimit } from '@/lib/rate-limit';
 
@@ -39,6 +41,7 @@ export async function GET() {
       activeUsers: Number(counts[0]?.active_users ?? 0),
       totalUsers: Number(counts[0]?.total_users ?? 0),
       dailyLimit: status.dailyLimit || 300,
+      promoTypes: PROMO_REWARD_TYPES,
       users: users.map((user) => ({
         id: user.id,
         username: user.username,
@@ -50,9 +53,14 @@ export async function GET() {
   });
 }
 
+const promoTypeSchema = z.enum(['credit', 'offer_boost', 'loyalty', 'comeback']);
+
 const schema = z.object({
-  subject: z.string().trim().min(2).max(120),
+  subject: z.string().trim().max(120).optional().default(''),
   message: z.string().trim().min(5).max(5000),
+  includeReward: z.boolean().optional().default(false),
+  promoType: promoTypeSchema.optional().default('credit'),
+  rewardCents: z.number().int().min(100).max(1000000).optional(),
   testEmail: z.string().trim().email().optional(),
   limit: z.number().int().min(1).max(300).optional(),
   accountIds: z.array(z.string().uuid()).min(1).max(300).optional(),
@@ -75,17 +83,54 @@ export async function POST(req: Request) {
     }
     const body = schema.parse(await readJson(req));
     const baseUrl = requestBaseUrl(req);
+    const includeReward = Boolean(body.includeReward);
+    if (includeReward && (!body.rewardCents || body.rewardCents < 100)) {
+      throw new HttpError(400, 'Enter a reward between $1.00 and $10,000.00.', 'bad_reward');
+    }
+    const promoType = body.promoType as PromoRewardType;
+    const rewardCents = includeReward ? Number(body.rewardCents) : 0;
+    const subject = body.subject.trim() || (includeReward ? promoEmailSubject({ type: promoType, amountCents: rewardCents }) : '');
+    if (!subject) {
+      throw new HttpError(400, 'Add a subject or add a reward so the subject can be generated automatically.', 'subject_required');
+    }
+    const promoHeaders = {
+      Precedence: 'bulk',
+      'List-Unsubscribe': `<${baseUrl}/dashboard/settings?tab=notifications>`,
+    };
 
     if (body.testEmail) {
+      let rewardLink: string | undefined;
+      if (includeReward) {
+        const campaign = await createPromoCampaign({
+          type: promoType,
+          amountCents: rewardCents,
+          subject,
+          message: body.message,
+          maxClaims: 1,
+          expiresInDays: 7,
+          createdBy: owner.id,
+        });
+        rewardLink = `${baseUrl}/promo/${campaign.code}`;
+      }
       await sendEmail({
         to: body.testEmail,
         toName: 'Test recipient',
-        subject: body.subject,
-        html: promoEmailHtml({ username: 'there', subject: body.subject, message: body.message, baseUrl }),
-        text: `${body.subject}\n\n${body.message}\n\nManage emails: ${baseUrl}/dashboard/settings?tab=notifications`,
+        subject,
+        priority: 'normal',
+        html: promoEmailHtml({
+          username: 'there',
+          subject,
+          message: body.message,
+          baseUrl,
+          reward: includeReward && rewardLink
+            ? { type: promoType, amountCents: rewardCents, claimUrl: rewardLink, expiresInDays: 7 }
+            : undefined,
+        }),
+        text: `${subject}\n\n${body.message}\n\nManage emails: ${baseUrl}/dashboard/settings?tab=notifications`,
         tags: ['promo-test'],
+        headers: promoHeaders,
       });
-      return ok({ ok: true, test: true, sent: 1, failed: 0, recipient: body.testEmail });
+      return ok({ ok: true, test: true, sent: 1, failed: 0, recipient: body.testEmail, rewardLink });
     }
 
     await ensurePrefsSchema();
@@ -121,6 +166,20 @@ export async function POST(req: Request) {
       });
     }
 
+    let rewardLink: string | undefined;
+    if (includeReward) {
+      const campaign = await createPromoCampaign({
+        type: promoType,
+        amountCents: rewardCents,
+        subject,
+        message: body.message,
+        maxClaims: recipients.length,
+        expiresInDays: 14,
+        createdBy: owner.id,
+      });
+      rewardLink = `${baseUrl}/promo/${campaign.code}`;
+    }
+
     let sent = 0;
     let failed = 0;
     const errors: string[] = [];
@@ -131,15 +190,20 @@ export async function POST(req: Request) {
           sendEmail({
             to: recipient.email,
             toName: recipient.username,
-            subject: body.subject,
+            subject,
+            priority: 'normal',
             html: promoEmailHtml({
               username: recipient.username,
-              subject: body.subject,
+              subject,
               message: body.message,
               baseUrl,
+              reward: includeReward && rewardLink
+                ? { type: promoType, amountCents: rewardCents, claimUrl: rewardLink, expiresInDays: 14 }
+                : undefined,
             }),
-            text: `${body.subject}\n\n${body.message}\n\nManage emails: ${baseUrl}/dashboard/settings?tab=notifications`,
+            text: `${subject}\n\n${body.message}\n\nManage emails: ${baseUrl}/dashboard/settings?tab=notifications`,
             tags: ['promo'],
+            headers: promoHeaders,
           }),
         ),
       );
@@ -161,6 +225,7 @@ export async function POST(req: Request) {
       failed,
       total: recipients.length,
       target: selected ? 'selected' : 'opted-in',
+      rewardLink,
       errors,
       limited: recipients.length >= 300 ? 'Capped at 300 sends per day on Brevo free plan.' : undefined,
     });

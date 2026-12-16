@@ -1,3 +1,4 @@
+import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 import { getSessionAccount } from '@/lib/auth';
 import { getWalletSnapshot } from '@/lib/wallet';
@@ -6,6 +7,10 @@ import { DashboardShell } from '@/components/dashboard/shell';
 import { MaintenanceScreen } from '@/components/maintenance-gate';
 import { getMaintenanceSettings, isMaintenanceBypass } from '@/lib/maintenance';
 
+export const metadata: Metadata = {
+  title: { default: 'Dashboard', template: '%s · Cashcade' },
+  robots: { index: false, follow: false },
+};
 export const dynamic = 'force-dynamic';
 
 export default async function DashboardLayout({ children }: { children: React.ReactNode }) {

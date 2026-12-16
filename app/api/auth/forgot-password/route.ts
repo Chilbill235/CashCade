@@ -4,7 +4,7 @@ import { requestBaseUrl } from '@/lib/app-tracking';
 import { logAudit } from '@/lib/auth';
 import { clientDeviceSchema } from '@/lib/validation';
 import { one } from '@/lib/db';
-import { emailConfigStatus, passwordResetEmailHtml, passwordResetEmailText, sendEmail } from '@/lib/email';
+import { emailConfigStatus, passwordResetEmailHtml, passwordResetEmailSubject, passwordResetEmailText, sendEmail } from '@/lib/email';
 import { createPasswordReset, ensurePasswordResetSchema, invalidatePasswordResetToken, passwordResetTtlMinutes } from '@/lib/password-reset';
 import { rateLimit } from '@/lib/rate-limit';
 import { normalizeDevice } from '@/lib/device';
@@ -80,13 +80,15 @@ export async function POST(req: Request) {
       await sendEmail({
         to: account.email,
         toName: account.username,
-        subject: 'Reset your Cashcade password',
+        subject: passwordResetEmailSubject(account.username),
+        priority: 'high',
         html: passwordResetEmailHtml({
           username: account.username,
           resetUrl,
           expiresMinutes,
           ip,
           device: deviceText || ua.slice(0, 80),
+          baseUrl: be,
         }),
         text: passwordResetEmailText({ username: account.username, resetUrl, expiresMinutes }),
         tags: ['password-reset'],
