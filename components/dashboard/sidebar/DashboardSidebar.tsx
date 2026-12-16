@@ -142,7 +142,7 @@ export function DashboardSidebar({
               onClick={onMobileClose}
               aria-label="Close navigation"
             />
-            <div className="animate-sidebar-drawer-in absolute inset-y-0 left-0 z-10 flex w-[288px] max-w-[85vw] flex-col border-r border-white/10 bg-[#090B10] pb-[calc(0.75rem+env(safe-area-inset-bottom))] shadow-[20px_0_60px_rgba(0,0,0,0.85)]">
+            <div className="animate-sidebar-drawer-in absolute inset-y-0 left-0 z-10 flex w-[300px] max-w-[86vw] flex-col border-r border-white/10 bg-[#090B10] pb-[calc(0.75rem+env(safe-area-inset-bottom))] shadow-[20px_0_60px_rgba(0,0,0,0.85)]">
               <div className="flex shrink-0 items-center justify-between gap-2 border-b border-white/[0.07] px-4 py-3.5">
                 <span className="min-w-0 flex-1 truncate px-1 text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-500">
                   Navigation
@@ -158,7 +158,7 @@ export function DashboardSidebar({
                   type="button"
                   onClick={onMobileClose}
                   aria-label="Close navigation"
-                  className="grid h-11 w-11 shrink-0 place-items-center rounded-xl border border-white/10 text-slate-400 transition hover:border-white/20 hover:text-white"
+                  className="grid h-11 w-11 shrink-0 place-items-center rounded-xl border border-white/10 text-slate-400 transition hover:border-white/20 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#090B10]"
                 >
                   <X className="h-4 w-4" />
                 </button>
@@ -170,7 +170,7 @@ export function DashboardSidebar({
                   onMobileClose();
                   onOpenPalette();
                 }}
-                className="mx-3 mt-3 flex min-h-[44px] shrink-0 items-center gap-2 rounded-xl border border-white/[0.08] bg-[#11151E] px-3 text-left text-[11px] text-slate-500 transition hover:border-emerald-500/30 hover:bg-[#161B26] hover:text-slate-300"
+                className="mx-3 mt-3 flex min-h-[44px] shrink-0 items-center gap-2 rounded-xl border border-white/[0.08] bg-[#11151E] px-3 text-left text-[11px] text-slate-500 transition hover:border-emerald-500/30 hover:bg-[#161B26] hover:text-slate-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#090B10]"
               >
                 <Search className="h-3.5 w-3.5 shrink-0" />
                 <span className="min-w-0 flex-1 truncate">Search or jump to...</span>
@@ -210,7 +210,7 @@ export function DashboardSidebar({
                 })}
               </nav>
 
-              <div className="mt-1 shrink-0 space-y-2 border-t border-white/[0.06] px-3 pt-3">
+              <div className="mt-2 shrink-0 space-y-2.5 border-t border-white/[0.06] px-3 pb-1 pt-3">
                 <SidebarXpCard level={level} collapsed={false} onNavigate={onMobileClose} />
                 <SidebarUserFooter
                   username={username}
@@ -230,10 +230,10 @@ export function DashboardSidebar({
   return (
     <>
       <aside
-        className={`sticky left-0 top-0 z-40 hidden h-dvh max-h-dvh shrink-0 flex-col self-start border-r border-white/[0.06] bg-[#090B10]/85 py-4 lg:flex ${
+        className={`sticky left-0 top-0 z-40 hidden h-dvh max-h-dvh shrink-0 flex-col self-start border-r border-white/[0.06] bg-[#090B10]/85 pb-5 pt-4 lg:flex ${
           collapsed ? 'px-2' : 'px-3'
         } ${ready ? 'transition-[width,padding] duration-[250ms] ease-[cubic-bezier(0.22,1,0.36,1)]' : ''}`}
-        style={{ width: collapsed ? 78 : 264 }}
+        style={{ width: collapsed ? 78 : 272 }}
         aria-label={`${siteName} sidebar`}
       >
         {collapsed ? (
@@ -251,7 +251,7 @@ export function DashboardSidebar({
               aria-label="Expand sidebar (⌘B)"
               aria-expanded={false}
               title="Expand sidebar (⌘B)"
-              className="grid h-8 w-8 place-items-center rounded-lg text-slate-500 transition hover:bg-white/[0.06] hover:text-white"
+              className="grid h-11 w-11 place-items-center rounded-xl text-slate-500 transition hover:bg-white/[0.06] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#090B10]"
             >
               <PanelLeftOpen className="h-4 w-4" />
             </button>
@@ -282,34 +282,23 @@ export function DashboardSidebar({
         )}
 
         {collapsed ? (
-          <div className="group relative mx-auto mt-3.5 flex shrink-0 justify-center">
+          <div className="mx-auto mt-3.5 flex shrink-0 justify-center">
             <button
               type="button"
               onClick={onOpenPalette}
-              aria-label="Quick Search & Jump (⌘K)"
-              className="grid h-11 w-11 place-items-center rounded-xl border border-white/[0.08] bg-[#11151E] text-slate-400 transition hover:border-emerald-500/30 hover:bg-[#161B26] hover:text-white"
+              aria-label="Quick search and jump (⌘K)"
+              title="Quick search and jump (⌘K)"
+              className="grid h-11 w-11 place-items-center rounded-xl border border-white/[0.08] bg-[#11151E] text-slate-400 transition hover:border-emerald-500/30 hover:bg-[#161B26] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#090B10]"
             >
-              <Search className="h-4 w-4" />
+              <Search className="h-5 w-5" />
             </button>
-            <span
-              role="tooltip"
-              className="pointer-events-none invisible absolute left-full top-1/2 z-[70] ml-3 w-56 -translate-y-1/2 rounded-2xl border border-white/10 bg-[#0B0E14]/95 p-3 opacity-0 shadow-[0_22px_60px_-18px_rgba(0,0,0,0.95)] backdrop-blur-xl transition duration-100 group-hover:visible group-hover:opacity-100 group-focus-within:visible group-focus-within:opacity-100"
-            >
-              <span className="block text-[12px] font-semibold text-white">Quick Search &amp; Jump</span>
-              <span className="mt-0.5 block text-[10.5px] leading-relaxed text-slate-400">
-                Jump to offers, payouts, settings or pages
-              </span>
-              <span className="mt-2 flex items-center justify-between border-t border-white/[0.07] pt-2 text-[9.5px] text-slate-500">
-                Open command palette <kbd className="kbd">⌘K</kbd>
-              </span>
-            </span>
           </div>
         ) : (
           <button
             type="button"
             onClick={onOpenPalette}
             aria-label="Search or jump to"
-            className="mt-3.5 flex min-h-[42px] w-full shrink-0 items-center gap-2 rounded-xl border border-white/[0.08] bg-[#11151E] px-3 py-2.5 text-left text-[11px] text-slate-500 transition hover:border-emerald-500/30 hover:bg-[#161B26] hover:text-slate-300"
+            className="mt-3.5 flex min-h-[44px] w-full shrink-0 items-center gap-2 rounded-xl border border-white/[0.08] bg-[#11151E] px-3 py-2.5 text-left text-[11px] text-slate-500 transition hover:border-emerald-500/30 hover:bg-[#161B26] hover:text-slate-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#090B10]"
           >
             <Search className="h-3.5 w-3.5 shrink-0" />
             <span className="truncate">Search or jump to...</span>
@@ -362,7 +351,7 @@ export function DashboardSidebar({
         </nav>
 
         <div
-          className={`mt-2 flex shrink-0 flex-col gap-2 border-t border-white/[0.06] pt-2.5 ${
+          className={`mt-3 flex shrink-0 flex-col gap-2.5 border-t border-white/[0.06] pt-3 ${
             collapsed ? 'items-center' : ''
           }`}
         >

@@ -7,27 +7,27 @@ import { Crown, LogOut, Settings, ShieldCheck, ShieldHalf } from '@/components/i
 function RoleBadge({ role }: { role: string }) {
   if (role === 'owner') {
     return (
-      <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-[9.5px] font-semibold text-amber-300">
+      <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-[9.5px] font-semibold text-amber-300">
         <Crown className="h-3 w-3" /> Owner
       </span>
     );
   }
   if (role === 'admin') {
     return (
-      <span className="inline-flex items-center gap-1 rounded-full border border-violet-400/30 bg-violet-400/10 px-2 py-0.5 text-[9.5px] font-semibold text-violet-300">
+      <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-violet-400/30 bg-violet-400/10 px-2 py-0.5 text-[9.5px] font-semibold text-violet-300">
         <ShieldHalf className="h-3 w-3" /> Admin
       </span>
     );
   }
   if (role === 'mod') {
     return (
-      <span className="inline-flex items-center gap-1 rounded-full border border-emerald-400/30 bg-emerald-500/10 px-2 py-0.5 text-[9.5px] font-semibold text-emerald-300">
+      <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-emerald-400/30 bg-emerald-500/10 px-2 py-0.5 text-[9.5px] font-semibold text-emerald-300">
         <ShieldCheck className="h-3 w-3" /> Mod
       </span>
     );
   }
   return (
-    <span className="inline-flex items-center rounded-full border border-white/10 bg-white/[0.04] px-2 py-0.5 text-[9.5px] font-semibold text-slate-300">
+    <span className="inline-flex shrink-0 items-center rounded-full border border-white/10 bg-white/[0.04] px-2 py-0.5 text-[9.5px] font-semibold text-slate-300">
       Member
     </span>
   );
@@ -53,7 +53,6 @@ export function SidebarUserFooter({
   const isMod = role === 'mod';
   const isStaff = isOwner || isAdmin || isMod;
   const [open, setOpen] = useState(false);
-  const [hovered, setHovered] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -73,21 +72,17 @@ export function SidebarUserFooter({
   }, [open]);
 
   if (collapsed) {
-    const showPopover = open || hovered;
+    const showPopover = open;
     return (
-      <div
-        ref={wrapRef}
-        className="relative mx-auto w-fit shrink-0"
-        onMouseEnter={() => setHovered(true)}
-        onMouseLeave={() => setHovered(false)}
-      >
+      <div ref={wrapRef} className="relative mx-auto w-fit shrink-0">
         <button
           type="button"
           onClick={() => setOpen((value) => !value)}
+          title={`${username} — account menu`}
           aria-label={`${username} — account menu`}
           aria-haspopup="menu"
           aria-expanded={showPopover}
-          className="relative mx-auto grid h-[52px] w-[52px] place-items-center rounded-2xl border border-white/[0.08] bg-[#11151E] transition hover:border-emerald-500/35 hover:bg-[#151A24]"
+          className="relative mx-auto grid h-[52px] w-[52px] place-items-center rounded-2xl border border-white/[0.08] bg-[#11151E] transition hover:border-emerald-500/35 hover:bg-[#151A24] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#090B10]"
         >
           <span
             className={`grid h-9 w-9 place-items-center rounded-xl font-display text-sm font-semibold transition group-hover:scale-105 ${
@@ -125,10 +120,9 @@ export function SidebarUserFooter({
               role="menuitem"
               onClick={() => {
                 setOpen(false);
-                setHovered(false);
                 onNavigate?.();
               }}
-              className="flex min-h-[40px] items-center gap-2.5 rounded-xl px-3 text-xs font-medium text-slate-300 transition hover:bg-white/[0.05] hover:text-white"
+              className="flex min-h-[44px] items-center gap-2.5 rounded-xl px-3 text-xs font-medium text-slate-300 transition hover:bg-white/[0.05] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0B0E14]"
             >
               <Settings className="h-3.5 w-3.5" /> Account settings
             </Link>
@@ -137,10 +131,9 @@ export function SidebarUserFooter({
               role="menuitem"
               onClick={() => {
                 setOpen(false);
-                setHovered(false);
                 onLogout();
               }}
-              className="flex min-h-[40px] w-full items-center gap-2.5 rounded-xl px-3 text-xs font-medium text-rose-300 transition hover:bg-rose-500/15 hover:text-rose-200"
+              className="flex min-h-[44px] w-full items-center gap-2.5 rounded-xl px-3 text-xs font-medium text-rose-300 transition hover:bg-rose-500/15 hover:text-rose-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0B0E14]"
             >
               <LogOut className="h-3.5 w-3.5" /> Sign out
             </button>
@@ -151,12 +144,12 @@ export function SidebarUserFooter({
   }
 
   return (
-    <div className="flex shrink-0 items-center gap-2.5 rounded-2xl border border-white/[0.07] bg-[#11151E] p-3">
+    <div className="flex shrink-0 items-center gap-3 rounded-2xl border border-white/[0.07] bg-[#11151E] p-3.5">
       <Link
         href="/dashboard/settings"
         onClick={onNavigate}
         aria-label={`${username} — account settings`}
-        className={`relative grid h-9 w-9 shrink-0 place-items-center rounded-xl font-display text-sm font-semibold transition hover:scale-105 ${
+        className={`relative grid h-10 w-10 shrink-0 place-items-center rounded-xl font-display text-sm font-semibold transition hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#11151E] ${
           isOwner
             ? 'bg-amber-500/20 text-amber-300'
             : isAdmin
@@ -189,7 +182,7 @@ export function SidebarUserFooter({
         onClick={onLogout}
         aria-label="Sign out"
         title="Sign out"
-        className="grid h-10 w-10 shrink-0 place-items-center rounded-xl text-slate-500 transition-colors hover:bg-rose-500/15 hover:text-rose-400"
+        className="grid h-11 w-11 shrink-0 place-items-center rounded-xl text-slate-500 transition-colors hover:bg-rose-500/15 hover:text-rose-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#11151E]"
       >
         <LogOut className="h-4 w-4" />
       </button>

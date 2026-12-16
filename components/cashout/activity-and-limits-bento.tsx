@@ -127,103 +127,112 @@ export function ActivityAndLimitsBento({
     <div className="space-y-4">
       <RecentActivity recent={recent} />
 
-      <div className="grid auto-rows-fr gap-3 sm:grid-cols-2">
-        <section className="card flex h-full flex-col p-4">
-          <div className="flex items-center justify-between gap-2">
-            <p className="label">Readiness</p>
-            <Badge tone={ownerBypass || balance >= effectiveMin ? 'mint' : 'slate'}>
-              {ownerBypass ? 'unlimited' : balance >= effectiveMin ? 'ready' : 'not yet'}
-            </Badge>
+      <div className="grid grid-cols-1 items-stretch gap-4 md:grid-cols-2">
+        <section className="card flex h-full flex-col justify-between p-5">
+          <div>
+            <div className="flex items-center justify-between gap-2">
+              <p className="label">Readiness</p>
+              <Badge tone={ownerBypass || balance >= effectiveMin ? 'mint' : 'slate'}>
+                {ownerBypass ? 'unlimited' : balance >= effectiveMin ? 'ready' : 'not yet'}
+              </Badge>
+            </div>
+            <p className="num mt-2 text-xl font-semibold text-white">{formatCents(balance)}</p>
+            {ownerBypass ? (
+              <p className="mt-1 text-[11px] text-gold">No minimum · withdraw any amount, any time</p>
+            ) : (
+              <p className="mt-1 text-[11px] leading-relaxed text-slate-400">
+                {meta.rule.firstCashout
+                  ? `First cashout unlocks at ${formatCents(meta.rule.minCents)}`
+                  : `Minimum ${formatCents(meta.rule.minCents)} · 5% of ${formatCents(meta.lifetimeEarnedCents)} lifetime`}
+              </p>
+            )}
+            <Progress value={progress} className="mt-2.5" />
           </div>
-          <p className="num mt-2 text-xl font-semibold text-white">{formatCents(balance)}</p>
-          {ownerBypass ? (
-            <p className="mt-1 text-[11px] text-gold">No minimum · withdraw any amount, any time</p>
-          ) : (
-            <p className="mt-1 text-[11px] leading-relaxed text-slate-400">
-              {meta.rule.firstCashout
-                ? `First cashout unlocks at ${formatCents(meta.rule.minCents)}`
-                : `Minimum ${formatCents(meta.rule.minCents)} · 5% of ${formatCents(meta.lifetimeEarnedCents)} lifetime`}
-            </p>
-          )}
-          <Progress value={progress} className="mt-2.5" />
-          <p className="mt-auto pt-3 text-[11px] leading-relaxed text-slate-500">{meta.rule.detail}</p>
+          <p className="mt-4 text-[11px] leading-relaxed text-slate-500">{meta.rule.detail}</p>
         </section>
 
-        <section className="card flex h-full flex-col p-4">
-          <p className="label">Payout engine</p>
-          <div className="mt-2.5 space-y-1.5">
-            {engineRows.map(([label, value]) => (
-              <div key={label} className="flex items-center justify-between gap-2 text-[11px]">
-                <span className="text-slate-500">{label}</span>
-                <span className="text-right font-medium text-slate-300">{value}</span>
-              </div>
-            ))}
+        <section className="card flex h-full flex-col justify-between p-5">
+          <div>
+            <p className="label">Payout engine</p>
+            <div className="mt-3 space-y-2 text-[11px]">
+              {engineRows.map(([label, value]) => (
+                <div key={label} className="flex items-center justify-between gap-2">
+                  <span className="text-slate-500">{label}</span>
+                  <span className="text-right font-medium text-slate-300">{value}</span>
+                </div>
+              ))}
+            </div>
+            {meta.providers.demoPayouts && (
+              <p className="mt-3 rounded-xl border border-gold/25 bg-gold/[0.07] px-3 py-2.5 text-[10.5px] leading-relaxed text-gold">
+                Demo mode is on. Payouts move through queued → processing → broadcast → confirmed on a timer.
+              </p>
+            )}
+            {!meta.providers.demoPayouts && !meta.providers.nowpayments && (
+              <p className="mt-3 rounded-xl border border-coral/25 bg-coral/[0.07] px-3 py-2.5 text-[10.5px] leading-relaxed text-coral">
+                Live payouts are paused because provider credentials are incomplete. Requests are refunded safely.
+              </p>
+            )}
+            {!meta.providers.demoPayouts && meta.providers.nowpayments && !payoutAuthOk && (
+              <p className="mt-3 rounded-xl border border-coral/25 bg-coral/[0.07] px-3 py-2.5 text-[10.5px] leading-relaxed text-coral">
+                {payoutRateLimited
+                  ? 'NOWPayments is rate-limiting the payout check. Wait a minute, then retry.'
+                  : 'NOWPayments rejected the payout credentials, so withdrawals are paused.'}{' '}
+                {payoutAuthError ? <span className="text-coral/70">({payoutAuthError.slice(0, 120)})</span> : null}
+              </p>
+            )}
           </div>
-          {meta.providers.demoPayouts && (
-            <p className="mt-2.5 rounded-lg border border-gold/25 bg-gold/[0.07] px-2.5 py-2 text-[10.5px] leading-relaxed text-gold">
-              Demo mode is on. Payouts move through queued → processing → broadcast → confirmed on a timer.
-            </p>
-          )}
-          {!meta.providers.demoPayouts && !meta.providers.nowpayments && (
-            <p className="mt-2.5 rounded-lg border border-coral/25 bg-coral/[0.07] px-2.5 py-2 text-[10.5px] leading-relaxed text-coral">
-              Live payouts are paused because provider credentials are incomplete. Requests are refunded safely.
-            </p>
-          )}
-          {!meta.providers.demoPayouts && meta.providers.nowpayments && !payoutAuthOk && (
-            <p className="mt-2.5 rounded-lg border border-coral/25 bg-coral/[0.07] px-2.5 py-2 text-[10.5px] leading-relaxed text-coral">
-              {payoutRateLimited
-                ? 'NOWPayments is rate-limiting the payout check. Wait a minute, then retry.'
-                : 'NOWPayments rejected the payout credentials, so withdrawals are paused.'}{' '}
-              {payoutAuthError ? <span className="text-coral/70">({payoutAuthError.slice(0, 120)})</span> : null}
-            </p>
-          )}
         </section>
 
-        <section className="card flex h-full flex-col p-4">
-          <div className="flex items-center gap-2">
-            <span className="grid h-8 w-8 place-items-center rounded-xl bg-plum-500/15 text-plum-300">
-              <Wallet className="h-4 w-4" />
-            </span>
-            <p className="text-sm font-semibold text-white">Need a wallet?</p>
+        <section className="card flex h-full flex-col justify-between p-5">
+          <div>
+            <div className="flex items-center gap-2.5">
+              <span className="grid h-9 w-9 place-items-center rounded-xl bg-plum-500/15 text-plum-300">
+                <Wallet className="h-5 w-5" />
+              </span>
+              <p className="text-sm font-semibold text-white">Need a wallet?</p>
+            </div>
+            <p className="mt-2.5 text-[11px] leading-relaxed text-slate-400">
+              USDT on TRON is the cheapest network for small payouts. Always verify the network matches before
+              confirming.
+            </p>
           </div>
-          <p className="mt-2 text-[11px] leading-relaxed text-slate-400">
-            USDT on TRON is the cheapest network for small payouts. Always verify the network matches before
-            confirming.
-          </p>
           <Link
             href="/dashboard/withdrawals"
-            className="mt-auto inline-flex min-h-9 w-fit items-center gap-1 pt-2 text-[11px] font-semibold text-mint-300 hover:underline"
+            className="mt-4 inline-flex min-h-[44px] w-fit items-center gap-1.5 rounded-xl px-1 text-[11px] font-semibold text-mint-300 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0E1117]"
           >
-            Track existing payouts <ArrowRight className="h-3 w-3" />
+            Track existing payouts <ArrowRight className="h-3.5 w-3.5" />
           </Link>
         </section>
 
-        <section className="card flex h-full flex-col p-4">
-          <p className="label">Lifetime totals</p>
-          <div className="mt-2 flex items-end justify-between gap-3">
-            <div>
-              <p className="num text-lg font-semibold text-white">{formatCents(meta.lifetimeEarnedCents)}</p>
-              <p className="text-[11px] text-slate-500">earned</p>
-            </div>
-            <div className="text-right">
-              <p className="num text-lg font-semibold text-mint-300">{formatCents(totalCashedOutCents)}</p>
-              <p className="text-[11px] text-slate-500">cashed out</p>
+        <section className="card flex h-full flex-col justify-between p-5">
+          <div>
+            <p className="label">Lifetime totals</p>
+            <div className="mt-2 flex items-end justify-between gap-3">
+              <div>
+                <p className="num text-lg font-semibold text-white">{formatCents(meta.lifetimeEarnedCents)}</p>
+                <p className="text-[11px] text-slate-500">earned</p>
+              </div>
+              <div className="text-right">
+                <p className="num text-lg font-semibold text-mint-300">{formatCents(totalCashedOutCents)}</p>
+                <p className="text-[11px] text-slate-500">cashed out</p>
+              </div>
             </div>
           </div>
-          <div className="mt-2.5 space-y-1.5 text-[11px] text-slate-400">
-            <p className="flex items-center gap-1.5">
-              <Coins className="h-3.5 w-3.5 shrink-0" />
-              {cashoutCount} completed withdrawal request{cashoutCount === 1 ? '' : 's'}
+          <div className="mt-4 space-y-2 text-[11px] leading-relaxed text-slate-400">
+            <p className="flex items-start gap-2">
+              <Coins className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+              <span>{cashoutCount} completed withdrawal request{cashoutCount === 1 ? '' : 's'}</span>
             </p>
-            <p className="flex items-center gap-1.5">
-              <ShieldCheck className="h-3.5 w-3.5 shrink-0" /> Crypto payouts settle on-chain, usually in minutes.
+            <p className="flex items-start gap-2">
+              <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+              <span>Crypto payouts settle on-chain, usually in minutes.</span>
             </p>
           </div>
         </section>
       </div>
 
-      <p className="flex items-center justify-center gap-1.5 px-2 text-center text-[11px] leading-relaxed text-slate-500">
-        <Sparkles className="h-3.5 w-3.5 shrink-0" /> Payouts are irreversible · always double-check the network
+      <p className="flex items-center justify-center gap-1.5 px-2 pb-2 text-center text-[11px] leading-relaxed text-slate-500">
+        <Sparkles className="h-3.5 w-3.5 shrink-0" /> Payouts are irreversible · always check the network before you send
       </p>
     </div>
   );

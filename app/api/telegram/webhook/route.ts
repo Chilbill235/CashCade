@@ -31,6 +31,8 @@ type TelegramUpdate = {
   };
 };
 
+const DIVIDER = '━━━━━━━━━━━━━━━━━━';
+
 function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
     status,
@@ -51,6 +53,152 @@ async function reply(
   await sendTelegramMessage(chatId, text, { buttons });
 }
 
+function loginButtons(appUrl: string): TelegramInlineButton[][] | undefined {
+  const loginUrl = appButton(appUrl, '/login');
+  return loginUrl ? [[{ text: '🔑 Open login ↗', url: loginUrl }]] : undefined;
+}
+
+function helperButtons(
+  appUrl: string,
+  options?: { includeLogin?: boolean; includeSupport?: boolean },
+): TelegramInlineButton[][] {
+  const rows: TelegramInlineButton[][] = [];
+  const loginUrl = appButton(appUrl, '/login');
+  if (options?.includeLogin && loginUrl) {
+    rows.push([{ text: '🔑 Open login ↗', url: loginUrl }]);
+  }
+  rows.push([
+    { text: '📊 Account status', callback_data: 'account_status' },
+    { text: '🛟 Help', callback_data: 'show_help' },
+  ]);
+  if (options?.includeSupport) {
+    const supportUrl = appButton(appUrl, '/dashboard/support');
+    if (supportUrl) rows.push([{ text: 'Open live support ↗', url: supportUrl }]);
+  }
+  return rows;
+}
+
+function linkGuideButtons(appUrl: string): TelegramInlineButton[][] {
+  const rows: TelegramInlineButton[][] = [];
+  const loginUrl = appButton(appUrl, '/login');
+  if (loginUrl) rows.push([{ text: '🔑 Open login ↗', url: loginUrl }]);
+  rows.push([{ text: '🛟 Help', callback_data: 'show_help' }]);
+  return rows;
+}
+
+async function sendLinkGuide(
+  chatId: string,
+  siteName: string,
+  appUrl: string,
+): Promise<void> {
+  await reply(
+    chatId,
+    `🔗 <b>Connect Telegram to ${escapeTelegramHtml(siteName)}</b>\n${DIVIDER}\n\n` +
+      `<b>Steps</b>\n` +
+      `1. Sign in on the ${escapeTelegramHtml(siteName)} website.\n` +
+      `2. Open <b>Security Center</b>.\n` +
+      `3. Tap <b>Connect Telegram</b> and press <b>Start</b> in the bot chat.\n\n` +
+      `When linked, you can use:\n` +
+      `• /code — get a fresh 6-digit security code\n` +
+      `• /status — check balance, verification and payouts\n` +
+      `• /help — view all commands and safety tips`,
+    linkGuideButtons(appUrl),
+  );
+}
+
+async function sendNotLinked(
+  chatId: string,
+  siteName: string,
+  appUrl: string,
+): Promise<void> {
+  await reply(
+    chatId,
+    `🔗 <b>This chat is not linked yet</b>\n${DIVIDER}\n\n` +
+      `No ${escapeTelegramHtml(siteName)} account is connected to this Telegram chat.\n\n` +
+      `<b>How to connect</b>\n` +
+      `1. Sign in on the website.\n` +
+      `2. Open <b>Security Center</b>.\n` +
+      `3. Tap <b>Connect Telegram</b> and press <b>Start</b> in the bot chat.`,
+    helperButtons(appUrl, { includeLogin: true }),
+  );
+}
+
+async function sendAccountStatus(
+  chatId: string,
+  siteName: string,
+  appUrl: string,
+): Promise<void> {
+  const account = await findTelegramAccountByChatId(chatId);
+  if (!account) {
+    await sendNotLinked(chatId, siteName, appUrl);
+    return;
+  }
+  const site = escapeTelegramHtml(siteName);
+  const statusLine = account.verified
+    ? '✅ Verified with Telegram'
+    : '⏳ Pending verification';
+  const payoutLine =
+    account.pendingPayouts > 0
+      ? `${account.pendingPayouts} payout${account.pendingPayouts === 1 ? '' : 's'} in progress`
+      : 'No payouts in progress';
+  const lines = [
+    `📊 <b>${site} account overview</b>`,
+    DIVIDER,
+    '',
+    `👤 <b>Username:</b> ${escapeTelegramHtml(account.username)}`,
+    ...(account.telegramUsername
+      ? [`🔗 <b>Telegram:</b> @${escapeTelegramHtml(account.telegramUsername)}`]
+      : []),
+    `🛡️ <b>Status:</b> ${statusLine}`,
+    `💰 <b>Available balance:</b> ${formatTelegramCurrency(account.balanceCents)}`,
+    `⏳ <b>Payouts:</b> ${payoutLine}`,
+    '',
+    account.verified
+      ? `✅ Telegram is linked and ready for security codes, payout updates and sign-in alerts.`
+      : `ℹ️ Finish linking from <b>Security Center</b> on the website to verify your account.`,
+  ];
+  const rows: TelegramInlineButton[][] = [];
+  const cashoutUrl = appButton(appUrl, '/dashboard/cashout');
+  if (cashoutUrl) {
+    rows.push([
+      { text: '💸 Cash out ↗', url: cashoutUrl },
+      { text: '🔄 New code', callback_data: 'request_new_code' },
+    ]);
+  } else {
+    rows.push([{ text: '🔄 New code', callback_data: 'request_new_code' }]);
+  }
+  rows.push([{ text: '🛟 Help', callback_data: 'show_help' }]);
+  await reply(chatId, lines.join('\n'), rows);
+}
+
+async function sendHelp(chatId: string, siteName: string, appUrl: string): Promise<void> {
+  const site = escapeTelegramHtml(siteName);
+  const rows: TelegramInlineButton[][] = [
+    [
+      { text: '📊 Account status', callback_data: 'account_status' },
+      { text: '🔄 New code', callback_data: 'request_new_code' },
+    ],
+    [{ text: '🔗 How to link', callback_data: 'show_link_help' }],
+  ];
+  const supportUrl = appButton(appUrl, '/dashboard/support');
+  if (supportUrl) rows.push([{ text: 'Open live support ↗', url: supportUrl }]);
+  await reply(
+    chatId,
+    `🛟 <b>${site} help</b>\n${DIVIDER}\n\n` +
+      `<b>Commands</b>\n` +
+      `• /start — open the bot home\n` +
+      `• /code — send a fresh 6-digit security code\n` +
+      `• /status — check balance and payouts\n` +
+      `• /help — show this guide\n\n` +
+      `<b>Safety</b>\n` +
+      `• Never share a verification code with anyone.\n` +
+      `• ${site} staff will never ask for your code or password in chat.\n` +
+      `• Check the sender before you tap any link.\n\n` +
+      `Need a person? Open <b>Live support</b> in the dashboard.`,
+    rows,
+  );
+}
+
 async function handleMessage(message: TelegramMessage, siteName: string, appUrl: string): Promise<void> {
   const chatId = message.chat?.id ? String(message.chat.id) : '';
   const text = (message.text ?? '').trim();
@@ -61,11 +209,7 @@ async function handleMessage(message: TelegramMessage, siteName: string, appUrl:
   if (!commandMatch) return;
   const command = commandMatch[1].toLowerCase();
   const arg = (commandMatch[2] ?? '').trim();
-
-  const securityUrl = appButton(appUrl, '/dashboard/security');
-  const connectButtons: TelegramInlineButton[][] | undefined = securityUrl
-    ? [[{ text: 'Open Security Center ↗', url: securityUrl }]]
-    : undefined;
+  const site = escapeTelegramHtml(siteName);
 
   if (command === 'start') {
     if (arg) {
@@ -74,26 +218,35 @@ async function handleMessage(message: TelegramMessage, siteName: string, appUrl:
         if (!confirmed) {
           await reply(
             chatId,
-            `This Telegram sign-in link is invalid or expired.\n\nOpen the login page on ${escapeTelegramHtml(siteName)} and tap <b>Continue with Telegram</b> again.`,
-            securityUrl ? [[{ text: 'Open Login ↗', url: appButton(appUrl, '/login') ?? securityUrl }]] : undefined,
+            `⌛ <b>Telegram sign-in link expired</b>\n${DIVIDER}\n\n` +
+              `This sign-in link is invalid or has already been used.\n\n` +
+              `Open the login page on ${site} and tap <b>Continue with Telegram</b> to get a new link.`,
+            loginButtons(appUrl),
           );
           return;
         }
+        const dashboardUrl = appButton(appUrl, '/dashboard');
+        const rows: TelegramInlineButton[][] = [];
+        if (dashboardUrl) rows.push([{ text: 'Open dashboard ↗', url: dashboardUrl }]);
+        rows.push([{ text: '📊 Account status', callback_data: 'account_status' }]);
         await reply(
           chatId,
-          `✅ <b>${escapeTelegramHtml(siteName)} sign-in confirmed</b>\n\nReturn to your browser to continue. You can close this chat.`,
-          appButton(appUrl, '/dashboard')
-            ? [[{ text: 'Open Dashboard ↗', url: appButton(appUrl, '/dashboard')! }]]
-            : undefined,
+          `✅ <b>${site} sign-in confirmed</b>\n${DIVIDER}\n\n` +
+            `Return to your browser to continue.\n\n` +
+            `<i>You can close this chat now.</i>`,
+          rows,
         );
         return;
       }
+
       const linked = await linkTelegramChat(arg, chatId, username);
       if (!linked) {
         await reply(
           chatId,
-          `This connect link is invalid or expired.\n\nOpen the <b>Security Center</b> on ${escapeTelegramHtml(siteName)} and tap <b>Connect Telegram</b> again.`,
-          connectButtons,
+          `⌛ <b>Connect link expired</b>\n${DIVIDER}\n\n` +
+            `This Telegram connect link is invalid or has already been used.\n\n` +
+            `Open <b>Security Center</b> on ${site}, tap <b>Connect Telegram</b> again, then press <b>Start</b> in the new chat link.`,
+          helperButtons(appUrl, { includeLogin: true }),
         );
         return;
       }
@@ -101,15 +254,25 @@ async function handleMessage(message: TelegramMessage, siteName: string, appUrl:
       await generateAndSendTelegramOtp(linked.userId, chatId, siteName, appUrl);
       return;
     }
+
+    const rows: TelegramInlineButton[][] = [];
+    const loginUrl = appButton(appUrl, '/login');
+    if (loginUrl) rows.push([{ text: '🔑 Sign in with Telegram ↗', url: loginUrl }]);
+    rows.push([
+      { text: '📊 Account status', callback_data: 'account_status' },
+      { text: '🛟 Help', callback_data: 'show_help' },
+    ]);
     await reply(
       chatId,
-      `To connect your ${escapeTelegramHtml(siteName)} account, open the <b>Security Center</b> on the website and tap <b>Connect Telegram</b>.\n\nTo sign in, tap <b>Continue with Telegram</b> on the login page.\nIf you already linked your account, use /code for a fresh verification code or /status to check your account.`,
-      appButton(appUrl, '/login')
-        ? [
-            ...(connectButtons ?? []),
-            [{ text: 'Open Login ↗', url: appButton(appUrl, '/login')! }],
-          ]
-        : connectButtons,
+      `👋 <b>Welcome to ${site} on Telegram</b>\n${DIVIDER}\n\n` +
+        `This bot sends security codes, payout updates and sign-in alerts for your linked account.\n\n` +
+        `<b>Quick actions</b>\n` +
+        `• /code — fresh 6-digit security code\n` +
+        `• /status — balance, verification and payouts\n` +
+        `• /help — commands and safety tips\n\n` +
+        `To link this chat, open <b>Security Center</b> in your dashboard and tap <b>Connect Telegram</b>.\n` +
+        `To sign in, use <b>Continue with Telegram</b> on the login page.`,
+      rows,
     );
     return;
   }
@@ -117,11 +280,7 @@ async function handleMessage(message: TelegramMessage, siteName: string, appUrl:
   if (command === 'code') {
     const account = await findTelegramAccountByChatId(chatId);
     if (!account) {
-      await reply(
-        chatId,
-        `Your Telegram chat is not linked yet.\n\nOpen the <b>Security Center</b> on ${escapeTelegramHtml(siteName)} and tap <b>Connect Telegram</b>.`,
-        connectButtons,
-      );
+      await sendNotLinked(chatId, siteName, appUrl);
       return;
     }
     await generateAndSendTelegramOtp(account.id, chatId, siteName, appUrl);
@@ -129,52 +288,21 @@ async function handleMessage(message: TelegramMessage, siteName: string, appUrl:
   }
 
   if (command === 'status') {
-    const account = await findTelegramAccountByChatId(chatId);
-    if (!account) {
-      await reply(
-        chatId,
-        `No linked ${escapeTelegramHtml(siteName)} account was found for this Telegram chat.\n\nOpen the <b>Security Center</b> on the website and tap <b>Connect Telegram</b>.`,
-        connectButtons,
-      );
-      return;
-    }
-    const verifiedLabel = account.verified ? '✅ Verified' : '⏳ Not verified';
-    const lines = [
-      `📊 <b>${escapeTelegramHtml(siteName)} Account Status</b>`,
-      '',
-      `👤 <b>Username:</b> ${escapeTelegramHtml(account.username)}`,
-      ...(account.telegramUsername
-        ? [`🔗 <b>Telegram:</b> @${escapeTelegramHtml(account.telegramUsername)}`]
-        : []),
-      `🛡️ <b>Verification:</b> ${verifiedLabel}`,
-      `💰 <b>Available balance:</b> ${formatTelegramCurrency(account.balanceCents)}`,
-      `⏳ <b>Pending payouts:</b> ${account.pendingPayouts}`,
-    ];
-    const cashoutUrl = appButton(appUrl, '/dashboard/cashout');
-    const firstRow: TelegramInlineButton[] = [];
-    if (cashoutUrl) firstRow.push({ text: 'Cash Out ↗', url: cashoutUrl });
-    firstRow.push({ text: 'New Code', callback_data: 'request_new_code' });
-    await reply(chatId, lines.join('\n'), [firstRow]);
+    await sendAccountStatus(chatId, siteName, appUrl);
     return;
   }
 
   if (command === 'help') {
-    const supportUrl = appButton(appUrl, '/dashboard/support');
-    const buttons: TelegramInlineButton[][] = [];
-    if (supportUrl) buttons.push([{ text: 'Open Live Support ↗', url: supportUrl }]);
-    if (securityUrl) buttons.push([{ text: 'Security Settings ↗', url: securityUrl }]);
-    await reply(
-      chatId,
-      `🛟 <b>${escapeTelegramHtml(siteName)} Help</b>\n\n• Open <b>Security Center</b> and tap <b>Connect Telegram</b> to link your account.\n• Use /code to get a fresh 6-digit verification code.\n• Use /status to check your balance and payout status.\n• Never share your verification code with anyone.\n\nNeed more help? Open Live Support in the app.`,
-      buttons.length ? buttons : undefined,
-    );
+    await sendHelp(chatId, siteName, appUrl);
     return;
   }
 
   await reply(
     chatId,
-    `Unknown command. Use /start, /code, /status or /help on ${escapeTelegramHtml(siteName)}.`,
-    connectButtons,
+    `🤖 <b>Unknown command</b>\n${DIVIDER}\n\n` +
+      `Use /start, /code, /status or /help on ${site}.\n\n` +
+      `Tap a button below to continue.`,
+    helperButtons(appUrl, { includeLogin: false }),
   );
 }
 
@@ -183,8 +311,16 @@ async function handleCallbackQuery(
   siteName: string,
   appUrl: string,
 ): Promise<void> {
+  const ackText: Record<string, string> = {
+    request_new_code: 'Sending a fresh code…',
+    account_status: 'Checking your account…',
+    show_help: 'Opening help…',
+    show_link_help: 'Opening link guide…',
+  };
+  const data = callback.data ?? '';
   // Always answer first so Telegram clears the button spinner immediately.
-  if (callback.id) await answerCallbackQuery(callback.id, 'Working on it…');
+  if (callback.id) await answerCallbackQuery(callback.id, ackText[data] ?? 'Working…');
+
   const chatId = callback.message?.chat?.id
     ? String(callback.message.chat.id)
     : callback.from?.id
@@ -192,23 +328,39 @@ async function handleCallbackQuery(
       : '';
   if (!chatId) return;
 
-  if (callback.data !== 'request_new_code') return;
+  if (data === 'show_help') {
+    await sendHelp(chatId, siteName, appUrl);
+    return;
+  }
+
+  if (data === 'show_link_help') {
+    await sendLinkGuide(chatId, siteName, appUrl);
+    return;
+  }
+
+  if (data === 'account_status') {
+    await sendAccountStatus(chatId, siteName, appUrl);
+    return;
+  }
+
+  if (data !== 'request_new_code') return;
 
   const account = await findTelegramAccountByChatId(chatId);
   if (!account) {
-    const securityUrl = appButton(appUrl, '/dashboard/security');
-    await reply(
-      chatId,
-      `Your Telegram chat is not linked yet.\n\nOpen the <b>Security Center</b> on ${escapeTelegramHtml(siteName)} and tap <b>Connect Telegram</b>.`,
-      securityUrl ? [[{ text: 'Open Security Center ↗', url: securityUrl }]] : undefined,
-    );
+    await sendNotLinked(chatId, siteName, appUrl);
     return;
   }
 
   try {
     await generateAndSendTelegramOtp(account.id, chatId, siteName, appUrl);
   } catch {
-    await reply(chatId, 'Could not send a new code right now. Please try again in a moment.');
+    await reply(
+      chatId,
+      `⚠️ <b>Could not send a new code</b>\n${DIVIDER}\n\n` +
+        `Please try again in a moment.\n\n` +
+        `If this keeps happening, open Live support in the dashboard.`,
+      helperButtons(appUrl, { includeSupport: true }),
+    );
   }
 }
 

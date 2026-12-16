@@ -61,7 +61,8 @@ export function AmountSelector({
           <button
             type="button"
             onClick={() => onAmountChange(balance > 0 ? centsToUsdString(balance) : '')}
-            className="inline-flex min-h-8 items-center gap-1 rounded-lg px-1.5 text-[11px] text-slate-400 transition hover:bg-white/[0.04] hover:text-mint-300"
+            aria-label={`Use full available balance of ${formatCents(balance)}`}
+            className="inline-flex min-h-9 items-center gap-1 rounded-lg px-2 text-[11px] text-slate-400 transition hover:bg-white/[0.04] hover:text-mint-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#141821]"
           >
             available <span className="num font-semibold text-slate-200">{formatCents(balance)}</span>
           </button>
@@ -93,7 +94,7 @@ export function AmountSelector({
                 onClick={() => onAmountChange(centsToUsdString(preset.value))}
                 disabled={blocked}
                 title={blocked ? `Minimum is ${formatCents(effectiveMin)}` : undefined}
-                className={`press min-h-11 w-full rounded-xl border px-2 text-xs font-semibold transition ${
+                className={`press min-h-11 w-full rounded-xl border px-2 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#141821] ${
                   active
                     ? 'border-mint-400/50 bg-mint-400/15 text-mint-200'
                     : 'border-white/[0.08] bg-white/[0.03] text-slate-300 hover:border-mint-400/40 hover:text-mint-300'

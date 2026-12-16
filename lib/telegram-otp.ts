@@ -204,16 +204,27 @@ export async function generateAndSendTelegramOtp(
     [userId, codeHash],
   );
 
-  const openUrl = appLink(appUrl, '/dashboard/security');
-  const buttons: TelegramInlineButton[][] | undefined = openUrl
-    ? [[{ text: 'Open Security Center ↗', url: openUrl }]]
-    : undefined;
+  const site = escapeTelegramHtml(siteName);
+  const rows: TelegramInlineButton[][] = [];
+  const dashboardUrl = appLink(appUrl, '/dashboard');
+  rows.push([{ text: '🔄 Send new code', callback_data: 'request_new_code' }]);
+  if (dashboardUrl) rows.push([{ text: 'Open dashboard ↗', url: dashboardUrl }]);
+  rows.push([
+    { text: '📊 Account status', callback_data: 'account_status' },
+    { text: '🛟 Help', callback_data: 'show_help' },
+  ]);
 
   await sendTelegramChatAction(chatId, 'typing');
   await sendTelegramMessage(
     chatId,
-    `🔐 <b>${escapeTelegramHtml(siteName)} Verification Code</b>\n\nYour 6-digit security code is: <code>${code}</code>\n\nExpires in 10 minutes. Never share this code with anyone.`,
-    { buttons },
+    `🔐 <b>${site} security code</b>\n` +
+      `━━━━━━━━━━━━━━━━━━\n\n` +
+      `Use this one-time code to verify your account or approve a security action:\n\n` +
+      `<code>${code}</code>\n\n` +
+      `⏱️ <b>Expires:</b> 10 minutes\n` +
+      `🔒 <b>Use:</b> account verification and security checks\n\n` +
+      `<blockquote>Never share this code. ${site} staff will never ask for it in chat.</blockquote>`,
+    { buttons: rows },
   );
   return { sent: true };
 }
@@ -415,7 +426,7 @@ export async function findTelegramAccountByChatId(chatId: string): Promise<{
 
 export async function syncTelegramBotProfile(siteName: string, appUrl: string): Promise<boolean> {
   if (!telegramBotConfigured()) return false;
-  const shortDescription = `${siteName} security bot: verify your account, receive 6-digit codes, and check payouts.`.slice(
+  const shortDescription = `${siteName} security bot: get 6-digit codes, payout alerts and Telegram sign-in.`.slice(
     0,
     110,
   );
@@ -423,16 +434,18 @@ export async function syncTelegramBotProfile(siteName: string, appUrl: string): 
   const description = [
     `Welcome to ${siteName} on Telegram.`,
     '',
-    'Link your account to receive secure 6-digit verification codes, payout alerts, and sign-in notifications.',
+    'Use this bot for secure 6-digit verification codes, payout updates, sign-in alerts and quick account status checks.',
     '',
-    'Use /start from the Security Center to connect. Use /code for a fresh code, /status to check your account, and /help for support.',
+    'Tap /start to open the menu. Link your account from Security Center in the dashboard, or sign in with Telegram on the login page.',
+    '',
+    '/code — fresh code · /status — balance and payouts · /help — support and safety tips',
     ...(base ? ['', base] : []),
   ].join('\n');
   const commands = [
-    { command: 'start', description: 'Link your account & get a verification code' },
-    { command: 'code', description: 'Send a fresh 6-digit verification code' },
-    { command: 'status', description: 'Check linked account, balance & payout status' },
-    { command: 'help', description: 'Get support & security help' },
+    { command: 'start', description: 'Open menu, link account or sign in with Telegram' },
+    { command: 'code', description: 'Send a fresh 6-digit security code' },
+    { command: 'status', description: 'Check balance, verification and payout status' },
+    { command: 'help', description: 'Show commands, safety tips and support' },
   ];
   try {
     const results = await Promise.allSettled([
@@ -521,7 +534,10 @@ export async function notifyUserOnTelegram(
     await sendTelegramChatAction(chatId, 'typing');
     await sendTelegramMessage(
       chatId,
-      `🔔 <b>${escapeTelegramHtml(payload.title)}</b>\n\n${escapeTelegramHtml(payload.body)}`,
+      `🔔 <b>${escapeTelegramHtml(payload.title)}</b>\n` +
+        `━━━━━━━━━━━━━━━━━━\n\n` +
+        `${escapeTelegramHtml(payload.body)}\n\n` +
+        `<i>Sent because Telegram alerts are on for your linked account.</i>`,
       { buttons },
     );
     return true;

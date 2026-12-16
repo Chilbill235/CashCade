@@ -73,7 +73,7 @@ export function CompactNetworkPicker({
               type="button"
               onClick={() => select(item.code)}
               style={active ? { borderColor: `${item.brand}80`, backgroundColor: `${item.brand}14` } : undefined}
-              className={`press relative flex min-h-[4.5rem] w-full items-center gap-2.5 rounded-2xl border p-3 text-left transition ${
+              className={`press relative flex min-h-[4.5rem] w-full items-center gap-2.5 rounded-xl border p-3 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0E1117] ${
                 active
                   ? 'shadow-[inset_0_1px_0_0_rgba(255,255,255,0.06)]'
                   : 'border-white/[0.08] bg-[#141821] hover:border-white/20 hover:bg-white/[0.045]'
@@ -126,7 +126,8 @@ export function CompactNetworkPicker({
         onClick={() => setOpen((value) => !value)}
         aria-expanded={open}
         aria-controls="all-networks-panel"
-        className="press flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl border border-white/[0.07] bg-white/[0.02] px-3 text-[11.5px] font-semibold text-slate-300 transition hover:border-mint-400/30 hover:text-mint-300"
+        aria-label={`Show all ${currencies.length} networks`}
+        className="press flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl border border-white/[0.07] bg-white/[0.02] px-3 text-[11.5px] font-semibold text-slate-300 transition hover:border-mint-400/30 hover:text-mint-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0E1117]"
       >
         All {currencies.length} networks
         <ChevronDown className={`h-3.5 w-3.5 transition-transform duration-200 ${open ? 'rotate-180' : ''}`} />
@@ -143,7 +144,7 @@ export function CompactNetworkPicker({
               value={query}
               onChange={(event) => setQuery(event.target.value)}
               placeholder="Search USDT, BTC, Solana…"
-              className="input min-h-11 !rounded-xl py-2.5 pl-10 text-base sm:text-[13px]"
+              className="input min-h-11 !rounded-xl py-2.5 pl-10 text-base focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0E1117] sm:text-[13px]"
               aria-label="Search networks"
             />
           </div>
@@ -161,7 +162,7 @@ export function CompactNetworkPicker({
                     type="button"
                     onClick={() => select(item.code)}
                     aria-pressed={active}
-                    className={`press flex min-h-[3.25rem] w-full items-center gap-2.5 rounded-xl border px-3 py-2.5 text-left transition ${
+                    className={`press flex min-h-[44px] w-full items-center gap-2.5 rounded-xl border px-3 py-2.5 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0E1117] ${
                       active
                         ? 'border-mint-400/40 bg-mint-400/[0.09]'
                         : 'border-transparent hover:border-white/[0.08] hover:bg-white/[0.035]'

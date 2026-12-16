@@ -56,7 +56,7 @@ export function DestinationAddressInput({
               type="button"
               onClick={() => setSavedOpen((open) => !open)}
               aria-expanded={savedOpen}
-              className="press inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.03] px-3 text-[11px] font-semibold text-slate-300 transition hover:border-mint-400/30 hover:text-mint-300"
+              className="press inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.03] px-3 text-[11px] font-semibold text-slate-300 transition hover:border-mint-400/30 hover:text-mint-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0E1117]"
             >
               <Wallet className="h-3.5 w-3.5" />
               Saved wallets
@@ -67,7 +67,8 @@ export function DestinationAddressInput({
           <button
             type="button"
             onClick={onPaste}
-            className="press inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-mint-400/30 bg-mint-400/[0.1] px-3.5 text-[11px] font-semibold text-mint-300 transition hover:bg-mint-400/20"
+            aria-label="Paste wallet address from clipboard"
+            className="press inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-mint-400/30 bg-mint-400/[0.1] px-3.5 text-[11px] font-semibold text-mint-300 transition hover:bg-mint-400/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0E1117]"
           >
             Paste
           </button>
@@ -140,7 +141,8 @@ export function DestinationAddressInput({
           value={value}
           onChange={(event) => onChange(event.target.value.trim())}
           placeholder={currency ? `Paste your ${currency.network} wallet address` : 'Paste your wallet address'}
-          className="w-full min-w-0 bg-transparent py-3 font-mono text-base text-white outline-none placeholder:text-slate-600 sm:text-[13px]"
+          aria-label={currency ? `${currency.ticker} wallet address on ${currency.network}` : 'Wallet address'}
+          className="w-full min-w-0 bg-transparent py-3 font-mono text-base text-white outline-none placeholder:text-slate-600 focus-visible:outline-none sm:text-[13px]"
           spellCheck={false}
           autoComplete="off"
           autoCapitalize="none"
@@ -193,23 +195,30 @@ export function DestinationAddressInput({
         )}
       </div>
 
-      <label className="flex min-h-10 cursor-pointer items-center gap-2.5 text-xs text-slate-400">
+      <label className="flex min-h-[44px] cursor-pointer items-center gap-3 rounded-xl border border-transparent px-0.5 text-xs text-slate-300 transition hover:text-white">
         <input
           type="checkbox"
           checked={saveAddress}
           onChange={(event) => onToggleSave(event.target.checked)}
-          className="h-4 w-4 rounded border-white/20 bg-ink-900 accent-mint-400"
+          className="h-4 w-4 shrink-0 rounded border-white/20 bg-ink-900 accent-mint-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#141821]"
         />
         Save this address for next time
       </label>
       {saveAddress && (
-        <input
-          value={addressLabel}
-          onChange={(event) => onAddressLabelChange(event.target.value)}
-          placeholder="Label (optional, e.g. Binance)"
-          maxLength={40}
-          className="input min-h-11"
-        />
+        <>
+          <label htmlFor="address-label" className="sr-only">
+            Address label (optional)
+          </label>
+          <input
+            id="address-label"
+            value={addressLabel}
+            onChange={(event) => onAddressLabelChange(event.target.value)}
+            placeholder="Label (optional, e.g. Binance)"
+            maxLength={40}
+            aria-label="Address label (optional)"
+            className="input min-h-11 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#141821]"
+          />
+        </>
       )}
     </section>
   );
