@@ -251,6 +251,19 @@ create table if not exists telegram_verifications (
 create unique index if not exists telegram_verifications_link_token_idx
   on telegram_verifications (link_token) where link_token is not null;
 create index if not exists telegram_verifications_account_idx on telegram_verifications (account_id, created_at desc);
+create table if not exists telegram_login_tokens (
+  id bigserial primary key,
+  token text not null unique,
+  status text not null default 'pending',
+  account_id uuid references accounts(id) on delete cascade,
+  telegram_chat_id text,
+  telegram_username text,
+  expires_at timestamptz not null,
+  consumed_at timestamptz,
+  created_at timestamptz not null default now()
+);
+create index if not exists telegram_login_tokens_status_idx
+  on telegram_login_tokens (status, expires_at);
 
 create table if not exists audit_log (
   id bigserial primary key,

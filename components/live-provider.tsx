@@ -847,9 +847,9 @@ export function LiveProvider({ initial, children }: { initial: WalletSnapshot; c
 
   // Toasts sit above every modal layer (sheet 70, palette 80, sponsored break
   // 90, approval 95): a reward confirmation must not be hidden behind the ad
-  // overlay that produced it. Both phone and desktop drop the stack in under
-  // the top header on the right, newest first, so it never covers the bottom
-  // tab bar, the ad-break card or the cashout actions.
+  // overlay that produced it. Phones drop the stack under the top header;
+  // desktop anchors it bottom-left so it never covers centered modal headers
+  // or the cashout action column on the right.
   return (
     <LiveContext.Provider value={value}>
       {children}
@@ -857,7 +857,7 @@ export function LiveProvider({ initial, children }: { initial: WalletSnapshot; c
         role="status"
         aria-live="polite"
         aria-atomic="false"
-        className="pointer-events-none fixed inset-x-3 top-[calc(env(safe-area-inset-top)+4.25rem)] z-[120] flex flex-col items-stretch gap-2.5 sm:inset-x-auto sm:left-auto sm:right-5 sm:top-[4.75rem] sm:w-[min(25rem,calc(100vw-2.5rem))]"
+        className="pointer-events-none fixed inset-x-3 top-[calc(env(safe-area-inset-top)+4.25rem)] z-[120] flex flex-col items-stretch gap-2.5 sm:inset-x-auto sm:bottom-5 sm:left-5 sm:right-auto sm:top-auto sm:w-[min(25rem,calc(100vw-2.5rem))]"
       >
         {[...toasts].reverse().map((toast) => (
           <ToastCard key={toast.id} toast={toast} onDismiss={dismissToast} />

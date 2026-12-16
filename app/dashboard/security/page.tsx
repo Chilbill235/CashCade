@@ -46,7 +46,9 @@ type Stats = { logins: number; failed: number; revocations: number };
 export default function SecurityPage() {
   const router = useRouter();
   const { snapshot, toast } = useLive();
-  const [events, setEvents] = useState<AuditEvent[] | null>(null);
+  const [events, setEvents] = useState<AuditEvent[]>([]);
+  const [securityLoading, setSecurityLoading] = useState(true);
+  const [securityError, setSecurityError] = useState<string | null>(null);
   const [stats, setStats] = useState<Stats>({ logins: 0, failed: 0, revocations: 0 });
   const [overview, setOverview] = useState<SecurityOverview | null>(null);
   const [sessions, setSessions] = useState<SessionItem[] | null>(null);
@@ -64,14 +66,41 @@ export default function SecurityPage() {
   const [deleting, setDeleting] = useState(false);
   const highlightTimer = useRef<number | null>(null);
 
-  const loadSecurity = useCallback(async () => {
-    const response = await fetch('/api/security', { cache: 'no-store' }).catch(() => null);
-    if (!response?.ok) return;
-    const data = await response.json().catch(() => null);
-    if (!data) return;
-    setEvents(data.events ?? []);
-    setStats(data.stats ?? { logins: 0, failed: 0, revocations: 0 });
-    setOverview(data.security ?? null);
+  const loadSecurity = useCallback(async (options?: { silent?: boolean }) => {
+    if (!options?.silent) setSecurityLoading(true);
+    setSecurityError(null);
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), 15_000);
+    try {
+      const response = await fetch('/api/security', { cache: 'no-store', signal: controller.signal });
+      const data = await response.json().catch(() => null);
+      if (!response.ok) {
+        throw new Error(data?.error ?? 'Could not load security history.');
+      }
+      if (!data) throw new Error('The security response was empty.');
+      setEvents(Array.isArray(data.events) ? data.events : []);
+      setStats({
+        logins: Number(data.stats?.logins ?? 0),
+        failed: Number(data.stats?.failed ?? 0),
+        revocations: Number(data.stats?.revocations ?? 0),
+      });
+      setOverview(data.security ?? null);
+    } catch (error) {
+      const aborted = error instanceof DOMException && error.name === 'AbortError';
+      const network = error instanceof Error && /fetch|network/i.test(error.message);
+      setSecurityError(
+        aborted
+          ? 'Security history timed out. Check your connection and try again.'
+          : network
+            ? 'Network error. Check your connection and try again.'
+            : error instanceof Error
+              ? error.message
+              : 'Could not load security history.',
+      );
+    } finally {
+      window.clearTimeout(timer);
+      setSecurityLoading(false);
+    }
   }, []);
 
   const loadSessions = useCallback(async () => {
@@ -93,21 +122,24 @@ export default function SecurityPage() {
   }, []);
 
   const loadPush = useCallback(async () => {
-    const [pushRes, prefsRes] = await Promise.all([
-      fetch('/api/push/subscribe', { cache: 'no-store' }).catch(() => null),
-      fetch('/api/prefs', { cache: 'no-store' }).catch(() => null),
-    ]);
-    if (pushRes?.ok) {
-      const data = await pushRes.json().catch(() => null);
-      if (data) setPushDevices(Number(data.subscriptions ?? 0));
-    }
-    if (prefsRes?.ok) {
-      const data = await prefsRes.json().catch(() => null);
-      if (data?.prefs) {
-        setLoginApprovalEnabled(Boolean(data.prefs.loginApprovalEnabled));
-        setPushMasterEnabled(Boolean(data.prefs.pushEnabled));
-        setPrefsLoaded(true);
+    try {
+      const [pushRes, prefsRes] = await Promise.all([
+        fetch('/api/push/subscribe', { cache: 'no-store' }).catch(() => null),
+        fetch('/api/prefs', { cache: 'no-store' }).catch(() => null),
+      ]);
+      if (pushRes?.ok) {
+        const data = await pushRes.json().catch(() => null);
+        if (data) setPushDevices(Number(data.subscriptions ?? 0));
       }
+      if (prefsRes?.ok) {
+        const data = await prefsRes.json().catch(() => null);
+        if (data?.prefs) {
+          setLoginApprovalEnabled(Boolean(data.prefs.loginApprovalEnabled));
+          setPushMasterEnabled(Boolean(data.prefs.pushEnabled));
+        }
+      }
+    } finally {
+      setPrefsLoaded(true);
     }
   }, []);
 
@@ -121,6 +153,15 @@ export default function SecurityPage() {
     const timer = window.setInterval(() => {
       if (active && document.visibilityState === 'visible') void loadApprovals();
     }, 8_000);
+    let lastResume = 0;
+    const onResume = () => {
+      if (!active || document.visibilityState !== 'visible') return;
+      const now = Date.now();
+      if (now - lastResume < 10_000) return;
+      lastResume = now;
+      void loadApprovals();
+      void loadSecurity({ silent: true });
+    };
     const onApproval = () => {
       void loadApprovals();
       void loadPush();
@@ -128,11 +169,17 @@ export default function SecurityPage() {
     const onPrefs = () => {
       void loadPush();
     };
+    document.addEventListener('visibilitychange', onResume);
+    window.addEventListener('focus', onResume);
+    window.addEventListener('online', onResume);
     window.addEventListener('cashcade:approval', onApproval);
     window.addEventListener('cashcade:prefs-changed', onPrefs);
     return () => {
       active = false;
       window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', onResume);
+      window.removeEventListener('focus', onResume);
+      window.removeEventListener('online', onResume);
       window.removeEventListener('cashcade:approval', onApproval);
       window.removeEventListener('cashcade:prefs-changed', onPrefs);
       if (highlightTimer.current) window.clearTimeout(highlightTimer.current);
@@ -215,8 +262,9 @@ export default function SecurityPage() {
   const activeDevices = sessions === null ? null : sessions.length;
 
   return (
-    <div className="mx-auto max-w-6xl space-y-5 overflow-x-hidden px-3.5 py-4 sm:space-y-6 sm:px-6 sm:py-6">
+    <div className="mx-auto w-full max-w-6xl min-w-0 space-y-4 sm:space-y-5">
       <SecurityHeroBanner
+        loading={securityLoading || !prefsLoaded}
         authenticatorEnabled={authenticatorEnabled}
         telegramVerified={telegramVerified}
         deviceApprovalEnabled={prefsLoaded ? loginApprovalEnabled : false}
@@ -224,6 +272,7 @@ export default function SecurityPage() {
       />
 
       <SecurityTelemetryStrip
+        loading={securityLoading}
         logins={stats.logins}
         failed={stats.failed}
         revocations={stats.revocations}
@@ -235,6 +284,7 @@ export default function SecurityPage() {
         {/* Left column (7 cols): Two-step sign-in, authenticator 2FA, Telegram verification */}
         <div className="space-y-5 lg:col-span-7">
           <TwoStepDeviceApprovalCard
+            loading={!prefsLoaded}
             enabled={prefsLoaded ? loginApprovalEnabled : false}
             busy={approvalBusy}
             onToggle={(value) => void toggleApproval(value)}
@@ -295,16 +345,22 @@ export default function SecurityPage() {
         </div>
       </div>
 
-      <SecurityAuditLogCard events={events} highlight={highlightHistory} />
+      <SecurityAuditLogCard
+        events={events}
+        loading={securityLoading}
+        error={securityError}
+        onRetry={() => void loadSecurity()}
+        highlight={highlightHistory}
+      />
 
       {/* Account data export & closure */}
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
-        <div className="rounded-2xl border border-white/[0.08] bg-[#0E1117] p-5">
+        <div className="flex h-full flex-col rounded-2xl border border-white/[0.08] bg-[#0E1117] p-5">
           <h2 className="text-[15px] font-bold tracking-tight text-white">Export your data</h2>
           <p className="mt-1 text-[11px] leading-relaxed text-slate-500">
             Download a machine-readable copy of your account, or spreadsheets for your own records.
           </p>
-          <div className="mt-3 grid gap-2 sm:grid-cols-3">
+          <div className="mt-auto grid gap-2 pt-4 sm:grid-cols-3">
             <a
               href="/api/account/export"
               download
@@ -329,7 +385,7 @@ export default function SecurityPage() {
           </div>
         </div>
 
-        <div className="rounded-2xl border border-rose-500/20 bg-[#0E1117] p-5">
+        <div className="flex h-full flex-col rounded-2xl border border-rose-500/20 bg-[#0E1117] p-5">
           <h2 className="flex items-center gap-2 text-[15px] font-bold tracking-tight text-white">
             <AlertTriangle className="h-4 w-4 text-rose-400" /> Close account
           </h2>
@@ -337,13 +393,15 @@ export default function SecurityPage() {
             Permanent: sign-in is disabled, sessions are revoked and the account is archived. Your current balance is{' '}
             {formatCents(snapshot.balanceCents)}.
           </p>
-          <button
-            type="button"
-            onClick={() => setShowDelete(true)}
-            className="mt-3 inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border border-rose-500/30 bg-rose-500/[0.06] px-3.5 text-xs font-semibold text-rose-300 transition hover:bg-rose-500/12"
-          >
-            <Trash2 className="h-3.5 w-3.5" /> Request closure
-          </button>
+          <div className="mt-auto pt-4">
+            <button
+              type="button"
+              onClick={() => setShowDelete(true)}
+              className="inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl border border-rose-500/30 bg-rose-500/[0.06] px-3.5 text-xs font-semibold text-rose-300 transition hover:bg-rose-500/12 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400/50 sm:w-auto"
+            >
+              <Trash2 className="h-3.5 w-3.5" /> Request closure
+            </button>
+          </div>
         </div>
       </div>
 

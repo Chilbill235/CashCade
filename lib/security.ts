@@ -23,6 +23,21 @@ export function ensureSecuritySchema(): Promise<void> {
              add column if not exists telegram_username text,
              add column if not exists telegram_verified_at timestamptz`,
         );
+        await query(
+          `create table if not exists audit_log (
+             id bigserial primary key,
+             account_id uuid references accounts(id) on delete set null,
+             action text not null,
+             ip text,
+             user_agent text,
+             meta jsonb not null default '{}'::jsonb,
+             created_at timestamptz not null default now()
+           )`,
+        );
+        await query(
+          `create index if not exists audit_log_account_idx
+             on audit_log (account_id, created_at desc)`,
+        );
       } catch (error: any) {
         console.warn('[security] schema check failed (run `npm run db:push`)', error?.message ?? error);
       }

@@ -22,6 +22,8 @@ export type NotifyInput = {
   bypassPrefs?: boolean;
   /** Do not push to the device that performed the action. */
   excludeDeviceId?: string | null;
+  /** Skip the linked Telegram mirror when Telegram itself triggered the event. */
+  suppressTelegram?: boolean;
 };
 
 export type Prefs = {
@@ -284,7 +286,11 @@ export async function notify(input: NotifyInput): Promise<string | null> {
   }
 
   // Mirror payout and sign-in alerts to linked Telegram chats as a free side channel.
-  if (input.push !== false && (input.type === 'cashout' || input.type === 'login' || isUrgent)) {
+  if (
+    input.push !== false &&
+    !input.suppressTelegram &&
+    (input.type === 'cashout' || input.type === 'login' || isUrgent)
+  ) {
     void notifyUserOnTelegram(input.accountId, {
       title: input.title,
       body: input.body,

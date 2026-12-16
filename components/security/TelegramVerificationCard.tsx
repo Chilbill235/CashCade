@@ -207,12 +207,12 @@ export function TelegramVerificationCard({ overview, onRefresh }: Props) {
           </div>
         </div>
         {verified ? (
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/35 bg-emerald-500/12 px-3 py-1 text-[11px] font-bold text-emerald-300 shadow-[0_0_22px_-8px_rgba(16,185,129,0.85)]">
+          <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-emerald-500/35 bg-emerald-500/12 px-3 py-1 text-[11px] font-bold text-emerald-300 shadow-[0_0_22px_-8px_rgba(16,185,129,0.85)]">
             <ShieldCheck className="h-3.5 w-3.5" />
             ✓ Verified via Telegram
           </span>
         ) : (
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-500/30 bg-amber-500/10 px-2.5 py-1 text-[10.5px] font-semibold text-amber-300">
+          <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-amber-500/30 bg-amber-500/10 px-2.5 py-1 text-[10.5px] font-semibold text-amber-300">
             Not linked
           </span>
         )}
@@ -363,7 +363,7 @@ export function TelegramVerificationCard({ overview, onRefresh }: Props) {
                     if (event.key === 'Enter') void verifyCode();
                   }}
                   placeholder="••••••"
-                  className="mt-2 min-h-[44px] w-full rounded-xl border border-white/[0.08] bg-[#0B0E14] px-3 py-3 text-center font-mono text-2xl font-bold tracking-[0.45em] text-white placeholder:text-slate-600 focus:border-emerald-400/60 focus:outline-none focus:ring-2 focus:ring-emerald-400/25 sm:max-w-xs"
+                  className="mt-2 min-h-[44px] w-full rounded-xl border border-white/[0.08] bg-[#0B0E14] px-3 py-3 text-center font-mono text-2xl font-bold tracking-[0.35em] text-white placeholder:text-slate-600 focus:border-emerald-400/60 focus:outline-none focus:ring-2 focus:ring-emerald-400/25 sm:max-w-xs sm:tracking-[0.45em]"
                 />
               </div>
 

@@ -42,9 +42,9 @@ export function AmountSelector({
   }, [balance]);
 
   return (
-    <section className="space-y-2.5">
-      <div className="flex items-center gap-2">
-        <span className="grid h-6 w-6 place-items-center rounded-lg border border-mint-400/25 bg-mint-400/10 text-[11px] font-bold text-mint-300">
+    <section className="space-y-3">
+      <div className="flex min-h-7 items-center gap-2">
+        <span className="grid h-7 w-7 place-items-center rounded-lg border border-mint-400/25 bg-mint-400/10 text-[11px] font-bold text-mint-300">
           1
         </span>
         <p className="text-xs font-semibold uppercase tracking-[0.12em] text-slate-300">Amount</p>
@@ -61,7 +61,7 @@ export function AmountSelector({
           <button
             type="button"
             onClick={() => onAmountChange(balance > 0 ? centsToUsdString(balance) : '')}
-            className="inline-flex items-center gap-1 rounded-lg px-1 text-[11px] text-slate-400 transition hover:text-mint-300"
+            className="inline-flex min-h-8 items-center gap-1 rounded-lg px-1.5 text-[11px] text-slate-400 transition hover:bg-white/[0.04] hover:text-mint-300"
           >
             available <span className="num font-semibold text-slate-200">{formatCents(balance)}</span>
           </button>
@@ -82,7 +82,7 @@ export function AmountSelector({
           />
         </div>
 
-        <div className="mt-2.5 flex flex-wrap gap-1.5">
+        <div className="mt-3 grid grid-cols-4 gap-2">
           {presets.map((preset) => {
             const blocked = preset.value < effectiveMin;
             const active = Math.round((Number.parseFloat(amount) || 0) * 100) === preset.value;
@@ -93,7 +93,7 @@ export function AmountSelector({
                 onClick={() => onAmountChange(centsToUsdString(preset.value))}
                 disabled={blocked}
                 title={blocked ? `Minimum is ${formatCents(effectiveMin)}` : undefined}
-                className={`press min-h-9 flex-1 basis-16 rounded-lg border px-3 text-[11px] font-semibold transition sm:flex-none sm:basis-auto ${
+                className={`press min-h-11 w-full rounded-xl border px-2 text-xs font-semibold transition ${
                   active
                     ? 'border-mint-400/50 bg-mint-400/15 text-mint-200'
                     : 'border-white/[0.08] bg-white/[0.03] text-slate-300 hover:border-mint-400/40 hover:text-mint-300'
@@ -103,9 +103,13 @@ export function AmountSelector({
               </button>
             );
           })}
+          {presets.length < 4 &&
+            Array.from({ length: 4 - presets.length }).map((_, index) => (
+              <span key={`pad-${index}`} className="min-h-11 rounded-xl border border-dashed border-white/[0.05]" aria-hidden="true" />
+            ))}
         </div>
 
-        <div className="mt-2.5 flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-[11px]">
+        <div className="mt-3 flex min-h-[1.25rem] flex-wrap items-center justify-between gap-x-2 gap-y-1 text-[11px]">
           <span id="amount-hint" className="text-slate-500">
             {ownerBypass ? 'min $0.01' : `min ${formatCents(effectiveMin)}`}
           </span>

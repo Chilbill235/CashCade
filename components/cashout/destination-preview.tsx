@@ -30,7 +30,7 @@ export function DestinationPreview({
           : ready
             ? 'border-gold/25 bg-gold/[0.04]'
             : 'border-white/[0.07] bg-[#0e1117]'
-      } ${compact ? 'p-3' : 'p-3.5'}`}
+      } p-3.5`}
     >
       <div className="flex items-center justify-between gap-2">
         <p className="label">Destination preview</p>

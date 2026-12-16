@@ -100,7 +100,7 @@ export function AuthenticatorTwoFactorCard({ overview, onRefresh }: Props) {
       }
       setCodes(Array.isArray(data.backupCodes) ? data.backupCodes.map(String) : []);
       setCode('');
-      toast('Authenticator 2FA is now active.', 'success');
+      // The server notification stream already raises the single "2FA enabled" toast.
       await onRefresh();
     } catch {
       toast('Network error. Please try again.', 'error');
@@ -201,15 +201,15 @@ export function AuthenticatorTwoFactorCard({ overview, onRefresh }: Props) {
 
   return (
     <>
-      <div id="security-authenticator" className="scroll-mt-24 rounded-2xl border border-white/[0.08] bg-[#0E1117] p-5">
-        <div className="flex items-center justify-between gap-3">
+      <div id="security-authenticator" className="scroll-mt-24 rounded-2xl border border-white/[0.08] bg-[#0E1117] p-5 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.03)]">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex min-w-0 items-center gap-3">
             <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-emerald-500/25 bg-emerald-500/10 text-emerald-300">
               <QrCode className="h-5 w-5" />
             </span>
             <div className="min-w-0">
               <h2 className="text-[15px] font-bold tracking-tight text-white">Authenticator app</h2>
-              <p className="mt-0.5 truncate text-[11px] text-slate-400">
+              <p className="mt-0.5 text-[11px] leading-snug text-slate-400">
                 Google Authenticator, Authy, 1Password, Bitwarden
               </p>
             </div>
@@ -227,7 +227,7 @@ export function AuthenticatorTwoFactorCard({ overview, onRefresh }: Props) {
             <button
               type="button"
               onClick={() => void openManager()}
-              className="inline-flex h-9 items-center rounded-xl border border-white/10 bg-[#151A24] px-3.5 text-xs font-semibold text-white transition hover:bg-[#1C2230] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/60"
+              className="inline-flex min-h-[40px] items-center rounded-xl border border-white/10 bg-[#151A24] px-3.5 text-xs font-semibold text-white transition hover:bg-[#1C2230] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/60"
             >
               Manage
             </button>
@@ -262,7 +262,7 @@ export function AuthenticatorTwoFactorCard({ overview, onRefresh }: Props) {
                 <button
                   type="button"
                   onClick={() => void openManager()}
-                  className="inline-flex min-h-[36px] items-center rounded-lg border border-white/[0.08] bg-white/[0.03] px-2.5 text-[11px] font-semibold text-slate-200 transition hover:border-emerald-500/30 hover:text-emerald-300"
+                  className="inline-flex min-h-[40px] items-center rounded-lg border border-white/[0.08] bg-white/[0.03] px-2.5 text-[11px] font-semibold text-slate-200 transition hover:border-emerald-500/30 hover:text-emerald-300"
                 >
                   View / Copy Codes
                 </button>
@@ -272,7 +272,7 @@ export function AuthenticatorTwoFactorCard({ overview, onRefresh }: Props) {
                     setTab('backup');
                     void openManager();
                   }}
-                  className="inline-flex min-h-[36px] items-center rounded-lg border border-white/[0.08] bg-white/[0.03] px-2.5 text-[11px] font-semibold text-slate-200 transition hover:border-emerald-500/30 hover:text-emerald-300"
+                  className="inline-flex min-h-[40px] items-center rounded-lg border border-white/[0.08] bg-white/[0.03] px-2.5 text-[11px] font-semibold text-slate-200 transition hover:border-emerald-500/30 hover:text-emerald-300"
                 >
                   Regenerate
                 </button>
@@ -288,7 +288,7 @@ export function AuthenticatorTwoFactorCard({ overview, onRefresh }: Props) {
               type="button"
               onClick={() => void openManager()}
               disabled={busy === 'setup'}
-              className="mt-3 inline-flex min-h-[40px] items-center gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3.5 text-xs font-semibold text-emerald-300 transition hover:bg-emerald-500/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/60"
+              className="mt-3 inline-flex min-h-[44px] items-center gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3.5 text-xs font-semibold text-emerald-300 transition hover:bg-emerald-500/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/60"
             >
               {busy === 'setup' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <QrCode className="h-3.5 w-3.5" />}
               Set up authenticator

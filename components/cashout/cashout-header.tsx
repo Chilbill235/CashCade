@@ -29,17 +29,17 @@ export function CashoutHeader({
         : 'Payout provider auth is not configured';
 
   return (
-    <div className="flex items-center justify-between gap-3 border-b border-white/[0.06] bg-white/[0.012] px-4 py-3.5 sm:px-5 sm:py-4">
-      <div className="flex min-w-0 items-center gap-2.5">
-        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-mint-400/20 bg-mint-400/10 text-mint-300">
-          <Banknote className="h-4 w-4" />
+    <div className="flex min-h-[4.5rem] items-center justify-between gap-3 border-b border-white/[0.06] bg-white/[0.012] px-4 py-4 sm:px-5">
+      <div className="flex min-w-0 items-center gap-3">
+        <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-mint-400/20 bg-mint-400/10 text-mint-300">
+          <Banknote className="h-[1.125rem] w-[1.125rem]" />
         </span>
         <div className="min-w-0">
           <p className="truncate text-sm font-semibold text-white">{title}</p>
           <p className="truncate text-[11px] text-slate-500">{subtitle}</p>
         </div>
       </div>
-      <Badge tone={meta.providers.demoPayouts ? 'gold' : live ? 'mint' : 'coral'}>
+      <Badge className="shrink-0" tone={meta.providers.demoPayouts ? 'gold' : live ? 'mint' : 'coral'}>
         <Radio className="h-3 w-3" />
         {meta.providers.demoPayouts ? 'demo' : live ? 'live' : 'paused'}
       </Badge>

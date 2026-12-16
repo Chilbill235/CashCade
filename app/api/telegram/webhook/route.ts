@@ -1,5 +1,6 @@
 import { safeEqual } from '@/lib/crypto';
 import { supportSiteName } from '@/lib/support';
+import { confirmTelegramLogin } from '@/lib/telegram-login';
 import {
   answerCallbackQuery,
   escapeTelegramHtml,
@@ -68,6 +69,25 @@ async function handleMessage(message: TelegramMessage, siteName: string, appUrl:
 
   if (command === 'start') {
     if (arg) {
+      if (arg.toLowerCase().startsWith('login_')) {
+        const confirmed = await confirmTelegramLogin(arg.slice(6), chatId, username);
+        if (!confirmed) {
+          await reply(
+            chatId,
+            `This Telegram sign-in link is invalid or expired.\n\nOpen the login page on ${escapeTelegramHtml(siteName)} and tap <b>Continue with Telegram</b> again.`,
+            securityUrl ? [[{ text: 'Open Login ↗', url: appButton(appUrl, '/login') ?? securityUrl }]] : undefined,
+          );
+          return;
+        }
+        await reply(
+          chatId,
+          `✅ <b>${escapeTelegramHtml(siteName)} sign-in confirmed</b>\n\nReturn to your browser to continue. You can close this chat.`,
+          appButton(appUrl, '/dashboard')
+            ? [[{ text: 'Open Dashboard ↗', url: appButton(appUrl, '/dashboard')! }]]
+            : undefined,
+        );
+        return;
+      }
       const linked = await linkTelegramChat(arg, chatId, username);
       if (!linked) {
         await reply(
@@ -83,8 +103,13 @@ async function handleMessage(message: TelegramMessage, siteName: string, appUrl:
     }
     await reply(
       chatId,
-      `To connect your ${escapeTelegramHtml(siteName)} account, open the <b>Security Center</b> on the website and tap <b>Connect Telegram</b>.\n\nIf you already linked your account, use /code for a fresh verification code or /status to check your account.`,
-      connectButtons,
+      `To connect your ${escapeTelegramHtml(siteName)} account, open the <b>Security Center</b> on the website and tap <b>Connect Telegram</b>.\n\nTo sign in, tap <b>Continue with Telegram</b> on the login page.\nIf you already linked your account, use /code for a fresh verification code or /status to check your account.`,
+      appButton(appUrl, '/login')
+        ? [
+            ...(connectButtons ?? []),
+            [{ text: 'Open Login ↗', url: appButton(appUrl, '/login')! }],
+          ]
+        : connectButtons,
     );
     return;
   }

@@ -13,7 +13,7 @@ import type { Meta } from './types';
 function RecentActivity({ recent }: { recent: WithdrawalView[] }) {
   return (
     <section className="card overflow-hidden">
-      <div className="flex items-center justify-between border-b border-white/[0.06] px-4 py-3">
+      <div className="flex min-h-[3.25rem] items-center justify-between gap-2 border-b border-white/[0.06] px-4 py-3">
         <p className="label">Recent activity</p>
         <Link
           href="/dashboard/withdrawals"
@@ -24,7 +24,7 @@ function RecentActivity({ recent }: { recent: WithdrawalView[] }) {
       </div>
 
       {recent.length === 0 ? (
-        <div className="flex items-center gap-3 px-4 py-4">
+        <div className="flex min-h-[4.75rem] items-center gap-3 px-4 py-4">
           <DomainIllustration kind="payout" className="h-12 w-12 shrink-0 drop-shadow-[0_8px_18px_rgba(0,0,0,0.45)]" />
           <p className="text-[11px] leading-relaxed text-slate-500">
             No payouts yet. Your first withdrawal appears here with its status, tx hash and explorer link.
@@ -33,7 +33,7 @@ function RecentActivity({ recent }: { recent: WithdrawalView[] }) {
       ) : (
         <div className="divide-y divide-white/[0.05]">
           {recent.map((item) => (
-            <div key={item.id} className="flex items-center gap-2.5 px-4 py-2.5">
+            <div key={item.id} className="flex min-h-[3.75rem] items-center gap-2.5 px-4 py-3">
               <span className="grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-white/[0.04]">
                 {currencyIconPath(item.currency) ? (
                   <CryptoIcon src={currencyIconPath(item.currency)!} ticker={item.ticker} network={item.network} alt={`${item.ticker} logo`} size={22} />
@@ -127,8 +127,8 @@ export function ActivityAndLimitsBento({
     <div className="space-y-4">
       <RecentActivity recent={recent} />
 
-      <div className="grid gap-3 sm:grid-cols-2">
-        <section className="card p-4">
+      <div className="grid auto-rows-fr gap-3 sm:grid-cols-2">
+        <section className="card flex h-full flex-col p-4">
           <div className="flex items-center justify-between gap-2">
             <p className="label">Readiness</p>
             <Badge tone={ownerBypass || balance >= effectiveMin ? 'mint' : 'slate'}>
@@ -146,10 +146,10 @@ export function ActivityAndLimitsBento({
             </p>
           )}
           <Progress value={progress} className="mt-2.5" />
-          <p className="mt-2 text-[11px] leading-relaxed text-slate-500">{meta.rule.detail}</p>
+          <p className="mt-auto pt-3 text-[11px] leading-relaxed text-slate-500">{meta.rule.detail}</p>
         </section>
 
-        <section className="card p-4">
+        <section className="card flex h-full flex-col p-4">
           <p className="label">Payout engine</p>
           <div className="mt-2.5 space-y-1.5">
             {engineRows.map(([label, value]) => (
@@ -179,10 +179,10 @@ export function ActivityAndLimitsBento({
           )}
         </section>
 
-        <section className="card p-4">
+        <section className="card flex h-full flex-col p-4">
           <div className="flex items-center gap-2">
-            <span className="grid h-7 w-7 place-items-center rounded-lg bg-plum-500/15 text-plum-300">
-              <Wallet className="h-3.5 w-3.5" />
+            <span className="grid h-8 w-8 place-items-center rounded-xl bg-plum-500/15 text-plum-300">
+              <Wallet className="h-4 w-4" />
             </span>
             <p className="text-sm font-semibold text-white">Need a wallet?</p>
           </div>
@@ -192,13 +192,13 @@ export function ActivityAndLimitsBento({
           </p>
           <Link
             href="/dashboard/withdrawals"
-            className="mt-2.5 inline-flex items-center gap-1 text-[11px] font-semibold text-mint-300 hover:underline"
+            className="mt-auto inline-flex min-h-9 w-fit items-center gap-1 pt-2 text-[11px] font-semibold text-mint-300 hover:underline"
           >
             Track existing payouts <ArrowRight className="h-3 w-3" />
           </Link>
         </section>
 
-        <section className="card p-4">
+        <section className="card flex h-full flex-col p-4">
           <p className="label">Lifetime totals</p>
           <div className="mt-2 flex items-end justify-between gap-3">
             <div>

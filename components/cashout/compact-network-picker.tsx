@@ -51,10 +51,10 @@ export function CompactNetworkPicker({
   }
 
   return (
-    <section>
-      <div className="flex items-center justify-between">
+    <section className="space-y-3">
+      <div className="flex min-h-7 items-center justify-between gap-2">
         <span className="flex items-center gap-2">
-          <span className="grid h-6 w-6 place-items-center rounded-lg border border-mint-400/25 bg-mint-400/10 text-[11px] font-bold text-mint-300">
+          <span className="grid h-7 w-7 place-items-center rounded-lg border border-mint-400/25 bg-mint-400/10 text-[11px] font-bold text-mint-300">
             2
           </span>
           <p className="text-xs font-semibold uppercase tracking-[0.12em] text-slate-300">Network</p>
@@ -62,7 +62,7 @@ export function CompactNetworkPicker({
         <span className="text-[11px] text-slate-500">{currencies.length} networks</span>
       </div>
 
-      <div className="mt-2.5 grid grid-cols-2 gap-2 sm:grid-cols-4">
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         {quickPicks.map((item) => {
           const active = item.code === selectedCode;
           const cheapest = item.code === cheapestCode;
@@ -73,7 +73,7 @@ export function CompactNetworkPicker({
               type="button"
               onClick={() => select(item.code)}
               style={active ? { borderColor: `${item.brand}80`, backgroundColor: `${item.brand}14` } : undefined}
-              className={`press relative flex min-h-[3.75rem] w-full items-center gap-2 rounded-2xl border p-2.5 text-left transition ${
+              className={`press relative flex min-h-[4.5rem] w-full items-center gap-2.5 rounded-2xl border p-3 text-left transition ${
                 active
                   ? 'shadow-[inset_0_1px_0_0_rgba(255,255,255,0.06)]'
                   : 'border-white/[0.08] bg-[#141821] hover:border-white/20 hover:bg-white/[0.045]'
@@ -82,7 +82,7 @@ export function CompactNetworkPicker({
               aria-label={`${item.name} on ${item.network}, fee ${formatCents(item.feeCents)}, about ${item.arrivalMinutes} minutes`}
             >
               <span
-                className="grid h-8 w-8 shrink-0 place-items-center rounded-full"
+                className="grid h-9 w-9 shrink-0 place-items-center rounded-full"
                 style={{ background: `${item.brand}1f` }}
               >
                 <CryptoIcon src={item.iconPath} ticker={item.ticker} network={item.network} alt={`${item.name} logo`} size={22} />
@@ -100,7 +100,7 @@ export function CompactNetworkPicker({
                     {item.network}
                   </span>
                   <span
-                    className={`num text-[10.5px] ${
+                    className={`num text-[10.5px] leading-tight ${
                       cheapest ? 'text-mint-300' : fastest ? 'text-sky-300' : 'text-slate-500'
                     }`}
                   >
@@ -126,7 +126,7 @@ export function CompactNetworkPicker({
         onClick={() => setOpen((value) => !value)}
         aria-expanded={open}
         aria-controls="all-networks-panel"
-        className="press mt-2 flex min-h-10 w-full items-center justify-center gap-1.5 rounded-xl border border-white/[0.07] bg-white/[0.02] px-3 text-[11.5px] font-semibold text-slate-300 transition hover:border-mint-400/30 hover:text-mint-300"
+        className="press flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl border border-white/[0.07] bg-white/[0.02] px-3 text-[11.5px] font-semibold text-slate-300 transition hover:border-mint-400/30 hover:text-mint-300"
       >
         All {currencies.length} networks
         <ChevronDown className={`h-3.5 w-3.5 transition-transform duration-200 ${open ? 'rotate-180' : ''}`} />
@@ -135,15 +135,15 @@ export function CompactNetworkPicker({
       {open && (
         <div
           id="all-networks-panel"
-          className="mt-2 animate-fade-up rounded-2xl border border-white/[0.07] bg-[#0e1117] p-2.5 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.05)]"
+          className="animate-fade-up rounded-2xl border border-white/[0.07] bg-[#0e1117] p-2.5 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.05)]"
         >
           <div className="relative">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
+            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
             <input
               value={query}
               onChange={(event) => setQuery(event.target.value)}
               placeholder="Search USDT, BTC, Solana…"
-              className="input min-h-10 !rounded-xl py-2 pl-9 text-sm sm:text-[13px]"
+              className="input min-h-11 !rounded-xl py-2.5 pl-10 text-base sm:text-[13px]"
               aria-label="Search networks"
             />
           </div>
@@ -161,7 +161,7 @@ export function CompactNetworkPicker({
                     type="button"
                     onClick={() => select(item.code)}
                     aria-pressed={active}
-                    className={`press flex min-h-11 w-full items-center gap-2.5 rounded-xl border px-2.5 py-2 text-left transition ${
+                    className={`press flex min-h-[3.25rem] w-full items-center gap-2.5 rounded-xl border px-3 py-2.5 text-left transition ${
                       active
                         ? 'border-mint-400/40 bg-mint-400/[0.09]'
                         : 'border-transparent hover:border-white/[0.08] hover:bg-white/[0.035]'

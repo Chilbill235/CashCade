@@ -594,6 +594,16 @@ TELEGRAM MOBILE VERIFICATION (unlimited free 6-digit OTP codes)
      - DELETE /api/security/telegram unlinks the chat and logs the change.
   6. Telegram bot commands: /start, /code, /status, /help. Inline buttons
      open Security Center, Cash Out, Support, or regenerate a code.
+  7. Telegram sign-in (login and sign-up pages):
+     - Tap Continue with Telegram on /login or /signup.
+     - The app creates a 10-minute single-use token and opens
+       https://t.me/<bot>?start=login_<token>.
+     - Tap Start in the bot chat. The webhook links the chat to an existing
+       Telegram account or creates a Telegram-only account, then the login
+       page finishes signing in automatically and sets the session cookie.
+     - Accounts with authenticator 2FA must still use password + 2FA code.
+     - No Telegram Login Widget domain setup is required; the same bot token
+       and webhook secret are used.
   No SMS provider (Twilio, TextBee, Textbelt, Vonage, Firebase) is used.
 
 PASSWORD RESET

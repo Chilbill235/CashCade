@@ -7,6 +7,8 @@ import { AuthForm } from '@/components/auth/auth-form';
 import { getSessionAccount } from '@/lib/auth';
 import { readPayload } from '@/lib/crypto';
 import { GOOGLE_2FA_COOKIE, googleConfigured } from '@/lib/google';
+import { supportSiteName } from '@/lib/support';
+import { telegramWebhookConfigured } from '@/lib/telegram-otp';
 
 const OAUTH_ERRORS: Record<string, string> = {
   google_unavailable: 'Google sign-in is not configured on this deployment yet.',
@@ -58,21 +60,24 @@ export default async function LoginPage({
   const prefillEmail = typeof email === 'string' ? email.slice(0, 200) : '';
   const signupHref = next && next.startsWith('/') && !next.startsWith('//') ? `/signup?next=${encodeURIComponent(next)}` : '/signup';
   const forgotHref = `/forgot-password${next ? `?next=${encodeURIComponent(next)}` : ''}${prefillEmail ? `${next ? '&' : '?'}email=${encodeURIComponent(prefillEmail)}` : ''}`;
+  const siteName = supportSiteName();
 
   return (
     <div>
-      <div className="mb-5">
+      <div className="mb-6">
         <div className="flex flex-wrap items-center gap-2">
           <span className="inline-flex items-center gap-1.5 rounded-full border border-mint-400/20 bg-mint-400/[0.08] px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-mint-300">
             <span className="h-1.5 w-1.5 rounded-full bg-mint-400 animate-blink" />
             Welcome back
           </span>
-          <span className="text-[10px] font-medium text-slate-600">Encrypted sign-in</span>
+          <span className="inline-flex items-center gap-1 text-[10px] font-medium text-slate-500">
+            <ShieldCheck className="h-3 w-3 text-mint-400/60" /> Encrypted sign-in
+          </span>
         </div>
-        <h1 className="h-display mt-3 text-[2rem] font-semibold leading-[1.1] sm:text-[2.25rem]">
-          Sign in to <span className="text-gradient">Cashcade</span>
+        <h1 className="h-display mt-3 text-[2.05rem] font-semibold leading-[1.08] tracking-tight sm:text-[2.35rem]">
+          Sign in to <span className="text-gradient">{siteName}</span>
         </h1>
-        <p className="mt-1.5 text-[13px] leading-relaxed text-slate-400">
+        <p className="mt-2 max-w-md text-[13px] leading-relaxed text-slate-400">
           Your balance, offers and payouts are waiting right where you left off.
         </p>
       </div>
@@ -102,6 +107,7 @@ export default async function LoginPage({
         nextPath={next}
         initialEmail={prefillEmail}
         googleEnabled={googleConfigured()}
+        telegramEnabled={telegramWebhookConfigured()}
         googleTwoFactor={googleTwoFactor}
         pendingApproval={
           approval && expires

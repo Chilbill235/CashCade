@@ -38,16 +38,16 @@ export function MobileStickyCheckoutBar({
   const receiveDisabled = step === 'review' ? !providerReady || accountFrozen : !canReview;
 
   return (
-    <div className="pointer-events-none fixed inset-x-0 bottom-[calc(3.75rem_+_env(safe-area-inset-bottom))] z-40 flex flex-col gap-2 px-3 lg:hidden">
+    <div className="pointer-events-none fixed inset-x-0 bottom-[calc(4rem_+_env(safe-area-inset-bottom))] z-40 flex flex-col items-center gap-2 px-3 lg:hidden">
       {expanded && (
-        <div className="pointer-events-auto max-h-[56dvh] animate-fade-up overflow-y-auto overscroll-contain rounded-2xl border border-white/10 bg-[#0e1117]/95 p-2.5 shadow-[0_24px_60px_-24px_rgba(0,0,0,0.96)] backdrop-blur-xl">
+        <div className="pointer-events-auto w-full max-w-xl animate-fade-up overflow-y-auto overscroll-contain rounded-2xl border border-white/10 bg-[#0e1117]/95 p-3 shadow-[0_24px_60px_-24px_rgba(0,0,0,0.96)] backdrop-blur-xl">
           <DestinationPreview
             currency={currency}
             address={address}
             compact
             onClear={address ? onClearAddress : undefined}
           />
-          <div className="mt-2 space-y-1.5 rounded-xl border border-white/[0.06] bg-[#0b0e15] px-3 py-2.5 text-[11.5px]">
+          <div className="mt-2.5 space-y-2 rounded-xl border border-white/[0.06] bg-[#0b0e15] px-3.5 py-3 text-[11.5px]">
             <div className="flex items-center justify-between gap-3">
               <span className="text-slate-400">You send</span>
               <span className="num font-medium text-slate-200">{formatCents(amountCents)}</span>
@@ -64,10 +64,10 @@ export function MobileStickyCheckoutBar({
         </div>
       )}
 
-      <div className="pointer-events-auto rounded-2xl border border-white/10 bg-[#0e1117]/95 px-3.5 py-2.5 shadow-[0_20px_50px_-22px_rgba(0,0,0,0.95)] backdrop-blur-xl">
+      <div className="pointer-events-auto w-full max-w-xl rounded-2xl border border-white/10 bg-[#0e1117]/95 px-3.5 py-3 shadow-[0_20px_50px_-22px_rgba(0,0,0,0.95)] backdrop-blur-xl">
         <div className="flex items-center gap-3">
           <span
-            className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-white/[0.05]"
+            className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-white/[0.05]"
             style={currency ? { background: `${currency.brand}1f` } : undefined}
           >
             {currency ? (
@@ -88,7 +88,7 @@ export function MobileStickyCheckoutBar({
               type="button"
               onClick={() => setExpanded((value) => !value)}
               aria-expanded={expanded}
-              className="mt-0.5 flex min-h-6 w-full items-center gap-1.5 text-left"
+              className="mt-1 flex min-h-7 w-full items-center gap-1.5 text-left"
             >
               <span className="num truncate text-[10.5px] text-slate-400">
                 {currency ? `${currency.network} · fee ${formatCents(feeCents)} · ~${currency.arrivalMinutes}m` : 'Choose a network'}
@@ -103,7 +103,7 @@ export function MobileStickyCheckoutBar({
             type="button"
             onClick={step === 'review' ? onConfirm : onReview}
             disabled={receiveDisabled}
-            className="btn-primary ml-auto shrink-0 px-4 py-2.5 text-xs transition-all active:scale-[0.98] disabled:opacity-50"
+            className="btn-primary ml-auto min-h-11 shrink-0 rounded-xl px-4 py-2.5 text-xs transition-all active:scale-[0.98] disabled:opacity-50"
           >
             {step === 'review' ? <Lock className="h-3.5 w-3.5" /> : <ArrowRight className="h-3.5 w-3.5" />}
             {step === 'review' ? 'Confirm' : 'Review'}

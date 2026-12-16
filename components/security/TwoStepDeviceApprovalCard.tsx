@@ -15,6 +15,7 @@ export type PendingApproval = {
 };
 
 type Props = {
+  loading?: boolean;
   enabled: boolean;
   busy: boolean;
   onToggle: (value: boolean) => void;
@@ -27,6 +28,7 @@ type Props = {
 };
 
 export function TwoStepDeviceApprovalCard({
+  loading = false,
   enabled,
   busy,
   onToggle,
@@ -69,8 +71,8 @@ export function TwoStepDeviceApprovalCard({
   }
 
   return (
-    <div id="security-two-step" className="scroll-mt-24 rounded-2xl border border-white/[0.08] bg-[#0E1117] p-5">
-      <div className="flex items-start justify-between gap-4">
+    <div id="security-two-step" className="scroll-mt-24 rounded-2xl border border-white/[0.08] bg-[#0E1117] p-5 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.03)]">
+      <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex min-w-0 items-start gap-3">
           <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-emerald-500/25 bg-emerald-500/10 text-emerald-300">
             <Fingerprint className="h-5 w-5" />
@@ -82,20 +84,22 @@ export function TwoStepDeviceApprovalCard({
         </div>
         <div className="flex shrink-0 items-center gap-2.5">
           <span
-            className={`rounded-full border px-2.5 py-1 text-[10px] font-bold ${
-              enabled
-                ? 'border-emerald-500/30 bg-emerald-500/12 text-emerald-300'
-                : 'border-white/[0.08] bg-white/[0.03] text-slate-400'
+            className={`whitespace-nowrap rounded-full border px-2.5 py-1 text-[10px] font-bold ${
+              loading
+                ? 'border-white/[0.08] bg-white/[0.03] text-slate-400'
+                : enabled
+                  ? 'border-emerald-500/30 bg-emerald-500/12 text-emerald-300'
+                  : 'border-white/[0.08] bg-white/[0.03] text-slate-400'
             }`}
           >
-            {enabled ? 'ON · Active' : 'OFF'}
+            {loading ? '…' : enabled ? 'ON · Active' : 'OFF'}
           </span>
           <button
             type="button"
             role="switch"
             aria-checked={enabled}
             aria-label="Ask before a new device signs in"
-            disabled={busy}
+            disabled={busy || loading}
             onClick={() => onToggle(!enabled)}
             className={`relative inline-flex min-h-[32px] w-14 shrink-0 items-center rounded-full border p-1 transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/60 disabled:opacity-60 ${
               enabled ? 'border-emerald-400/40 bg-emerald-500/85' : 'border-white/15 bg-[#151A24]'
@@ -191,7 +195,7 @@ export function TwoStepDeviceApprovalCard({
         </div>
       )}
 
-      <div className="mt-4 grid grid-cols-3 gap-2.5">
+      <div className="mt-4 grid grid-cols-3 gap-2 sm:gap-2.5">
         {[
           { value: sessionsCount === null ? '—' : String(sessionsCount), label: 'signed-in devices', tone: 'text-white' },
           { value: pushDevices === null ? '—' : String(pushDevices), label: 'push devices', tone: 'text-white' },
@@ -201,7 +205,7 @@ export function TwoStepDeviceApprovalCard({
             tone: approvals.length > 0 ? 'text-amber-300' : 'text-white',
           },
         ].map((cell) => (
-          <div key={cell.label} className="rounded-xl border border-white/[0.06] bg-[#0B0E14] px-2.5 py-2.5 text-center sm:text-left">
+          <div key={cell.label} className="min-w-0 rounded-xl border border-white/[0.06] bg-[#0B0E14] px-2 py-2.5 text-center sm:px-3 sm:text-left">
             <p className={`num text-base font-bold tabular-nums leading-none ${cell.tone}`}>{cell.value}</p>
             <p className="mt-1.5 text-[10px] leading-tight text-slate-500">{cell.label}</p>
           </div>
@@ -212,7 +216,7 @@ export function TwoStepDeviceApprovalCard({
         <button
           type="button"
           onClick={onJumpHistory}
-          className="inline-flex min-h-[36px] items-center gap-1 text-xs font-semibold text-emerald-300/90 transition hover:text-emerald-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/60"
+          className="inline-flex min-h-[40px] items-center gap-1 text-xs font-semibold text-emerald-300/90 transition hover:text-emerald-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/60"
         >
           Full security history ↓
         </button>

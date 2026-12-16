@@ -13,6 +13,7 @@ import {
   AlertTriangle,
   ArrowRight,
   Check,
+  Copy,
   Eye,
   EyeOff,
   Lock,
@@ -46,6 +47,14 @@ function GoogleMark({ className = 'h-4 w-4' }: { className?: string }) {
         fill="#EA4335"
         d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0A11.99 11.99 0 0 0 1.29 6.62l3.98 3.09C6.22 6.86 8.87 4.75 12 4.75Z"
       />
+    </svg>
+  );
+}
+
+function TelegramMark({ className = 'h-4 w-4' }: { className?: string }) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+      <path d="M21.94 4.3 18.6 20.1c-.25 1.15-.94 1.43-1.9.89l-5.25-3.87-2.54 2.44c-.28.28-.52.52-1.06.52l.38-5.37 9.77-8.82c.42-.38-.09-.59-.65-.21L5.27 13.2.08 11.58c-1.13-.35-1.15-1.13.24-1.67l20.43-7.88c.94-.35 1.77.22 1.19 2.27Z" />
     </svg>
   );
 }
@@ -125,6 +134,7 @@ export function AuthForm({
   nextPath,
   referral,
   googleEnabled = false,
+  telegramEnabled = false,
   pendingApproval = null,
   initialEmail = '',
   googleTwoFactor = null,
@@ -133,6 +143,7 @@ export function AuthForm({
   nextPath?: string;
   referral?: string;
   googleEnabled?: boolean;
+  telegramEnabled?: boolean;
   initialEmail?: string;
   /** Google proved the email and the account still needs its authenticator. */
   googleTwoFactor?: { email: string } | null;
@@ -159,6 +170,14 @@ export function AuthForm({
   const [confirmPassword, setConfirmPassword] = useState('');
   const [twoFactor, setTwoFactor] = useState(false);
   const [approval, setApproval] = useState<StoredApproval | null>(null);
+  const [telegramPending, setTelegramPending] = useState<{
+    token: string;
+    deepLink: string;
+    botUsername: string;
+    expiresAt: number;
+  } | null>(null);
+  const [telegramBusy, setTelegramBusy] = useState(false);
+  const [telegramCopied, setTelegramCopied] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string[]>>({});
   const [form, setForm] = useState({
     email: initialEmail ?? '',
@@ -305,6 +324,164 @@ export function AuthForm({
       keepalive: true,
     }).catch(() => undefined);
   }
+
+  async function startTelegram() {
+    if (!telegramEnabled) {
+      setError('Telegram sign-in needs TELEGRAM_BOT_TOKEN and TELEGRAM_WEBHOOK_SECRET configured first.');
+      return;
+    }
+    if (telegramBusy || loading) return;
+    setError(null);
+    setTelegramCopied(false);
+    setTelegramBusy(true);
+    try {
+      const response = await fetch('/api/auth/telegram/start', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: '{}',
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        setError(data?.error ?? 'Could not start Telegram sign-in. Please try again.');
+        return;
+      }
+      if (!data?.token || !data?.deepLink) {
+        setError('Telegram sign-in response was incomplete. Please try again.');
+        return;
+      }
+      const pending = {
+        token: String(data.token),
+        deepLink: String(data.deepLink),
+        botUsername: String(data.botUsername ?? ''),
+        expiresAt: Date.now() + (Number(data.expiresInSeconds) || 600) * 1000,
+      };
+      setTelegramPending(pending);
+      window.open(pending.deepLink, '_blank', 'noopener,noreferrer');
+    } catch {
+      setError('Network error. Check your connection and try again.');
+    } finally {
+      setTelegramBusy(false);
+    }
+  }
+
+  async function copyTelegramCommand() {
+    if (!telegramPending) return;
+    try {
+      await navigator.clipboard.writeText(`/start login_${telegramPending.token}`);
+      setTelegramCopied(true);
+      window.setTimeout(() => setTelegramCopied(false), 1800);
+    } catch {
+      setError('Could not copy the command. Copy it manually instead.');
+    }
+  }
+
+  function cancelTelegram() {
+    setTelegramPending(null);
+    setTelegramCopied(false);
+  }
+
+  // Poll the single-use login token until Telegram confirms it, then finish sign-in.
+  useEffect(() => {
+    if (!telegramPending) return;
+    const { token, expiresAt } = telegramPending;
+    let stopped = false;
+    let inFlight = false;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+
+    function finishWithError(message: string) {
+      if (stopped) return;
+      stopped = true;
+      setTelegramPending(null);
+      setError(message);
+    }
+
+    function schedule(delay: number) {
+      if (stopped) return;
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => void poll(), delay);
+    }
+
+    async function poll() {
+      if (stopped || inFlight) return;
+      if (Date.now() >= expiresAt) {
+        finishWithError('Telegram sign-in expired. Tap Continue with Telegram to try again.');
+        return;
+      }
+      inFlight = true;
+      let delay = 2_000;
+      try {
+        const response = await fetch('/api/auth/telegram/status', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ token, device: getClientDevice() }),
+        });
+        const data = await response.json().catch(() => ({}));
+        if (stopped) return;
+        if (response.ok && data?.status === 'completed') {
+          stopped = true;
+          setTelegramPending(null);
+          router.push(safePath(nextPath) || '/dashboard');
+          router.refresh();
+          return;
+        }
+        if (response.ok && data?.status === 'approval_required' && data?.approvalToken) {
+          stopped = true;
+          setTelegramPending(null);
+          const nextApproval: StoredApproval = {
+            token: String(data.approvalToken),
+            expiresAt:
+              typeof data.expiresAt === 'string' && Number.isFinite(Date.parse(data.expiresAt))
+                ? data.expiresAt
+                : new Date(Date.now() + 10 * 60_000).toISOString(),
+            requestedAt: new Date().toISOString(),
+            deviceLabel: typeof data.deviceLabel === 'string' ? data.deviceLabel : 'This device',
+            approverLabel: typeof data.approverLabel === 'string' ? data.approverLabel : null,
+            ip: typeof data.ip === 'string' ? data.ip : null,
+            email: 'your account',
+            status: 'waiting',
+          };
+          setApproval(nextApproval);
+          storeApproval(nextApproval);
+          return;
+        }
+        if (response.ok && data?.status === 'pending') {
+          /* keep waiting for the bot Start tap */
+        } else if (!response.ok) {
+          const code = String(data?.code ?? '');
+          if (code === 'account_banned' || code === 'account_frozen') {
+            const params = new URLSearchParams({ state: code === 'account_banned' ? 'banned' : 'frozen' });
+            if (typeof data?.reason === 'string' && data.reason) params.set('reason', data.reason);
+            if (typeof data?.statusUntil === 'string' && data.statusUntil) params.set('until', data.statusUntil);
+            stopped = true;
+            window.location.assign(`/suspended?${params.toString()}`);
+            return;
+          }
+          finishWithError(data?.error ?? 'Telegram sign-in could not be completed.');
+          return;
+        }
+      } catch {
+        delay = 4_000;
+      } finally {
+        inFlight = false;
+      }
+      schedule(delay);
+    }
+
+    const wake = () => {
+      if (stopped || document.visibilityState !== 'visible') return;
+      if (timer) clearTimeout(timer);
+      void poll();
+    };
+    window.addEventListener('focus', wake);
+    document.addEventListener('visibilitychange', wake);
+    schedule(900);
+    return () => {
+      stopped = true;
+      if (timer) clearTimeout(timer);
+      window.removeEventListener('focus', wake);
+      document.removeEventListener('visibilitychange', wake);
+    };
+  }, [telegramPending, nextPath, router]);
 
   /** Send the full browser device identity through OAuth so the callback can gate it. */
   function startGoogle() {
@@ -565,7 +742,7 @@ export function AuthForm({
   }
 
   return (
-    <div className="relative overflow-hidden rounded-[24px] border border-white/[0.075] bg-[#0a0d17]/88 p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.05),0_28px_80px_-52px_rgba(0,0,0,0.96)] backdrop-blur-xl sm:p-5">
+    <div className="relative overflow-hidden rounded-[28px] border border-white/[0.09] bg-[#080b14]/92 p-5 shadow-[inset_0_1px_0_rgba(255,255,255,0.065),0_34px_90px_-50px_rgba(0,0,0,0.98)] backdrop-blur-2xl sm:p-6">
       <span
         aria-hidden="true"
         className="pointer-events-none absolute inset-x-8 top-0 h-px bg-gradient-to-r from-transparent via-mint-400/45 to-transparent"
@@ -575,7 +752,7 @@ export function AuthForm({
         className="pointer-events-none absolute -right-16 -top-20 h-40 w-40 rounded-full bg-mint-400/[0.05] blur-2xl"
       />
       <div
-        className="relative flex rounded-2xl border border-white/[0.065] bg-[#05060b]/70 p-1 shadow-[inset_0_1px_2px_rgba(0,0,0,0.3)]"
+        className="relative flex rounded-2xl border border-white/[0.07] bg-[#04060b]/80 p-1 shadow-[inset_0_1px_2px_rgba(0,0,0,0.35)]"
         role="tablist"
         aria-label="Account access"
       >
@@ -588,9 +765,9 @@ export function AuthForm({
             href={tab.href}
             role="tab"
             aria-selected={tab.active}
-            className={`relative flex min-h-9 flex-1 items-center justify-center rounded-xl px-3 text-[12.5px] font-semibold transition-all duration-200 ${
+            className={`relative flex min-h-11 flex-1 items-center justify-center rounded-xl px-3 text-[13px] font-semibold transition-all duration-200 ${
               tab.active
-                ? 'bg-mint-400/[0.13] text-mint-100 shadow-[inset_0_0_0_1px_rgba(78,242,192,0.22)]'
+                ? 'bg-mint-400/[0.14] text-mint-100 shadow-[inset_0_0_0_1px_rgba(78,242,192,0.24),0_8px_20px_-14px_rgba(78,242,192,0.7)]'
                 : 'text-slate-400 hover:bg-white/[0.04] hover:text-slate-200'
             }`}
           >
@@ -618,45 +795,133 @@ export function AuthForm({
         </div>
       )}
 
-      <div className="relative mt-4">
-        {googleEnabled ? (
-          <a
-            href={`/api/auth/google?next=${encodeURIComponent(safeNext || '/dashboard')}`}
-            onClick={(event) => {
-              if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
-              event.preventDefault();
-              startGoogle();
-            }}
-            className="group flex min-h-12 w-full items-center justify-center gap-3 rounded-2xl bg-white px-4 text-sm font-semibold text-ink-950 shadow-[0_12px_40px_-20px_rgba(255,255,255,0.6)] transition hover:bg-slate-100 active:translate-y-px"
-          >
-            <span className="grid h-7 w-7 place-items-center rounded-full bg-white shadow-sm">
-              <GoogleMark className="h-4 w-4" />
-            </span>
-            Continue with Google
-            <ArrowRight className="ml-auto h-4 w-4 text-ink-950/40 transition group-hover:translate-x-0.5 group-hover:text-ink-950" />
-          </a>
+      <div className="relative mt-5">
+        {telegramPending ? (
+          <div className="animate-pop-in rounded-2xl border border-[#2AABEE]/25 bg-[#2AABEE]/[0.06] p-4">
+            <div className="flex items-start gap-3">
+              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-2xl bg-[#2AABEE] text-white shadow-[0_12px_30px_-14px_rgba(42,171,238,0.9)]">
+                <TelegramMark className="h-5 w-5" />
+              </span>
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <p className="text-sm font-semibold text-white">Waiting for Telegram</p>
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-[#2AABEE]/30 bg-[#2AABEE]/10 px-2 py-0.5 text-[10px] font-semibold text-sky-200">
+                    <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#2AABEE]" /> auto sign-in
+                  </span>
+                </div>
+                <p className="mt-1 text-[11.5px] leading-relaxed text-slate-400">
+                  Tap <span className="font-semibold text-slate-200">Start</span> in the Telegram chat
+                  {telegramPending.botUsername ? (
+                    <>
+                      {' '}
+                      with <span className="font-semibold text-slate-200">@{telegramPending.botUsername}</span>
+                    </>
+                  ) : null}
+                  . This browser signs in automatically.
+                </p>
+              </div>
+            </div>
+            <div className="mt-3 flex flex-wrap gap-2">
+              <a
+                href={telegramPending.deepLink}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex min-h-[42px] flex-1 items-center justify-center gap-1.5 rounded-xl border border-[#2AABEE]/35 bg-[#2AABEE]/15 px-3 text-xs font-semibold text-sky-100 transition hover:border-[#2AABEE]/55 hover:bg-[#2AABEE]/20"
+              >
+                Open Telegram <ArrowRight className="h-3.5 w-3.5" />
+              </a>
+              <button
+                type="button"
+                onClick={() => void copyTelegramCommand()}
+                className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl border border-white/[0.09] bg-white/[0.03] px-3 text-xs font-semibold text-slate-300 transition hover:border-white/20 hover:text-white"
+              >
+                {telegramCopied ? <Check className="h-3.5 w-3.5 text-mint-300" /> : <Copy className="h-3.5 w-3.5" />}
+                {telegramCopied ? 'Copied' : 'Copy command'}
+              </button>
+            </div>
+            <div className="mt-2.5 flex items-center justify-between gap-2 rounded-xl border border-white/[0.06] bg-[#05060b]/60 px-3 py-2">
+              <code className="min-w-0 flex-1 break-all font-mono text-[10px] leading-relaxed text-slate-400">
+                /start login_{telegramPending.token}
+              </code>
+              <button
+                type="button"
+                onClick={cancelTelegram}
+                className="min-h-[32px] shrink-0 rounded-lg px-2 text-[10.5px] font-semibold text-slate-500 transition hover:bg-white/[0.05] hover:text-slate-200"
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
         ) : (
-          <button
-            type="button"
-            onClick={() => setError('Google sign-in needs GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET configured first.')}
-            className="flex min-h-12 w-full items-center justify-center gap-3 rounded-2xl border border-white/10 bg-white/[0.04] px-4 text-sm font-semibold text-slate-300 transition hover:border-white/20 hover:bg-white/[0.07]"
-            title="Google OAuth credentials are not configured"
-          >
-            <span className="grid h-7 w-7 place-items-center rounded-full bg-white/90">
-              <GoogleMark className="h-4 w-4" />
-            </span>
-            Continue with Google
-            <span className="ml-auto rounded-md bg-gold/10 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-gold">
-              Setup
-            </span>
-          </button>
-        )}
+          <>
+            <div className="space-y-2.5">
+              {googleEnabled ? (
+                <a
+                  href={`/api/auth/google?next=${encodeURIComponent(safeNext || '/dashboard')}`}
+                  onClick={(event) => {
+                    if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
+                    event.preventDefault();
+                    startGoogle();
+                  }}
+                  className="group flex min-h-[52px] w-full items-center justify-center gap-3 rounded-2xl bg-white px-4 text-sm font-semibold text-ink-950 shadow-[0_14px_44px_-22px_rgba(255,255,255,0.6)] transition hover:-translate-y-px hover:bg-slate-100 active:translate-y-0"
+                >
+                  <span className="grid h-8 w-8 place-items-center rounded-full bg-white shadow-sm">
+                    <GoogleMark className="h-4 w-4" />
+                  </span>
+                  Continue with Google
+                  <ArrowRight className="ml-auto h-4 w-4 text-ink-950/40 transition group-hover:translate-x-0.5 group-hover:text-ink-950" />
+                </a>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setError('Google sign-in needs GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET configured first.')}
+                  className="flex min-h-[52px] w-full items-center justify-center gap-3 rounded-2xl border border-white/10 bg-white/[0.04] px-4 text-sm font-semibold text-slate-300 transition hover:border-white/20 hover:bg-white/[0.07]"
+                  title="Google OAuth credentials are not configured"
+                >
+                  <span className="grid h-8 w-8 place-items-center rounded-full bg-white/90">
+                    <GoogleMark className="h-4 w-4" />
+                  </span>
+                  Continue with Google
+                  <span className="ml-auto rounded-md bg-gold/10 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-gold">
+                    Setup
+                  </span>
+                </button>
+              )}
 
-        <div className="my-4 flex items-center gap-3" aria-hidden="true">
-          <span className="h-px flex-1 bg-white/[0.08]" />
-          <span className="text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-600">or use email</span>
-          <span className="h-px flex-1 bg-white/[0.08]" />
-        </div>
+              <button
+                type="button"
+                onClick={() => void startTelegram()}
+                disabled={telegramBusy || loading}
+                title={telegramEnabled ? 'Sign in with Telegram' : 'Telegram bot credentials are not configured'}
+                className={`group flex min-h-[52px] w-full items-center justify-center gap-3 rounded-2xl border px-4 text-sm font-semibold transition active:translate-y-px disabled:cursor-not-allowed disabled:opacity-60 ${
+                  telegramEnabled
+                    ? 'border-[#2AABEE]/35 bg-[#2AABEE]/[0.1] text-sky-100 hover:border-[#2AABEE]/60 hover:bg-[#2AABEE]/[0.16]'
+                    : 'border-white/10 bg-white/[0.04] text-slate-300 hover:border-white/20 hover:bg-white/[0.07]'
+                }`}
+              >
+                <span className="grid h-8 w-8 place-items-center rounded-full bg-[#2AABEE] text-white shadow-[0_8px_20px_-10px_rgba(42,171,238,0.9)]">
+                  <TelegramMark className="h-4 w-4" />
+                </span>
+                {telegramBusy ? 'Opening Telegram…' : 'Continue with Telegram'}
+                {telegramEnabled ? (
+                  <ArrowRight className="ml-auto h-4 w-4 text-sky-200/50 transition group-hover:translate-x-0.5 group-hover:text-sky-100" />
+                ) : (
+                  <span className="ml-auto rounded-md bg-gold/10 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-gold">
+                    Setup
+                  </span>
+                )}
+              </button>
+            </div>
+
+            <div className="my-4 flex items-center gap-3" aria-hidden="true">
+              <span className="h-px flex-1 bg-white/[0.08]" />
+              <span className="text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-600">
+                or continue with email
+              </span>
+              <span className="h-px flex-1 bg-white/[0.08]" />
+            </div>
+          </>
+        )}
       </div>
 
       {error && (
@@ -686,7 +951,7 @@ export function AuthForm({
               Username
             </label>
             <div className="relative mt-1.5">
-              <User className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
+              <User className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
               <input
                 id="username"
                 className="input input-auth"
@@ -708,7 +973,7 @@ export function AuthForm({
             Email
           </label>
           <div className="relative mt-1.5">
-            <Mail className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
+            <Mail className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
             <input
               id="email"
               type="email"
@@ -739,7 +1004,7 @@ export function AuthForm({
             )}
           </div>
           <div className="relative mt-1.5">
-            <Lock className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
+            <Lock className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
             <input
               id="password"
               type={showPassword ? 'text' : 'password'}
@@ -761,7 +1026,7 @@ export function AuthForm({
               onClick={() => setShowPassword((value) => !value)}
               aria-label={showPassword ? 'Hide password' : 'Show password'}
               aria-pressed={showPassword}
-              className="absolute right-1.5 top-1/2 grid h-9 w-9 -translate-y-1/2 place-items-center rounded-lg text-slate-500 transition hover:bg-white/[0.06] hover:text-slate-300"
+              className="absolute right-1.5 top-1/2 grid h-10 w-10 -translate-y-1/2 place-items-center rounded-xl text-slate-500 transition hover:bg-white/[0.06] hover:text-slate-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-mint-400/50"
             >
               {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
             </button>
@@ -827,7 +1092,7 @@ export function AuthForm({
               Confirm password
             </label>
             <div className="relative mt-1.5">
-              <Lock className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
+              <Lock className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
               <input
                 id="confirm-password"
                 type={showPassword ? 'text' : 'password'}
@@ -842,7 +1107,7 @@ export function AuthForm({
               />
               {confirmPassword.length > 0 && (
                 <span
-                  className={`pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-[10px] font-semibold ${
+                  className={`pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 text-[10px] font-semibold ${
                     form.password === confirmPassword ? 'text-mint-300' : 'text-slate-500'
                   }`}
                 >
@@ -887,7 +1152,7 @@ export function AuthForm({
 
         <button
           type="submit"
-          className="btn-primary w-full py-3.5 text-[15px]"
+          className="btn-primary mt-1 min-h-[3.25rem] w-full rounded-2xl px-5 py-3.5 text-[15px]"
           disabled={loading}
           aria-busy={loading}
         >

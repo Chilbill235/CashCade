@@ -363,7 +363,7 @@ export function CashoutForm() {
       <div
         role="status"
         aria-live="polite"
-        className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]"
+        className="grid grid-cols-1 gap-4 sm:gap-5 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]"
       >
         <div className="card min-w-0 overflow-hidden">
           <div className="flex items-center gap-3 border-b border-white/[0.06] px-4 py-3.5 sm:px-5 sm:py-4">
@@ -395,7 +395,7 @@ export function CashoutForm() {
       : null;
 
   return (
-    <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] lg:items-start">
+    <div className="grid grid-cols-1 gap-4 sm:gap-5 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] lg:items-start">
       <div data-tour="cashout-form" className="card min-w-0 animate-fade-up overflow-hidden">
         <CashoutHeader step={step} meta={meta} payoutAuthOk={payoutAuthOk} />
 
@@ -444,7 +444,7 @@ export function CashoutForm() {
               type="button"
               onClick={backToForm}
               disabled={step === 'sending'}
-              className="press inline-flex min-h-9 items-center gap-1 rounded-lg px-2 text-xs text-slate-400 transition hover:text-white disabled:opacity-40"
+              className="press inline-flex min-h-10 items-center gap-1 rounded-xl px-2 text-xs text-slate-400 transition hover:text-white disabled:opacity-40"
             >
               <ChevronLeft className="h-3.5 w-3.5" /> Edit details
             </button>
@@ -516,7 +516,7 @@ export function CashoutForm() {
                 type="button"
                 onClick={confirm}
                 disabled={!providerReady || accountFrozen || step === 'sending'}
-                className="btn-primary flex-1 py-3 transition-all disabled:cursor-not-allowed disabled:opacity-50"
+                className="btn-primary min-h-[3rem] flex-1 rounded-xl py-3 transition-all disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {step === 'sending' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Lock className="h-4 w-4" />}
                 {step === 'sending'
@@ -531,7 +531,7 @@ export function CashoutForm() {
                 type="button"
                 onClick={backToForm}
                 disabled={step === 'sending'}
-                className="btn-ghost justify-center sm:w-auto"
+                className="btn-ghost min-h-[3rem] justify-center rounded-xl px-5 sm:w-auto"
               >
                 Cancel
               </button>
@@ -541,7 +541,7 @@ export function CashoutForm() {
             </p>
           </div>
         ) : (
-          <div ref={formStepRef} className="scroll-mt-24 space-y-5 p-4 sm:p-5">
+          <div ref={formStepRef} className="scroll-mt-24 space-y-6 p-4 sm:p-5">
             <AmountSelector
               amount={amount}
               onAmountChange={setAmount}
@@ -641,7 +641,7 @@ export function CashoutForm() {
       )}
 
       {/* Clears the sticky checkout bar plus the mobile tab bar. */}
-      <div className="h-24 lg:hidden" aria-hidden="true" />
+      <div className="h-32 lg:hidden" aria-hidden="true" />
     </div>
   );
 }

@@ -3,6 +3,7 @@
 import { ShieldCheck } from 'lucide-react';
 
 type Props = {
+  loading?: boolean;
   authenticatorEnabled: boolean;
   telegramVerified: boolean;
   deviceApprovalEnabled: boolean;
@@ -10,14 +11,16 @@ type Props = {
 };
 
 export function SecurityHeroBanner({
+  loading = false,
   authenticatorEnabled,
   telegramVerified,
   deviceApprovalEnabled,
   onJump,
 }: Props) {
   const active = [authenticatorEnabled, telegramVerified, deviceApprovalEnabled].filter(Boolean).length;
-  const level =
-    active >= 3
+  const level = loading
+    ? { label: 'Checking protection', dot: 'bg-slate-500', tone: 'border-white/[0.08] bg-white/[0.03] text-slate-400' }
+    : active >= 3
       ? { label: 'Maximum Protection', dot: 'bg-emerald-400', tone: 'border-emerald-500/35 bg-emerald-500/12 text-emerald-300' }
       : active === 2
         ? { label: 'Strong Protection', dot: 'bg-teal-400', tone: 'border-teal-500/35 bg-teal-500/12 text-teal-300' }
@@ -26,8 +29,9 @@ export function SecurityHeroBanner({
           : { label: 'Action Recommended', dot: 'bg-rose-400', tone: 'border-rose-500/35 bg-rose-500/12 text-rose-300' };
 
   const jumps: Array<[string, string]> = [
-    ['security-two-step', 'Two-Step & 2FA'],
-    ['security-telegram', 'Telegram & Password'],
+    ['security-two-step', 'Two-Step'],
+    ['security-telegram', 'Telegram'],
+    ['security-password', 'Password'],
     ['active-sessions', 'Sessions'],
     ['security-history', 'Audit Log'],
   ];
@@ -43,7 +47,7 @@ export function SecurityHeroBanner({
             <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-emerald-400">Protection</p>
             <h1 className="mt-1 text-2xl font-extrabold tracking-tight text-white sm:text-3xl">Security center</h1>
             <p className="mt-1.5 max-w-xl text-xs leading-relaxed text-slate-400 sm:text-[13px]">
-              Two-step sign-in, authenticator 2FA, verified Telegram, active devices, and immutable audit trail.
+              Two-step sign-in, authenticator 2FA, verified Telegram, active sessions, and your audit trail.
             </p>
           </div>
         </div>
@@ -55,7 +59,7 @@ export function SecurityHeroBanner({
               {level.label}
             </span>
             <span className="num rounded-full border border-white/[0.08] bg-white/[0.03] px-2.5 py-1 text-[11px] font-semibold tabular-nums text-slate-300">
-              {active}/3 Active
+              {loading ? '—/3 Active' : `${active}/3 Active`}
             </span>
           </div>
           <div className="flex flex-wrap gap-1.5">
@@ -64,7 +68,7 @@ export function SecurityHeroBanner({
                 key={id}
                 type="button"
                 onClick={() => onJump(id)}
-                className="inline-flex min-h-[34px] items-center rounded-full border border-white/[0.08] bg-white/[0.025] px-2.5 text-[10.5px] font-semibold text-slate-400 transition hover:border-emerald-500/35 hover:text-emerald-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/60"
+                className="inline-flex min-h-[36px] shrink-0 items-center whitespace-nowrap rounded-full border border-white/[0.08] bg-white/[0.025] px-3 text-[10.5px] font-semibold text-slate-400 transition hover:border-emerald-500/35 hover:text-emerald-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/60"
               >
                 {label}
               </button>

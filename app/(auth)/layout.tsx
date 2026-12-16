@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { ArrowLeft, BadgeCheck, Coins, LockKeyhole, Radio, ShieldCheck, Wallet } from '@/components/icons';
 import { PageSplash } from '@/components/page-splash';
 import { BrandMark } from '@/components/brand-mark';
+import { supportSiteName } from '@/lib/support';
 
 const HIGHLIGHTS = [
   { icon: Coins, title: 'Instant credits', body: 'Verified completions land in your ledger immediately.' },
@@ -12,6 +13,7 @@ const HIGHLIGHTS = [
 const COINS = ['USDT', 'BTC', 'ETH', 'SOL'];
 
 export default function AuthLayout({ children }: { children: React.ReactNode }) {
+  const siteName = supportSiteName();
   return (
     <div className="relative min-h-dvh lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1.02fr)]">
       <PageSplash label="Opening secure sign-in" />
@@ -35,7 +37,7 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
         <div className="relative flex items-center justify-between gap-4">
           <Link href="/" className="flex items-center gap-2.5">
             <BrandMark className="h-10 w-10" />
-            <span className="h-display text-lg font-semibold">Cashcade</span>
+            <span className="h-display text-lg font-semibold">{siteName}</span>
           </Link>
           <span className="inline-flex items-center gap-1.5 rounded-full border border-mint-400/20 bg-mint-400/[0.07] px-2.5 py-1 text-[9.5px] font-semibold uppercase tracking-[0.12em] text-mint-300">
             <span className="relative flex h-1.5 w-1.5">
@@ -120,7 +122,7 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
           </Link>
           <Link href="/" className="flex items-center gap-2 lg:hidden">
             <BrandMark className="h-8 w-8" />
-            <span className="h-display text-sm font-semibold">Cashcade</span>
+            <span className="h-display text-sm font-semibold">{siteName}</span>
           </Link>
           <span className="hidden items-center gap-1.5 rounded-full border border-white/[0.07] bg-white/[0.025] px-2.5 py-1 text-[10px] text-slate-500 lg:flex">
             <ShieldCheck className="h-3.5 w-3.5 text-mint-400/60" />
@@ -128,10 +130,10 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
           </span>
         </div>
 
-        <div className="relative flex flex-1 flex-col items-center justify-center gap-4 px-4 pb-8 pt-2 sm:px-8 sm:pb-10">
-          <div className="w-full max-w-[27rem]">{children}</div>
+        <div className="relative flex flex-1 flex-col items-center justify-center gap-5 px-4 pb-8 pt-3 sm:px-8 sm:pb-10">
+          <div className="w-full max-w-[28rem]">{children}</div>
           {/* Compact trust strip for phones and tablets where the brand panel is hidden. */}
-          <ul className="grid w-full max-w-[27rem] grid-cols-3 gap-2 lg:hidden">
+          <ul className="grid w-full max-w-[28rem] grid-cols-3 gap-2 lg:hidden">
             {[
               { icon: LockKeyhole, label: 'Encrypted session' },
               { icon: Coins, label: 'Instant credits' },

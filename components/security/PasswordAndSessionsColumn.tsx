@@ -170,13 +170,24 @@ export function PasswordAndSessionsColumn({
   }
 
   const sessionList = sessions ?? [];
+  const passwordBadge = passwordSet
+    ? {
+        label: 'Password sign-in enabled',
+        tone: 'border-emerald-500/30 bg-emerald-500/12 text-emerald-300',
+        dot: 'bg-emerald-400',
+      }
+    : {
+        label: 'Google sign-in only',
+        tone: 'border-sky-500/30 bg-sky-500/10 text-sky-300',
+        dot: 'bg-sky-400',
+      };
 
   return (
     <>
       {/* Card 4: Email & Change password */}
-      <div id="security-password" className="scroll-mt-24 rounded-2xl border border-white/[0.08] bg-[#0E1117] p-5">
-        <div className="flex items-start justify-between gap-3">
-          <div className="flex min-w-0 items-center gap-3">
+      <div id="security-password" className="scroll-mt-24 rounded-2xl border border-white/[0.08] bg-[#0E1117] p-5 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.03)]">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="flex min-w-0 flex-1 items-center gap-3">
             <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-emerald-500/25 bg-emerald-500/10 text-emerald-300">
               <KeyRound className="h-5 w-5" />
             </span>
@@ -185,8 +196,10 @@ export function PasswordAndSessionsColumn({
               <p className="mt-0.5 truncate text-[11px] text-slate-400">{email}</p>
             </div>
           </div>
-          <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/12 px-2.5 py-1 text-[10px] font-bold text-emerald-300">
-            <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" /> Password sign-in enabled
+          <span
+            className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border px-2.5 py-1 text-[10px] font-bold ${passwordBadge.tone}`}
+          >
+            <span className={`h-1.5 w-1.5 rounded-full ${passwordBadge.dot}`} /> {passwordBadge.label}
           </span>
         </div>
 
@@ -271,8 +284,8 @@ export function PasswordAndSessionsColumn({
       </div>
 
       {/* Card 5: Active sessions */}
-      <div id="active-sessions" className="scroll-mt-24 rounded-2xl border border-white/[0.08] bg-[#0E1117] p-5">
-        <div className="flex items-center justify-between gap-2">
+      <div id="active-sessions" className="scroll-mt-24 rounded-2xl border border-white/[0.08] bg-[#0E1117] p-5 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.03)]">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <h2 className="text-[15px] font-bold tracking-tight text-white">Active sessions</h2>
             <span className="num rounded-full border border-white/[0.08] bg-white/[0.03] px-2 py-0.5 text-[10px] font-semibold tabular-nums text-slate-300">
@@ -283,7 +296,7 @@ export function PasswordAndSessionsColumn({
             type="button"
             onClick={() => void revokeOthers()}
             disabled={revoking !== null || sessionList.length <= 1}
-            className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-rose-400 transition hover:bg-rose-500/10 hover:text-rose-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400/50 disabled:cursor-not-allowed disabled:opacity-35"
+            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-rose-400 transition hover:bg-rose-500/10 hover:text-rose-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400/50 disabled:cursor-not-allowed disabled:opacity-35"
           >
             {revoking === 'others' && <Loader2 className="h-3 w-3 animate-spin" />}
             Sign out others
@@ -305,10 +318,10 @@ export function PasswordAndSessionsColumn({
               const DeviceIcon = mobile ? Smartphone : Monitor;
               return (
                 <div key={session.id} className="rounded-xl border border-white/[0.07] bg-[#131720] p-3.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex min-w-0 items-center gap-2">
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div className="flex min-w-0 flex-1 items-center gap-2">
                       <DeviceIcon className="h-4 w-4 shrink-0 text-slate-400" />
-                      <p className="truncate text-xs font-semibold text-white">{session.label}</p>
+                      <p className="min-w-0 truncate text-xs font-semibold text-white">{session.label}</p>
                     </div>
                     {session.current ? (
                       <span className="shrink-0 rounded-full border border-emerald-500/30 bg-emerald-500/12 px-2 py-0.5 text-[10px] font-bold text-emerald-300">
@@ -319,14 +332,14 @@ export function PasswordAndSessionsColumn({
                         type="button"
                         onClick={() => void revoke(session.id)}
                         disabled={revoking !== null}
-                        className="inline-flex min-h-[36px] shrink-0 items-center gap-1 rounded-lg border border-rose-500/30 bg-rose-500/[0.06] px-2.5 text-[11px] font-semibold text-rose-300 transition hover:bg-rose-500/12 disabled:opacity-50"
+                        className="inline-flex min-h-[40px] shrink-0 items-center gap-1 rounded-lg border border-rose-500/30 bg-rose-500/[0.06] px-2.5 text-[11px] font-semibold text-rose-300 transition hover:bg-rose-500/12 disabled:opacity-50"
                       >
                         {revoking === session.id ? <Loader2 className="h-3 w-3 animate-spin" /> : <LogOut className="h-3 w-3" />}
                         Revoke
                       </button>
                     )}
                   </div>
-                  <p className="mt-2 break-words text-[11px] leading-relaxed text-slate-400">
+                  <p className="mt-2 text-[11px] leading-relaxed text-slate-400 break-words">
                     <span className="tabular-nums text-slate-300">{session.ip}</span> · <LiveTime iso={session.lastSeenAt} />
                     {session.timezone ? ` · ${session.timezone}` : ''}
                   </p>

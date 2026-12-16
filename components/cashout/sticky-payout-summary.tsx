@@ -88,12 +88,12 @@ export function StickyPayoutSummary({
           type="button"
           onClick={onReview}
           disabled={!canReview}
-          className="btn-primary mt-4 w-full py-3 text-xs transition-all disabled:cursor-not-allowed disabled:opacity-50"
+          className="btn-primary mt-4 min-h-[3rem] w-full rounded-xl py-3 text-[13px] transition-all disabled:cursor-not-allowed disabled:opacity-50"
         >
           Review withdrawal
           <ArrowRight className="h-3.5 w-3.5" />
         </button>
-        <p className="mt-2.5 flex items-start justify-center gap-1.5 text-center text-[11px] leading-relaxed text-slate-400">
+        <p className="mt-2.5 flex min-h-8 items-start justify-center gap-1.5 text-center text-[11px] leading-relaxed text-slate-400">
           {disabledReason ? (
             disabledReason
           ) : destinationReady ? (

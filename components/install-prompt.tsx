@@ -36,7 +36,7 @@ function knownInstalled(): boolean {
   }
 }
 
-export function InstallPrompt() {
+export function InstallPrompt({ siteName }: { siteName: string }) {
   const [event, setEvent] = useState<InstallEvent | null>(null);
   const [visible, setVisible] = useState(false);
   const [ios, setIos] = useState(false);
@@ -170,39 +170,58 @@ export function InstallPrompt() {
   if (!visible) return null;
 
   return (
-    <div className="card flex items-start gap-3 border-mint-400/20 bg-gradient-to-r from-mint-400/[0.08] to-plum-500/[0.06] p-4">
-      <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-mint-400/15 text-mint-300">
+    <div className="relative flex flex-col gap-3 overflow-hidden rounded-2xl border border-emerald-500/20 bg-gradient-to-r from-[#0B1714] via-[#0E121A] to-[#0B0E14] px-4 py-3.5 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.04)] sm:flex-row sm:items-center">
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute -left-10 -top-12 h-28 w-28 rounded-full bg-emerald-500/10 blur-2xl"
+      />
+      <span className="relative grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-emerald-500/25 bg-emerald-500/12 text-emerald-300">
         <Download className="h-4 w-4" />
       </span>
-      <div className="min-w-0 flex-1">
-        <p className="text-xs font-semibold text-white">
-          {ios ? 'Add Cashcade to your Home Screen' : 'Install the Cashcade app'}
+      <div className="relative min-w-0 flex-1">
+        <p className="text-sm font-semibold text-white">
+          {ios ? `Add ${siteName} to your Home Screen` : `Install the ${siteName} app`}
         </p>
-        <p className="mt-0.5 text-[11px] leading-relaxed text-slate-500">
+        <p className="mt-0.5 text-[11px] leading-relaxed text-slate-400">
           {ios
             ? 'iOS only delivers web push to installed apps. Tap Share → Add to Home Screen, then enable notifications.'
-            : 'Install for a full-screen dashboard, offline access and reliable closed-browser push.'}
+            : 'Full-screen dashboard, offline access, and reliable closed-browser push.'}
         </p>
-        <div className="mt-2.5 flex flex-wrap gap-2">
-          {ios ? (
-            <Link href="/install" className="btn-primary btn-sm">
-              <Share className="h-3.5 w-3.5" />
-              Show me how
-            </Link>
-          ) : (
-            <button type="button" onClick={install} className="btn-primary btn-sm">
-              <Download className="h-3.5 w-3.5" />
-              Install
-            </button>
-          )}
-          <Link href="/install" className="btn-ghost btn-sm">
-            All platforms
-          </Link>
-        </div>
       </div>
-      <button type="button" onClick={dismiss} aria-label="Dismiss install prompt" className="text-slate-600 transition hover:text-slate-300">
-        <X className="h-4 w-4" />
-      </button>
+      <div className="relative flex shrink-0 flex-wrap items-center gap-2 sm:ml-auto">
+        {ios ? (
+          <Link
+            href="/install"
+            className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl border border-emerald-400/40 bg-emerald-400/90 px-3.5 text-xs font-bold text-emerald-950 shadow-[0_0_24px_-8px_rgba(16,185,129,0.8)] transition hover:bg-emerald-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300/70"
+          >
+            <Share className="h-3.5 w-3.5" />
+            Show me how
+          </Link>
+        ) : (
+          <button
+            type="button"
+            onClick={install}
+            className="inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-xl border border-emerald-400/40 bg-emerald-400/90 px-3.5 text-xs font-bold text-emerald-950 shadow-[0_0_24px_-8px_rgba(16,185,129,0.8)] transition hover:bg-emerald-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300/70"
+          >
+            <Download className="h-3.5 w-3.5" />
+            Install
+          </button>
+        )}
+        <Link
+          href="/install"
+          className="inline-flex min-h-[40px] items-center justify-center rounded-xl border border-white/[0.08] bg-white/[0.03] px-3 text-xs font-semibold text-slate-300 transition hover:border-emerald-500/35 hover:text-emerald-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/60"
+        >
+          All platforms
+        </Link>
+        <button
+          type="button"
+          onClick={dismiss}
+          aria-label="Dismiss install prompt"
+          className="grid h-9 w-9 shrink-0 place-items-center rounded-lg text-slate-500 transition hover:bg-white/[0.06] hover:text-slate-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/60"
+        >
+          <X className="h-4 w-4" />
+        </button>
+      </div>
     </div>
   );
 }

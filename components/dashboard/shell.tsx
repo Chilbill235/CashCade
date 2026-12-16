@@ -194,9 +194,9 @@ export function DashboardShell({
                 prompt shows or three do. Required overlays (password, sign-in
                 approval) render above this stack. */}
             <div className="mb-5 space-y-3 empty:mb-0">
-              <InstallPrompt />
               <ApprovalBanner />
               <PushPrompt configured={snapshot.providers.push} />
+              <InstallPrompt siteName={siteName} />
             </div>
             <SetPasswordPrompt />
             {frozen && (

@@ -39,24 +39,24 @@ export function DestinationAddressInput({
   const warning = check.state === 'warning' ? check.message : null;
 
   return (
-    <section>
-      <div className="flex flex-wrap items-center justify-between gap-2">
+    <section className="space-y-3">
+      <div className="flex min-h-7 flex-wrap items-center justify-between gap-2">
         <label
-          className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.12em] text-slate-300"
+          className="flex min-h-7 items-center gap-2 text-xs font-semibold uppercase tracking-[0.12em] text-slate-300"
           htmlFor="address"
         >
-          <span className="grid h-6 w-6 place-items-center rounded-lg border border-mint-400/25 bg-mint-400/10 text-[11px] font-bold text-mint-300">
+          <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg border border-mint-400/25 bg-mint-400/10 text-[11px] font-bold text-mint-300">
             3
           </span>
           {currency?.ticker ?? 'Wallet'} address
         </label>
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-2">
           {savedAddresses.length > 0 && (
             <button
               type="button"
               onClick={() => setSavedOpen((open) => !open)}
               aria-expanded={savedOpen}
-              className="press inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.03] px-2.5 text-[11px] font-semibold text-slate-300 transition hover:border-mint-400/30 hover:text-mint-300"
+              className="press inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.03] px-3 text-[11px] font-semibold text-slate-300 transition hover:border-mint-400/30 hover:text-mint-300"
             >
               <Wallet className="h-3.5 w-3.5" />
               Saved wallets
@@ -67,7 +67,7 @@ export function DestinationAddressInput({
           <button
             type="button"
             onClick={onPaste}
-            className="press inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-mint-400/30 bg-mint-400/[0.1] px-3 text-[11px] font-semibold text-mint-300 transition hover:bg-mint-400/20"
+            className="press inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-mint-400/30 bg-mint-400/[0.1] px-3.5 text-[11px] font-semibold text-mint-300 transition hover:bg-mint-400/20"
           >
             Paste
           </button>
@@ -75,7 +75,7 @@ export function DestinationAddressInput({
       </div>
 
       {savedOpen && savedAddresses.length > 0 && (
-        <div className="mt-2 animate-fade-up space-y-1.5 rounded-2xl border border-white/[0.07] bg-[#0e1117] p-2 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.05)]">
+        <div className="animate-fade-up space-y-2 rounded-2xl border border-white/[0.07] bg-[#0e1117] p-2.5 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.05)]">
           {savedAddresses.slice(0, 4).map((saved) => {
             const selected = trimmed === saved.address;
             return (
@@ -87,7 +87,7 @@ export function DestinationAddressInput({
                   setSavedOpen(false);
                 }}
                 aria-pressed={selected}
-                className={`press flex min-h-[3rem] w-full items-center gap-2 rounded-xl border px-2.5 py-2 text-left transition ${
+                className={`press flex min-h-[3.25rem] w-full items-center gap-2.5 rounded-xl border px-3 py-2.5 text-left transition ${
                   selected
                     ? 'border-mint-400/40 bg-mint-400/[0.08]'
                     : 'border-white/[0.08] bg-[#141821] hover:border-white/20'
@@ -122,7 +122,7 @@ export function DestinationAddressInput({
       )}
 
       <div
-        className={`mt-2 flex items-center gap-2 rounded-2xl border bg-[#141821] px-3 py-0.5 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.05)] transition ${
+        className={`flex min-h-[3.25rem] items-center gap-2.5 rounded-2xl border bg-[#141821] px-3.5 py-0.5 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.05)] transition ${
           valid
             ? 'border-mint-400/50 ring-2 ring-mint-400/20'
             : warning
@@ -153,7 +153,7 @@ export function DestinationAddressInput({
           <button
             type="button"
             onClick={() => onChange('')}
-            className="press shrink-0 rounded-lg px-2 py-1.5 text-[10.5px] font-semibold text-slate-500 transition hover:text-coral"
+            className="press inline-flex min-h-9 shrink-0 items-center rounded-lg px-2.5 text-[10.5px] font-semibold text-slate-500 transition hover:bg-white/[0.05] hover:text-coral"
             aria-label="Clear address"
           >
             Clear
@@ -161,7 +161,7 @@ export function DestinationAddressInput({
         )}
       </div>
 
-      <div id="address-hint" className="mt-1.5 space-y-1.5">
+      <div id="address-hint" className="space-y-2">
         {valid && check.validLabel ? (
           <p className="flex items-center gap-1.5 text-[11px] font-medium text-mint-300">
             <Check className="h-3.5 w-3.5 shrink-0" /> {check.validLabel}
@@ -179,7 +179,7 @@ export function DestinationAddressInput({
           <button
             type="button"
             onClick={onUseSuggestion}
-            className="press flex min-h-10 w-full items-center justify-between gap-2 rounded-xl border border-sky-400/25 bg-sky-400/[0.08] px-3 py-2 text-left text-[11px] font-medium text-sky-200 transition hover:bg-sky-400/15 sm:w-auto"
+            className="press flex min-h-11 w-full items-center justify-between gap-2 rounded-xl border border-sky-400/25 bg-sky-400/[0.08] px-3.5 py-2.5 text-left text-[11px] font-medium text-sky-200 transition hover:bg-sky-400/15 sm:w-auto"
           >
             <span className="min-w-0">
               This looks like a {suggestion.code.toLowerCase().includes('sol') ? 'Solana' : 'EVM'} address — switch to{' '}
@@ -193,7 +193,7 @@ export function DestinationAddressInput({
         )}
       </div>
 
-      <label className="mt-2.5 flex min-h-10 cursor-pointer items-center gap-2.5 text-xs text-slate-400">
+      <label className="flex min-h-10 cursor-pointer items-center gap-2.5 text-xs text-slate-400">
         <input
           type="checkbox"
           checked={saveAddress}
@@ -208,7 +208,7 @@ export function DestinationAddressInput({
           onChange={(event) => onAddressLabelChange(event.target.value)}
           placeholder="Label (optional, e.g. Binance)"
           maxLength={40}
-          className="input mt-1.5"
+          className="input min-h-11"
         />
       )}
     </section>

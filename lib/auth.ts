@@ -334,6 +334,58 @@ export type LoginResult =
       ip: string;
     };
 
+/**
+ * Starts the same-network device approval prompt for a new browser when the
+ * account has two-step sign-in enabled. Shared by password and Telegram logins.
+ */
+export async function requestLoginApproval(input: {
+  accountId: string;
+  ip: string;
+  userAgent: string;
+  device?: DeviceInput | null;
+  totpEnabled: boolean;
+  known: boolean;
+}): Promise<{
+  approval: { id: string; token: string; expiresAt: Date };
+  approverLabel: string | null;
+  deviceLabel: string;
+  ip: string;
+} | null> {
+  if (input.totpEnabled || input.known) return null;
+  const approvalContext = await loginApprovalContext(input.accountId, input.ip).catch(() => null);
+  if (!approvalContext?.required) return null;
+  const approval = await createLoginApproval({
+    accountId: input.accountId,
+    ip: input.ip,
+    userAgent: input.userAgent,
+    label: deviceLabel(input.userAgent),
+    device: input.device,
+  }).catch((error) => {
+    console.warn('[auth] sign-in approval unavailable', error);
+    return null;
+  });
+  if (!approval) return null;
+  await logAudit(input.accountId, 'login_approval_requested', {
+    ...requestAuditContext(input.ip, input.userAgent, input.device),
+    approvalId: approval.id,
+  });
+  await notifyApprovalRequest({
+    accountId: input.accountId,
+    approvalId: approval.id,
+    token: approval.token,
+    label: deviceLabel(input.userAgent),
+    deviceIds: approvalContext.approverDeviceIds,
+    excludeDeviceId: normalizeDevice(input.device).id,
+    excludeUserAgent: input.userAgent.slice(0, 400),
+  });
+  return {
+    approval,
+    approverLabel: approvalContext.approverLabel,
+    deviceLabel: deviceLabel(input.userAgent),
+    ip: input.ip,
+  };
+}
+
 export async function loginAccount(input: {
   email: string;
   password: string;
