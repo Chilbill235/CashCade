@@ -1,0 +1,72 @@
+import { CRYPTO_NETWORKS, type CryptoNetworkView } from '@/lib/crypto-networks';
+import { TokenBadge } from './token-badge';
+
+function MarqueePill({ network }: { network: CryptoNetworkView }) {
+  return (
+    <span
+      title={`${network.symbol} on ${network.network} · fee ${network.estFee} · arrives ${network.estArrival}`}
+      style={{ ['--accent' as string]: network.accentHex } as React.CSSProperties}
+      className="crypto-pill relative inline-flex shrink-0 cursor-pointer items-center gap-2.5 rounded-full border border-white/[0.08] bg-[#0E1117]/90 px-4 py-2.5 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.06)] backdrop-blur-md"
+    >
+      <TokenBadge symbol={network.symbol} accentHex={network.accentHex} size={22} glowing />
+      <span className="flex items-baseline gap-1.5 whitespace-nowrap">
+        <span className="text-[13px] font-bold tracking-tight text-white">{network.symbol}</span>
+        <span className="text-[11px] font-medium text-slate-400">{network.network}</span>
+      </span>
+      {network.badge && (
+        <span className="whitespace-nowrap rounded-full border border-emerald-500/25 bg-emerald-500/[0.12] px-2 py-0.5 text-[9.5px] font-semibold uppercase tracking-wider text-emerald-300">
+          {network.badge}
+        </span>
+      )}
+      <span className="crypto-pill-tip absolute left-1/2 top-full z-20 mt-1.5 hidden whitespace-nowrap rounded-lg border border-white/10 bg-[#0B0E14] px-2.5 py-1 text-[10px] font-medium tabular-nums text-slate-300 shadow-[0_12px_30px_rgba(0,0,0,0.7)] md:block">
+        {network.estFee} · {network.estArrival}
+      </span>
+    </span>
+  );
+}
+
+function MarqueeGroup({ networks, duplicate }: { networks: CryptoNetworkView[]; duplicate?: boolean }) {
+  return (
+    <div
+      className="flex shrink-0 items-center gap-3.5 pr-3.5"
+      aria-hidden={duplicate ? 'true' : undefined}
+    >
+      {networks.map((network) => (
+        <MarqueePill key={`${duplicate ? 'dup-' : ''}${network.id}`} network={network} />
+      ))}
+    </div>
+  );
+}
+
+export function CryptoNetworkMarquee() {
+  return (
+    <section
+      aria-label="Supported crypto payout networks"
+      className="relative z-10 border-y border-white/[0.06] bg-[#090B10]/70 py-3.5"
+    >
+      <div className="mx-auto mb-1 flex max-w-7xl flex-wrap items-center justify-between gap-2 px-4 sm:px-6">
+        <p className="inline-flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-500">
+          <span className="relative flex h-1.5 w-1.5">
+            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-60" />
+            <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-emerald-400" />
+          </span>
+          Supported crypto payout rails
+          <span className="hidden text-slate-700 sm:inline">·</span>
+          <span className="hidden text-slate-500 sm:inline">Powered by NOWPayments</span>
+        </p>
+        <p className="text-[10px] text-slate-600">
+          {CRYPTO_NETWORKS.length} networks · fees and arrival estimates from the live cashout config
+        </p>
+      </div>
+
+      <div className="marquee-group relative w-full select-none py-4">
+        <div className="marquee-viewport marquee-mask relative w-full overflow-hidden">
+          <div className="marquee-track-crypto flex w-max items-center">
+            <MarqueeGroup networks={CRYPTO_NETWORKS} />
+            <MarqueeGroup networks={CRYPTO_NETWORKS} duplicate />
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}

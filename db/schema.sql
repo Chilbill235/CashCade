@@ -343,6 +343,90 @@ create table if not exists support_tickets (
 );
 create index if not exists support_tickets_account_idx on support_tickets (account_id, created_at desc);
 
+-- Live support desk upgrade (idempotent, preserves legacy ticket rows).
+alter table support_tickets add column if not exists ticket_number text;
+alter table support_tickets add column if not exists user_id uuid references accounts(id) on delete cascade;
+alter table support_tickets add column if not exists priority text not null default 'normal';
+alter table support_tickets add column if not exists assigned_agent_id uuid references accounts(id) on delete set null;
+alter table support_tickets add column if not exists assigned_agent_name text;
+alter table support_tickets add column if not exists assigned_agent_role text;
+alter table support_tickets add column if not exists linked_withdrawal_id uuid;
+alter table support_tickets add column if not exists linked_offer_id text;
+alter table support_tickets add column if not exists tags jsonb not null default '[]'::jsonb;
+alter table support_tickets add column if not exists first_response_at timestamptz;
+alter table support_tickets add column if not exists resolved_at timestamptz;
+alter table support_tickets add column if not exists last_message_at timestamptz not null default now();
+alter table support_tickets add column if not exists last_message_preview text;
+alter table support_tickets add column if not exists unread_by_staff integer not null default 1;
+alter table support_tickets add column if not exists unread_by_user integer not null default 0;
+alter table support_tickets add column if not exists csat_score smallint;
+alter table support_tickets add column if not exists csat_comment text;
+update support_tickets set user_id = account_id where user_id is null and account_id is not null;
+update support_tickets set message = '' where message is null;
+update support_tickets set ticket_number = 'SUP-' || upper(substr(replace(id::text, '-', ''), 1, 6)) where ticket_number is null;
+alter table support_tickets alter column account_id drop not null;
+alter table support_tickets alter column message drop not null;
+alter table support_tickets alter column message set default '';
+create unique index if not exists support_tickets_number_key on support_tickets (ticket_number) where ticket_number is not null;
+create index if not exists support_tickets_user_idx on support_tickets (user_id, created_at desc);
+create index if not exists support_tickets_last_message_idx on support_tickets (last_message_at desc);
+create index if not exists support_tickets_status_idx on support_tickets (status, last_message_at desc);
+create index if not exists support_tickets_assigned_idx on support_tickets (assigned_agent_id, status);
+
+create table if not exists support_messages (
+  id uuid primary key default gen_random_uuid(),
+  ticket_id uuid not null references support_tickets(id) on delete cascade,
+  sender_id uuid references accounts(id) on delete set null,
+  sender_name text not null default 'System',
+  sender_role text not null default 'system',
+  message_type text not null default 'text',
+  body text not null,
+  attachments jsonb not null default '[]'::jsonb,
+  meta jsonb not null default '{}'::jsonb,
+  client_nonce text,
+  read_at timestamptz,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create index if not exists support_messages_ticket_idx on support_messages (ticket_id, created_at asc);
+create index if not exists support_messages_delta_idx on support_messages (updated_at);
+create unique index if not exists support_messages_nonce_key on support_messages (ticket_id, client_nonce) where client_nonce is not null;
+
+create table if not exists support_presence (
+  ticket_id uuid not null references support_tickets(id) on delete cascade,
+  user_id uuid not null references accounts(id) on delete cascade,
+  user_name text not null,
+  user_role text not null,
+  is_typing boolean not null default false,
+  typing_mode text not null default 'reply',
+  last_seen_at timestamptz not null default now(),
+  primary key (ticket_id, user_id)
+);
+create index if not exists support_presence_seen_idx on support_presence (last_seen_at desc);
+
+create table if not exists support_macros (
+  id uuid primary key default gen_random_uuid(),
+  shortcut text unique not null,
+  title text not null,
+  category text not null default 'General',
+  body_template text not null,
+  set_status text,
+  created_by uuid references accounts(id) on delete set null,
+  updated_at timestamptz not null default now()
+);
+
+create table if not exists support_audit_logs (
+  id bigserial primary key,
+  ticket_id uuid not null references support_tickets(id) on delete cascade,
+  actor_id uuid references accounts(id) on delete set null,
+  actor_name text not null,
+  actor_role text not null,
+  action text not null,
+  metadata jsonb not null default '{}'::jsonb,
+  created_at timestamptz not null default now()
+);
+create index if not exists support_audit_ticket_idx on support_audit_logs (ticket_id, created_at desc);
+
 -- ---------------------------------------------------------------------------
 -- Roles, moderation, fraud telemetry and IP bans
 -- ---------------------------------------------------------------------------

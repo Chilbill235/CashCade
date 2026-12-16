@@ -1,37 +1,30 @@
 import { handler, ok, readJson, assertSameOrigin } from '@/lib/api';
 import { requireAccount } from '@/lib/auth';
-import { query } from '@/lib/db';
 import { rateLimit } from '@/lib/rate-limit';
-import { publish } from '@/lib/realtime';
+import { createTicket, listTickets } from '@/lib/support';
 import { z } from 'zod';
 
 export const dynamic = 'force-dynamic';
 
 const schema = z.object({
-  subject: z.string().trim().min(4, 'Add a short subject.').max(120),
-  message: z.string().trim().min(20, 'Give us at least a sentence of detail.').max(4000),
-  category: z.enum(['payout', 'offer', 'account', 'bug', 'other']).default('other'),
+  subject: z.string().trim().min(4, 'Add a short subject.').max(160),
+  message: z.string().trim().min(10, 'Give us a little more detail.').max(4000),
+  category: z.enum(['payout', 'offer_dispute', 'account_security', 'bug_report', 'general', 'offer', 'account', 'bug', 'other']).default('bug_report'),
 });
 
+const LEGACY_CATEGORY: Record<string, string> = {
+  offer: 'offer_dispute',
+  account: 'account_security',
+  bug: 'bug_report',
+  other: 'bug_report',
+};
+
+/** Legacy alias kept so older clients reach the upgraded live ticket system. */
 export async function GET() {
   return handler(async () => {
     const account = await requireAccount();
-    const rows = await query<any>(
-      `select id, subject, message, category, status, created_at, updated_at
-         from support_tickets where account_id = $1 order by created_at desc limit 30`,
-      [account.id],
-    );
-    return ok({
-      tickets: rows.map((row) => ({
-        id: row.id,
-        subject: row.subject,
-        message: row.message,
-        category: row.category,
-        status: row.status,
-        createdAt: new Date(row.created_at).toISOString(),
-        updatedAt: new Date(row.updated_at).toISOString(),
-      })),
-    });
+    const tickets = await listTickets(account, { status: 'all', limit: 30 });
+    return ok({ tickets });
   });
 }
 
@@ -39,16 +32,13 @@ export async function POST(req: Request) {
   return handler(async () => {
     assertSameOrigin(req);
     const account = await requireAccount();
-    await rateLimit(`support:${account.id}`, 5, 3600);
+    await rateLimit(`support:${account.id}`, 12, 3600);
     const body = schema.parse(await readJson(req));
-
-    const rows = await query<{ id: string }>(
-      `insert into support_tickets (account_id, subject, message, category)
-       values ($1, $2, $3, $4) returning id`,
-      [account.id, body.subject, body.message, body.category],
-    );
-
-    await publish(account.id, 'support_ticket', { id: rows[0].id, category: body.category });
-    return ok({ ok: true, id: rows[0].id, ticket: rows[0].id.slice(0, 8).toUpperCase() }, { status: 201 });
+    const { ticket } = await createTicket(account, {
+      subject: body.subject,
+      message: body.message,
+      category: LEGACY_CATEGORY[body.category] ?? body.category,
+    });
+    return ok({ ok: true, id: ticket.id, ticket: ticket.id.slice(0, 8).toUpperCase(), thread: ticket }, { status: 201 });
   });
 }

@@ -6,6 +6,7 @@ import { LiveProvider } from '@/components/live-provider';
 import { DashboardShell } from '@/components/dashboard/shell';
 import { MaintenanceScreen } from '@/components/maintenance-gate';
 import { getMaintenanceSettings, isMaintenanceBypass } from '@/lib/maintenance';
+import { supportSiteName } from '@/lib/support';
 
 export const metadata: Metadata = {
   title: { default: 'Dashboard', template: '%s · Cashcade' },
@@ -26,10 +27,12 @@ export default async function DashboardLayout({ children }: { children: React.Re
   }
 
   const snapshot = await getWalletSnapshot(account.id);
+  const siteName = supportSiteName();
 
   return (
     <LiveProvider initial={snapshot}>
       <DashboardShell
+        siteName={siteName}
         account={{
           id: account.id,
           username: account.username,

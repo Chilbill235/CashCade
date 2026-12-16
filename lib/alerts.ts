@@ -151,8 +151,13 @@ export async function getOwnerAlertCount(): Promise<{ unread: number; total: num
   return { unread: Number(row?.unread ?? 0), total: Number(row?.total ?? 0) };
 }
 
-export async function clearOwnerAlerts(): Promise<number> {
-  const rows = await query<{ id: number }>(`delete from owner_alerts returning id`);
+export async function clearOwnerAlerts(ids?: number[]): Promise<number> {
+  const rows = Array.isArray(ids) && ids.length
+    ? await query<{ id: number }>(
+        `delete from owner_alerts where id = any($1::bigint[]) returning id`,
+        [ids],
+      )
+    : await query<{ id: number }>(`delete from owner_alerts returning id`);
   if (rows.length) {
     const owners = await query<{ id: string }>(`select id from accounts where role = 'owner'`).catch(() => []);
     await Promise.allSettled(owners.map((owner) => publish(owner.id, 'owner_alerts_cleared', { cleared: rows.length })));

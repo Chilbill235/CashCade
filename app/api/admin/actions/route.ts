@@ -19,6 +19,7 @@ const schema = z.object({
     'set_role',
     'ban_ip',
     'unban_ip',
+    'dismiss_report',
     'ban_device',
     'unban_device',
     'reset_2fa',

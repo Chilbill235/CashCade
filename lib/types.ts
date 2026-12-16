@@ -63,6 +63,8 @@ export type WalletSnapshot = {
   cashoutRule: CashoutRuleView;
   /** Unread owner-console alerts (owners only, 0 for everyone else). */
   adminUnread: number;
+  /** Unread support replies on the account's open tickets. */
+  supportUnread: number;
   stats: {
     todayCents: number;
     weekCents: number;

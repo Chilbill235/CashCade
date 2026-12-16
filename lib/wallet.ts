@@ -193,6 +193,14 @@ export async function getWalletSnapshot(accountId: string): Promise<WalletSnapsh
   // One tiny extra query, and only for owners, so the sidebar and header can
   // show the owner-alert badge without loading the whole admin console.
   const adminUnread = account.role === 'owner' ? (await getOwnerAlertCount().catch(() => ({ unread: 0 }))).unread : 0;
+  // Support-reply badge for the sidebar. The support tables are created lazily,
+  // so a fresh database without them must never block the dashboard snapshot.
+  const supportUnreadRow = await one<{ count: number }>(
+    `select coalesce(sum(t.unread_by_user), 0)::float8 as count
+       from support_tickets t
+      where t.user_id = $1 and t.status <> 'closed'`,
+    [accountId],
+  ).catch(() => null);
 
   return {
     account: publicAccount(account),
@@ -204,6 +212,7 @@ export async function getWalletSnapshot(accountId: string): Promise<WalletSnapsh
     level: levelFromXp(account.xp),
     cashoutRule: rule,
     adminUnread,
+    supportUnread: Number(supportUnreadRow?.count ?? 0),
     stats: {
       todayCents: Number(accountRow.today_cents ?? 0),
       weekCents: Number(accountRow.week_cents ?? 0),

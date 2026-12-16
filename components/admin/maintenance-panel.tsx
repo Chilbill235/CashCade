@@ -128,6 +128,12 @@ export function MaintenancePanel() {
   async function toggle() {
     if (!settings) return;
     const next = !settings.enabled;
+    if (
+      next &&
+      !window.confirm('Turn on maintenance mode? Every regular user will see the maintenance page immediately.')
+    ) {
+      return;
+    }
     await save(
       { enabled: next },
       next ? 'Maintenance mode is ON. Regular users now see the maintenance page.' : 'Maintenance mode is off. The site is live again.',

@@ -10,6 +10,8 @@ import { banAccountDevices, unbanAccountDevices } from './device';
 import { getOwnerAlertCount, getOwnerAlerts, raiseOwnerAlert, type OwnerAlert } from './alerts';
 import { getAdsSettings } from './settings';
 import { ensureSecuritySchema } from './security';
+import { getMaintenanceSettings } from './maintenance';
+import { demoPayoutsEnabled, paymentsConfigured } from './nowpayments';
 
 export type AdminStats = {
   accounts: number;
@@ -22,6 +24,8 @@ export type AdminStats = {
   paidTodayCents: number;
   balanceTotalCents: number;
   pendingWithdrawals: number;
+  totalPayoutsCents: number;
+  completedWithdrawals: number;
   ipBans: number;
   deviceBans: number;
   offerEvents24h: number;
@@ -63,13 +67,18 @@ export type AdminUser = {
   deviceCountry: string | null;
   vpnSuspected: boolean;
   riskScore: number;
+  totalCashedOutCents: number;
+  cashoutCount: number;
   totpEnabled: boolean;
   phoneVerified: boolean;
   phoneNumber: string | null;
 };
 
+export type FraudReportStatus = 'open' | 'investigating' | 'confirmed' | 'dismissed';
+
 export type FraudGroup = {
   ip: string;
+  status: FraudReportStatus;
   accounts: number;
   events: number;
   lastSeen: string;
@@ -84,6 +93,8 @@ export type AdminIpBan = {
   createdAt: string;
   expiresAt: string | null;
   createdBy: string | null;
+  createdByRole: string | null;
+  accountsSeen: number;
 };
 
 export type AdminDeviceBan = {
@@ -102,7 +113,9 @@ export type AdminModAction = {
   reason: string | null;
   createdAt: string;
   admin: string | null;
+  adminRole: string | null;
   target: string | null;
+  targetId: string | null;
   ip: string | null;
   meta: Record<string, unknown>;
 };
@@ -126,6 +139,18 @@ export type AdminSummary = {
   /** Owner-only feed: empty for moderators. */
   alerts: OwnerAlert[];
   alertCount: { unread: number; total: number };
+  maintenance: {
+    enabled: boolean;
+    title: string;
+    message: string;
+    endsAt: string | null;
+    updatedAt: string | null;
+    updatedBy: string | null;
+  };
+  providers: {
+    payoutsConfigured: boolean;
+    demoPayouts: boolean;
+  };
   search: string;
   generatedAt: string;
 };
@@ -158,6 +183,9 @@ export async function getAdminSummary(
           where kind = 'earning' and created_at >= date_trunc('day', now()))::float8 as paid_today,
         (select coalesce(sum(balance_cents), 0)::float8 from accounts where role <> 'owner')::float8 as balance_total,
         (select count(*) from withdrawals where status in ('queued', 'processing', 'sent'))::int as pending_withdrawals,
+        (select coalesce(sum(amount_cents), 0)::float8 from withdrawals
+          where status = 'completed')::float8 as total_payouts,
+        (select count(*) from withdrawals where status = 'completed')::int as completed_withdrawals,
         (select count(*) from ip_bans where expires_at is null or expires_at > now())::int as ip_bans,
         (select count(*) from device_bans where expires_at is null or expires_at > now())::int as device_bans,
         (select count(*) from offer_events where created_at >= now() - interval '24 hours')::int as offer_events,
@@ -175,6 +203,8 @@ export async function getAdminSummary(
               a.balance_cents::float8 as balance_cents,
               a.lifetime_earned_cents::float8 as lifetime_earned_cents,
               a.risk_score, a.xp, a.created_at, a.last_login_at,
+              a.total_cashed_out_cents::float8 as total_cashed_out_cents,
+              a.cashout_count,
               (select count(*) from offer_progress p
                 where p.account_id = a.id and p.status = 'completed')::int as offers_completed,
               (select count(*) from sessions s
@@ -191,7 +221,11 @@ export async function getAdminSummary(
             order by last_seen_at desc limit 1
          ) d on true
         where a.role <> 'owner'
-          and ($1 = '' or a.email ilike $2 or a.username ilike $2 or a.id::text = $1)
+          and ($1 = ''
+            or a.email ilike $2 or a.username ilike $2 or a.id::text = $1
+            or exists (select 1 from sessions s where s.account_id = a.id and s.ip = $1)
+            or exists (select 1 from device_profiles dp where dp.account_id = a.id and dp.ip = $1)
+            or exists (select 1 from wallet_addresses w where w.account_id = a.id and w.address ilike $2))
         order by a.created_at desc
         limit 60`,
       [term, pattern],
@@ -203,7 +237,10 @@ export async function getAdminSummary(
               max(e.created_at) as last_seen,
               array_agg(distinct a.username) as usernames,
               array_agg(distinct e.offer_id) as offers,
-              json_agg(distinct jsonb_build_object('id', e.account_id::text, 'username', a.username, 'status', a.status, 'role', a.role)) as account_list
+              json_agg(distinct jsonb_build_object('id', e.account_id::text, 'username', a.username, 'status', a.status, 'role', a.role)) as account_list,
+              bool_or(a.status = 'frozen') as any_frozen,
+              exists (select 1 from mod_actions m where m.action = 'dismiss_report' and m.ip = e.ip) as dismissed,
+              exists (select 1 from ip_bans b where b.ip = e.ip and (b.expires_at is null or b.expires_at > now())) as confirmed
          from offer_events e
          join accounts a on a.id = e.account_id
         where e.ip is not null and e.ip <> ''
@@ -214,7 +251,12 @@ export async function getAdminSummary(
         limit 25`,
     ),
     query<any>(
-      `select b.ip, b.reason, b.created_at, b.expires_at, a.username as created_by
+      `select b.ip, b.reason, b.created_at, b.expires_at, a.username as created_by, a.role as created_by_role,
+              (select count(distinct t.account_id)::int from (
+                 select account_id from offer_events where ip = b.ip
+                 union select account_id from sessions where ip = b.ip
+                 union select account_id from device_profiles where ip = b.ip
+               ) t) as accounts_seen
          from ip_bans b left join accounts a on a.id = b.created_by
         order by b.created_at desc limit 60`,
     ),
@@ -230,7 +272,8 @@ export async function getAdminSummary(
     ),
     query<any>(
       `select m.id, m.action, m.reason, m.created_at, m.ip, m.meta,
-              admin.username as admin, target.username as target
+              admin.username as admin, admin.role as admin_role,
+              target.username as target, m.target_account_id as target_id
          from mod_actions m
          left join accounts admin on admin.id = m.admin_id
          left join accounts target on target.id = m.target_account_id
@@ -243,12 +286,11 @@ export async function getAdminSummary(
     ),
   ]);
 
-  const [alerts, alertCount] = showAlerts
-    ? await Promise.all([
-        getOwnerAlerts(60).catch(() => [] as OwnerAlert[]),
-        getOwnerAlertCount().catch(() => ({ unread: 0, total: 0 })),
-      ])
-    : [[] as OwnerAlert[], { unread: 0, total: 0 }];
+  const [alerts, alertCount, maintenanceSettings] = await Promise.all([
+    showAlerts ? getOwnerAlerts(60).catch(() => [] as OwnerAlert[]) : Promise.resolve([] as OwnerAlert[]),
+    showAlerts ? getOwnerAlertCount().catch(() => ({ unread: 0, total: 0 })) : Promise.resolve({ unread: 0, total: 0 }),
+    getMaintenanceSettings().catch(() => ({ enabled: false, title: '', message: '', endsAt: null, updatedAt: null, updatedBy: null })),
+  ]);
 
   // Ad monetization: what the rewarded breaks cost versus how much they run.
   // Read separately so a database without the table still loads the console.
@@ -291,6 +333,8 @@ export async function getAdminSummary(
     paidTodayCents: Number(statsRow?.paid_today ?? 0),
     balanceTotalCents: Number(statsRow?.balance_total ?? 0),
     pendingWithdrawals: Number(statsRow?.pending_withdrawals ?? 0),
+    totalPayoutsCents: Number(statsRow?.total_payouts ?? 0),
+    completedWithdrawals: Number(statsRow?.completed_withdrawals ?? 0),
     ipBans: Number(statsRow?.ip_bans ?? 0),
     deviceBans: Number(statsRow?.device_bans ?? 0),
     offerEvents24h: Number(statsRow?.offer_events ?? 0),
@@ -355,12 +399,21 @@ export async function getAdminSummary(
       deviceCountry: row.device_country ?? null,
       vpnSuspected: Boolean(row.device_vpn),
       riskScore: Number(row.risk_score ?? 0),
+      totalCashedOutCents: Number(row.total_cashed_out_cents ?? 0),
+      cashoutCount: Number(row.cashout_count ?? 0),
       totpEnabled: Boolean(row.totp_enabled),
       phoneVerified: Boolean(row.phone_verified),
       phoneNumber: row.phone_number ?? null,
     })),
     reports: reportRows.map((row) => ({
       ip: row.ip,
+      status: (row.dismissed
+        ? 'dismissed'
+        : row.confirmed
+          ? 'confirmed'
+          : row.any_frozen
+            ? 'investigating'
+            : 'open') as FraudReportStatus,
       accounts: Number(row.accounts ?? 0),
       events: Number(row.events ?? 0),
       lastSeen: iso(row.last_seen) ?? new Date().toISOString(),
@@ -374,6 +427,8 @@ export async function getAdminSummary(
       createdAt: iso(row.created_at) ?? new Date().toISOString(),
       expiresAt: iso(row.expires_at),
       createdBy: row.created_by ?? null,
+      createdByRole: row.created_by_role ?? null,
+      accountsSeen: Number(row.accounts_seen ?? 0),
     })),
     deviceBans: deviceBanRows.map((row) => ({
       deviceId: row.device_id,
@@ -390,7 +445,9 @@ export async function getAdminSummary(
       reason: row.reason ?? null,
       createdAt: iso(row.created_at) ?? new Date().toISOString(),
       admin: row.admin ?? null,
+      adminRole: row.admin_role ?? null,
       target: row.target ?? null,
+      targetId: row.target_id ?? null,
       ip: row.ip ?? null,
       meta: row.meta && typeof row.meta === 'object' ? row.meta : {},
     })),
@@ -403,6 +460,18 @@ export async function getAdminSummary(
     })),
     alerts,
     alertCount,
+    maintenance: {
+      enabled: maintenanceSettings.enabled,
+      title: maintenanceSettings.title,
+      message: maintenanceSettings.message,
+      endsAt: maintenanceSettings.endsAt,
+      updatedAt: maintenanceSettings.updatedAt,
+      updatedBy: maintenanceSettings.updatedBy,
+    },
+    providers: {
+      payoutsConfigured: paymentsConfigured(),
+      demoPayouts: demoPayoutsEnabled(),
+    },
     search: term,
     generatedAt: new Date().toISOString(),
   };
@@ -417,6 +486,7 @@ export type AdminActionInput =
   | { action: 'set_role'; accountId: string; role: 'user' | 'mod' }
   | { action: 'ban_ip'; ip: string; reason?: string; hours?: number }
   | { action: 'unban_ip'; ip: string }
+  | { action: 'dismiss_report'; ip: string; reason?: string }
   | { action: 'ban_device'; deviceId: string; fingerprint?: string; reason?: string; hours?: number }
   | { action: 'unban_device'; deviceId: string }
   | { action: 'reset_2fa'; accountId: string };
@@ -818,6 +888,15 @@ export async function runAdminAction(admin: Account, input: AdminActionInput) {
       return { ok: true, ip };
     }
 
+    case 'dismiss_report': {
+      const ip = normalizeIp(input.ip) ?? input.ip.trim();
+      if (!ip) throw new HttpError(400, 'Enter an IP address.', 'bad_ip');
+      const reason = input.reason?.trim() || 'Reviewed and dismissed';
+      await writeModAction({ admin, action: 'dismiss_report', reason, ip, meta: { ip } });
+      await publishStaffRefresh('dismiss_report', null);
+      return { ok: true, ip };
+    }
+
     case 'ban_device': {
       // Device bans outlive an account, so only an owner may create one.
       if (admin.role !== 'owner') {
@@ -959,3 +1038,65 @@ export async function runAdminAction(admin: Account, input: AdminActionInput) {
 }
 
 export const ADMIN_STATUS_LABEL = STATUS_LABEL;
+
+export type AdminSearchResults = {
+  q: string;
+  users: Array<{
+    id: string;
+    username: string;
+    email: string;
+    role: string;
+    status: string;
+    balanceCents: number;
+    lastIp: string | null;
+    createdAt: string;
+  }>;
+  withdrawals: Array<{
+    id: string;
+    username: string | null;
+    amountCents: number;
+    currency: string;
+    network: string;
+    status: string;
+    txHash: string | null;
+    createdAt: string;
+  }>;
+  ips: Array<{ ip: string; banned: boolean; accounts: number }>;
+  tickets: Array<{
+    id: string;
+    ticketNumber: string | null;
+    subject: string;
+    status: string;
+    category: string;
+    username: string | null;
+    updatedAt: string;
+  }>;
+};
+
+export type AdminUserDetail = {
+  user: AdminUser & {
+    totalCashedOutCents: number;
+    cashoutCount: number;
+    referralCode: string;
+    country: string | null;
+  };
+  withdrawals: Array<{
+    id: string;
+    amountCents: number;
+    currency: string;
+    network: string;
+    status: string;
+    txHash: string | null;
+    createdAt: string;
+    completedAt: string | null;
+  }>;
+  offers: Array<{
+    offerId: string;
+    status: string;
+    source: string;
+    payoutCents: number;
+    startedAt: string;
+    completedAt: string | null;
+  }>;
+  knownIps: Array<{ ip: string; accounts: number; banned: boolean; lastSeen: string }>;
+};

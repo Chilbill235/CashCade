@@ -1,19 +1,39 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Bell, CheckCheck, ChevronRight, Sparkles, Trash2, X } from 'lucide-react';
 import { useLive } from '@/components/live-provider';
 import { NotificationRow } from '@/components/dashboard/notification-row';
+import type { NotificationView } from '@/lib/types';
+
+type Filter = 'all' | 'payouts' | 'alerts' | 'support';
+
+const FILTERS: Array<{ key: Filter; label: string }> = [
+  { key: 'all', label: 'All' },
+  { key: 'payouts', label: 'Payouts' },
+  { key: 'alerts', label: 'Alerts' },
+  { key: 'support', label: 'Support' },
+];
+
+function categoryFor(notification: NotificationView): Filter {
+  const text = `${notification.type} ${notification.title}`.toLowerCase();
+  if (/cashout|payout|withdraw|payment/.test(text)) return 'payouts';
+  if (/support|ticket|reply|message/.test(text)) return 'support';
+  if (/alert|security|login|warning|system|freeze|ban/.test(text)) return 'alerts';
+  return 'alerts';
+}
 
 export function NotificationBell() {
   const { snapshot, refresh } = useLive();
   const [open, setOpen] = useState(false);
   const [mounted, setMounted] = useState(false);
+  const [filter, setFilter] = useState<Filter>('all');
   const container = useRef<HTMLDivElement>(null);
   const [clearing, setClearing] = useState(false);
   const unread = snapshot.stats.unread;
+  const notifications = snapshot.notifications ?? [];
 
   useEffect(() => {
     setMounted(true);
@@ -43,6 +63,17 @@ export function NotificationBell() {
   // scroll position and un-sticks the header on iOS Safari when the panel
   // opens. The panel handles its own scroll with overscroll-contain instead.
 
+  const visible = useMemo(
+    () => (filter === 'all' ? notifications : notifications.filter((item) => categoryFor(item) === filter)),
+    [filter, notifications],
+  );
+
+  const counts = useMemo(() => {
+    const out: Record<Filter, number> = { all: notifications.length, payouts: 0, alerts: 0, support: 0 };
+    for (const item of notifications) out[categoryFor(item)] += 1;
+    return out;
+  }, [notifications]);
+
   async function markAll() {
     await fetch('/api/notifications', {
       method: 'PATCH',
@@ -68,7 +99,7 @@ export function NotificationBell() {
           <>
             <button
               type="button"
-              className="fixed inset-0 z-[70] bg-ink-950/65 backdrop-blur-sm sm:hidden"
+              className="fixed inset-0 z-[70] bg-black/70 backdrop-blur-md sm:hidden"
               onClick={() => setOpen(false)}
               aria-label="Close notifications"
             />
@@ -76,17 +107,18 @@ export function NotificationBell() {
               data-notification-panel
               role="dialog"
               aria-label="Notifications"
-              className="fixed inset-x-0 bottom-0 z-[72] flex max-h-[min(82dvh,34rem)] flex-col overflow-hidden rounded-t-3xl border-t border-white/10 bg-ink-900 pb-[env(safe-area-inset-bottom)] shadow-[0_-30px_80px_-30px_rgba(0,0,0,1)] animate-sheet-up sm:inset-x-auto sm:bottom-auto sm:right-4 sm:top-[calc(env(safe-area-inset-top)_+_4.5rem)] sm:max-h-[min(70vh,26rem)] sm:w-[min(92vw,24rem)] sm:animate-pop-in sm:rounded-2xl sm:border sm:pb-0 sm:shadow-[0_28px_70px_-24px_rgba(0,0,0,0.95)] sm:ring-1 sm:ring-black/40"
+              className="fixed inset-x-0 bottom-0 z-[72] flex max-h-[min(84dvh,36rem)] flex-col overflow-hidden rounded-t-3xl border-t border-white/10 bg-[#0B0E14] pb-[max(1rem,env(safe-area-inset-bottom))] shadow-[0_-30px_80px_-30px_rgba(0,0,0,1)] animate-sheet-up sm:inset-x-auto sm:bottom-auto sm:right-4 sm:top-[calc(env(safe-area-inset-top)_+_4.5rem)] sm:max-h-[min(72vh,28rem)] sm:w-[min(94vw,24rem)] sm:animate-pop-in sm:rounded-2xl sm:border sm:pb-0 sm:shadow-[0_28px_70px_-24px_rgba(0,0,0,0.95)]"
             >
               <div className="sheet-handle mx-auto mt-2 shrink-0 sm:hidden" />
-              <div className="flex shrink-0 items-center justify-between gap-2 border-b border-white/[0.08] px-4 py-3">
+              <div className="flex shrink-0 items-center justify-between gap-2 border-b border-white/[0.07] px-4 py-3">
                 <div className="flex min-w-0 items-center gap-2">
-                  <span className="grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-mint-400/10 text-mint-300">
+                  <span className="relative grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-emerald-500/10 text-emerald-300">
                     <Bell className="h-4 w-4" />
+                    {unread > 0 && <span className="absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full bg-emerald-400" />}
                   </span>
                   <div className="min-w-0">
-                    <p className="text-sm font-semibold text-white">Notifications</p>
-                    <p className="text-[10px] text-slate-500">
+                    <p className="text-sm font-semibold text-white">Notification center</p>
+                    <p className="text-[10px] text-slate-500 tabular-nums">
                       {unread > 0 ? `${unread} unread · updates live` : 'You are all caught up'}
                     </p>
                   </div>
@@ -96,16 +128,16 @@ export function NotificationBell() {
                     type="button"
                     onClick={markAll}
                     disabled={unread === 0}
-                    className="inline-flex items-center gap-1 rounded-lg px-2 py-1.5 text-[10px] font-medium text-slate-400 transition hover:bg-white/[0.05] hover:text-mint-300 disabled:opacity-40"
+                    className="inline-flex min-h-[36px] items-center gap-1 rounded-lg px-2 text-[10px] font-medium text-slate-400 transition hover:bg-white/[0.05] hover:text-emerald-300 disabled:opacity-40"
                   >
                     <CheckCheck className="h-3 w-3" />
-                    Read
+                    Mark all read
                   </button>
                   <button
                     type="button"
                     onClick={clearAll}
-                    disabled={clearing || snapshot.notifications.length === 0}
-                    className="inline-flex items-center gap-1 rounded-lg px-2 py-1.5 text-[10px] font-medium text-slate-400 transition hover:bg-coral/10 hover:text-coral disabled:opacity-40"
+                    disabled={clearing || notifications.length === 0}
+                    className="inline-flex min-h-[36px] items-center gap-1 rounded-lg px-2 text-[10px] font-medium text-slate-400 transition hover:bg-rose-500/10 hover:text-rose-300 disabled:opacity-40"
                     aria-label="Clear all notifications"
                     title="Delete all notifications"
                   >
@@ -115,7 +147,7 @@ export function NotificationBell() {
                   <button
                     type="button"
                     onClick={() => setOpen(false)}
-                    className="grid h-8 w-8 place-items-center rounded-lg text-slate-500 transition hover:bg-white/[0.06] hover:text-white sm:hidden"
+                    className="grid h-10 w-10 place-items-center rounded-lg text-slate-500 transition hover:bg-white/[0.06] hover:text-white sm:hidden"
                     aria-label="Close notifications"
                   >
                     <X className="h-4 w-4" />
@@ -123,8 +155,27 @@ export function NotificationBell() {
                 </div>
               </div>
 
+              <div className="flex shrink-0 items-center gap-1 overflow-x-auto border-b border-white/[0.06] px-3 py-2 no-scrollbar">
+                {FILTERS.map((item) => (
+                  <button
+                    key={item.key}
+                    type="button"
+                    onClick={() => setFilter(item.key)}
+                    aria-pressed={filter === item.key}
+                    className={`inline-flex min-h-[36px] shrink-0 items-center gap-1.5 rounded-full border px-2.5 text-[10.5px] font-semibold transition ${
+                      filter === item.key
+                        ? 'border-emerald-500/35 bg-emerald-500/12 text-emerald-300'
+                        : 'border-white/[0.07] bg-white/[0.02] text-slate-400 hover:border-white/20 hover:text-white'
+                    }`}
+                  >
+                    {item.label}
+                    <span className="rounded-full bg-white/[0.06] px-1.5 py-px text-[9px] tabular-nums">{counts[item.key]}</span>
+                  </button>
+                ))}
+              </div>
+
               <div className="min-h-0 flex-1 divide-y divide-white/[0.05] overflow-y-auto overscroll-contain">
-                {snapshot.notifications.length === 0 ? (
+                {notifications.length === 0 ? (
                   <div className="px-4 py-10 text-center">
                     <span className="mx-auto grid h-10 w-10 place-items-center rounded-2xl border border-dashed border-white/15 bg-white/[0.02] text-slate-500">
                       <Sparkles className="h-4 w-4" />
@@ -137,8 +188,10 @@ export function NotificationBell() {
                       Browse offers
                     </Link>
                   </div>
+                ) : visible.length === 0 ? (
+                  <p className="px-4 py-8 text-center text-[11px] text-slate-500">No notifications in this category.</p>
                 ) : (
-                  snapshot.notifications.map((notification) => (
+                  visible.map((notification) => (
                     <NotificationRow
                       key={notification.id}
                       notification={notification}
@@ -152,7 +205,7 @@ export function NotificationBell() {
               <Link
                 href="/dashboard/notifications"
                 onClick={() => setOpen(false)}
-                className="flex shrink-0 items-center justify-center gap-1 border-t border-white/[0.08] px-4 py-3 text-[11px] font-semibold text-mint-300 transition hover:bg-white/[0.04]"
+                className="flex shrink-0 items-center justify-center gap-1 border-t border-white/[0.07] px-4 py-3 text-[11px] font-semibold text-emerald-300 transition hover:bg-white/[0.04]"
               >
                 Open notification center
                 <ChevronRight className="h-3 w-3" />
@@ -168,15 +221,18 @@ export function NotificationBell() {
       <button
         type="button"
         onClick={() => setOpen((value) => !value)}
-        className="relative grid h-9 w-9 place-items-center rounded-xl border border-white/10 bg-white/[0.03] text-slate-300 transition hover:border-white/20 hover:text-white"
+        className="relative grid h-11 w-11 place-items-center rounded-xl border border-white/[0.08] bg-white/[0.025] text-slate-300 transition hover:border-white/20 hover:text-white"
         aria-label={`Notifications${unread > 0 ? ` (${unread} unread)` : ''}`}
         aria-haspopup="true"
         aria-expanded={open}
       >
         <Bell className="h-4 w-4" />
         {unread > 0 && (
-          <span className="absolute -right-1 -top-1 grid h-4 min-w-4 place-items-center rounded-full bg-mint-400 px-1 text-[10px] font-bold text-ink-950">
-            {unread > 9 ? '9+' : unread}
+          <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-emerald-400 ring-2 ring-[#07080C]" aria-hidden="true" />
+        )}
+        {unread > 9 && (
+          <span className="absolute -right-1 -top-1 grid h-4 min-w-4 place-items-center rounded-full bg-emerald-400 px-1 text-[9px] font-bold tabular-nums text-black">
+            9+
           </span>
         )}
       </button>

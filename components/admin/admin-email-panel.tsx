@@ -54,16 +54,22 @@ type EmailStatus = {
 
 type Audience = 'selected' | 'opted-in';
 
-export function AdminEmailPanel() {
+export function AdminEmailPanel({
+  initialSubject = '',
+  initialMessage = '',
+}: {
+  initialSubject?: string;
+  initialMessage?: string;
+} = {}) {
   const { toast } = useLive();
   const [status, setStatus] = useState<EmailStatus | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [audience, setAudience] = useState<Audience>('selected');
   const [search, setSearch] = useState('');
   const [selected, setSelected] = useState<Set<string>>(new Set());
-  const [subject, setSubject] = useState('');
-  const [subjectTouched, setSubjectTouched] = useState(false);
-  const [message, setMessage] = useState('');
+  const [subject, setSubject] = useState(initialSubject);
+  const [subjectTouched, setSubjectTouched] = useState(Boolean(initialSubject));
+  const [message, setMessage] = useState(initialMessage);
   const [includeReward, setIncludeReward] = useState(false);
   const [promoType, setPromoType] = useState<PromoRewardType>('credit');
   const [rewardAmount, setRewardAmount] = useState('');
@@ -488,6 +494,20 @@ export function AdminEmailPanel() {
                 value={message}
                 onChange={(event) => setMessage(event.target.value)}
               />
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-[9.5px] text-slate-600">Insert variable:</span>
+                {['{{username}}', '{{balance}}', '{{site_name}}'].map((token) => (
+                  <button
+                    key={token}
+                    type="button"
+                    onClick={() => setMessage((prev) => `${prev}${prev && !/\s$/.test(prev) ? ' ' : ''}${token}`)}
+                    className="preset-chip font-mono !text-[10px] text-emerald-300"
+                    title="Resolved per recipient on send"
+                  >
+                    {token}
+                  </button>
+                ))}
+              </div>
               <div className="flex items-center justify-between gap-2 text-[9.5px] text-slate-600">
                 <span>Blank lines create separate paragraphs.</span>
                 <span>{messageLength}/5000</span>
@@ -590,7 +610,7 @@ export function AdminEmailPanel() {
             {showPreview && (
               <div className="mt-3 overflow-hidden rounded-2xl border border-white/[0.08] bg-ink-950/70 animate-tab-in">
                 <div className="border-b border-white/[0.06] bg-white/[0.02] px-3 py-2 text-[9.5px] text-slate-500">
-                  From <span className="text-slate-300">{email?.fromName || 'Cashcade'}</span> ·{' '}
+                  From <span className="text-slate-300">{email?.fromName || email?.fromEmail || '—'}</span> ·{' '}
                   {email?.fromEmail || 'not configured'} · Subject{' '}
                   <span className="text-slate-300">{generatedSubject || '—'}</span>
                 </div>

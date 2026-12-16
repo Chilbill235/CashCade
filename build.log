@@ -1,0 +1,177 @@
+npm notice run cashcade@1.0.0 build
+npm notice run node scripts/patch-scheduler-hydration.mjs && next build
+   ▲ Next.js 15.5.31
+   - Environments: .env
+
+   Creating an optimized production build ...
+ ✓ Compiled successfully in 54s
+   Linting and checking validity of types ...
+   Collecting page data ...
+   Generating static pages (0/18) ...
+   Generating static pages (4/18) 
+   Generating static pages (8/18) 
+   Generating static pages (13/18) 
+ ✓ Generating static pages (18/18)
+   Finalizing page optimization ...
+   Collecting build traces ...
+
+Route (app)                                 Size  First Load JS
+┌ ƒ /                                    13.3 kB         123 kB
+├ ○ /_not-found                            401 B         103 kB
+├ ƒ /api/[...missing]                      401 B         103 kB
+├ ƒ /api/account/delete                    401 B         103 kB
+├ ƒ /api/account/export                    401 B         103 kB
+├ ƒ /api/achievements                      401 B         103 kB
+├ ƒ /api/activity                          401 B         103 kB
+├ ƒ /api/address-book                      401 B         103 kB
+├ ƒ /api/admin/actions                     401 B         103 kB
+├ ƒ /api/admin/ads                         401 B         103 kB
+├ ƒ /api/admin/alerts                      401 B         103 kB
+├ ƒ /api/admin/email                       401 B         103 kB
+├ ƒ /api/admin/maintenance                 401 B         103 kB
+├ ƒ /api/admin/payout-auth                 401 B         103 kB
+├ ƒ /api/admin/search                      401 B         103 kB
+├ ƒ /api/admin/summary                     401 B         103 kB
+├ ƒ /api/admin/users/[id]                  401 B         103 kB
+├ ƒ /api/ads                               401 B         103 kB
+├ ƒ /api/apps/[slug]/session               401 B         103 kB
+├ ƒ /api/apps/[slug]/verify                401 B         103 kB
+├ ƒ /api/apps/overview                     401 B         103 kB
+├ ƒ /api/apps/pwa                          401 B         103 kB
+├ ƒ /api/auth/approval/[token]             401 B         103 kB
+├ ƒ /api/auth/approvals                    401 B         103 kB
+├ ƒ /api/auth/forgot-password              401 B         103 kB
+├ ƒ /api/auth/google                       401 B         103 kB
+├ ƒ /api/auth/google/2fa                   401 B         103 kB
+├ ƒ /api/auth/google/callback              401 B         103 kB
+├ ƒ /api/auth/login                        401 B         103 kB
+├ ƒ /api/auth/logout                       401 B         103 kB
+├ ƒ /api/auth/password                     401 B         103 kB
+├ ƒ /api/auth/reset-password               401 B         103 kB
+├ ƒ /api/auth/session                      401 B         103 kB
+├ ƒ /api/auth/sessions                     401 B         103 kB
+├ ƒ /api/auth/signup                       401 B         103 kB
+├ ƒ /api/auth/two-factor/email             401 B         103 kB
+├ ƒ /api/cashout                           401 B         103 kB
+├ ƒ /api/cron/payouts                      401 B         103 kB
+├ ƒ /api/cron/push                         401 B         103 kB
+├ ƒ /api/device                            401 B         103 kB
+├ ƒ /api/device/status                     401 B         103 kB
+├ ƒ /api/events                            401 B         103 kB
+├ ƒ /api/export                            401 B         103 kB
+├ ƒ /api/games/[slug]                      401 B         103 kB
+├ ƒ /api/health                            401 B         103 kB
+├ ƒ /api/leaderboard                       401 B         103 kB
+├ ƒ /api/maintenance                       401 B         103 kB
+├ ƒ /api/missions                          401 B         103 kB
+├ ƒ /api/notifications                     401 B         103 kB
+├ ƒ /api/nowpayments/ipn                   401 B         103 kB
+├ ƒ /api/offers                            401 B         103 kB
+├ ƒ /api/offers/[slug]                     401 B         103 kB
+├ ƒ /api/offers/[slug]/complete            401 B         103 kB
+├ ƒ /api/offers/[slug]/start               401 B         103 kB
+├ ƒ /api/postback                          401 B         103 kB
+├ ƒ /api/postback/app                      401 B         103 kB
+├ ƒ /api/prefs                             401 B         103 kB
+├ ƒ /api/presence                          401 B         103 kB
+├ ƒ /api/promo/claim                       401 B         103 kB
+├ ƒ /api/push/deliveries                   401 B         103 kB
+├ ƒ /api/push/key                          401 B         103 kB
+├ ƒ /api/push/subscribe                    401 B         103 kB
+├ ƒ /api/push/test                         401 B         103 kB
+├ ƒ /api/rewards/daily                     401 B         103 kB
+├ ƒ /api/saved-offers                      401 B         103 kB
+├ ƒ /api/sdk/app                           401 B         103 kB
+├ ƒ /api/security                          401 B         103 kB
+├ ƒ /api/security/phone                    401 B         103 kB
+├ ƒ /api/security/phone/send               401 B         103 kB
+├ ƒ /api/security/phone/verify             401 B         103 kB
+├ ƒ /api/security/totp/backup-codes        401 B         103 kB
+├ ƒ /api/security/totp/disable             401 B         103 kB
+├ ƒ /api/security/totp/setup               401 B         103 kB
+├ ƒ /api/security/totp/verify              401 B         103 kB
+├ ƒ /api/support                           401 B         103 kB
+├ ƒ /api/support/analytics                 401 B         103 kB
+├ ƒ /api/support/bootstrap                 401 B         103 kB
+├ ƒ /api/support/macros                    401 B         103 kB
+├ ƒ /api/support/macros/[id]               401 B         103 kB
+├ ƒ /api/support/stream                    401 B         103 kB
+├ ƒ /api/support/tickets                   401 B         103 kB
+├ ƒ /api/support/tickets/[id]              401 B         103 kB
+├ ƒ /api/support/tickets/[id]/messages     401 B         103 kB
+├ ƒ /api/support/tickets/[id]/typing       401 B         103 kB
+├ ƒ /api/support/tickets/bulk              401 B         103 kB
+├ ƒ /api/track/app                         401 B         103 kB
+├ ƒ /api/track/open                        401 B         103 kB
+├ ƒ /api/wallet                            401 B         103 kB
+├ ƒ /api/watch/[token]                     401 B         103 kB
+├ ƒ /api/webhooks                          401 B         103 kB
+├ ƒ /api/withdrawals                       401 B         103 kB
+├ ƒ /api/withdrawals/[id]                  401 B         103 kB
+├ ƒ /approve/[token]                     2.31 kB         108 kB
+├ ○ /bad-gateway                           202 B         106 kB
+├ ○ /bad-request                           202 B         106 kB
+├ ○ /conflict                              202 B         106 kB
+├ ƒ /dashboard                           11.6 kB         135 kB
+├ ƒ /dashboard/activity                  5.04 kB         124 kB
+├ ƒ /dashboard/admin                       136 B         154 kB
+├ ƒ /dashboard/admin/alerts                136 B         154 kB
+├ ƒ /dashboard/admin/audit                 136 B         154 kB
+├ ƒ /dashboard/admin/emails                136 B         154 kB
+├ ƒ /dashboard/admin/ip-bans               136 B         154 kB
+├ ƒ /dashboard/admin/maintenance           135 B         154 kB
+├ ƒ /dashboard/admin/reports               136 B         154 kB
+├ ƒ /dashboard/admin/users                 136 B         154 kB
+├ ƒ /dashboard/apps                       9.1 kB         128 kB
+├ ƒ /dashboard/cashout                   15.4 kB         140 kB
+├ ƒ /dashboard/games                       138 B         126 kB
+├ ƒ /dashboard/leaderboard               4.58 kB         120 kB
+├ ƒ /dashboard/notifications             5.91 kB         133 kB
+├ ƒ /dashboard/offers                      138 B         126 kB
+├ ƒ /dashboard/offers/[slug]             22.9 kB         142 kB
+├ ƒ /dashboard/partners                  5.69 kB         121 kB
+├ ƒ /dashboard/quests                    6.71 kB         122 kB
+├ ƒ /dashboard/rewards                   7.41 kB         126 kB
+├ ƒ /dashboard/security                  8.28 kB         127 kB
+├ ƒ /dashboard/settings                  20.1 kB         143 kB
+├ ƒ /dashboard/support                     30 kB         142 kB
+├ ƒ /dashboard/withdrawals               5.38 kB         130 kB
+├ ƒ /dashboard/withdrawals/[id]          8.31 kB         133 kB
+├ ƒ /download                            4.35 kB         114 kB
+├ ○ /forbidden                             202 B         106 kB
+├ ƒ /forgot-password                     4.11 kB         110 kB
+├ ○ /gateway-timeout                       202 B         106 kB
+├ ƒ /go/app/[...path]                      401 B         103 kB
+├ ○ /install                             3.15 kB         113 kB
+├ ○ /internal-error                        202 B         106 kB
+├ ƒ /join/[code]                           401 B         103 kB
+├ ƒ /l/[code]                              401 B         103 kB
+├ ƒ /login                                 179 B         122 kB
+├ ƒ /maintenance                         1.32 kB         112 kB
+├ ○ /method-not-allowed                    202 B         106 kB
+├ ○ /offline                               202 B         106 kB
+├ ƒ /promo/[code]                        2.23 kB         108 kB
+├ ƒ /r/[code]                              401 B         103 kB
+├ ƒ /receipt/[token]                     1.84 kB         118 kB
+├ ƒ /reset-password/[token]              4.97 kB         111 kB
+├ ○ /robots.txt                            401 B         103 kB
+├ ○ /service-unavailable                   202 B         106 kB
+├ ƒ /signup                                168 B         122 kB
+├ ○ /sitemap.xml                           401 B         103 kB
+├ ƒ /suspended                           11.7 kB         118 kB
+├ ○ /too-many-requests                     202 B         106 kB
+├ ○ /unauthorized                          202 B         106 kB
+├ ƒ /watch/[token]                         401 B         103 kB
+├ ƒ /watch/movie/[...path]                 134 B         125 kB
+└ ƒ /watch/video/[...path]                 134 B         125 kB
++ First Load JS shared by all             103 kB
+  ├ chunks/1255-60eb4608fdb69632.js      46.3 kB
+  ├ chunks/4bd1b696-100b9d70ed4e49c1.js  54.2 kB
+  └ other shared chunks (total)          2.01 kB
+
+
+ƒ Middleware                             34.3 kB
+
+○  (Static)   prerendered as static content
+ƒ  (Dynamic)  server-rendered on demand
+

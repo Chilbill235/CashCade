@@ -17,8 +17,13 @@ export async function DELETE(req: Request) {
   return handler(async () => {
     assertSameOrigin(req);
     await requireOwner();
-    const cleared = await clearOwnerAlerts();
-    return ok({ cleared, alerts: [], alertCount: { unread: 0, total: 0 } });
+    const body = await readJson<{ ids?: number[] }>(req).catch(() => ({ ids: undefined }));
+    const ids = Array.isArray(body?.ids)
+      ? body.ids.map((id) => Number(id)).filter((id) => Number.isSafeInteger(id) && id > 0)
+      : undefined;
+    const cleared = await clearOwnerAlerts(ids);
+    const [alerts, alertCount] = await Promise.all([getOwnerAlerts(60), getOwnerAlertCount()]);
+    return ok({ cleared, alerts, alertCount });
   });
 }
 

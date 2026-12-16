@@ -8,6 +8,22 @@ import { PROMO_REWARD_TYPES, type PromoRewardType } from '@/lib/promo-shared';
 import { createPromoCampaign } from '@/lib/promo';
 import { requestBaseUrl } from '@/lib/app-tracking';
 import { rateLimit } from '@/lib/rate-limit';
+import { formatCents } from '@/lib/format';
+import { supportSiteName } from '@/lib/support';
+import {
+  FIRST_CASHOUT_MIN_CENTS,
+  LATER_CASHOUT_FLOOR_CENTS,
+  LATER_CASHOUT_PERCENT,
+} from '@/lib/wallet';
+
+function personalise(text: string, vars: { username: string; balanceCents: number; siteName: string }): string {
+  return text.replace(/\{\{\s*(username|balance|site_name)\s*\}\}/gi, (_, key: string) => {
+    const id = key.toLowerCase();
+    if (id === 'username') return vars.username;
+    if (id === 'balance') return formatCents(vars.balanceCents);
+    return vars.siteName;
+  });
+}
 
 export const dynamic = 'force-dynamic';
 
@@ -16,15 +32,27 @@ export async function GET() {
     await requireOwner();
     await ensurePrefsSchema();
     const [counts, users] = await Promise.all([
-      query<{ opted_in: number; active_users: number; total_users: number }>(
-        `select
+    query<{
+      opted_in: number;
+      active_users: number;
+      total_users: number;
+      positive_balance: number;
+      ready_cashout: number;
+    }>(
+      `select
            count(*) filter (where coalesce(np.promo_emails, false) = true)::int as opted_in,
            count(*)::int as active_users,
+           count(*) filter (where a.balance_cents > 0)::int as positive_balance,
+           count(*) filter (where a.balance_cents > 0 and (
+             case when a.cashout_count = 0 then a.balance_cents >= ${FIRST_CASHOUT_MIN_CENTS}
+                  else a.balance_cents >= greatest(${LATER_CASHOUT_FLOOR_CENTS}, round(a.lifetime_earned_cents * ${LATER_CASHOUT_PERCENT} / 100.0))
+             end
+           ))::int as ready_cashout,
            (select count(*)::int from accounts) as total_users
          from accounts a
          left join notification_prefs np on np.account_id = a.id
         where a.status = 'active' and a.role <> 'owner'`,
-      ).catch(() => []),
+    ).catch(() => []),
       query<{ id: string; username: string; email: string; promo_emails: boolean; created_at: string }>(
         `select a.id, a.username, a.email, coalesce(np.promo_emails, false) as promo_emails, a.created_at
            from accounts a
@@ -34,12 +62,36 @@ export async function GET() {
           limit 500`,
       ).catch(() => []),
     ]);
+    const campaignRows = await query<any>(
+      `select code, promo_type, amount_cents, subject, message, max_claims, claims_count, expires_at, active, created_at
+         from promo_campaigns
+        order by created_at desc
+        limit 24`,
+    ).catch(() => [] as any[]);
     const status = emailConfigStatus();
     return ok({
       email: status,
       optedIn: Number(counts[0]?.opted_in ?? 0),
       activeUsers: Number(counts[0]?.active_users ?? 0),
       totalUsers: Number(counts[0]?.total_users ?? 0),
+      segments: {
+        all: Number(counts[0]?.active_users ?? 0),
+        positiveBalance: Number(counts[0]?.positive_balance ?? 0),
+        readyCashout: Number(counts[0]?.ready_cashout ?? 0),
+        optedIn: Number(counts[0]?.opted_in ?? 0),
+      },
+      campaigns: campaignRows.map((row) => ({
+        code: String(row.code),
+        promoType: String(row.promo_type ?? 'credit'),
+        amountCents: Number(row.amount_cents ?? 0),
+        subject: String(row.subject ?? ''),
+        message: String(row.message ?? ''),
+        maxClaims: row.max_claims == null ? null : Number(row.max_claims),
+        claimsCount: Number(row.claims_count ?? 0),
+        expiresAt: row.expires_at ? new Date(row.expires_at).toISOString() : null,
+        active: Boolean(row.active),
+        createdAt: new Date(row.created_at).toISOString(),
+      })),
       dailyLimit: status.dailyLimit || 300,
       promoTypes: PROMO_REWARD_TYPES,
       users: users.map((user) => ({
@@ -118,6 +170,8 @@ export async function POST(req: Request) {
       'List-Unsubscribe': `<${baseUrl}/dashboard/settings?tab=notifications>`,
     };
 
+    const siteName = supportSiteName();
+
     if (body.testEmail) {
       let rewardLink: string | undefined;
       if (includeReward) {
@@ -132,21 +186,23 @@ export async function POST(req: Request) {
         });
         rewardLink = `${baseUrl}/promo/${campaign.code}`;
       }
+      const testSubject = personalise(subject, { username: 'there', balanceCents: owner.balance_cents, siteName });
+      const testMessage = personalise(body.message, { username: 'there', balanceCents: owner.balance_cents, siteName });
       await sendEmail({
         to: body.testEmail,
         toName: 'Test recipient',
-        subject,
+        subject: testSubject,
         priority: 'normal',
         html: promoEmailHtml({
           username: 'there',
-          subject,
-          message: body.message,
+          subject: testSubject,
+          message: testMessage,
           baseUrl,
           reward: includeReward && rewardLink
             ? { type: promoType, amountCents: rewardCents, claimUrl: rewardLink, expiresInDays: 7 }
             : undefined,
         }),
-        text: `${subject}\n\n${body.message}\n\nManage emails: ${baseUrl}/dashboard/settings?tab=notifications`,
+        text: `${testSubject}\n\n${testMessage}\n\nManage emails: ${baseUrl}/dashboard/settings?tab=notifications`,
         tags: ['promo-test'],
         headers: promoHeaders,
       });
@@ -156,16 +212,16 @@ export async function POST(req: Request) {
     await ensurePrefsSchema();
     const selected = Boolean(body.accountIds?.length);
     const recipients = selected
-      ? await query<{ email: string; username: string }>(
-          `select email, username
+      ? await query<{ email: string; username: string; balance_cents: number }>(
+          `select email, username, balance_cents::float8 as balance_cents
              from accounts
             where id = any($1::uuid[]) and status = 'active' and role <> 'owner' and coalesce(email, '') <> ''
             order by created_at desc
             limit 300`,
           [body.accountIds],
         )
-      : await query<{ email: string; username: string }>(
-          `select a.email, a.username
+      : await query<{ email: string; username: string; balance_cents: number }>(
+          `select a.email, a.username, a.balance_cents::float8 as balance_cents
              from notification_prefs np
              join accounts a on a.id = np.account_id
             where np.promo_emails = true and a.status = 'active' and a.role <> 'owner'
@@ -206,26 +262,36 @@ export async function POST(req: Request) {
     for (let index = 0; index < recipients.length; index += 8) {
       const chunk = recipients.slice(index, index + 8);
       const results = await Promise.allSettled(
-        chunk.map((recipient) =>
-          sendEmail({
+        chunk.map((recipient) => {
+          const recipientSubject = personalise(subject, {
+            username: recipient.username,
+            balanceCents: Number(recipient.balance_cents ?? 0),
+            siteName,
+          });
+          const recipientMessage = personalise(body.message, {
+            username: recipient.username,
+            balanceCents: Number(recipient.balance_cents ?? 0),
+            siteName,
+          });
+          return sendEmail({
             to: recipient.email,
             toName: recipient.username,
-            subject,
+            subject: recipientSubject,
             priority: 'normal',
             html: promoEmailHtml({
               username: recipient.username,
-              subject,
-              message: body.message,
+              subject: recipientSubject,
+              message: recipientMessage,
               baseUrl,
               reward: includeReward && rewardLink
                 ? { type: promoType, amountCents: rewardCents, claimUrl: rewardLink, expiresInDays: 14 }
                 : undefined,
             }),
-            text: `${subject}\n\n${body.message}\n\nManage emails: ${baseUrl}/dashboard/settings?tab=notifications`,
+            text: `${recipientSubject}\n\n${recipientMessage}\n\nManage emails: ${baseUrl}/dashboard/settings?tab=notifications`,
             tags: ['promo'],
             headers: promoHeaders,
-          }),
-        ),
+          });
+        }),
       );
       for (const result of results) {
         if (result.status === 'fulfilled') sent += 1;
