@@ -130,8 +130,14 @@ export function WithdrawalTracker({ id }: { id: string }) {
 
   if (error && !withdrawal) {
     return (
-      <div className="card p-8 text-center">
-        <p className="text-sm text-white">{error}</p>
+      <div className="card mx-auto max-w-lg p-8 text-center">
+        <span className="mx-auto mb-3 grid h-12 w-12 place-items-center rounded-2xl border border-coral/25 bg-coral/[0.08] text-coral">
+          <XCircle className="h-5 w-5" />
+        </span>
+        <p className="text-sm font-semibold text-white">{error}</p>
+        <p className="mt-1 text-xs text-slate-500">
+          The payout may belong to another account or the request failed. Check your history.
+        </p>
         <Link href="/dashboard/withdrawals" className="btn-ghost btn-sm mt-4">
           Back to withdrawals
         </Link>
@@ -141,8 +147,25 @@ export function WithdrawalTracker({ id }: { id: string }) {
 
   if (!withdrawal) {
     return (
-      <div className="flex items-center gap-2 py-20 text-sm text-slate-500">
-        <Loader2 className="h-4 w-4 animate-spin" /> Loading payout…
+      <div className="mx-auto max-w-6xl space-y-3" role="status" aria-live="polite">
+        <div className="flex items-center gap-2">
+          <div className="h-8 w-28 animate-pulse rounded-lg bg-white/[0.04]" />
+          <div className="ml-auto h-8 w-24 animate-pulse rounded-lg bg-white/[0.04]" />
+        </div>
+        <div className="grid grid-cols-1 gap-3 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
+          <div className="space-y-3">
+            <div className="card h-64 animate-pulse" />
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="card h-48 animate-pulse" />
+              <div className="card h-48 animate-pulse" />
+            </div>
+          </div>
+          <div className="space-y-3">
+            <div className="card h-56 animate-pulse" />
+            <div className="card h-32 animate-pulse" />
+          </div>
+        </div>
+        <span className="sr-only">Loading payout tracker…</span>
       </div>
     );
   }
@@ -178,7 +201,7 @@ export function WithdrawalTracker({ id }: { id: string }) {
             type="button"
             onClick={() => void load(true, true)}
             disabled={syncing}
-            className="btn-ghost btn-sm h-8 justify-center px-2.5 text-[11px]"
+            className="press btn-ghost btn-sm justify-center"
           >
             {syncing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
             Sync
@@ -188,12 +211,12 @@ export function WithdrawalTracker({ id }: { id: string }) {
               href={withdrawal.explorerUrl}
               target="_blank"
               rel="noreferrer"
-              className="btn-ghost btn-sm h-8 justify-center px-2.5 text-[11px]"
+              className="press inline-flex min-h-9 items-center justify-center gap-1.5 rounded-xl border border-mint-400/25 bg-mint-400/[0.08] px-3 text-xs font-semibold text-mint-300 transition hover:bg-mint-400/15"
             >
               Explorer <ExternalLink className="h-3 w-3" />
             </a>
           )}
-          <Link href="/dashboard/cashout" className="btn-primary btn-sm h-8 justify-center px-3 text-[11px]">
+          <Link href="/dashboard/cashout" className="btn-primary min-h-9 justify-center rounded-xl px-3 text-xs">
             <Wallet className="h-3.5 w-3.5" /> New payout
           </Link>
         </div>
@@ -260,14 +283,14 @@ export function WithdrawalTracker({ id }: { id: string }) {
                             }`}
                           />
                         </div>
-                        <span className={`text-[9px] ${reached ? 'text-slate-300' : 'text-slate-600'}`}>
+                        <span className={`text-[10px] ${reached ? 'text-slate-300' : 'text-slate-500'}`}>
                           {label}
                         </span>
                       </div>
                     );
                   })}
                 </div>
-                <p className="mt-2 text-center text-[10px] leading-relaxed text-slate-500">
+                <p className="mt-2 text-center text-[11px] leading-relaxed text-slate-400">
                   {meta.note}
                   {!isFinal && ' · refreshes every 5s'}
                 </p>
@@ -355,18 +378,30 @@ export function WithdrawalTracker({ id }: { id: string }) {
               </div>
 
               {withdrawal.txHash ? (
-                <div className="mt-2 flex items-center gap-2 rounded-xl border border-white/[0.07] bg-ink-950/50 py-2 pl-2.5 pr-1.5">
-                  <code className="min-w-0 flex-1 break-all font-mono text-[10px] leading-relaxed text-slate-300">
-                    {withdrawal.txHash}
-                  </code>
-                  <button
-                    type="button"
-                    onClick={() => void copy(withdrawal.txHash!, 'hash')}
-                    className="grid h-7 w-7 shrink-0 place-items-center rounded-lg border border-white/10 text-slate-400 hover:text-mint-300"
-                    aria-label="Copy transaction hash"
-                  >
-                    {copied === 'hash' ? <Check className="h-3.5 w-3.5 text-mint-300" /> : <Copy className="h-3.5 w-3.5" />}
-                  </button>
+                <div className="mt-2 space-y-2">
+                  <div className="flex items-center gap-2 rounded-xl border border-white/[0.07] bg-ink-950/50 py-2 pl-3 pr-1.5">
+                    <code className="min-w-0 flex-1 break-all font-mono text-[11px] leading-relaxed text-slate-200">
+                      {withdrawal.txHash}
+                    </code>
+                    <button
+                      type="button"
+                      onClick={() => void copy(withdrawal.txHash!, 'hash')}
+                      className="press grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-white/10 text-slate-400 transition hover:border-mint-400/35 hover:text-mint-300"
+                      aria-label="Copy transaction hash"
+                    >
+                      {copied === 'hash' ? <Check className="h-3.5 w-3.5 text-mint-300" /> : <Copy className="h-3.5 w-3.5" />}
+                    </button>
+                  </div>
+                  {withdrawal.explorerUrl && (
+                    <a
+                      href={withdrawal.explorerUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="press inline-flex min-h-10 w-full items-center justify-center gap-1.5 rounded-xl border border-mint-400/25 bg-mint-400/[0.08] px-3 text-xs font-semibold text-mint-300 transition hover:bg-mint-400/15"
+                    >
+                      View on {withdrawal.network} explorer <ExternalLink className="h-3.5 w-3.5" />
+                    </a>
+                  )}
                 </div>
               ) : (
                 <p className="mt-2 rounded-xl border border-dashed border-white/10 bg-ink-950/30 px-3 py-2.5 text-[10px] leading-relaxed text-slate-500">
@@ -376,21 +411,21 @@ export function WithdrawalTracker({ id }: { id: string }) {
                 </p>
               )}
 
-              <div className="mt-2 flex items-start gap-2 rounded-xl border border-white/[0.07] bg-ink-950/50 p-2.5">
+              <div className="mt-2 flex items-start gap-2 rounded-xl border border-white/[0.07] bg-ink-950/50 p-2.5 pl-3">
                 <Wallet className="mt-0.5 h-3.5 w-3.5 shrink-0 text-plum-300" />
-                <code className="min-w-0 flex-1 break-all font-mono text-[10px] leading-relaxed text-slate-300">
+                <code className="min-w-0 flex-1 break-all font-mono text-[11px] leading-relaxed text-slate-200">
                   {withdrawal.address}
                 </code>
                 <button
                   type="button"
                   onClick={() => void copy(withdrawal.address, 'address')}
-                  className="text-slate-500 hover:text-mint-300"
+                  className="press grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-white/10 text-slate-400 transition hover:border-mint-400/35 hover:text-mint-300"
                   aria-label="Copy address"
                 >
                   {copied === 'address' ? <Check className="h-3.5 w-3.5 text-mint-300" /> : <Copy className="h-3.5 w-3.5" />}
                 </button>
               </div>
-              <p className="mt-1.5 text-[9.5px] leading-relaxed text-slate-600">
+              <p className="mt-1.5 text-[11px] leading-relaxed text-slate-500">
                 Compare the first and last four characters with your wallet before the next payout.
               </p>
             </section>
@@ -399,14 +434,14 @@ export function WithdrawalTracker({ id }: { id: string }) {
               <p className="label">Status timeline</p>
               <div className="mt-2 max-h-36 space-y-2 overflow-y-auto pr-1">
                 {events.length === 0 ? (
-                  <p className="text-[10px] text-slate-600">Waiting for the first status event.</p>
+                  <p className="text-[11px] text-slate-500">Waiting for the first status event.</p>
                 ) : (
                   events.map((event, index) => (
                     <div key={`${event.id}-${index}`} className="flex gap-2">
-                      <span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-mint-400" />
+                      <span className={`mt-1 h-1.5 w-1.5 shrink-0 rounded-full ${index === 0 ? 'bg-mint-400' : 'bg-slate-600'}`} />
                       <div className="min-w-0">
-                        <p className="break-words text-[10px] leading-snug text-slate-300">{event.message}</p>
-                        <p className="text-[9.5px] text-slate-600" title={formatDateTime(event.createdAt)}>
+                        <p className="break-words text-[11px] leading-snug text-slate-300">{event.message}</p>
+                        <p className="text-[10px] text-slate-500" title={formatDateTime(event.createdAt)}>
                           <LiveTime iso={event.createdAt} /> · {event.source}
                         </p>
                       </div>
@@ -421,19 +456,19 @@ export function WithdrawalTracker({ id }: { id: string }) {
         <div className="min-w-0 space-y-3">
           <section className="card p-4">
             <p className="label">Payout details</p>
-            <dl className="mt-2.5 grid grid-cols-2 gap-x-3 gap-y-2 text-[10.5px]">
+            <dl className="mt-3 grid grid-cols-2 gap-x-3 gap-y-3 text-xs">
               <div className="min-w-0">
-                <dt className="text-[9px] uppercase tracking-[0.12em] text-slate-600">Network</dt>
+                <dt className="text-[10px] uppercase tracking-[0.12em] text-slate-500">Network</dt>
                 <dd className="mt-0.5 truncate font-medium text-slate-200">{withdrawal.network}</dd>
               </div>
               <div className="min-w-0">
-                <dt className="text-[9px] uppercase tracking-[0.12em] text-slate-600">Crypto amount</dt>
+                <dt className="text-[10px] uppercase tracking-[0.12em] text-slate-500">Crypto amount</dt>
                 <dd className="mt-0.5 break-words font-medium text-slate-200">
                   {formatCryptoAmount(withdrawal.cryptoAmount, withdrawal.ticker)}
                 </dd>
               </div>
               <div className="min-w-0">
-                <dt className="text-[9px] uppercase tracking-[0.12em] text-slate-600">Requested</dt>
+                <dt className="text-[10px] uppercase tracking-[0.12em] text-slate-500">Requested</dt>
                 <dd className="mt-0.5 font-medium text-slate-200" title={formatDateTime(withdrawal.createdAt)}>
                   {formatDateTime(withdrawal.createdAt)}
                   <span className="block text-[9.5px] font-normal text-slate-500">
@@ -442,7 +477,7 @@ export function WithdrawalTracker({ id }: { id: string }) {
                 </dd>
               </div>
               <div className="min-w-0">
-                <dt className="text-[9px] uppercase tracking-[0.12em] text-slate-600">Last update</dt>
+                <dt className="text-[10px] uppercase tracking-[0.12em] text-slate-500">Last update</dt>
                 <dd className="mt-0.5 font-medium text-slate-200" title={formatDateTime(withdrawal.updatedAt)}>
                   <LiveTime iso={withdrawal.updatedAt} />
                   <span className="block text-[9.5px] font-normal text-slate-500">
@@ -451,7 +486,7 @@ export function WithdrawalTracker({ id }: { id: string }) {
                 </dd>
               </div>
               <div className="min-w-0">
-                <dt className="text-[9px] uppercase tracking-[0.12em] text-slate-600">Settled</dt>
+                <dt className="text-[10px] uppercase tracking-[0.12em] text-slate-500">Settled</dt>
                 <dd className="mt-0.5 font-medium text-slate-200">
                   {withdrawal.completedAt ? (
                     <>
@@ -470,17 +505,17 @@ export function WithdrawalTracker({ id }: { id: string }) {
                 </dd>
               </div>
               <div className="min-w-0">
-                <dt className="text-[9px] uppercase tracking-[0.12em] text-slate-600">Request IP</dt>
+                <dt className="text-[10px] uppercase tracking-[0.12em] text-slate-500">Request IP</dt>
                 <dd className="mt-0.5 break-all font-mono text-[10px] text-slate-300">{requestIp}</dd>
               </div>
               <div className="min-w-0">
-                <dt className="text-[9px] uppercase tracking-[0.12em] text-slate-600">Provider payout ID</dt>
+                <dt className="text-[10px] uppercase tracking-[0.12em] text-slate-500">Provider payout ID</dt>
                 <dd className="mt-0.5 break-all font-mono text-[10px] text-slate-300">
                   {withdrawal.nowpaymentsPayoutId ?? 'Not assigned'}
                 </dd>
               </div>
               <div className="min-w-0">
-                <dt className="text-[9px] uppercase tracking-[0.12em] text-slate-600">Engine</dt>
+                <dt className="text-[10px] uppercase tracking-[0.12em] text-slate-500">Engine</dt>
                 <dd className="mt-0.5 font-medium text-slate-200">
                   {withdrawal.demo ? 'Demo payout engine' : 'NOWPayments live'}
                 </dd>
@@ -528,7 +563,7 @@ export function WithdrawalTracker({ id }: { id: string }) {
                 </span>
               )}
             </div>
-            <p className="mt-2 text-[9.5px] leading-relaxed text-slate-600">
+            <p className="mt-2 text-[11px] leading-relaxed text-slate-500">
               The receipt exposes only the amount, status, masked address and transaction hash. The tracker link is
               scoped to your account.
             </p>
@@ -536,7 +571,7 @@ export function WithdrawalTracker({ id }: { id: string }) {
         </div>
       </div>
 
-      <p className="pb-2 text-center text-[9.5px] text-slate-600">
+      <p className="pb-2 text-center text-[10.5px] text-slate-500">
         Times use your device clock · status sources: {withdrawal.demo ? 'demo engine' : 'NOWPayments'} + Cashcade
       </p>
     </div>

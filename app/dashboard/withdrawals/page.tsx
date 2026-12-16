@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowUpRight, Banknote, Clock, ExternalLink, Loader2, Radio, RefreshCw, Wallet } from 'lucide-react';
+import { ArrowUpRight, Banknote, Clock, ExternalLink, Radio, RefreshCw, Wallet } from 'lucide-react';
 import { useLive } from '@/components/live-provider';
 import { CryptoIcon } from '@/components/crypto-icon';
 import { currencyIconPath } from '@/lib/currencies';
@@ -170,8 +170,18 @@ export default function WithdrawalsPage() {
         </div>
 
         {withdrawals === null ? (
-          <div className="flex items-center gap-2 px-5 py-12 text-sm text-slate-500">
-            <Loader2 className="h-4 w-4 animate-spin" /> Loading payouts…
+          <div role="status" aria-live="polite" className="divide-y divide-white/[0.05]">
+            {[0, 1, 2].map((key) => (
+              <div key={key} className="flex items-center gap-3 px-4 py-3.5 sm:px-5 sm:py-4">
+                <div className="h-9 w-9 shrink-0 animate-pulse rounded-xl bg-white/[0.05]" />
+                <div className="min-w-0 flex-1 space-y-2">
+                  <div className="h-3.5 w-24 animate-pulse rounded bg-white/[0.06]" />
+                  <div className="h-2.5 w-40 max-w-full animate-pulse rounded bg-white/[0.04]" />
+                </div>
+                <div className="h-5 w-20 shrink-0 animate-pulse rounded-full bg-white/[0.05]" />
+              </div>
+            ))}
+            <span className="sr-only">Loading payouts…</span>
           </div>
         ) : withdrawals.length === 0 ? (
           <div className="p-5">
@@ -194,56 +204,82 @@ export default function WithdrawalsPage() {
             </p>
           </div>
         ) : (
-          <div className="divide-y divide-white/[0.05]">
+          <div className="stagger divide-y divide-white/[0.05]">
             {filtered.map((withdrawal) => (
-              <Link
+              <div
                 key={withdrawal.id}
-                href={`/dashboard/withdrawals/${withdrawal.id}`}
-                className="flex min-h-[4.25rem] items-center gap-3 px-4 py-3.5 transition hover:bg-white/[0.025] sm:px-5 sm:py-4"
+                className="flex min-h-[4.5rem] items-center gap-2 px-4 py-3.5 transition hover:bg-white/[0.025] sm:gap-3 sm:px-5 sm:py-4"
               >
-                <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-white/[0.04] text-sm text-slate-300">
-                  {currencyIconPath(withdrawal.currency) ? (
-                    <CryptoIcon
-                      src={currencyIconPath(withdrawal.currency)!}
-                      alt={`${withdrawal.ticker} logo`}
-                      size={24}
-                    />
-                  ) : (
-                    withdrawal.ticker.slice(0, 1)
-                  )}
-                </span>
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                    <p className="num text-sm font-semibold text-white">{formatCents(withdrawal.amountCents)}</p>
-                    <span className="truncate text-[11px] text-slate-500">
-                      {withdrawal.ticker} · {withdrawal.network}
-                    </span>
-                    {withdrawal.demo && <Badge tone="gold">demo</Badge>}
-                    {withdrawal.status === 'failed' && <span className="text-[10px] font-semibold text-mint-300">refunded</span>}
+                <Link
+                  href={`/dashboard/withdrawals/${withdrawal.id}`}
+                  className="group flex min-w-0 flex-1 items-center gap-3"
+                >
+                  <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-white/[0.04] text-sm text-slate-300 transition group-hover:bg-white/[0.07]">
+                    {currencyIconPath(withdrawal.currency) ? (
+                      <CryptoIcon
+                        src={currencyIconPath(withdrawal.currency)!}
+                        alt={`${withdrawal.ticker} logo`}
+                        size={24}
+                      />
+                    ) : (
+                      withdrawal.ticker.slice(0, 1)
+                    )}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                      <p className="num text-sm font-semibold text-white transition group-hover:text-mint-300">
+                        {formatCents(withdrawal.amountCents)}
+                      </p>
+                      <span className="truncate text-[11px] text-slate-500">
+                        {withdrawal.ticker} · {withdrawal.network}
+                      </span>
+                      {withdrawal.demo && <Badge tone="gold">demo</Badge>}
+                      {withdrawal.status === 'failed' && (
+                        <span className="text-[10px] font-semibold text-mint-300">refunded</span>
+                      )}
+                    </div>
+                    <p className="mt-1 truncate text-[11px] text-slate-500">
+                      #{withdrawal.shortId} · <LiveTime iso={withdrawal.createdAt} />
+                      {withdrawal.txHash ? (
+                        <span className="font-mono text-slate-600"> · {withdrawal.txHash.slice(0, 12)}…</span>
+                      ) : null}
+                    </p>
                   </div>
-                  <p className="mt-0.5 truncate text-[10px] text-slate-600">
-                    #{withdrawal.shortId} · <LiveTime iso={withdrawal.createdAt} />
-                    {withdrawal.txHash ? ` · ${withdrawal.txHash.slice(0, 12)}…` : ''}
-                  </p>
-                </div>
-                {/* Status keeps its own column so the amount and network never
-                    get squeezed into two lines on a 320px phone. */}
+                </Link>
+                {/* Status and the explorer shortcut keep their own column so
+                    the amount and network never get squeezed on a phone. */}
                 <div className="flex shrink-0 items-center gap-1.5">
                   <StatusPill status={withdrawal.status} />
                   {withdrawal.explorerUrl ? (
-                    <ExternalLink className="hidden h-3.5 w-3.5 shrink-0 text-slate-600 sm:block" />
+                    <a
+                      href={withdrawal.explorerUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      aria-label="Open transaction on the block explorer"
+                      title="Open transaction on the block explorer"
+                      className="press grid h-9 w-9 place-items-center rounded-lg border border-mint-400/25 bg-mint-400/[0.08] text-mint-300 transition hover:bg-mint-400/15"
+                    >
+                      <ExternalLink className="h-3.5 w-3.5" />
+                    </a>
                   ) : (
-                    <ArrowUpRight className="hidden h-3.5 w-3.5 shrink-0 text-slate-600 sm:block" />
+                    <Link
+                      href={`/dashboard/withdrawals/${withdrawal.id}`}
+                      aria-label="Open payout tracker"
+                      className="press grid h-9 w-9 place-items-center rounded-lg border border-white/[0.08] text-slate-500 transition hover:border-mint-400/30 hover:text-mint-300"
+                    >
+                      <ArrowUpRight className="h-3.5 w-3.5" />
+                    </Link>
                   )}
                 </div>
-              </Link>
+              </div>
             ))}
           </div>
         )}
       </div>
 
       {completed.length > 0 && (
-        <p className="text-[11px] text-slate-600">
+        <p className="flex items-center gap-1.5 px-1 text-[11px] leading-relaxed text-slate-500">
+          <ExternalLink className="h-3.5 w-3.5 shrink-0" />
           Confirmed payouts: {completed.length} · explorer links open the exact transaction for the selected network.
         </p>
       )}

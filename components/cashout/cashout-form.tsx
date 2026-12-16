@@ -8,9 +8,11 @@ import {
   ArrowRight,
   Banknote,
   Check,
+  CheckCircle2,
   ChevronLeft,
   Coins,
   Crown,
+  ExternalLink,
   Loader2,
   Lock,
   Radio,
@@ -21,8 +23,10 @@ import {
 } from 'lucide-react';
 import { useLive } from '@/components/live-provider';
 import { CryptoIcon } from '@/components/crypto-icon';
-import { Badge, CopyField, Progress } from '@/components/ui';
+import { Badge, CopyField, Progress, StatusPill } from '@/components/ui';
+import { currencyIconPath } from '@/lib/currencies';
 import { centsToUsdString, formatCents } from '@/lib/format';
+import type { WithdrawalView } from '@/lib/view-types';
 
 type Currency = {
   code: string;
@@ -189,7 +193,9 @@ export function CashoutForm() {
   const [currencyCode, setCurrencyCode] = useState('usdttrc20');
   const [amount, setAmount] = useState('');
   const [address, setAddress] = useState('');
-  const [step, setStep] = useState<'form' | 'review' | 'sending'>('form');
+  const [step, setStep] = useState<'form' | 'review' | 'sending' | 'done'>('form');
+  const [createdId, setCreatedId] = useState<string | null>(null);
+  const [recent, setRecent] = useState<WithdrawalView[]>([]);
   const [destinationOpen, setDestinationOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [idempotencyKey, setIdempotencyKey] = useState('');
@@ -267,6 +273,21 @@ export function CashoutForm() {
       .then((response) => (response.ok ? response.json() : { addresses: [] }))
       .then((data) => {
         if (active) setSavedAddresses(data.addresses ?? []);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // Latest payouts with their explorer links, so the page can show recent
+  // on-chain transactions without a second trip to the history page.
+  useEffect(() => {
+    let active = true;
+    fetch('/api/withdrawals', { cache: 'no-store' })
+      .then((response) => (response.ok ? response.json() : { withdrawals: [] }))
+      .then((data) => {
+        if (active) setRecent(((data.withdrawals ?? []) as WithdrawalView[]).slice(0, 4));
       })
       .catch(() => undefined);
     return () => {
@@ -380,7 +401,7 @@ export function CashoutForm() {
   }
 
   function beginReview() {
-    if (!canReview) return;
+    if (!canReview || step === 'sending' || step === 'done') return;
     setError(null);
     setDestinationOpen(false);
     setIdempotencyKey(crypto.randomUUID());
@@ -388,6 +409,7 @@ export function CashoutForm() {
   }
 
   function backToForm() {
+    if (step === 'sending' || step === 'done') return;
     setDestinationOpen(false);
     setStep('form');
     requestAnimationFrame(() =>
@@ -396,7 +418,7 @@ export function CashoutForm() {
   }
 
   async function confirm() {
-    if (!currency || !providerReady || accountFrozen) return;
+    if (!currency || !providerReady || accountFrozen || step === 'sending' || step === 'done') return;
     setStep('sending');
     setError(null);
     try {
@@ -442,18 +464,33 @@ export function CashoutForm() {
           `withdrawal-submitted:${data.withdrawal.id}`,
         );
       }
-      router.push(`/dashboard/withdrawals/${data.withdrawal.id}`);
+      // Show a short success state, then open the payout tracker. The tracker
+      // route is prefetched so the redirect feels instant on a phone.
+      const withdrawalId = data.withdrawal?.id as string | undefined;
+      if (withdrawalId) {
+        setCreatedId(withdrawalId);
+        setStep('done');
+        router.prefetch(`/dashboard/withdrawals/${withdrawalId}`);
+        window.setTimeout(() => {
+          router.push(`/dashboard/withdrawals/${withdrawalId}`);
+        }, 750);
+        return;
+      }
+      router.push('/dashboard/withdrawals');
     } catch {
+      setStep('review');
       setError('Network error while requesting the payout.');
-      backToForm();
     }
   }
 
   if (!meta) {
     if (loadError) {
       return (
-        <div className="card flex flex-col items-start gap-3 p-6">
-          <p className="text-sm font-medium text-white">Could not load payout rails</p>
+        <div className="card flex flex-col items-start gap-3 p-5 sm:p-6">
+          <span className="grid h-10 w-10 place-items-center rounded-2xl border border-coral/25 bg-coral/[0.08] text-coral">
+            <AlertTriangle className="h-5 w-5" />
+          </span>
+          <p className="text-sm font-semibold text-white">Could not load payout rails</p>
           <p className="text-xs leading-relaxed text-slate-500">
             The cashout rules did not arrive. Check your connection and try again — no funds have moved.
           </p>
@@ -464,15 +501,44 @@ export function CashoutForm() {
       );
     }
     return (
-      <div role="status" className="flex items-center gap-2 py-16 text-sm text-slate-500">
-        <Loader2 className="h-4 w-4 animate-spin" /> Loading payout rails…
+      <div
+        role="status"
+        aria-live="polite"
+        className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]"
+      >
+        <div className="card min-w-0 overflow-hidden">
+          <div className="flex items-center gap-3 border-b border-white/[0.06] px-4 py-3.5 sm:px-5 sm:py-4">
+            <div className="h-9 w-9 animate-pulse rounded-xl bg-white/[0.06]" />
+            <div className="flex-1 space-y-1.5">
+              <div className="h-3.5 w-28 animate-pulse rounded bg-white/[0.06]" />
+              <div className="h-2.5 w-40 max-w-full animate-pulse rounded bg-white/[0.04]" />
+            </div>
+          </div>
+          <div className="space-y-4 p-4 sm:space-y-5 sm:p-5">
+            <div className="h-24 animate-pulse rounded-2xl bg-white/[0.03]" />
+            <div className="h-32 animate-pulse rounded-2xl bg-white/[0.03]" />
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+              {[0, 1, 2, 3, 4, 5].map((key) => (
+                <div key={key} className="h-[4.5rem] animate-pulse rounded-2xl bg-white/[0.03]" />
+              ))}
+            </div>
+            <div className="h-12 animate-pulse rounded-xl bg-white/[0.03]" />
+            <div className="h-28 animate-pulse rounded-2xl bg-white/[0.03]" />
+          </div>
+        </div>
+        <div className="space-y-4">
+          <div className="hidden h-56 animate-pulse rounded-[20px] border border-white/[0.06] bg-white/[0.03] lg:block" />
+          <div className="h-40 animate-pulse rounded-[20px] border border-white/[0.06] bg-white/[0.03]" />
+          <div className="h-36 animate-pulse rounded-[20px] border border-white/[0.06] bg-white/[0.03]" />
+        </div>
+        <span className="sr-only">Loading payout rails…</span>
       </div>
     );
   }
 
   return (
     <div className="grid gap-5 grid-cols-1 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
-      <div data-tour="cashout-form" className="card min-w-0 overflow-hidden">
+      <div data-tour="cashout-form" className="card min-w-0 animate-fade-up overflow-hidden">
         <div className="flex items-center justify-between gap-3 border-b border-white/[0.06] px-4 py-3.5 sm:px-5 sm:py-4">
           <div className="flex min-w-0 items-center gap-2.5">
             <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-mint-400/10 text-mint-300">
@@ -480,7 +546,11 @@ export function CashoutForm() {
             </span>
             <div className="min-w-0">
               <p className="truncate text-sm font-semibold text-white">
-                {step === 'review' ? 'Review & send' : 'Send crypto'}
+                {step === 'done'
+                  ? 'Payout created'
+                  : step === 'review' || step === 'sending'
+                    ? 'Review & send'
+                    : 'Send crypto'}
               </p>
               <p className="truncate text-[11px] text-slate-500">
                 {meta.providers.demoPayouts
@@ -522,12 +592,33 @@ export function CashoutForm() {
           </div>
         )}
 
-        {step === 'review' || step === 'sending' ? (
-          <div className="animate-fade-up p-4 sm:p-5">
+        {step === 'done' ? (
+          <div className="animate-fade-up p-6 text-center sm:p-10" aria-live="polite">
+            <span className="mx-auto grid h-16 w-16 animate-pop-in place-items-center rounded-full border border-mint-400/40 bg-mint-400/15 text-mint-300 shadow-[0_0_44px_-10px_rgba(78,242,192,0.7)]">
+              <CheckCircle2 className="h-8 w-8" />
+            </span>
+            <h3 className="h-display mt-4 text-xl font-semibold text-white">Payout created</h3>
+            <p className="mx-auto mt-1.5 max-w-sm text-sm leading-relaxed text-slate-400">
+              {formatCents(receiveCents)} in {currency?.ticker} on {currency?.network} is queued. Your tracker shows the
+              status, tx hash and explorer link.
+            </p>
+            <div className="mx-auto mt-5 flex w-full max-w-xs items-center justify-center gap-2 rounded-xl border border-white/[0.07] bg-white/[0.02] px-3 py-2.5 text-xs text-slate-300">
+              <Loader2 className="h-3.5 w-3.5 animate-spin text-mint-300" />
+              Opening your payout tracker…
+            </div>
+            {createdId && (
+              <Link href={`/dashboard/withdrawals/${createdId}`} className="btn-ghost btn-sm mx-auto mt-3 flex w-fit">
+                Open tracker now <ArrowRight className="h-3.5 w-3.5" />
+              </Link>
+            )}
+          </div>
+        ) : step === 'review' || step === 'sending' ? (
+          <div className="animate-fade-up p-4 sm:p-5" aria-busy={step === 'sending'}>
             <button
               type="button"
               onClick={backToForm}
-              className="inline-flex items-center gap-1 text-[11px] text-slate-500 transition hover:text-white"
+              disabled={step === 'sending'}
+              className="press inline-flex min-h-9 items-center gap-1 rounded-lg px-2 text-xs text-slate-400 transition hover:text-white disabled:opacity-40"
             >
               <ChevronLeft className="h-3.5 w-3.5" /> Edit details
             </button>
@@ -666,16 +757,16 @@ export function CashoutForm() {
             )}
 
             <div className="flex items-center gap-2">
-              <span className="grid h-5 w-5 place-items-center rounded-full bg-mint-400/15 text-[10px] font-bold text-mint-300">
+              <span className="grid h-6 w-6 place-items-center rounded-lg border border-mint-400/25 bg-mint-400/10 text-[11px] font-bold text-mint-300">
                 1
               </span>
-              <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-400">Amount</p>
+              <p className="text-xs font-semibold uppercase tracking-[0.12em] text-slate-300">Amount</p>
               <span className="ml-auto text-[11px] text-slate-500">
                 {ownerBypass ? 'any amount' : `min ${formatCents(effectiveMin)}`}
               </span>
             </div>
 
-            <div className="relative overflow-hidden rounded-2xl border border-white/[0.08] bg-gradient-to-br from-white/[0.055] to-white/[0.01] p-4">
+            <div className="relative overflow-hidden rounded-2xl border border-white/[0.08] bg-gradient-to-br from-white/[0.055] to-white/[0.01] p-4 transition focus-within:border-mint-400/35">
               <div className="pointer-events-none absolute -right-10 -top-14 h-40 w-40 rounded-full bg-mint-400/[0.08] blur-3xl" />
               <div className="relative">
                 <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5">
@@ -744,10 +835,10 @@ export function CashoutForm() {
             <div>
               <div className="flex items-center justify-between">
                 <span className="flex items-center gap-2">
-                  <span className="grid h-5 w-5 place-items-center rounded-full bg-mint-400/15 text-[10px] font-bold text-mint-300">
+                  <span className="grid h-6 w-6 place-items-center rounded-lg border border-mint-400/25 bg-mint-400/10 text-[11px] font-bold text-mint-300">
                     2
                   </span>
-                  <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-400">Network</p>
+                  <p className="text-xs font-semibold uppercase tracking-[0.12em] text-slate-300">Network</p>
                 </span>
                 <span className="text-[11px] text-slate-500">{meta.currencies.length} networks</span>
               </div>
@@ -825,10 +916,10 @@ export function CashoutForm() {
             <div>
               <div className="flex items-center justify-between gap-2">
                 <label
-                  className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-400"
+                  className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.12em] text-slate-300"
                   htmlFor="address"
                 >
-                  <span className="grid h-5 w-5 place-items-center rounded-full bg-mint-400/15 text-[10px] font-bold text-mint-300">
+                  <span className="grid h-6 w-6 place-items-center rounded-lg border border-mint-400/25 bg-mint-400/10 text-[11px] font-bold text-mint-300">
                     3
                   </span>
                   {currency?.ticker} address
@@ -1008,7 +1099,7 @@ export function CashoutForm() {
         )}
       </div>
 
-      <div className="min-w-0 space-y-4">
+      <div className="min-w-0 animate-fade-up space-y-4">
         {/* Desktop summary sits in normal flow above the other cards. It used
             to be sticky and taller than the viewport, which made the next cards
             scroll underneath it and look overlapped. */}
@@ -1082,7 +1173,7 @@ export function CashoutForm() {
 
         <div className="card p-4 sm:p-5">
           <p className="label">Payout engine</p>
-          <div className="mt-3 space-y-2.5">
+          <div className="mt-3 space-y-2">
             {[
               [
                 'Provider',
@@ -1100,9 +1191,9 @@ export function CashoutForm() {
               ['Minimum', ownerBypass ? 'None (owner)' : meta.rule.firstCashout ? '$10.00 first payout' : '$5.00 / 5% rule'],
               ['Tracking', 'Tx hash + explorer'],
             ].map(([label, value]) => (
-              <div key={label} className="flex items-center justify-between text-[11px]">
+              <div key={label} className="flex items-center justify-between gap-3 rounded-lg px-2 py-1.5 text-xs odd:bg-white/[0.025]">
                 <span className="text-slate-500">{label}</span>
-                <span className="font-medium text-slate-300">{value}</span>
+                <span className="text-right font-medium text-slate-200">{value}</span>
               </div>
             ))}
           </div>
@@ -1128,32 +1219,12 @@ export function CashoutForm() {
           )}
         </div>
 
-        <div className="card hidden overflow-hidden lg:block">
-          <div className="flex items-center justify-between border-b border-white/[0.06] px-5 py-3.5">
-            <p className="label">Networks accepted</p>
-            <span className="text-[10px] text-slate-600">9 coins · 10 rails</span>
-          </div>
-          <div className="flex flex-wrap gap-1.5 px-5 py-3.5">
-            {meta.currencies.map((item) => (
-              <span
-                key={item.code}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.06] bg-white/[0.02] py-1 pl-1 pr-2 text-[10px] text-slate-400"
-                title={`${item.name} · ${item.network}`}
-              >
-                <CryptoIcon src={item.iconPath} alt={`${item.name} logo`} size={16} />
-                {item.ticker}
-                <span className="text-slate-600">{item.network}</span>
-              </span>
-            ))}
-          </div>
-        </div>
-
         <div className="card p-4 sm:p-5">
           <div className="flex items-center gap-2">
             <span className="grid h-7 w-7 place-items-center rounded-lg bg-plum-500/15 text-plum-300">
               <Wallet className="h-3.5 w-3.5" />
             </span>
-            <p className="text-xs font-semibold text-white">Need a wallet?</p>
+            <p className="text-sm font-semibold text-white">Need a wallet?</p>
           </div>
           <p className="mt-2 text-[11px] leading-relaxed text-slate-500">
             USDT on TRON is the cheapest network for small payouts. Always verify the network matches before
@@ -1172,11 +1243,11 @@ export function CashoutForm() {
           <div className="mt-2 flex items-end justify-between">
             <div>
               <p className="num text-lg font-semibold text-white">{formatCents(meta.lifetimeEarnedCents)}</p>
-              <p className="text-[10px] text-slate-600">earned</p>
+              <p className="text-[11px] text-slate-500">earned</p>
             </div>
             <div className="text-right">
-              <p className="num text-lg font-semibold text-white">{formatCents(snapshot.totalCashedOutCents)}</p>
-              <p className="text-[10px] text-slate-600">cashed out</p>
+              <p className="num text-lg font-semibold text-mint-300">{formatCents(snapshot.totalCashedOutCents)}</p>
+              <p className="text-[11px] text-slate-500">cashed out</p>
             </div>
           </div>
           <div className="mt-3 flex items-center gap-1.5 text-[11px] text-slate-500">
@@ -1189,6 +1260,60 @@ export function CashoutForm() {
           </div>
         </div>
 
+        {recent.length > 0 && (
+          <div className="card animate-fade-up overflow-hidden">
+            <div className="flex items-center justify-between border-b border-white/[0.06] px-4 py-3.5 sm:px-5">
+              <p className="label">Recent payouts</p>
+              <Link
+                href="/dashboard/withdrawals"
+                className="inline-flex items-center gap-1 text-[11px] font-semibold text-mint-300 hover:underline"
+              >
+                View all <ArrowRight className="h-3 w-3" />
+              </Link>
+            </div>
+            <div className="divide-y divide-white/[0.05]">
+              {recent.map((item) => (
+                <div key={item.id} className="flex items-center gap-3 px-4 py-3 sm:px-5">
+                  <span className="grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-white/[0.04]">
+                    {currencyIconPath(item.currency) ? (
+                      <CryptoIcon
+                        src={currencyIconPath(item.currency)!}
+                        alt={`${item.ticker} logo`}
+                        size={20}
+                      />
+                    ) : (
+                      <Wallet className="h-3.5 w-3.5 text-slate-400" />
+                    )}
+                  </span>
+                  <Link href={`/dashboard/withdrawals/${item.id}`} className="group min-w-0 flex-1">
+                    <p className="num text-sm font-semibold text-white transition group-hover:text-mint-300">
+                      {formatCents(item.amountCents)}
+                    </p>
+                    <p className="truncate text-[11px] text-slate-500">
+                      {item.ticker} · {item.network} · #{item.shortId}
+                    </p>
+                  </Link>
+                  <div className="flex shrink-0 flex-col items-end gap-1">
+                    <StatusPill status={item.status} />
+                    {item.explorerUrl && (
+                      <a
+                        href={item.explorerUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1 font-mono text-[10.5px] text-mint-300/80 transition hover:text-mint-300"
+                        title="Open transaction on the block explorer"
+                      >
+                        {item.txHash ? `${item.txHash.slice(0, 8)}…` : 'tx'}
+                        <ExternalLink className="h-2.5 w-2.5" />
+                      </a>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
         <p className="flex items-center justify-center gap-1.5 px-2 text-center text-[11px] leading-relaxed text-slate-500">
           <Sparkles className="h-3.5 w-3.5 shrink-0" /> Payouts are irreversible · always double-check the network
         </p>
@@ -1197,7 +1322,7 @@ export function CashoutForm() {
       {/* Mobile-only sticky action stack: the destination sheet and the primary
           CTA share one fixed container so the sheet always sits directly above
           the bar instead of overlapping it. Hidden on large screens. */}
-      {step !== 'sending' && (
+      {(step === 'form' || step === 'review') && (
         <div className="mobile-action-bar pointer-events-none fixed inset-x-3 z-30 flex flex-col gap-2 lg:hidden">
           {destinationOpen && step === 'form' && (
             <div
