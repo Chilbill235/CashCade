@@ -70,10 +70,12 @@ export function Progress({
   value,
   tone = 'mint',
   className = '',
+  ariaLabel,
 }: {
   value: number;
   tone?: 'mint' | 'plum' | 'gold';
   className?: string;
+  ariaLabel?: string;
 }) {
   const gradient =
     tone === 'plum'
@@ -84,13 +86,14 @@ export function Progress({
   return (
     <div
       role="progressbar"
+      aria-label={ariaLabel}
       aria-valuenow={Math.max(0, Math.min(100, Math.round(value)))}
       aria-valuemin={0}
       aria-valuemax={100}
       className={`h-2 w-full overflow-hidden rounded-full bg-white/[0.08] shadow-[inset_0_1px_2px_rgba(0,0,0,0.35)] ${className}`}
     >
       <div
-        className={`h-full rounded-full bg-gradient-to-r ${gradient} shadow-[0_0_12px_-2px_currentColor] transition-all duration-500`}
+        className={`h-full rounded-full bg-gradient-to-r ${gradient} shadow-[0_0_12px_-2px_currentColor] transition-all duration-300`}
         style={{ width: `${Math.max(0, Math.min(100, value))}%` }}
       />
     </div>
@@ -279,12 +282,15 @@ export function CopyField({
   value,
   hint,
   wrap = false,
+  ariaLabel,
 }: {
   label?: string;
   value: string;
   hint?: string;
   /** Show the whole value across lines instead of truncating it. */
   wrap?: boolean;
+  /** Explicit accessible name for the copy button. */
+  ariaLabel?: string;
 }) {
   const [copied, setCopied] = useState(false);
 
@@ -314,7 +320,7 @@ export function CopyField({
           type="button"
           onClick={copy}
           className="press grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-white/10 text-slate-400 transition hover:border-mint-400/40 hover:text-mint-300"
-          aria-label={label ? `Copy ${label}` : 'Copy to clipboard'}
+          aria-label={ariaLabel ?? (label ? `Copy ${label}` : 'Copy to clipboard')}
         >
           {copied ? <Check className="h-3.5 w-3.5 text-mint-300" /> : <Copy className="h-3.5 w-3.5" />}
         </button>

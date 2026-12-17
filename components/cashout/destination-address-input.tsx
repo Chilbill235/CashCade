@@ -56,7 +56,7 @@ export function DestinationAddressInput({
               type="button"
               onClick={() => setSavedOpen((open) => !open)}
               aria-expanded={savedOpen}
-              className="press inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.03] px-3 text-[11px] font-semibold text-slate-300 transition hover:border-mint-400/30 hover:text-mint-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0E1117]"
+              className="press inline-flex h-9 min-h-[36px] items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.03] px-3 text-xs font-semibold text-slate-300 transition hover:border-mint-400/30 hover:text-mint-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#06090b]"
             >
               <Wallet className="h-3.5 w-3.5" />
               Saved wallets
@@ -68,7 +68,7 @@ export function DestinationAddressInput({
             type="button"
             onClick={onPaste}
             aria-label="Paste wallet address from clipboard"
-            className="press inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-mint-400/30 bg-mint-400/[0.1] px-3.5 text-[11px] font-semibold text-mint-300 transition hover:bg-mint-400/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0E1117]"
+            className="press inline-flex h-9 min-h-[36px] items-center gap-1.5 rounded-lg border border-mint-400/30 bg-mint-400/[0.1] px-3 text-xs font-semibold text-mint-300 transition hover:bg-mint-400/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#06090b]"
           >
             Paste
           </button>

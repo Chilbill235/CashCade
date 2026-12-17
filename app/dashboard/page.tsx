@@ -153,7 +153,7 @@ export default function DashboardOverview() {
                 </span>
                 <span className="num shrink-0 font-semibold tabular-nums text-mint-300">{progress}%</span>
               </div>
-              <Progress value={progress} className="mt-2" />
+              <Progress value={progress} className="mt-2" ariaLabel="Cashout readiness" />
               <p className="mt-2 text-[10px] leading-relaxed text-slate-400 sm:text-[11px]">{rule.detail}</p>
             </div>
 
@@ -204,7 +204,7 @@ export default function DashboardOverview() {
               </span>
               <span className="num shrink-0 font-semibold text-plum-300">{level.progress}%</span>
             </p>
-            <Progress value={level.progress} tone="plum" className="mt-3" />
+            <Progress value={level.progress} tone="plum" className="mt-3" ariaLabel="Level progress" />
 
             <div className="mt-4 grid grid-cols-2 items-stretch gap-3">
               <div className="flex h-full flex-col justify-between rounded-xl border border-white/[0.08] bg-white/[0.025] p-3.5">

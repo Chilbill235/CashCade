@@ -34,8 +34,8 @@ export function StickyPayoutSummary({
   const addressOk = check.state === 'valid';
 
   return (
-    <div className="hidden lg:sticky lg:top-[84px] lg:block">
-      <div className="card overflow-hidden p-5">
+    <div className="hidden lg:sticky lg:top-20 lg:block">
+      <div className="card overflow-hidden rounded-2xl p-5 sm:p-6">
         <div className="flex items-center justify-between gap-2">
           <p className="label">Payout summary</p>
           <Badge tone={addressOk ? 'mint' : 'slate'}>{addressOk ? 'ready' : 'draft'}</Badge>
@@ -54,9 +54,9 @@ export function StickyPayoutSummary({
               </span>
             </span>
           </div>
-          <div className="shrink-0 rounded-xl border border-white/[0.07] bg-[#141821] px-3 py-2 text-right">
-            <p className="text-[10px] font-medium uppercase tracking-[0.12em] text-slate-500">You send</p>
-            <p className="num mt-1 text-base font-semibold leading-none text-white">{formatCents(amountCents)}</p>
+          <div className="shrink-0 rounded-xl border border-white/[0.08] bg-[#141821] px-4 py-2.5 text-right">
+            <p className="text-[10px] font-medium uppercase tracking-[0.12em] text-slate-400">You send</p>
+            <p className="num mt-1 text-base font-semibold leading-none tabular-nums text-white">{formatCents(amountCents)}</p>
           </div>
         </div>
 

@@ -13,11 +13,11 @@ import type { Meta } from './types';
 function RecentActivity({ recent }: { recent: WithdrawalView[] }) {
   return (
     <section className="card overflow-hidden">
-      <div className="flex min-h-[3.25rem] items-center justify-between gap-2 border-b border-white/[0.06] px-4 py-3">
-        <p className="label">Recent activity</p>
+      <div className="flex min-h-[3.25rem] items-center justify-between gap-2 border-b border-white/[0.08] px-4 py-3 sm:px-5">
+        <h2 className="label text-slate-300">Recent activity</h2>
         <Link
           href="/dashboard/withdrawals"
-          className="inline-flex items-center gap-1 text-[11px] font-semibold text-mint-300 hover:underline"
+          className="inline-flex min-h-[36px] items-center gap-1 rounded-lg text-[11px] font-semibold text-mint-300 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#06090b]"
         >
           View all <ArrowRight className="h-3 w-3" />
         </Link>
@@ -31,22 +31,28 @@ function RecentActivity({ recent }: { recent: WithdrawalView[] }) {
           </p>
         </div>
       ) : (
-        <div className="divide-y divide-white/[0.05]">
+        <div className="space-y-2 p-3 sm:p-4">
           {recent.map((item) => (
-            <div key={item.id} className="flex min-h-[3.75rem] items-center gap-2.5 px-4 py-3">
-              <span className="grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-white/[0.04]">
+            <div
+              key={item.id}
+              className="flex min-h-[3.75rem] items-center gap-3 rounded-xl border border-white/[0.06] bg-white/[0.015] p-3.5 transition hover:border-white/[0.15] sm:p-4"
+            >
+              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-white/[0.04]">
                 {currencyIconPath(item.currency) ? (
-                  <CryptoIcon src={currencyIconPath(item.currency)!} ticker={item.ticker} network={item.network} alt={`${item.ticker} logo`} size={22} />
+                  <CryptoIcon src={currencyIconPath(item.currency)!} ticker={item.ticker} network={item.network} alt={`${item.ticker} logo`} size={24} />
                 ) : (
-                  <Wallet className="h-3.5 w-3.5 text-slate-400" />
+                  <Wallet className="h-4 w-4 text-slate-400" />
                 )}
               </span>
-              <Link href={`/dashboard/withdrawals/${item.id}`} className="group min-w-0 flex-1">
+              <Link
+                href={`/dashboard/withdrawals/${item.id}`}
+                className="group min-w-0 flex-1 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#06090b]"
+              >
                 <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                  <span className="num text-xs font-semibold text-white transition group-hover:text-mint-300">
+                  <span className="num text-sm font-semibold tabular-nums text-white transition group-hover:text-mint-300">
                     {formatCents(item.amountCents)}
                   </span>
-                  <span className="truncate text-[10.5px] text-slate-500">
+                  <span className="truncate text-[11px] tabular-nums text-slate-400">
                     {item.ticker} · {item.network}
                   </span>
                 </span>
@@ -59,15 +65,15 @@ function RecentActivity({ recent }: { recent: WithdrawalView[] }) {
                   rel="noreferrer"
                   aria-label="Open transaction on the block explorer"
                   title="Open transaction on the block explorer"
-                  className="press grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-mint-400/25 bg-mint-400/[0.08] text-mint-300 transition hover:bg-mint-400/15"
+                  className="press grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-mint-400/25 bg-mint-400/[0.08] text-mint-300 transition hover:bg-mint-400/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#06090b]"
                 >
                   <ExternalLink className="h-3.5 w-3.5" />
                 </a>
               ) : (
                 <Link
                   href={`/dashboard/withdrawals/${item.id}`}
-                  aria-label="Open payout tracker"
-                  className="press grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-white/[0.08] text-slate-500 transition hover:border-mint-400/30 hover:text-mint-300"
+                  aria-label={`Open payout tracker for ${formatCents(item.amountCents)} ${item.ticker}`}
+                  className="press grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-white/[0.08] text-slate-500 transition hover:border-mint-400/30 hover:text-mint-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#06090b]"
                 >
                   <ArrowRight className="h-3.5 w-3.5" />
                 </Link>

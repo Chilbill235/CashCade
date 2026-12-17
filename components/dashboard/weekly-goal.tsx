@@ -90,7 +90,7 @@ export function WeeklyGoal() {
 
       {goal > 0 && (
         <div className="mt-3">
-          <Progress value={percent} tone="gold" />
+          <Progress value={percent} tone="gold" ariaLabel="Weekly earning goal progress" />
           <p className="mt-2 text-[10px] tabular-nums text-slate-400">
             {percent}% of target · rolling 7-day earnings · saved to your account
           </p>

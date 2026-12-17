@@ -363,7 +363,7 @@ export function CashoutForm() {
       <div
         role="status"
         aria-live="polite"
-        className="grid grid-cols-1 gap-4 sm:gap-5 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]"
+        className="grid grid-cols-1 gap-5 lg:grid-cols-12"
       >
         <div className="card min-w-0 overflow-hidden">
           <div className="flex items-center gap-3 border-b border-white/[0.06] px-4 py-3.5 sm:px-5 sm:py-4">
@@ -395,8 +395,8 @@ export function CashoutForm() {
       : null;
 
   return (
-    <div className="grid grid-cols-1 gap-4 sm:gap-5 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] lg:items-start">
-      <div data-tour="cashout-form" className="card min-w-0 animate-fade-up overflow-hidden">
+    <div className="grid grid-cols-1 gap-5 lg:grid-cols-12 lg:items-start">
+      <div data-tour="cashout-form" className="card min-w-0 animate-fade-up overflow-hidden rounded-2xl lg:col-span-7">
         <CashoutHeader step={step} meta={meta} payoutAuthOk={payoutAuthOk} />
 
         {accountFrozen && (
@@ -444,7 +444,7 @@ export function CashoutForm() {
               type="button"
               onClick={backToForm}
               disabled={step === 'sending'}
-              className="press inline-flex min-h-10 items-center gap-1 rounded-xl px-2 text-xs text-slate-400 transition hover:text-white disabled:opacity-40"
+              className="press inline-flex min-h-[36px] items-center gap-1.5 rounded-xl px-1 text-sm font-medium text-slate-300 transition hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#06090b] disabled:opacity-40"
             >
               <ChevronLeft className="h-3.5 w-3.5" /> Edit details
             </button>
@@ -467,9 +467,9 @@ export function CashoutForm() {
                     {currency?.ticker} on {currency?.network}
                   </p>
                 </div>
-                <div className="shrink-0 rounded-xl border border-white/[0.07] bg-[#141821] px-3 py-2 text-right">
-                  <p className="text-[10px] font-medium uppercase tracking-[0.12em] text-slate-500">You send</p>
-                  <p className="num mt-0.5 text-base font-semibold leading-none text-white">
+                <div className="shrink-0 rounded-xl border border-white/[0.08] bg-[#141821] px-4 py-2.5 text-right">
+                  <p className="text-[10px] font-medium uppercase tracking-[0.12em] text-slate-400">You send</p>
+                  <p className="num mt-0.5 text-base font-semibold leading-none tabular-nums text-white">
                     {formatCents(amountCents)}
                   </p>
                 </div>
@@ -487,7 +487,7 @@ export function CashoutForm() {
                 <div className="pt-1">
                   <span className="text-slate-500">Destination</span>
                   <div className="mt-1.5">
-                    <CopyField value={address.trim()} wrap />
+                    <CopyField value={address.trim()} wrap ariaLabel="Copy destination address" />
                   </div>
                   {reviewWarning && (
                     <p className="mt-1.5 flex items-start gap-1.5 text-[11px] leading-relaxed text-gold">
@@ -516,7 +516,7 @@ export function CashoutForm() {
                 type="button"
                 onClick={confirm}
                 disabled={!providerReady || accountFrozen || step === 'sending'}
-                className="btn-primary min-h-[3rem] flex-1 rounded-xl py-3 transition-all disabled:cursor-not-allowed disabled:opacity-50"
+                className="btn-primary h-12 min-h-[44px] flex-1 rounded-xl py-3 font-semibold transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#06090b] disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {step === 'sending' ? <Loader2 className="h-4 w-4 animate-spin" /> : <Lock className="h-4 w-4" />}
                 {step === 'sending'
@@ -531,7 +531,7 @@ export function CashoutForm() {
                 type="button"
                 onClick={backToForm}
                 disabled={step === 'sending'}
-                className="btn-ghost min-h-[3rem] justify-center rounded-xl px-5 sm:w-auto"
+                className="btn-ghost h-10 min-h-10 justify-center rounded-xl px-4 text-sm sm:w-auto"
               >
                 Cancel
               </button>
@@ -592,7 +592,7 @@ export function CashoutForm() {
         )}
       </div>
 
-      <div className="min-w-0 space-y-4 pb-10">
+      <div className="min-w-0 space-y-4 pb-10 lg:col-span-5">
         {step === 'form' && (
           <StickyPayoutSummary
             currency={currency}

@@ -80,13 +80,13 @@ export function DashboardTopBar({
 
   return (
     <header className="sticky top-0 z-40 w-full shrink-0 border-b border-white/[0.08] bg-[#07080C]/90 pt-[env(safe-area-inset-top)] backdrop-blur-xl">
-      <div className="flex h-14 w-full items-center justify-between gap-1.5 px-3 sm:h-16 sm:gap-4 sm:px-6">
+      <div className="flex h-14 w-full items-center justify-between gap-2 px-3 sm:gap-3 sm:px-6">
         {/* Left zone: mobile drawer trigger, mobile brand mark, breadcrumb, AVAILABLE pill */}
         <div className="flex min-w-0 items-center gap-1.5 sm:gap-3">
           <button
             type="button"
             onClick={onOpenMobileNav}
-            className="inline-flex h-10 w-10 min-w-[40px] shrink-0 items-center justify-center rounded-xl border border-white/[0.08] bg-[#0E1117] text-slate-300 transition-all duration-150 hover:border-white/[0.16] hover:bg-[#151A24] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#06090b] active:scale-[0.97] lg:hidden"
+            className="inline-flex h-9 w-9 min-w-9 shrink-0 items-center justify-center rounded-xl border border-white/[0.08] bg-[#0E1117] text-slate-300 transition-all duration-150 hover:border-white/[0.16] hover:bg-[#151A24] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#06090b] active:scale-[0.97] lg:hidden"
             aria-label="Open navigation menu"
           >
             <Menu className="h-5 w-5" />
@@ -114,7 +114,7 @@ export function DashboardTopBar({
           <Link
             href="/dashboard/cashout"
             aria-label="Open Cashout"
-            className="group inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full border border-emerald-500/30 bg-gradient-to-r from-[#0C1915] via-[#0E131B] to-[#0E1117] px-2.5 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.08),0_0_20px_rgba(16,185,129,0.08)] transition-all duration-200 hover:border-emerald-400/60 hover:shadow-[inset_0_1px_0_0_rgba(255,255,255,0.14),0_0_26px_rgba(16,185,129,0.18)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#06090b] active:scale-[0.98] sm:gap-2.5 sm:px-4"
+            className="group inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border border-emerald-500/30 bg-gradient-to-r from-[#0C1915] via-[#0E131B] to-[#0E1117] px-3 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.08),0_0_20px_rgba(16,185,129,0.08)] transition-all duration-200 hover:border-emerald-400/60 hover:shadow-[inset_0_1px_0_0_rgba(255,255,255,0.14),0_0_26px_rgba(16,185,129,0.18)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#06090b] active:scale-[0.98] sm:gap-2"
           >
             <span className="hidden text-[10px] font-bold uppercase tracking-[0.12em] text-emerald-300/85 min-[420px]:inline sm:text-[11px]">
               Available
@@ -140,7 +140,7 @@ export function DashboardTopBar({
           <button
             type="button"
             onClick={onOpenPalette}
-            className="group flex h-10 w-full max-w-md items-center justify-between gap-3 rounded-xl border border-white/[0.08] bg-[#0E1117] px-3.5 text-xs text-slate-400 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.04)] transition-all duration-150 hover:border-white/[0.16] hover:bg-[#131822] hover:text-slate-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#06090b]"
+            className="group flex h-9 w-full max-w-md items-center justify-between gap-3 rounded-xl border border-white/[0.08] bg-[#0E1117] px-3 text-xs text-slate-400 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.04)] transition-all duration-150 hover:border-white/[0.15] hover:bg-[#131822] hover:text-slate-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#06090b]"
             aria-label="Open command palette"
           >
             <span className="flex min-w-0 items-center gap-2.5">
@@ -158,7 +158,7 @@ export function DashboardTopBar({
           <button
             type="button"
             onClick={onOpenPalette}
-            className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-white/[0.08] bg-[#0E1117] text-slate-300 transition-all hover:border-white/[0.16] hover:bg-[#151A24] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#06090b] active:scale-[0.97] md:hidden"
+            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-white/[0.08] bg-[#0E1117] text-slate-300 transition-all hover:border-white/[0.15] hover:bg-[#151A24] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#06090b] active:scale-[0.97] md:hidden"
             aria-label="Open command palette"
           >
             <Search className="h-4 w-4" />
@@ -167,7 +167,7 @@ export function DashboardTopBar({
           <Link
             href="/dashboard/cashout"
             aria-label="Cash out"
-            className="group hidden h-10 shrink-0 items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-emerald-400 to-teal-400 px-2.5 text-[#04130D] text-xs font-extrabold tracking-tight shadow-[0_0_24px_rgba(16,185,129,0.22),inset_0_1px_0_0_rgba(255,255,255,0.4)] transition-all duration-150 hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#06090b] active:scale-[0.98] sm:inline-flex sm:gap-2 sm:px-4 sm:text-[13px]"
+            className="group hidden h-9 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl bg-gradient-to-r from-emerald-400 to-teal-400 px-3.5 text-[#04130D] text-xs font-semibold tracking-tight shadow-[0_0_24px_rgba(16,185,129,0.22),inset_0_1px_0_0_rgba(255,255,255,0.4)] transition-all duration-150 hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#06090b] active:scale-[0.98] sm:inline-flex sm:text-sm"
           >
             <span className="hidden min-[420px]:inline">Cash out</span>
             <ArrowUpRight className="h-4 w-4 stroke-[2.5] transition-transform duration-150 group-hover:-translate-y-0.5 group-hover:translate-x-0.5" />
@@ -179,7 +179,7 @@ export function DashboardTopBar({
             <button
               type="button"
               onClick={() => setOpenMenu((value) => (value === 'avatar' ? null : 'avatar'))}
-              className="group relative inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-white/[0.08] bg-gradient-to-br from-[#1B202E] via-[#131722] to-[#0E1117] text-sm font-extrabold text-white shadow-[inset_0_1px_0_0_rgba(255,255,255,0.08)] transition-all duration-150 hover:border-emerald-400/45 hover:from-[#232A3C] hover:to-[#151A24] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#06090b] active:scale-[0.97]"
+              className="group relative inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-white/[0.08] bg-gradient-to-br from-[#1B202E] via-[#131722] to-[#0E1117] text-sm font-extrabold text-white shadow-[inset_0_1px_0_0_rgba(255,255,255,0.08)] transition-all duration-150 hover:border-emerald-400/45 hover:from-[#232A3C] hover:to-[#151A24] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#06090b] active:scale-[0.97]"
               aria-label="Account menu"
               aria-haspopup="true"
               aria-expanded={openMenu === 'avatar'}
