@@ -96,6 +96,7 @@ export function NotificationRow({
     fetch('/api/notifications', {
       method: 'PATCH',
       headers: { 'content-type': 'application/json' },
+      keepalive: true,
       body: JSON.stringify({ ids: [notification.id] }),
     })
       .catch(() => undefined)
@@ -149,8 +150,11 @@ export function NotificationRow({
     <>
       <div
         {...longPress}
+        data-unread={unread ? 'true' : 'false'}
         className={`flex items-start gap-2 px-4 transition hover:bg-white/[0.03] ${compact ? 'py-3' : 'py-4'} ${
-          notification.readAt ? 'opacity-70' : ''
+          unread
+            ? 'bg-emerald-400/[0.035] shadow-[inset_2px_0_0_0_rgba(52,211,153,0.55)]'
+            : 'opacity-75'
         }`}
       >
         {notification.url ? (
@@ -189,13 +193,13 @@ export function NotificationRow({
           approval has already been decided, so its buttons are not offered
           again. */}
       {notification.approvalId && !notification.readAt && (
-        <div className={`px-4 pb-3 ${compact ? 'pl-[3.5rem]' : 'pl-[3.75rem]'}`}>
+        <div className="px-4 pb-3 pl-[4.25rem]">
           <ApprovalActions approvalId={notification.approvalId} compact onResolved={() => onChanged?.()} />
         </div>
       )}
 
       {!notification.approvalId && actions.length > 0 && (
-        <div className={`px-4 pb-3 ${compact ? 'pl-14' : 'pl-[4.25rem]'}`}>
+        <div className="px-4 pb-3 pl-[4.25rem]">
           <div className="flex flex-wrap items-center gap-1.5">
             {actions.map((action) =>
               action.href ? (
@@ -203,7 +207,7 @@ export function NotificationRow({
                   key={action.key}
                   href={action.href}
                   onClick={handleOpen}
-                  className={`inline-flex h-9 items-center justify-center rounded-lg border px-3.5 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#06090b] ${actionClass(action.tone)}`}
+                  className={`inline-flex min-h-10 items-center justify-center rounded-xl border px-3.5 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#06090b] ${actionClass(action.tone)}`}
                 >
                   {action.label}
                 </Link>
@@ -213,7 +217,7 @@ export function NotificationRow({
                   type="button"
                   onClick={() => void acknowledge()}
                   disabled={acting !== null}
-                  className={`inline-flex h-9 items-center justify-center rounded-lg border px-3.5 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#06090b] disabled:opacity-50 ${actionClass(action.tone)}`}
+                  className={`inline-flex min-h-10 items-center justify-center rounded-xl border px-3.5 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#06090b] disabled:opacity-50 ${actionClass(action.tone)}`}
                 >
                   {acting === 'ack' ? 'Saving…' : action.label}
                 </button>

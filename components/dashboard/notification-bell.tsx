@@ -4,26 +4,32 @@ import Link from 'next/link';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Bell, CheckCheck, ChevronRight, Sparkles, Trash2, X } from '@/components/icons';
-import { Loader2, Share, Smartphone } from 'lucide-react';
+import { Inbox, Loader2, Share, Smartphone } from 'lucide-react';
 import { useLive } from '@/components/live-provider';
 import { enablePush } from '@/lib/push-client';
 import { NotificationRow } from '@/components/dashboard/notification-row';
+import { notificationCategory } from '@/lib/notification-ui';
 import type { NotificationView } from '@/lib/types';
 
 type Filter = 'all' | 'payouts' | 'alerts' | 'support';
 
-const FILTERS: Array<{ key: Filter; label: string }> = [
-  { key: 'all', label: 'All' },
-  { key: 'payouts', label: 'Payouts' },
-  { key: 'alerts', label: 'Alerts' },
-  { key: 'support', label: 'Support' },
+const FILTERS: Array<{ key: Filter; label: string; emptyLabel: string }> = [
+  { key: 'all', label: 'All', emptyLabel: 'notifications' },
+  { key: 'payouts', label: 'Payouts', emptyLabel: 'payout notifications' },
+  { key: 'alerts', label: 'Alerts', emptyLabel: 'alerts' },
+  { key: 'support', label: 'Support', emptyLabel: 'support notifications' },
 ];
 
-function categoryFor(notification: NotificationView): Filter {
-  const text = `${notification.type} ${notification.title}`.toLowerCase();
-  if (/cashout|payout|withdraw|payment/.test(text)) return 'payouts';
-  if (/support|ticket|reply|message/.test(text)) return 'support';
-  if (/alert|security|login|warning|system|freeze|ban/.test(text)) return 'alerts';
+/** Maps the shared notification category onto one of the four inbox tabs. */
+function bucketFor(notification: NotificationView): Exclude<Filter, 'all'> {
+  const category = notificationCategory({
+    type: notification.type,
+    title: notification.title,
+    url: notification.url,
+    approvalId: notification.approvalId,
+  });
+  if (category === 'payout') return 'payouts';
+  if (category === 'support') return 'support';
   return 'alerts';
 }
 
@@ -38,12 +44,39 @@ export function NotificationBell() {
   const container = useRef<HTMLDivElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const [clearing, setClearing] = useState(false);
+  const [marking, setMarking] = useState(false);
+  const [dragY, setDragY] = useState(0);
+  const dragStart = useRef<number | null>(null);
   const notifications = snapshot.notifications ?? [];
-  // Single source of truth: the bell badge, the sheet subtitle and every
-  // filter pill all count from the same fetched list, so the numbers match.
-  const unread = useMemo(() => notifications.filter((item) => !item.readAt).length, [notifications]);
-  const totalUnread = snapshot.stats.unread;
-  const hasMoreUnread = totalUnread > unread;
+
+  // Single derived selector: the bell badge, the sheet subtitle, bulk action
+  // states and every filter pill all read from the same numbers, so they can
+  // never contradict each other.
+  const derivedUnread = useMemo(() => notifications.filter((item) => !item.readAt).length, [notifications]);
+  const totalUnread = snapshot.stats.unread ?? 0;
+  const unreadCount = Math.max(derivedUnread, totalUnread);
+  const hasMoreUnread = totalUnread > derivedUnread;
+  const totalCount = notifications.length;
+
+  const counts = useMemo(() => {
+    const out: Record<Filter, number> = { all: totalCount, payouts: 0, alerts: 0, support: 0 };
+    for (const item of notifications) out[bucketFor(item)] += 1;
+    return out;
+  }, [notifications, totalCount]);
+
+  const visible = useMemo(
+    () => (filter === 'all' ? notifications : notifications.filter((item) => bucketFor(item) === filter)),
+    [filter, notifications],
+  );
+
+  const subtitle =
+    unreadCount > 0
+      ? `${unreadCount} unread notification${unreadCount === 1 ? '' : 's'}${
+          hasMoreUnread ? ` · latest ${totalCount} shown` : ''
+        }`
+      : totalCount === 0
+        ? 'No notifications yet'
+        : 'You are all caught up';
 
   useEffect(() => {
     setMounted(true);
@@ -62,7 +95,10 @@ export function NotificationBell() {
 
   useEffect(() => {
     if (open && typeof Notification !== 'undefined') setPermission(Notification.permission);
-    if (open) panelRef.current?.focus();
+    if (open) {
+      setDragY(0);
+      panelRef.current?.focus();
+    }
   }, [open]);
 
   async function requestPush() {
@@ -97,39 +133,92 @@ export function NotificationBell() {
     };
   }, []);
 
-  // Do not lock body scroll here: setting overflow hidden on body resets the
-  // scroll position and un-sticks the header on iOS Safari when the panel
-  // opens. The panel handles its own scroll with overscroll-contain instead.
-
-  const visible = useMemo(
-    () => (filter === 'all' ? notifications : notifications.filter((item) => categoryFor(item) === filter)),
-    [filter, notifications],
-  );
-
-  const counts = useMemo(() => {
-    const out: Record<Filter, number> = { all: notifications.length, payouts: 0, alerts: 0, support: 0 };
-    for (const item of notifications) out[categoryFor(item)] += 1;
-    return out;
-  }, [notifications]);
+  // Lock the page behind the mobile sheet using the fixed-body pattern so iOS
+  // Safari cannot rubber-band scroll the background while keeping the scroll
+  // position intact when the sheet closes.
+  useEffect(() => {
+    if (!open) return;
+    if (typeof window === 'undefined' || !window.matchMedia('(max-width: 639px)').matches) return;
+    const scrollY = window.scrollY;
+    const { body } = document;
+    const previous = {
+      position: body.style.position,
+      top: body.style.top,
+      width: body.style.width,
+      overflow: body.style.overflow,
+    };
+    body.style.position = 'fixed';
+    body.style.top = `-${scrollY}px`;
+    body.style.width = '100%';
+    body.style.overflow = 'hidden';
+    return () => {
+      body.style.position = previous.position;
+      body.style.top = previous.top;
+      body.style.width = previous.width;
+      body.style.overflow = previous.overflow;
+      window.scrollTo(0, scrollY);
+    };
+  }, [open]);
 
   async function markAll() {
-    await fetch('/api/notifications', {
-      method: 'PATCH',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ all: true }),
-    }).catch(() => undefined);
-    await refresh();
+    if (unreadCount === 0 || marking) return;
+    setMarking(true);
+    try {
+      const response = await fetch('/api/notifications', {
+        method: 'PATCH',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ all: true }),
+      });
+      if (!response.ok) {
+        toast('Could not mark notifications as read.', 'error');
+        return;
+      }
+      await refresh();
+      toast('All notifications marked read.', 'success');
+    } catch {
+      toast('Network error — could not mark notifications read.', 'error');
+    } finally {
+      setMarking(false);
+    }
   }
 
   async function clearAll() {
+    if (totalCount === 0 || clearing) return;
     setClearing(true);
     try {
-      await fetch('/api/notifications', { method: 'DELETE' }).catch(() => undefined);
+      const response = await fetch('/api/notifications', { method: 'DELETE' });
+      if (!response.ok) {
+        toast('Could not clear notifications.', 'error');
+        return;
+      }
       await refresh();
+      toast('Notifications cleared.', 'info');
+    } catch {
+      toast('Network error — could not clear notifications.', 'error');
     } finally {
       setClearing(false);
     }
   }
+
+  // Mobile sheet: drag the grab handle down to dismiss.
+  function onHandlePointerDown(event: React.PointerEvent) {
+    if (typeof window !== 'undefined' && window.matchMedia('(min-width: 640px)').matches) return;
+    dragStart.current = event.clientY;
+    event.currentTarget.setPointerCapture?.(event.pointerId);
+  }
+  function onHandlePointerMove(event: React.PointerEvent) {
+    if (dragStart.current === null) return;
+    setDragY(Math.max(0, event.clientY - dragStart.current));
+  }
+  function onHandlePointerUp() {
+    if (dragStart.current === null) return;
+    const shouldClose = dragY > 90;
+    dragStart.current = null;
+    setDragY(0);
+    if (shouldClose) setOpen(false);
+  }
+
+  const activeFilter = FILTERS.find((item) => item.key === filter) ?? FILTERS[0];
 
   const panel =
     open && mounted
@@ -137,9 +226,10 @@ export function NotificationBell() {
           <>
             <button
               type="button"
-              className="fixed inset-0 z-[70] bg-black/70 backdrop-blur-md sm:hidden"
+              className="fixed inset-0 z-[var(--z-overlay-backdrop)] bg-black/70 backdrop-blur-md sm:hidden"
               onClick={() => setOpen(false)}
               aria-label="Close notifications"
+              tabIndex={-1}
             />
             <div
               ref={panelRef}
@@ -148,72 +238,101 @@ export function NotificationBell() {
               role="dialog"
               aria-modal="true"
               aria-label="Notifications"
-              className="fixed inset-x-0 bottom-0 z-[72] flex max-h-[min(84dvh,36rem)] flex-col overflow-hidden rounded-t-3xl border-t border-white/10 bg-[#0B0E14]/98 pb-[calc(1.25rem+env(safe-area-inset-bottom))] shadow-[0_-30px_80px_-30px_rgba(0,0,0,1)] outline-none backdrop-blur-2xl animate-sheet-up sm:inset-x-auto sm:bottom-auto sm:right-4 sm:top-[calc(env(safe-area-inset-top)_+_4.5rem)] sm:max-h-[min(84vh,34rem)] sm:w-[min(94vw,430px)] sm:animate-pop-in sm:rounded-2xl sm:border sm:border-white/[0.11] sm:pb-0 sm:shadow-[0_28px_72px_rgba(0,0,0,0.92)]"
+              style={dragY > 0 ? { transform: `translateY(${dragY}px)`, transition: 'none' } : undefined}
+              className="fixed inset-x-0 bottom-0 z-[var(--z-modal)] flex max-h-[min(85dvh,38rem)] flex-col overflow-hidden rounded-t-3xl border-t border-white/10 bg-[#0B0E14]/98 shadow-[0_-30px_80px_-30px_rgba(0,0,0,1)] outline-none backdrop-blur-2xl animate-sheet-up sm:inset-x-auto sm:bottom-auto sm:right-4 sm:top-[calc(env(safe-area-inset-top)_+_4.5rem)] sm:max-h-[min(84vh,34rem)] sm:w-[min(94vw,430px)] sm:animate-pop-in sm:rounded-2xl sm:border sm:border-white/[0.11] sm:shadow-[0_28px_72px_rgba(0,0,0,0.92)]"
             >
-              <div className="sheet-handle mx-auto mt-2 shrink-0 sm:hidden" />
+              <div
+                data-no-drag
+                onPointerDown={onHandlePointerDown}
+                onPointerMove={onHandlePointerMove}
+                onPointerUp={onHandlePointerUp}
+                onPointerCancel={onHandlePointerUp}
+                className="flex shrink-0 touch-none justify-center py-2 sm:hidden"
+                aria-hidden="true"
+              >
+                <span className="sheet-handle" />
+              </div>
+
               <div className="flex shrink-0 items-center justify-between gap-2 border-b border-white/[0.07] px-4 py-3">
-                <div className="flex min-w-0 items-center gap-2">
-                  <span className="relative grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-emerald-500/10 text-emerald-300">
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <span className="relative grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-emerald-500/20 bg-emerald-500/10 text-emerald-300">
                     <Bell className="h-4 w-4" />
-                    {unread > 0 && <span className="absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full bg-emerald-400" />}
+                    {unreadCount > 0 && (
+                      <span className="absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full bg-emerald-400 ring-2 ring-[#0B0E14]" />
+                    )}
                   </span>
                   <div className="min-w-0">
-                    <p className="text-sm font-semibold text-white">Notification center</p>
-                    <p className="text-[10px] text-slate-500 tabular-nums">
-                      {unread > 0 ? `${unread} unread · updates live` : 'You are all caught up'}
-                      {hasMoreUnread ? ` · ${totalUnread} total, latest ${notifications.length} shown` : ''}
-                    </p>
+                    <p className="truncate text-sm font-semibold text-white">Notification center</p>
+                    <p className="truncate text-[11px] tabular-nums text-slate-400">{subtitle}</p>
                   </div>
                 </div>
                 <div className="flex shrink-0 items-center gap-1">
                   <button
                     type="button"
-                    onClick={markAll}
-                    disabled={unread === 0}
-                    className="inline-flex h-9 min-h-[36px] items-center justify-center gap-1 rounded-lg px-2.5 text-[10px] font-medium text-slate-400 transition hover:bg-white/[0.05] hover:text-emerald-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0B0E14] disabled:opacity-40"
+                    onClick={() => void markAll()}
+                    disabled={unreadCount === 0 || marking}
+                    aria-label="Mark all notifications as read"
+                    title="Mark all read"
+                    className="inline-flex h-10 min-w-10 items-center justify-center gap-1.5 rounded-xl px-2 text-[11px] font-medium text-slate-400 transition hover:bg-white/[0.05] hover:text-emerald-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0B0E14] disabled:opacity-40"
                   >
-                    <CheckCheck className="h-3 w-3" />
-                    Mark all read
+                    {marking ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <CheckCheck className="h-3.5 w-3.5" />}
+                    <span className="hidden sm:inline">Mark all read</span>
                   </button>
                   <button
                     type="button"
-                    onClick={clearAll}
-                    disabled={clearing || notifications.length === 0}
-                    className="inline-flex h-9 min-h-[36px] items-center justify-center gap-1 rounded-lg px-2.5 text-[10px] font-medium text-slate-400 transition hover:bg-rose-500/10 hover:text-rose-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0B0E14] disabled:opacity-40"
+                    onClick={() => void clearAll()}
+                    disabled={clearing || totalCount === 0}
                     aria-label="Clear all notifications"
                     title="Delete all notifications"
+                    className="inline-flex h-10 min-w-10 items-center justify-center gap-1.5 rounded-xl px-2 text-[11px] font-medium text-slate-400 transition hover:bg-rose-500/10 hover:text-rose-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0B0E14] disabled:opacity-40"
                   >
-                    <Trash2 className="h-3 w-3" />
-                    {clearing ? 'Clearing…' : 'Clear'}
+                    {clearing ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />}
+                    <span className="hidden sm:inline">Clear</span>
                   </button>
                   <button
                     type="button"
                     onClick={() => setOpen(false)}
-                    className="grid h-9 min-h-[36px] w-9 place-items-center rounded-lg text-slate-500 transition hover:bg-white/[0.06] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0B0E14] sm:hidden"
                     aria-label="Close notifications"
+                    className="grid h-10 w-10 shrink-0 place-items-center rounded-full border border-white/[0.08] bg-white/[0.03] text-slate-400 transition hover:border-white/20 hover:bg-white/[0.07] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0B0E14] active:scale-95"
                   >
                     <X className="h-4 w-4" />
                   </button>
                 </div>
               </div>
 
-              <div className="flex shrink-0 items-center gap-1 overflow-x-auto border-b border-white/[0.06] px-3 py-2 no-scrollbar">
-                {FILTERS.map((item) => (
-                  <button
-                    key={item.key}
-                    type="button"
-                    onClick={() => setFilter(item.key)}
-                    aria-pressed={filter === item.key}
-                    className={`inline-flex min-h-[36px] shrink-0 items-center gap-1.5 rounded-full border px-2.5 text-[10.5px] font-semibold transition ${
-                      filter === item.key
-                        ? 'border-emerald-500/35 bg-emerald-500/12 text-emerald-300'
-                        : 'border-white/[0.07] bg-white/[0.02] text-slate-400 hover:border-white/20 hover:text-white'
-                    }`}
-                  >
-                    {item.label}
-                    <span className="rounded-full bg-white/[0.06] px-1.5 py-px text-[9px] tabular-nums">{counts[item.key]}</span>
-                  </button>
-                ))}
+              <div className="shrink-0 border-b border-white/[0.06] px-3 py-2">
+                <div
+                  role="tablist"
+                  aria-label="Notification categories"
+                  className="flex items-center gap-1 overflow-x-auto no-scrollbar"
+                >
+                  {FILTERS.map((item) => {
+                    const active = filter === item.key;
+                    return (
+                      <button
+                        key={item.key}
+                        type="button"
+                        role="tab"
+                        aria-selected={active}
+                        onClick={() => setFilter(item.key)}
+                        className={`inline-flex min-h-9 min-w-[72px] flex-1 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full border px-3 text-[11px] font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0B0E14] ${
+                          active
+                            ? 'border-emerald-500/40 bg-emerald-500/12 text-emerald-200 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.06)]'
+                            : 'border-white/[0.07] bg-white/[0.02] text-slate-400 hover:border-white/20 hover:text-white'
+                        }`}
+                      >
+                        {item.label}
+                        <span
+                          className={`rounded-full px-1.5 py-px text-[10px] tabular-nums ${
+                            active ? 'bg-emerald-500/20 text-emerald-200' : 'bg-white/[0.06] text-slate-400'
+                          }`}
+                        >
+                          {counts[item.key]}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
 
               {(pwaTip || permission === 'default' || permission === 'denied') && (
@@ -251,13 +370,13 @@ export function NotificationBell() {
               )}
 
               <div className="min-h-0 flex-1 divide-y divide-white/[0.05] overflow-y-auto overscroll-contain">
-                {notifications.length === 0 ? (
+                {totalCount === 0 ? (
                   <div className="px-4 py-10 text-center">
-                    <span className="mx-auto grid h-10 w-10 place-items-center rounded-2xl border border-dashed border-white/15 bg-white/[0.02] text-slate-500">
-                      <Sparkles className="h-4 w-4" />
+                    <span className="mx-auto grid h-11 w-11 place-items-center rounded-2xl border border-dashed border-white/15 bg-white/[0.02] text-slate-500">
+                      <Sparkles className="h-5 w-5" />
                     </span>
-                    <p className="mt-2 text-xs font-medium text-slate-300">No notifications yet</p>
-                    <p className="mx-auto mt-1 max-w-[16rem] text-[11px] leading-relaxed text-slate-600">
+                    <p className="mt-2.5 text-xs font-medium text-slate-300">No notifications yet</p>
+                    <p className="mx-auto mt-1 max-w-[16rem] text-[11px] leading-relaxed text-slate-500">
                       Offer credits, payouts and security alerts appear here automatically.
                     </p>
                     <Link href="/dashboard/offers" onClick={() => setOpen(false)} className="btn-ghost btn-sm mt-3">
@@ -265,7 +384,20 @@ export function NotificationBell() {
                     </Link>
                   </div>
                 ) : visible.length === 0 ? (
-                  <p className="px-4 py-8 text-center text-[11px] text-slate-500">No notifications in this category.</p>
+                  <div className="px-4 py-10 text-center" role="tabpanel">
+                    <span className="mx-auto grid h-11 w-11 place-items-center rounded-2xl border border-dashed border-white/15 bg-white/[0.02] text-slate-500">
+                      <Inbox className="h-5 w-5" />
+                    </span>
+                    <p className="mt-2.5 text-xs font-medium text-slate-300">
+                      No {activeFilter.emptyLabel}
+                    </p>
+                    <p className="mx-auto mt-1 max-w-[16rem] text-[11px] leading-relaxed text-slate-500">
+                      New {activeFilter.emptyLabel} will show up here as soon as they arrive.
+                    </p>
+                    <button type="button" onClick={() => setFilter('all')} className="btn-ghost btn-sm mt-3">
+                      View all notifications
+                    </button>
+                  </div>
                 ) : (
                   visible.map((notification) => (
                     <NotificationRow
@@ -281,10 +413,10 @@ export function NotificationBell() {
               <Link
                 href="/dashboard/notifications"
                 onClick={() => setOpen(false)}
-                className="flex shrink-0 items-center justify-center gap-1 border-t border-white/[0.07] px-4 py-3 text-[11px] font-semibold text-emerald-300 transition hover:bg-white/[0.04]"
+                className="flex shrink-0 items-center justify-center gap-1 border-t border-white/[0.07] px-4 pt-3 text-xs font-semibold text-emerald-300 transition hover:bg-white/[0.04] pb-[calc(16px+env(safe-area-inset-bottom,0px))] sm:pb-3"
               >
                 Open notification center
-                <ChevronRight className="h-3 w-3" />
+                <ChevronRight className="h-3.5 w-3.5" />
               </Link>
             </div>
           </>,
@@ -298,17 +430,17 @@ export function NotificationBell() {
         type="button"
         onClick={() => setOpen((value) => !value)}
         className="relative inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-white/[0.08] bg-[#0E1117] text-slate-300 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.05)] transition-all duration-150 hover:border-white/[0.15] hover:bg-[#151A24] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#06090b] active:scale-[0.97]"
-        aria-label={`Notifications${unread > 0 ? ` (${unread} unread)` : ''}`}
+        aria-label={`Notifications${unreadCount > 0 ? ` (${unreadCount} unread)` : ''}`}
         aria-haspopup="true"
         aria-expanded={open}
       >
         <Bell className="h-4 w-4" />
-        {unread > 0 && (
+        {unreadCount > 0 && (
           <span
             aria-hidden="true"
             className="absolute -right-1 -top-1 grid h-[18px] min-w-[18px] place-items-center rounded-full bg-rose-500 px-1 text-[10px] font-bold leading-none tabular-nums text-white shadow-[0_0_10px_rgba(244,63,94,0.6)] ring-2 ring-[#07080C]"
           >
-            {unread > 99 ? '99+' : unread}
+            {unreadCount > 99 ? '99+' : unreadCount}
           </span>
         )}
       </button>

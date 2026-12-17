@@ -5,6 +5,7 @@ import { ArrowRight, Coins, ExternalLink, ShieldCheck, Sparkles, Wallet } from '
 import { CryptoIcon } from '@/components/crypto-icon';
 import { DomainIllustration } from '@/components/brand/DomainIllustrations';
 import { Badge, Progress, StatusPill } from '@/components/ui';
+import { BalanceAmount } from '@/components/balance-display';
 import { currencyIconPath } from '@/lib/currencies';
 import { formatCents } from '@/lib/format';
 import type { WithdrawalView } from '@/lib/view-types';
@@ -149,7 +150,7 @@ export function ActivityAndLimitsBento({
                 {ownerBypass ? 'unlimited' : balance >= effectiveMin ? 'ready' : 'not yet'}
               </Badge>
             </div>
-            <p className="num mt-2 text-xl font-semibold tabular-nums text-white">{formatCents(balance)}</p>
+            <BalanceAmount cents={balance} className="num mt-2 block text-xl font-semibold tabular-nums text-white" />
             {ownerBypass ? (
               <p className="mt-1 text-[11px] text-gold">No minimum · withdraw any amount, any time</p>
             ) : (

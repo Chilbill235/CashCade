@@ -82,8 +82,30 @@ export function BalanceAmount({
   const { hidden } = useHiddenBalance();
   const target = Number.isFinite(cents) ? cents : 0;
   const [shown, setShown] = useState(target);
+  const [flash, setFlash] = useState<'up' | 'down' | null>(null);
   const current = useRef(target);
+  const previousTarget = useRef(target);
   const frame = useRef<number | null>(null);
+  const flashTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // Direction-aware pulse: credits flash emerald, withdrawals/holds flash
+  // crimson, and reduced-motion users get the number update with no motion.
+  useEffect(() => {
+    if (previousTarget.current === target) return;
+    const direction = target > previousTarget.current ? 'up' : 'down';
+    previousTarget.current = target;
+    if (!animate) return;
+    const reduce =
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (reduce) return;
+    setFlash(direction);
+    if (flashTimer.current) clearTimeout(flashTimer.current);
+    flashTimer.current = setTimeout(() => setFlash(null), 700);
+    return () => {
+      if (flashTimer.current) clearTimeout(flashTimer.current);
+    };
+  }, [target, animate]);
 
   useEffect(() => {
     const reduce =
@@ -113,7 +135,10 @@ export function BalanceAmount({
   }, [target, animate]);
 
   return (
-    <span className={className} aria-label={hidden ? 'Balance hidden' : undefined}>
+    <span
+      className={`${className} ${flash === 'up' ? 'balance-flash-up' : flash === 'down' ? 'balance-flash-down' : ''}`.trim()}
+      aria-label={hidden ? 'Balance hidden' : undefined}
+    >
       {hidden ? MASK : formatCents(Math.round(shown))}
     </span>
   );

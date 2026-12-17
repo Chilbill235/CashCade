@@ -845,11 +845,12 @@ export function LiveProvider({ initial, children }: { initial: WalletSnapshot; c
     [snapshot, tick, connected, lastEventAt, ads, refresh, refreshAds, pushToast],
   );
 
-  // Toasts sit above every modal layer (sheet 70, palette 80, sponsored break
-  // 90, approval 95): a reward confirmation must not be hidden behind the ad
-  // overlay that produced it. Phones drop the stack under the top header;
-  // desktop anchors it bottom-left so it never covers centered modal headers
-  // or the cashout action column on the right.
+  // Toast stack placement. Phones anchor the stack under the top header inside
+  // the safe-area insets; desktop anchors it in the bottom-right corner with a
+  // controlled width. The stack sits on the dedicated toast layer above every
+  // modal and nav bar, and never renders more than three cards at once so the
+  // viewport is never flooded.
+  const visibleToasts = [...toasts].reverse().slice(0, 3);
   return (
     <LiveContext.Provider value={value}>
       {children}
@@ -857,9 +858,9 @@ export function LiveProvider({ initial, children }: { initial: WalletSnapshot; c
         role="status"
         aria-live="polite"
         aria-atomic="false"
-        className="pointer-events-none fixed inset-x-3 top-[calc(env(safe-area-inset-top)+4.25rem)] z-[120] flex flex-col items-stretch gap-2.5 sm:inset-x-auto sm:bottom-5 sm:left-5 sm:right-auto sm:top-auto sm:w-[min(25rem,calc(100vw-2.5rem))]"
+        className="pointer-events-none fixed z-[var(--z-toast)] flex flex-col items-stretch gap-2.5 left-[max(0.75rem,env(safe-area-inset-left,0px))] right-[max(0.75rem,env(safe-area-inset-right,0px))] top-[calc(env(safe-area-inset-top,0px)+4.25rem)] sm:left-auto sm:right-[max(1.25rem,env(safe-area-inset-right,0px))] sm:top-auto sm:bottom-[max(1.25rem,env(safe-area-inset-bottom,0px))] sm:w-[min(400px,calc(100vw-2.5rem))] sm:gap-3"
       >
-        {[...toasts].reverse().map((toast) => (
+        {visibleToasts.map((toast) => (
           <ToastCard key={toast.id} toast={toast} onDismiss={dismissToast} />
         ))}
       </div>
@@ -875,6 +876,8 @@ function ToastCard({ toast, onDismiss }: { toast: Toast; onDismiss: (id: number)
   const pausedRef = useRef(false);
   const hoverRef = useRef(false);
   const focusRef = useRef(false);
+  const touchRef = useRef(false);
+  const hiddenRef = useRef(false);
   const leavingRef = useRef(false);
   const exitTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const { refresh } = useLive();
@@ -908,6 +911,18 @@ function ToastCard({ toast, onDismiss }: { toast: Toast; onDismiss: (id: number)
     }
     setPaused(next);
   }, []);
+
+  // Pause the countdown while the browser tab is hidden so a toast never
+  // burns its entire lifetime while the user cannot see it.
+  useEffect(() => {
+    function onVisibility() {
+      const hidden = document.hidden;
+      hiddenRef.current = hidden;
+      applyPaused(hidden || hoverRef.current || focusRef.current || touchRef.current);
+    }
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => document.removeEventListener('visibilitychange', onVisibility);
+  }, [applyPaused]);
 
   // Each toast owns its lifetime so it never disappears while being read.
   // Sign-in approval toasts stay pinned until the user acts on them.
@@ -974,7 +989,16 @@ function ToastCard({ toast, onDismiss }: { toast: Toast; onDismiss: (id: number)
   };
   const resume = () => {
     hoverRef.current = false;
-    applyPaused(focusRef.current);
+    applyPaused(focusRef.current || touchRef.current || hiddenRef.current);
+  };
+  const touchStart = () => {
+    if (leavingRef.current) return;
+    touchRef.current = true;
+    applyPaused(true);
+  };
+  const touchEnd = () => {
+    touchRef.current = false;
+    applyPaused(hoverRef.current || focusRef.current || hiddenRef.current);
   };
   const focusIn = () => {
     if (leavingRef.current) return;
@@ -984,7 +1008,7 @@ function ToastCard({ toast, onDismiss }: { toast: Toast; onDismiss: (id: number)
   const focusOut = (event: React.FocusEvent<HTMLDivElement>) => {
     if (event.currentTarget.contains(event.relatedTarget as Node | null)) return;
     focusRef.current = false;
-    applyPaused(hoverRef.current);
+    applyPaused(hoverRef.current || touchRef.current || hiddenRef.current);
   };
 
   const Icon = toast.tone === 'success' ? CheckCircle2 : toast.tone === 'error' ? AlertTriangle : Info;
@@ -1014,6 +1038,9 @@ function ToastCard({ toast, onDismiss }: { toast: Toast; onDismiss: (id: number)
       role={toast.tone === 'error' ? 'alert' : undefined}
       onMouseEnter={pause}
       onMouseLeave={resume}
+      onTouchStart={touchStart}
+      onTouchEnd={touchEnd}
+      onTouchCancel={touchEnd}
       onFocusCapture={focusIn}
       onBlurCapture={focusOut}
       className={`toast-card toast-${toast.tone} ${

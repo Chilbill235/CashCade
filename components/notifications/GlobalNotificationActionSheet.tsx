@@ -276,7 +276,7 @@ export function GlobalNotificationActionSheet() {
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[75] flex items-end justify-center sm:items-center sm:p-4"
+      className="fixed inset-0 z-[var(--z-modal)] flex items-end justify-center sm:items-center sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-label={sheet.mode === 'approval' ? 'Approve sign-in' : sheet.title}

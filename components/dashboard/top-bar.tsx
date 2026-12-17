@@ -79,7 +79,7 @@ export function DashboardTopBar({
       : 'bg-slate-400';
 
   return (
-    <header className="sticky top-0 z-40 w-full shrink-0 border-b border-white/[0.08] bg-[#07080C]/90 pt-[env(safe-area-inset-top)] backdrop-blur-xl">
+    <header className="sticky top-0 z-[var(--z-sticky)] w-full shrink-0 border-b border-white/[0.08] bg-[#07080C]/90 pt-[env(safe-area-inset-top)] backdrop-blur-xl">
       <div className="flex h-14 w-full items-center justify-between gap-2 px-3 sm:gap-3 sm:px-6">
         {/* Left zone: mobile drawer trigger, mobile brand mark, breadcrumb, AVAILABLE pill */}
         <div className="flex min-w-0 items-center gap-1.5 sm:gap-3">
@@ -194,11 +194,11 @@ export function DashboardTopBar({
               <>
                 <button
                   type="button"
-                  className="fixed inset-0 z-40 cursor-default"
+                  className="fixed inset-0 z-[var(--z-overlay-backdrop)] cursor-default"
                   onClick={() => setOpenMenu(null)}
                   aria-hidden="true"
                 />
-                <div className="absolute right-0 top-[calc(100%+0.5rem)] z-50 w-72 max-w-[calc(100vw-1rem)] animate-pop-in overflow-hidden rounded-2xl border border-white/10 bg-[#0B0E14] shadow-[0_28px_70px_-24px_rgba(0,0,0,0.95)]">
+                <div className="absolute right-0 top-[calc(100%+0.5rem)] z-[var(--z-modal)] w-72 max-w-[calc(100vw-1rem)] animate-pop-in overflow-hidden rounded-2xl border border-white/10 bg-[#0B0E14] shadow-[0_28px_70px_-24px_rgba(0,0,0,0.95)]">
                   <div className="border-b border-white/[0.07] px-4 py-3.5">
                     <p className="flex items-center gap-2 text-sm font-semibold text-white">
                       {account.username}

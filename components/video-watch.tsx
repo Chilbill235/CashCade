@@ -143,6 +143,7 @@ export function VideoWatch({
     lastDisplayedRef.current = 0;
     currentPositionRef.current = 0;
     setDisplayWatched(0);
+    setError(null);
     setWarning(message);
     setNotice(null);
     if (!activeQuestionRef.current) setPlaying(true);
@@ -763,35 +764,46 @@ export function VideoWatch({
             </div>
           )}
 
-          {playerReady && !playerError && !activeQuestion && !result && !playing && (
-            <button
-              type="button"
-              onClick={togglePlayback}
-              aria-label="Play video"
-              title="Play video"
-              className="group absolute left-1/2 top-1/2 z-20 grid h-16 w-16 -translate-x-1/2 -translate-y-1/2 animate-pop-in place-items-center rounded-full bg-mint-400 text-ink-950 shadow-[0_0_0_6px_rgba(78,242,192,0.16),0_14px_40px_-8px_rgba(0,0,0,0.9)] transition hover:scale-105 hover:bg-mint-300 active:scale-95 sm:h-[4.5rem] sm:w-[4.5rem]"
-            >
-              <Play className="ml-0.5 h-7 w-7 fill-current transition group-hover:scale-105 sm:h-8 sm:w-8" strokeWidth={0} />
-            </button>
-          )}
+        </div>
 
-          {playerReady && !playerError && !activeQuestion && !result && playing && (
-            <button
-              type="button"
-              onClick={togglePlayback}
-              aria-label="Pause video"
-              title="Pause video"
-              className="absolute bottom-3 right-3 z-20 grid h-11 w-11 place-items-center rounded-full border border-white/15 bg-ink-950/80 text-white shadow-[0_8px_24px_-10px_rgba(0,0,0,0.95)] backdrop-blur-sm transition hover:border-mint-400/45 hover:bg-ink-900 hover:text-mint-200 active:scale-95"
-            >
-              <Pause className="h-4 w-4 fill-current" strokeWidth={0} />
-            </button>
-          )}
-
-          {playing && !activeQuestion && (
-            <span className="pointer-events-none absolute left-3 top-3 z-10 inline-flex items-center gap-1.5 rounded-full border border-mint-400/30 bg-ink-950/80 px-2 py-1 text-[9px] font-semibold uppercase tracking-[0.14em] text-mint-300 backdrop-blur-sm">
-              <span className="live-dot h-1.5 w-1.5 rounded-full bg-mint-400" /> live tracking
-            </span>
-          )}
+        {/* Player controls live in their own strip below the video frame so they
+            never overlap YouTube's title, channel avatar, centre play button or
+            native control area. */}
+        <div className="flex flex-wrap items-center gap-2 border-b border-white/[0.06] bg-white/[0.015] px-4 py-3">
+          <button
+            type="button"
+            onClick={togglePlayback}
+            disabled={!playerReady || playerError || Boolean(activeQuestion)}
+            aria-label={playing ? 'Pause video' : 'Play video'}
+            className="btn-primary btn-sm min-h-10 flex-1 justify-center sm:flex-none sm:px-5"
+          >
+            {playing ? (
+              <>
+                <Pause className="h-3.5 w-3.5 fill-current" strokeWidth={0} />
+                Pause
+              </>
+            ) : (
+              <>
+                <Play className="h-3.5 w-3.5 fill-current" strokeWidth={0} />
+                {playerReady ? (displayWatched > 0 ? 'Resume' : 'Play') : 'Loading…'}
+              </>
+            )}
+          </button>
+          <button
+            type="button"
+            onClick={() => restartPlayer('Timer restarted from 0.')}
+            disabled={!playerReady || playerError || Boolean(activeQuestion)}
+            className="btn-ghost btn-sm min-h-10 justify-center sm:px-5"
+          >
+            <RotateCcw className="h-3.5 w-3.5" />
+            Restart timer
+          </button>
+          <span className="ml-auto hidden items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-slate-500 sm:inline-flex">
+            <span
+              className={`h-1.5 w-1.5 rounded-full ${playing && !buffering && !activeQuestion ? 'live-dot bg-mint-400' : activeQuestion ? 'bg-plum-300' : 'bg-slate-600'}`}
+            />
+            {activeQuestion ? 'checkpoint' : playing && !buffering ? 'live tracking' : 'paused'}
+          </span>
         </div>
 
         <div className="space-y-3 p-4">
@@ -904,20 +916,10 @@ export function VideoWatch({
             </div>
           )}
 
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="flex items-start gap-1.5 text-[10px] leading-relaxed text-slate-600">
-              <ShieldCheck className="mt-0.5 h-3 w-3 shrink-0" />
-              Server wall clock + real player position. The video surface is click-locked so you cannot seek or rewind by accident. Use Play/Pause, the quiz, or restart below.
-            </p>
-            <button
-              type="button"
-              onClick={() => restartPlayer('Timer restarted from 0.')}
-              disabled={Boolean(activeQuestion)}
-              className="inline-flex items-center gap-1 text-[10px] font-medium text-slate-500 transition hover:text-slate-300 disabled:opacity-40"
-            >
-              <RotateCcw className="h-3 w-3" /> Restart timer
-            </button>
-          </div>
+          <p className="flex items-start gap-1.5 text-[10px] leading-relaxed text-slate-600">
+            <ShieldCheck className="mt-0.5 h-3 w-3 shrink-0" />
+            Server wall clock + real player position. The video surface is click-locked so you cannot seek or rewind by accident. Use the Play/Pause and Restart timer controls below the video.
+          </p>
         </div>
       </div>
 

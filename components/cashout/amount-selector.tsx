@@ -1,6 +1,7 @@
 'use client';
 
 import { useMemo } from 'react';
+import { BalanceAmount } from '@/components/balance-display';
 import { centsToUsdString, formatCents } from '@/lib/format';
 import { sanitizeAmount } from './types';
 
@@ -64,7 +65,7 @@ export function AmountSelector({
             aria-label={`Use full available balance of ${formatCents(balance)}`}
             className="inline-flex min-h-9 items-center gap-1 rounded-lg px-2 text-[11px] text-slate-400 transition hover:bg-white/[0.04] hover:text-mint-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#141821]"
           >
-            available <span className="num font-semibold text-slate-200">{formatCents(balance)}</span>
+            available <BalanceAmount cents={balance} className="num font-semibold text-slate-200" />
           </button>
         </div>
 

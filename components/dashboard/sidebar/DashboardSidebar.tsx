@@ -135,7 +135,7 @@ export function DashboardSidebar({
   const mobileDrawer =
     mounted && mobileOpen
       ? createPortal(
-          <div className="fixed inset-0 z-[75] lg:hidden" role="dialog" aria-modal="true" aria-label={`${siteName} navigation`}>
+          <div className="fixed inset-0 z-[var(--z-modal)] lg:hidden" role="dialog" aria-modal="true" aria-label={`${siteName} navigation`}>
             <button
               type="button"
               className="absolute inset-0 bg-black/70 backdrop-blur-sm"
@@ -230,7 +230,7 @@ export function DashboardSidebar({
   return (
     <>
       <aside
-        className={`sticky left-0 top-0 z-40 hidden h-dvh max-h-dvh shrink-0 flex-col self-start border-r border-white/[0.06] bg-[#090B10]/85 pb-5 pt-4 lg:flex ${
+        className={`sticky left-0 top-0 z-[var(--z-sticky)] hidden h-dvh max-h-dvh shrink-0 flex-col self-start border-r border-white/[0.06] bg-[#090B10]/85 pb-5 pt-4 lg:flex ${
           collapsed ? 'px-2' : 'px-3'
         } ${ready ? 'transition-[width,padding] duration-[250ms] ease-[cubic-bezier(0.22,1,0.36,1)]' : ''}`}
         style={{ width: collapsed ? 80 : 272 }}

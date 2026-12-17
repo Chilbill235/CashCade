@@ -56,6 +56,33 @@
 @layer base {
   :root {
     color-scheme: dark;
+
+    /* Deterministic stacking scale. Every overlay layer in the app uses one of
+       these tokens so headers, nav bars, sheets and toasts never fight. */
+    --z-base: 0;
+    --z-sticky: 20;
+    --z-fixed-nav: 30;
+    --z-overlay-backdrop: 40;
+    --z-modal: 50;
+    --z-toast: 60;
+
+    /* Surface hierarchy tokens. */
+    --surface-canvas: #06090c;
+    --surface-card: rgba(9, 12, 21, 0.78);
+    --surface-well: rgba(4, 7, 12, 0.62);
+    --surface-chrome: rgba(8, 13, 17, 0.92);
+    --border-subtle: rgba(255, 255, 255, 0.08);
+
+    /* Semantic state accents. */
+    --accent-positive: #10b981;
+    --accent-positive-soft: #14b8a6;
+    --accent-warning: #f59e0b;
+    --accent-danger: #ef4444;
+    --accent-info: #8b5cf6;
+
+    /* Shared chrome measurements used for scroll clearance. */
+    --bottom-nav-height: 4.25rem;
+    --header-height: 3.5rem;
   }
 
   html {
@@ -88,7 +115,8 @@
 
   html {
     -webkit-tap-highlight-color: transparent;
-    scroll-padding-top: 5rem;
+    scroll-padding-top: calc(var(--header-height) + env(safe-area-inset-top, 0px) + 1rem);
+    scroll-padding-bottom: calc(var(--bottom-nav-height) + env(safe-area-inset-bottom, 0px) + 1rem);
   }
 
   /* `clip` (not `hidden`) keeps the body from becoming a scroll container,
@@ -561,6 +589,25 @@
 
   .num {
     @apply font-display tabular-nums tracking-tight;
+  }
+
+  /* Balance deltas: a short semantic glow when the live balance climbs
+     (credit added) or drops (withdrawal / hold). The end state falls back to
+     the element's own color because only the 0% keyframe is defined. */
+  @keyframes cc-balance-up {
+    0% { color: #7df8d3; text-shadow: 0 0 14px rgba(78, 242, 192, 0.6); }
+  }
+
+  @keyframes cc-balance-down {
+    0% { color: #ff8a8a; text-shadow: 0 0 14px rgba(255, 107, 107, 0.55); }
+  }
+
+  .balance-flash-up {
+    animation: cc-balance-up 650ms ease-out;
+  }
+
+  .balance-flash-down {
+    animation: cc-balance-down 650ms ease-out;
   }
 
   .divider {

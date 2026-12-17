@@ -179,7 +179,7 @@ export function NotificationSheet({
   return createPortal(
     <div
       data-notification-sheet=""
-      className="fixed inset-0 z-[70]"
+      className="fixed inset-0 z-[var(--z-modal)]"
       role="dialog"
       aria-modal="true"
       aria-label={`Actions for ${notification.title}`}

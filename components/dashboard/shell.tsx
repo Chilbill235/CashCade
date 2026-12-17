@@ -126,7 +126,7 @@ export function DashboardShell({
       <PwaTracker />
       <a
         href="#dashboard-main"
-        className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-[80] focus:rounded-lg focus:bg-mint-400 focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-ink-950"
+        className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-[calc(var(--z-toast)+1)] focus:rounded-lg focus:bg-mint-400 focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-ink-950"
       >
         Skip to content
       </a>
@@ -241,7 +241,7 @@ export function DashboardShell({
           an OLED phone in daylight. */}
       <nav
         aria-label="Primary"
-        className="fixed inset-x-0 bottom-0 z-50 border-t border-white/10 bg-[#070b0e]/95 pb-[env(safe-area-inset-bottom)] shadow-[0_-18px_40px_-16px_rgba(0,0,0,0.95)] backdrop-blur-md lg:hidden"
+        className="fixed inset-x-0 bottom-0 z-[var(--z-fixed-nav)] border-t border-white/10 bg-[#070b0e]/95 pb-[env(safe-area-inset-bottom)] shadow-[0_-18px_40px_-16px_rgba(0,0,0,0.95)] backdrop-blur-md lg:hidden"
       >
         <div className="grid grid-cols-5 px-1.5 pt-1.5">
           {MOBILE.map((item) => {
