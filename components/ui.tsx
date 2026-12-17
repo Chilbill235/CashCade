@@ -82,7 +82,13 @@ export function Progress({
         ? 'from-gold to-amber-200'
         : 'from-mint-500 to-mint-300';
   return (
-    <div className={`h-1.5 w-full overflow-hidden rounded-full bg-white/[0.07] shadow-[inset_0_1px_2px_rgba(0,0,0,0.35)] ${className}`}>
+    <div
+      role="progressbar"
+      aria-valuenow={Math.max(0, Math.min(100, Math.round(value)))}
+      aria-valuemin={0}
+      aria-valuemax={100}
+      className={`h-2 w-full overflow-hidden rounded-full bg-white/[0.08] shadow-[inset_0_1px_2px_rgba(0,0,0,0.35)] ${className}`}
+    >
       <div
         className={`h-full rounded-full bg-gradient-to-r ${gradient} shadow-[0_0_12px_-2px_currentColor] transition-all duration-500`}
         style={{ width: `${Math.max(0, Math.min(100, value))}%` }}
@@ -349,7 +355,7 @@ export function StatCard({
   const line =
     tone === 'plum' ? 'via-plum-400/70' : tone === 'gold' ? 'via-gold/70' : 'via-mint-400/70';
   return (
-    <div className="card group relative overflow-hidden p-3.5 transition duration-200 hover:-translate-y-0.5 hover:border-white/[0.16] sm:p-4">
+    <div className="card group relative flex h-full flex-col overflow-hidden rounded-2xl p-4 transition duration-200 hover:-translate-y-0.5 hover:border-white/[0.16] sm:p-5">
       <span
         aria-hidden="true"
         className={`pointer-events-none absolute inset-x-4 top-0 h-px bg-gradient-to-r from-transparent ${line} to-transparent`}
@@ -368,7 +374,7 @@ export function StatCard({
           </span>
         )}
       </div>
-      <p className="num relative mt-2 text-[1.45rem] font-semibold leading-none tracking-tight text-white sm:text-[1.7rem]">
+      <p className="num relative mt-2 text-[1.45rem] font-semibold leading-none tracking-tight tabular-nums text-white sm:text-[1.7rem]">
         {value}
       </p>
       {hint && (

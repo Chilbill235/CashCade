@@ -71,13 +71,13 @@ export function SidebarXpCard({
           <p className="truncate text-xs font-semibold leading-tight text-white">
             Lv {level.level} · {level.title}
           </p>
-          <p className="mt-1 truncate text-[10px] leading-tight text-slate-400">{remainingLabel}</p>
+          <p className="mt-1 truncate text-[10px] leading-tight tabular-nums text-slate-400">{remainingLabel}</p>
         </div>
         <span className="shrink-0 rounded-lg bg-white/[0.06] px-2 py-1 text-[10px] font-semibold tabular-nums text-emerald-300">
           {progress}%
         </span>
       </div>
-      <div className="mt-2.5 h-1.5 overflow-hidden rounded-full bg-white/[0.08]">
+      <div className="mt-2.5 h-2 overflow-hidden rounded-full bg-white/[0.08]">
         <div
           className="h-full rounded-full bg-gradient-to-r from-emerald-500 to-emerald-300 transition-all duration-700 ease-out"
           style={{ width: `${progress}%` }}

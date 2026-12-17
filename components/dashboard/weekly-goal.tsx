@@ -48,7 +48,7 @@ export function WeeklyGoal() {
         </span>
         <div className="min-w-0">
           <p className="label">7-day goal</p>
-          <p className="num mt-0.5 text-sm font-semibold text-white">
+          <p className="num mt-0.5 text-sm font-semibold tabular-nums text-white">
             {goal > 0 ? (
               <>
                 {formatCents(week)} <span className="font-normal text-slate-500">of {formatCents(goal)}</span>
@@ -80,7 +80,7 @@ export function WeeklyGoal() {
         <button
           type="button"
           onClick={() => setEditing((value) => !value)}
-          className="btn-ghost btn-sm ml-auto"
+          className="btn-ghost btn-sm ml-auto h-10 min-h-10 rounded-xl"
           aria-expanded={editing}
         >
           {editing ? <X className="h-3.5 w-3.5" /> : <Pencil className="h-3.5 w-3.5" />}
@@ -90,8 +90,8 @@ export function WeeklyGoal() {
 
       {goal > 0 && (
         <div className="mt-3">
-          <Progress value={percent} tone="gold" className="h-1.5" />
-          <p className="mt-2 text-[10px] text-slate-600">
+          <Progress value={percent} tone="gold" />
+          <p className="mt-2 text-[10px] tabular-nums text-slate-400">
             {percent}% of target · rolling 7-day earnings · saved to your account
           </p>
         </div>

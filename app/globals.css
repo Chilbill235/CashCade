@@ -532,7 +532,7 @@
   }
 
   .label {
-    @apply text-[10.5px] font-semibold uppercase tracking-[0.12em] text-slate-400/80;
+    @apply text-[10.5px] font-semibold uppercase tracking-[0.12em] text-slate-300/90;
   }
 
   .pill {

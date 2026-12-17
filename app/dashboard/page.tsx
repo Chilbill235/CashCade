@@ -86,11 +86,11 @@ export default function DashboardOverview() {
         }
         actions={
           <>
-            <Link href="/dashboard/offers" className="btn-ghost btn-sm justify-center">
+            <Link href="/dashboard/offers" className="btn-ghost btn-sm h-10 min-h-10 justify-center rounded-xl px-4">
               <BadgeDollarSign className="h-4 w-4" />
               Browse offers
             </Link>
-            <Link href="/dashboard/cashout" className="btn-primary btn-sm justify-center">
+            <Link href="/dashboard/cashout" className="btn-primary btn-sm h-10 min-h-10 justify-center rounded-xl px-4">
               Cash out
               <ArrowRight className="h-3.5 w-3.5" />
             </Link>
@@ -100,28 +100,28 @@ export default function DashboardOverview() {
 
       <OnboardingChecklist />
 
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]">
+      <div className="grid grid-cols-1 items-stretch gap-5 lg:grid-cols-2">
         {/* Balance hero: the number first, the unlock progress second, and the
             supporting totals in a divided strip so the card reads in one pass
             on a phone instead of stacking four separate cards. */}
-        <section data-tour="balance" aria-label="Balance" className="card relative overflow-hidden p-5 sm:p-6">
+        <section data-tour="balance" aria-label="Balance" className="card relative flex h-full flex-col justify-between overflow-hidden rounded-2xl p-5 sm:p-6">
           <span aria-hidden="true" className="corner-glow -right-24 -top-32 h-64 w-64" />
           <span
             aria-hidden="true"
             className="corner-glow -bottom-36 -left-24 h-60 w-60"
             style={{ background: 'radial-gradient(circle, rgba(139,92,246,0.22), transparent 68%)' }}
           />
-          <div className="relative">
+          <div className="relative flex h-full flex-col">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="min-w-0">
                 <div className="flex items-center gap-2">
-                  <p className="label">Available balance</p>
+                  <p className="label text-slate-300">Available balance</p>
                   <BalanceVisibilityToggle />
                 </div>
-                <p className="num mt-1.5 bg-gradient-to-br from-white via-white to-mint-200/70 bg-clip-text text-[2.6rem] font-semibold leading-none tracking-tight text-transparent drop-shadow-[0_2px_18px_rgba(78,242,192,0.16)] sm:text-5xl">
+                <p className="num mt-2 whitespace-nowrap bg-gradient-to-br from-white via-white to-mint-200/70 bg-clip-text text-[2.6rem] font-semibold leading-none tracking-tight text-transparent drop-shadow-[0_2px_18px_rgba(78,242,192,0.16)] tabular-nums sm:text-5xl">
                   <BalanceAmount cents={balance} />
                 </p>
-                <p className="mt-2 text-[11px] text-slate-500 sm:text-xs">
+                <p className="mt-2 text-[11px] text-slate-400 sm:text-xs">
                   {formatCents(snapshot.lifetimeEarnedCents)} earned all-time · {formatCents(snapshot.totalCashedOutCents)} cashed out
                 </p>
               </div>
@@ -143,7 +143,7 @@ export default function DashboardOverview() {
 
             <div className="mt-5 rounded-2xl border border-white/[0.06] bg-ink-950/35 p-3.5">
               <div className="flex items-center justify-between gap-2 text-[11px]">
-                <span className="min-w-0 truncate text-slate-400">
+                <span className="min-w-0 truncate text-slate-300">
                   {rule.ownerBypass
                     ? 'No minimum · owner account'
                     : rule.firstCashout
@@ -151,81 +151,88 @@ export default function DashboardOverview() {
                       : '5% earnings minimum'}{' '}
                   {!rule.ownerBypass && `· ${formatCents(rule.minCents)}`}
                 </span>
-                <span className="num shrink-0 font-semibold text-mint-300">{progress}%</span>
+                <span className="num shrink-0 font-semibold tabular-nums text-mint-300">{progress}%</span>
               </div>
-              <Progress value={progress} className="mt-2 h-2" />
-              <p className="mt-2 line-clamp-2 text-[10px] leading-relaxed text-slate-600 sm:text-[11px]">{rule.detail}</p>
+              <Progress value={progress} className="mt-2" />
+              <p className="mt-2 text-[10px] leading-relaxed text-slate-400 sm:text-[11px]">{rule.detail}</p>
             </div>
 
-            <div className="mt-5 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
-              <Link href="/dashboard/cashout" className="btn-primary btn-sm col-span-2 justify-center py-2.5 sm:col-span-1">
+            <div className="mt-5 grid grid-cols-2 items-stretch gap-2 sm:flex sm:flex-wrap sm:items-center">
+              <Link href="/dashboard/cashout" className="btn-primary btn-sm col-span-2 h-10 min-h-10 justify-center rounded-xl px-4 sm:col-span-1">
                 <Banknote className="h-3.5 w-3.5" />
                 {ready ? 'Withdraw in crypto' : 'Preview cashout'}
                 <ArrowRight className="h-3.5 w-3.5" />
               </Link>
-              <Link href="/dashboard/rewards" className="btn-ghost btn-sm justify-center">
+              <Link href="/dashboard/rewards" className="btn-ghost btn-sm h-10 min-h-10 justify-center rounded-xl px-4">
                 <Coins className="h-3.5 w-3.5" />
                 Ledger
               </Link>
-              <Link href="/dashboard/withdrawals" className="btn-ghost btn-sm justify-center">
+              <Link href="/dashboard/withdrawals" className="btn-ghost btn-sm h-10 min-h-10 justify-center rounded-xl px-4">
                 <ArrowUpRight className="h-3.5 w-3.5" />
                 Track payouts
               </Link>
             </div>
 
-            <dl className="mt-5 grid grid-cols-3 divide-x divide-white/[0.06] border-t border-white/[0.06] pt-4">
+            <dl className="mt-auto grid grid-cols-3 divide-x divide-white/[0.06] border-t border-white/[0.08] pt-4" style={{ marginTop: 'auto' }}>
               {[
                 ['Today', formatCents(snapshot.stats.todayCents)],
                 ['This week', formatCents(snapshot.stats.weekCents)],
                 ['Completed', String(snapshot.stats.offersCompleted)],
               ].map(([label, value]) => (
                 <div key={label} className="min-w-0 px-3 first:pl-0 last:pr-0">
-                  <dt className="truncate text-[10px] uppercase tracking-[0.1em] text-slate-600">{label}</dt>
-                  <dd className="num mt-1 truncate text-sm font-semibold text-white sm:text-base">{value}</dd>
+                  <dt className="truncate text-[10px] uppercase tracking-[0.1em] text-slate-400">{label}</dt>
+                  <dd className="num mt-1 truncate text-sm font-semibold tabular-nums text-white sm:text-base">{value}</dd>
                 </div>
               ))}
             </dl>
           </div>
         </section>
 
-        <section aria-label="Level and streak" className="card relative overflow-hidden p-5">
-          <div className="flex items-center justify-between">
-            <p className="label">Level {level.level}</p>
-            <Badge tone="plum">
-              <Sparkles className="h-3 w-3" />
-              {level.title}
-            </Badge>
-          </div>
-          <p className="num mt-2.5 text-3xl font-semibold leading-none text-white">{level.xp.toLocaleString()} XP</p>
-          <p className="mt-1.5 text-[11px] text-slate-500">
-            {level.nextXp ? `${level.xpToNext.toLocaleString()} XP to ${level.nextTitle}` : 'Top tier reached'}
-          </p>
-          <Progress value={level.progress} tone="plum" className="mt-3 h-2" />
-
-          <div className="mt-4 grid grid-cols-2 gap-2.5">
-            <div className="rounded-xl border border-white/[0.06] bg-white/[0.025] px-3 py-2.5">
-              <p className="flex items-center gap-1.5 text-[10px] uppercase tracking-[0.12em] text-slate-500">
-                <Flame className="h-3 w-3 text-gold" /> Streak
-              </p>
-              <p className="num mt-1 text-lg font-semibold leading-none text-white">{snapshot.account.streakDays}d</p>
+        <section aria-label="Level and streak" className="card relative flex h-full flex-col justify-between overflow-hidden rounded-2xl p-5 sm:p-6">
+          <div>
+            <div className="flex items-center justify-between gap-2">
+              <p className="label text-slate-300">Level {level.level}</p>
+              <Badge tone="plum">
+                <Sparkles className="h-3 w-3" />
+                {level.title}
+              </Badge>
             </div>
-            <div className="rounded-xl border border-white/[0.06] bg-white/[0.025] px-3 py-2.5">
-              <p className="flex items-center gap-1.5 text-[10px] uppercase tracking-[0.12em] text-slate-500">
-                <Radio className="h-3 w-3 text-mint-300" /> Live offers
-              </p>
-              <p className="num mt-1 text-lg font-semibold leading-none text-white">{snapshot.stats.offersAvailable}</p>
+            <p className="num mt-2.5 text-3xl font-semibold leading-none tabular-nums text-white">{level.xp.toLocaleString()} XP</p>
+            <p className="mt-1.5 flex items-center justify-between gap-2 text-[11px] text-slate-400">
+              <span className="tabular-nums">
+                {level.nextXp ? `${level.xpToNext.toLocaleString()} XP to ${level.nextTitle}` : 'Top tier reached'}
+              </span>
+              <span className="num shrink-0 font-semibold text-plum-300">{level.progress}%</span>
+            </p>
+            <Progress value={level.progress} tone="plum" className="mt-3" />
+
+            <div className="mt-4 grid grid-cols-2 items-stretch gap-3">
+              <div className="flex h-full flex-col justify-between rounded-xl border border-white/[0.08] bg-white/[0.025] p-3.5">
+                <p className="flex items-center gap-1.5 text-[10px] uppercase tracking-[0.1em] text-slate-400">
+                  <Flame className="h-3 w-3 shrink-0 text-gold" /> Streak
+                </p>
+                <p className="num mt-2 text-lg font-semibold leading-none tabular-nums text-white">{snapshot.account.streakDays}d</p>
+              </div>
+              <div className="flex h-full flex-col justify-between rounded-xl border border-white/[0.08] bg-white/[0.025] p-3.5">
+                <p className="flex items-center gap-1.5 text-[10px] uppercase tracking-[0.1em] text-slate-400">
+                  <Radio className="h-3 w-3 shrink-0 text-mint-300" /> Live offers
+                </p>
+                <p className="num mt-2 text-lg font-semibold leading-none tabular-nums text-white">{snapshot.stats.offersAvailable}</p>
+              </div>
             </div>
           </div>
 
-          <p className="mt-4 text-[11px] leading-relaxed text-slate-500">
-            <span className="text-slate-300">{level.perk}.</span> Levels unlock from XP earned on every credit.
-          </p>
-          <Link
-            href="/dashboard/rewards"
-            className="mt-3 inline-flex items-center gap-1 text-[11px] font-semibold text-mint-300 hover:underline"
-          >
-            View tier ladder <ArrowRight className="h-3 w-3" />
-          </Link>
+          <div>
+            <p className="mt-4 text-[11px] leading-relaxed text-slate-400">
+              <span className="text-slate-200">{level.perk}.</span> Levels unlock from XP earned on every credit.
+            </p>
+            <Link
+              href="/dashboard/rewards"
+              className="mt-3 inline-flex min-h-[36px] items-center gap-1 text-[11px] font-semibold text-mint-300 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#06090b]"
+            >
+              View tier ladder <ArrowRight className="h-3 w-3" />
+            </Link>
+          </div>
         </section>
       </div>
 
@@ -250,7 +257,7 @@ export default function DashboardOverview() {
         ))}
       </section>
 
-      <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
+      <div className="grid grid-cols-2 items-stretch gap-3 sm:gap-4 xl:grid-cols-4">
         <StatCard
           label="Today"
           value={formatCents(snapshot.stats.todayCents)}
@@ -322,8 +329,8 @@ export default function DashboardOverview() {
                   </span>
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-xs font-medium text-white">{notification.title}</p>
-                    <p className="mt-0.5 line-clamp-2 text-[11px] leading-relaxed text-slate-500">{notification.body}</p>
-                    <p suppressHydrationWarning className="mt-1 text-[10px] text-slate-600" title={new Date(notification.createdAt).toLocaleString()}>
+                    <p className="mt-0.5 line-clamp-2 text-[11px] leading-relaxed text-slate-400">{notification.body}</p>
+                    <p suppressHydrationWarning className="mt-1 text-[10px] tabular-nums text-slate-500" title={new Date(notification.createdAt).toLocaleString()}>
                       <LiveTime iso={notification.createdAt} />
                     </p>
                   </div>
@@ -355,12 +362,12 @@ export default function DashboardOverview() {
           </Link>
         </div>
 
-        <div className="stagger mt-4 grid gap-3 md:grid-cols-3">
+        <div className="stagger mt-4 grid items-stretch gap-3 md:grid-cols-3">
           {quick.map((offer) => (
             <Link
               key={offer.slug}
               href={`/dashboard/offers/${offer.slug}`}
-              className="card card-hover group flex flex-col overflow-hidden p-4"
+              className="card card-hover group flex h-full flex-col justify-between overflow-hidden rounded-2xl p-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#06090b]"
             >
               <div className="flex items-start justify-between">
                 <span
@@ -369,13 +376,13 @@ export default function DashboardOverview() {
                 >
                   {offer.glyph}
                 </span>
-                <span className="num text-lg font-semibold text-mint-300">
+                <span className="num text-lg font-semibold tabular-nums text-mint-300">
                   {offer.variablePayout ? `up to ${formatCents(offer.maxPayoutCents ?? offer.payoutCents)}` : formatCents(offer.payoutCents)}
                 </span>
               </div>
               <p className="mt-3 text-sm font-medium text-white">{offer.title}</p>
               <p className="mt-1 line-clamp-2 text-[11px] leading-relaxed text-slate-500">{offer.tagline}</p>
-              <div className="mt-auto flex items-center justify-between pt-3 text-[11px] text-slate-600">
+              <div className="mt-auto flex items-center justify-between pt-3 text-[11px] text-slate-400">
                 <span>
                   {offer.brand} · {offer.minutes} min
                 </span>

@@ -241,7 +241,7 @@ export function DashboardShell({
           an OLED phone in daylight. */}
       <nav
         aria-label="Primary"
-        className="fixed inset-x-0 bottom-0 z-50 border-t border-white/10 bg-[#0a0f12]/95 pb-[env(safe-area-inset-bottom)] shadow-[0_-18px_40px_-16px_rgba(0,0,0,0.95)] backdrop-blur-md lg:hidden"
+        className="fixed inset-x-0 bottom-0 z-50 border-t border-white/10 bg-[#070b0e]/95 pb-[env(safe-area-inset-bottom)] shadow-[0_-18px_40px_-16px_rgba(0,0,0,0.95)] backdrop-blur-md lg:hidden"
       >
         <div className="grid grid-cols-5 px-1.5 pt-1.5">
           {MOBILE.map((item) => {
@@ -251,7 +251,7 @@ export function DashboardShell({
                 key={item.href}
                 href={item.href}
                 aria-current={active ? 'page' : undefined}
-                className={`press relative flex min-h-[44px] flex-col items-center justify-center gap-0.5 rounded-xl text-[11px] font-medium whitespace-nowrap transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0a0f12] ${
+                className={`press relative flex min-h-[48px] flex-col items-center justify-center gap-0.5 rounded-xl text-[11px] font-medium whitespace-nowrap transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#070b0e] ${
                   active ? 'text-mint-300' : 'text-slate-400'
                 }`}
               >
@@ -277,7 +277,7 @@ export function DashboardShell({
             onClick={() => setMobileNavOpen(true)}
             aria-label="All sections"
             aria-expanded={mobileNavOpen}
-            className="press relative flex min-h-[44px] flex-col items-center justify-center gap-0.5 rounded-xl text-[11px] font-medium whitespace-nowrap text-slate-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0a0f12]"
+            className="press relative flex min-h-[48px] flex-col items-center justify-center gap-0.5 rounded-xl text-[11px] font-medium whitespace-nowrap text-slate-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#070b0e]"
           >
             <span className="grid h-7 w-12 place-items-center rounded-full">
               <LayoutGrid className="h-5 w-5" />
