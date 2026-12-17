@@ -59,10 +59,10 @@ export function CompactNetworkPicker({
           </span>
           <p className="text-xs font-semibold uppercase tracking-[0.12em] text-slate-300">Network</p>
         </span>
-        <span className="text-[11px] text-slate-500">{currencies.length} networks</span>
+        <span className="num text-[11px] tabular-nums text-slate-400">{currencies.length} networks</span>
       </div>
 
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+      <div className="grid grid-cols-2 items-stretch gap-2.5 sm:grid-cols-4">
         {quickPicks.map((item) => {
           const active = item.code === selectedCode;
           const cheapest = item.code === cheapestCode;
@@ -73,49 +73,71 @@ export function CompactNetworkPicker({
               type="button"
               onClick={() => select(item.code)}
               style={active ? { borderColor: `${item.brand}80`, backgroundColor: `${item.brand}14` } : undefined}
-              className={`press relative flex min-h-[4.5rem] w-full items-center gap-2.5 rounded-xl border p-3 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0E1117] ${
+              className={`press relative flex h-full min-h-[96px] w-full flex-col rounded-2xl border p-3.5 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0E1117] sm:p-4 ${
                 active
-                  ? 'shadow-[inset_0_1px_0_0_rgba(255,255,255,0.06)]'
-                  : 'border-white/[0.08] bg-[#141821] hover:border-white/20 hover:bg-white/[0.045]'
+                  ? 'shadow-[inset_0_1px_0_0_rgba(255,255,255,0.08),0_0_0_1px_rgba(78,242,192,0.12)]'
+                  : 'border-white/[0.08] bg-[#141821] hover:border-white/[0.16] hover:bg-white/[0.045]'
               }`}
               aria-pressed={active}
-              aria-label={`${item.name} on ${item.network}, fee ${formatCents(item.feeCents)}, about ${item.arrivalMinutes} minutes`}
+              aria-label={`${item.name} on ${item.network}, fee ${formatCents(item.feeCents)}, about ${item.arrivalMinutes} minutes${cheapest ? ', lowest fee' : ''}${fastest ? ', fastest arrival' : ''}`}
             >
-              <span
-                className="grid h-9 w-9 shrink-0 place-items-center rounded-full"
-                style={{ background: `${item.brand}1f` }}
-              >
-                <CryptoIcon src={item.iconPath} ticker={item.ticker} network={item.network} alt={`${item.name} logo`} size={22} />
-              </span>
-              <span className="min-w-0 flex-1">
-                <span className="flex items-center gap-1 text-[13px] font-semibold text-white">
-                  {item.ticker}
-                  {active && <Check className="h-3.5 w-3.5 shrink-0 text-mint-300" />}
-                </span>
-                <span className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
-                  <span
-                    className="rounded px-1.5 py-0.5 text-[9.5px] font-bold uppercase tracking-wide"
-                    style={{ background: `${item.brand}22`, color: item.brand }}
-                  >
-                    {item.network}
-                  </span>
-                  <span
-                    className={`num text-[10.5px] leading-tight ${
-                      cheapest ? 'text-mint-300' : fastest ? 'text-sky-300' : 'text-slate-500'
-                    }`}
-                  >
-                    ~{formatCents(item.feeCents)} · {item.arrivalMinutes}m
-                  </span>
-                </span>
-              </span>
-              {(cheapest || fastest) && (
+              <span className="flex items-start justify-between gap-2">
                 <span
-                  className={`absolute right-2 top-1.5 h-1.5 w-1.5 rounded-full ${
-                    cheapest ? 'bg-mint-400' : 'bg-sky-400'
-                  }`}
-                  title={cheapest ? 'Lowest fee' : 'Fastest arrival'}
-                />
-              )}
+                  className="grid h-10 w-10 shrink-0 place-items-center rounded-xl"
+                  style={{ background: `${item.brand}1f` }}
+                >
+                  <CryptoIcon
+                    src={item.iconPath}
+                    ticker={item.ticker}
+                    network={null}
+                    badge={false}
+                    alt={`${item.name} logo`}
+                    size={28}
+                  />
+                </span>
+                <span className="flex items-center gap-1">
+                  {cheapest && (
+                    <span className="rounded-md bg-mint-400/10 px-1.5 py-0.5 text-[9.5px] font-semibold uppercase tracking-wide text-mint-300">
+                      Low fee
+                    </span>
+                  )}
+                  {fastest && !cheapest && (
+                    <span className="rounded-md bg-sky-400/10 px-1.5 py-0.5 text-[9.5px] font-semibold uppercase tracking-wide text-sky-300">
+                      Fast
+                    </span>
+                  )}
+                  {active && (
+                    <span className="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-mint-400/15 text-mint-300">
+                      <Check className="h-3.5 w-3.5" />
+                    </span>
+                  )}
+                </span>
+              </span>
+
+              <span className="mt-2.5 flex min-w-0 flex-wrap items-center gap-1.5">
+                <span className="text-sm font-bold leading-none text-white">{item.ticker}</span>
+                <span
+                  className="rounded-md px-2 py-0.5 text-[10px] font-semibold uppercase leading-none tracking-wide"
+                  style={{ background: `${item.brand}22`, color: item.brand }}
+                >
+                  {item.network}
+                </span>
+              </span>
+
+              <span className="mt-auto block w-full space-y-1 pt-2.5 text-[10.5px] tabular-nums">
+                <span className="flex items-center justify-between gap-1">
+                  <span className="text-slate-400">Fee</span>
+                  <span className={`num font-medium ${cheapest ? 'text-mint-300' : 'text-slate-200'}`}>
+                    ~{formatCents(item.feeCents)}
+                  </span>
+                </span>
+                <span className="flex items-center justify-between gap-1">
+                  <span className="text-slate-400">Arrival</span>
+                  <span className={`num font-medium ${fastest ? 'text-sky-300' : 'text-slate-200'}`}>
+                    ~{item.arrivalMinutes} min
+                  </span>
+                </span>
+              </span>
             </button>
           );
         })}
@@ -127,16 +149,18 @@ export function CompactNetworkPicker({
         aria-expanded={open}
         aria-controls="all-networks-panel"
         aria-label={`Show all ${currencies.length} networks`}
-        className="press flex h-11 min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl border border-white/[0.08] bg-white/[0.02] px-3 text-[11.5px] font-semibold text-slate-300 transition hover:border-mint-400/30 hover:text-mint-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#06090b]"
+        className="press flex h-11 min-h-[44px] w-full items-center justify-between gap-2 rounded-xl border border-white/[0.08] bg-white/[0.02] px-4 text-xs font-semibold text-slate-300 transition hover:border-mint-400/30 hover:text-mint-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#06090b]"
       >
-        All {currencies.length} networks
-        <ChevronDown className={`h-3.5 w-3.5 transition-transform duration-200 ${open ? 'rotate-180' : ''}`} />
+        <span className="num tabular-nums">All {currencies.length} networks</span>
+        <ChevronDown
+          className={`h-4 w-4 shrink-0 transition-transform duration-200 ${open ? 'rotate-180' : ''}`}
+        />
       </button>
 
       {open && (
         <div
           id="all-networks-panel"
-          className="animate-fade-up rounded-2xl border border-white/[0.07] bg-[#0e1117] p-2.5 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.05)]"
+          className="animate-fade-up rounded-2xl border border-white/[0.08] bg-[#0e1117] p-2.5 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.05)]"
         >
           <div className="relative">
             <Search className="pointer-events-none absolute left-3.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
@@ -150,7 +174,7 @@ export function CompactNetworkPicker({
           </div>
           <div className="mt-2 max-h-64 space-y-1 overflow-y-auto overscroll-contain pr-0.5">
             {filtered.length === 0 ? (
-              <p className="px-2 py-4 text-center text-[11px] text-slate-500">No network matches “{query}”.</p>
+              <p className="px-2 py-4 text-center text-[11px] text-slate-400">No network matches “{query}”.</p>
             ) : (
               filtered.map((item) => {
                 const active = item.code === selectedCode;
@@ -162,29 +186,47 @@ export function CompactNetworkPicker({
                     type="button"
                     onClick={() => select(item.code)}
                     aria-pressed={active}
-                    className={`press flex min-h-[44px] w-full items-center gap-2.5 rounded-xl border px-3 py-2.5 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0E1117] ${
+                    aria-label={`${item.name} on ${item.network}, fee ${formatCents(item.feeCents)}, about ${item.arrivalMinutes} minutes`}
+                    className={`press flex min-h-[52px] w-full items-center gap-2.5 rounded-xl border px-3 py-2.5 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0E1117] ${
                       active
                         ? 'border-mint-400/40 bg-mint-400/[0.09]'
                         : 'border-transparent hover:border-white/[0.08] hover:bg-white/[0.035]'
                     }`}
                   >
                     <span
-                      className="grid h-8 w-8 shrink-0 place-items-center rounded-full"
+                      className="grid h-9 w-9 shrink-0 place-items-center rounded-xl"
                       style={{ background: `${item.brand}1f` }}
                     >
-                      <CryptoIcon src={item.iconPath} ticker={item.ticker} network={item.network} alt={`${item.name} logo`} size={20} />
+                      <CryptoIcon
+                        src={item.iconPath}
+                        ticker={item.ticker}
+                        network={null}
+                        badge={false}
+                        alt={`${item.name} logo`}
+                        size={24}
+                      />
                     </span>
                     <span className="min-w-0 flex-1">
-                      <span className="flex items-center gap-1.5">
-                        <span className="text-xs font-semibold text-white">{item.ticker}</span>
-                        <span className="truncate text-[11px] text-slate-500">
-                          {item.name} · {item.network}
+                      <span className="flex min-w-0 flex-wrap items-center gap-1.5">
+                        <span className="text-xs font-bold text-white">{item.ticker}</span>
+                        <span
+                          className="rounded-md px-2 py-0.5 text-[10px] font-semibold uppercase leading-none tracking-wide"
+                          style={{ background: `${item.brand}22`, color: item.brand }}
+                        >
+                          {item.network}
                         </span>
+                        <span className="truncate text-[11px] text-slate-400">{item.name}</span>
                         {active && <Check className="h-3.5 w-3.5 shrink-0 text-mint-300" />}
                       </span>
-                      <span className="mt-0.5 flex flex-wrap items-center gap-1.5">
-                        <span className="num text-[10.5px] text-slate-400">
-                          fee ~{formatCents(item.feeCents)} · ~{item.arrivalMinutes} min
+                      <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10.5px] tabular-nums">
+                        <span className={`num ${cheapest ? 'text-mint-300' : 'text-slate-400'}`}>
+                          fee ~{formatCents(item.feeCents)}
+                        </span>
+                        <span className="text-slate-600" aria-hidden="true">
+                          ·
+                        </span>
+                        <span className={`num ${fastest ? 'text-sky-300' : 'text-slate-400'}`}>
+                          ~{item.arrivalMinutes} min
                         </span>
                         {cheapest && (
                           <span className="rounded bg-mint-400/10 px-1.5 py-0.5 text-[9.5px] font-semibold text-mint-300">

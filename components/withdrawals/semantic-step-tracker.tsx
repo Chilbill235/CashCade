@@ -63,14 +63,14 @@ export function SemanticStepTracker({
                   }`}
                 />
                 <span
-                  className={`relative grid h-7 w-7 shrink-0 place-items-center rounded-full border text-[10px] font-semibold tabular-nums ${
+                  className={`relative grid h-8 w-8 shrink-0 place-items-center rounded-full border text-[11px] font-semibold tabular-nums sm:h-9 sm:w-9 ${
                     state === 'done'
                       ? 'border-mint-400/60 bg-mint-500 text-white shadow-[0_0_16px_-4px_rgba(78,242,192,0.6)]'
                       : state === 'active'
                         ? 'animate-pulse border-mint-400/60 bg-mint-400/15 text-mint-300 ring-2 ring-mint-400/30'
                         : state === 'failed'
                           ? 'border-rose-400/60 bg-rose-500/20 text-rose-300'
-                          : 'border-white/10 bg-[#0E1117] text-slate-600'
+                          : 'border-white/10 bg-[#0E1117] text-slate-500'
                   }`}
                 >
                   {state === 'done' ? (
@@ -88,7 +88,7 @@ export function SemanticStepTracker({
                 />
               </div>
               <span
-                className={`text-center text-[10px] leading-tight sm:text-[11px] ${
+                className={`text-center text-[10.5px] leading-tight sm:text-[11px] ${
                   state === 'failed'
                     ? 'text-rose-300'
                     : state === 'active'

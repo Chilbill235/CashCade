@@ -48,7 +48,7 @@ export function AmountSelector({
           1
         </span>
         <p className="text-xs font-semibold uppercase tracking-[0.12em] text-slate-300">Amount</p>
-        <span className="ml-auto text-[11px] text-slate-500">
+        <span className="num ml-auto text-[11px] tabular-nums text-slate-400">
           {ownerBypass ? 'any amount' : `min ${formatCents(effectiveMin)}`}
         </span>
       </div>
@@ -77,13 +77,13 @@ export function AmountSelector({
             enterKeyHint="done"
             value={amount}
             onChange={(event) => onAmountChange(sanitizeAmount(event.target.value))}
-            className="num w-full min-w-0 bg-transparent py-1 text-3xl font-bold tracking-tight text-white outline-none placeholder:text-slate-700 sm:text-4xl"
+            className="num w-full min-w-0 bg-transparent py-1 text-3xl font-bold tracking-tight tabular-nums text-white outline-none placeholder:text-slate-700 sm:text-4xl"
             placeholder="0.00"
             aria-describedby="amount-hint"
           />
         </div>
 
-        <div className="mt-3 grid grid-cols-4 gap-2">
+        <div className="mt-3 grid grid-cols-4 gap-2.5">
           {presets.map((preset) => {
             const blocked = preset.value < effectiveMin;
             const active = Math.round((Number.parseFloat(amount) || 0) * 100) === preset.value;
@@ -94,9 +94,11 @@ export function AmountSelector({
                 onClick={() => onAmountChange(centsToUsdString(preset.value))}
                 disabled={blocked}
                 title={blocked ? `Minimum is ${formatCents(effectiveMin)}` : undefined}
-                className={`press min-h-11 w-full rounded-xl border px-2 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#141821] ${
+                aria-pressed={active}
+                aria-label={`${preset.label} of available balance${blocked ? `, below minimum ${formatCents(effectiveMin)}` : ''}`}
+                className={`press num h-10 min-h-[40px] w-full rounded-xl border px-2 text-xs font-semibold tabular-nums transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#141821] ${
                   active
-                    ? 'border-mint-400/50 bg-mint-400/15 text-mint-200'
+                    ? 'border-mint-400/60 bg-mint-400/15 text-mint-200 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.08)]'
                     : 'border-white/[0.08] bg-white/[0.03] text-slate-300 hover:border-mint-400/40 hover:text-mint-300'
                 } disabled:cursor-not-allowed disabled:opacity-35`}
               >
@@ -106,12 +108,12 @@ export function AmountSelector({
           })}
           {presets.length < 4 &&
             Array.from({ length: 4 - presets.length }).map((_, index) => (
-              <span key={`pad-${index}`} className="min-h-11 rounded-xl border border-dashed border-white/[0.05]" aria-hidden="true" />
+              <span key={`pad-${index}`} className="h-10 min-h-[40px] rounded-xl border border-dashed border-white/[0.06]" aria-hidden="true" />
             ))}
         </div>
 
-        <div className="mt-3 flex min-h-[1.25rem] flex-wrap items-center justify-between gap-x-2 gap-y-1 text-[11px]">
-          <span id="amount-hint" className="text-slate-500">
+        <div className="mt-2.5 flex min-h-[1.25rem] flex-wrap items-center justify-between gap-x-2 gap-y-1 text-[11px] tabular-nums">
+          <span id="amount-hint" className="num text-slate-400">
             {ownerBypass ? 'min $0.01' : `min ${formatCents(effectiveMin)}`}
           </span>
           {belowMin && (

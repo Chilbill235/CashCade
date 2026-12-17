@@ -3,15 +3,15 @@ import { ArrowRight, Clock, ShieldCheck, Wallet } from '@/components/icons';
 
 export function ReceiptGrowthCard() {
   return (
-    <section className="card relative overflow-hidden p-4 sm:p-5 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.06)]">
+    <section className="card relative overflow-hidden rounded-2xl p-5 sm:p-6">
       <span
         aria-hidden="true"
         className="pointer-events-none absolute -right-10 -top-12 h-36 w-36 rounded-full bg-mint-400/[0.12] blur-2xl"
       />
       <div className="relative">
-        <p className="label text-mint-300/80">Start earning</p>
+        <p className="label text-mint-300">Start earning</p>
         <h2 className="h-display mt-1.5 text-lg font-semibold text-white">Start earning on Cashcade</h2>
-        <p className="mt-1.5 text-xs leading-relaxed text-slate-400">
+        <p className="mt-1.5 text-sm leading-relaxed text-slate-300">
           Paid offers, surveys and app tasks with crypto payouts tracked on-chain.
         </p>
         <ul className="mt-3 space-y-1.5 text-[11px] text-slate-300">
@@ -34,7 +34,7 @@ export function ReceiptGrowthCard() {
         >
           Create an account <ArrowRight className="h-4 w-4" />
         </Link>
-        <p className="mt-2 text-center text-[11px] text-slate-500">
+        <p className="mt-2 text-center text-[11px] text-slate-400">
           Crypto payouts via NOWPayments · first cashout from $10
         </p>
       </div>

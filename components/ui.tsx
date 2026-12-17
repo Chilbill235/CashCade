@@ -319,7 +319,7 @@ export function CopyField({
         <button
           type="button"
           onClick={copy}
-          className="press grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-white/10 text-slate-400 transition hover:border-mint-400/40 hover:text-mint-300"
+          className="press grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-white/[0.08] text-slate-400 transition hover:border-mint-400/40 hover:text-mint-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#080b13]"
           aria-label={ariaLabel ?? (label ? `Copy ${label}` : 'Copy to clipboard')}
         >
           {copied ? <Check className="h-3.5 w-3.5 text-mint-300" /> : <Copy className="h-3.5 w-3.5" />}

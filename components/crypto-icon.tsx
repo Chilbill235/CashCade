@@ -16,6 +16,7 @@ export function CryptoIcon({
   className = '',
   ticker,
   network,
+  badge,
 }: {
   src: string;
   alt: string;
@@ -23,11 +24,14 @@ export function CryptoIcon({
   className?: string;
   ticker?: string;
   network?: string | null;
+  /** Show the small network sub-badge. Set false when the network is shown as a separate pill. */
+  badge?: boolean;
 }) {
   return (
     <CryptoTokenIcon
       symbol={ticker ?? symbolFromPath(src)}
       network={network}
+      badge={badge}
       size={size}
       className={className}
       title={alt || undefined}

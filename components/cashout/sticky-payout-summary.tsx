@@ -44,14 +44,33 @@ export function StickyPayoutSummary({
         <div className="mt-4 flex items-start justify-between gap-3">
           <div className="min-w-0">
             <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-mint-300/80">You receive</p>
-            <p className="num mt-1 text-[2.1rem] font-bold leading-none tracking-tight text-mint-300">
+            <p className="num mt-1 text-[2.1rem] font-bold leading-none tracking-tight tabular-nums text-mint-300">
               {formatCents(receiveCents)}
             </p>
-            <span className="mt-2 inline-flex items-center gap-1.5 rounded-lg border border-white/[0.07] bg-white/[0.03] px-2 py-1 text-[10.5px] font-medium text-slate-300">
-              {currency && <CryptoIcon src={currency.iconPath} ticker={currency.ticker} network={currency.network} alt="" size={14} />}
-              <span className="num">
-                {currency ? `${currency.ticker} · ${currency.network}` : 'Choose a network'}
-              </span>
+            <span className="mt-2 inline-flex items-center gap-1.5 rounded-lg border border-white/[0.08] bg-white/[0.03] px-2 py-1 text-[10.5px] font-medium text-slate-300">
+              {currency && (
+                <CryptoIcon
+                  src={currency.iconPath}
+                  ticker={currency.ticker}
+                  network={null}
+                  badge={false}
+                  alt=""
+                  size={16}
+                />
+              )}
+              {currency ? (
+                <span className="flex items-center gap-1.5">
+                  <span className="num font-semibold">{currency.ticker}</span>
+                  <span
+                    className="rounded px-1.5 py-0.5 text-[9.5px] font-semibold uppercase leading-none tracking-wide"
+                    style={{ background: `${currency.brand}22`, color: currency.brand }}
+                  >
+                    {currency.network}
+                  </span>
+                </span>
+              ) : (
+                <span>Choose a network</span>
+              )}
             </span>
           </div>
           <div className="shrink-0 rounded-xl border border-white/[0.08] bg-[#141821] px-4 py-2.5 text-right">
@@ -60,10 +79,10 @@ export function StickyPayoutSummary({
           </div>
         </div>
 
-        <div className="mt-3.5 space-y-1.5 rounded-xl border border-white/[0.06] bg-[#0e1117] px-3 py-2.5 text-[11.5px]">
+        <div className="mt-3.5 space-y-2 rounded-xl border border-white/[0.08] bg-[#0e1117] px-3.5 py-3 text-xs tabular-nums">
           <div className="flex items-center justify-between gap-3">
             <span className="text-slate-400">Fee deduction</span>
-            <span className="num font-medium text-slate-200">
+            <span className="num text-right font-medium text-slate-200">
               {feeCents > 0
                 ? `${formatCents(Math.max(0, amountCents - feeCents))} after ${formatCents(feeCents)} fee`
                 : 'No network fee'}
@@ -88,10 +107,10 @@ export function StickyPayoutSummary({
           type="button"
           onClick={onReview}
           disabled={!canReview}
-          className="btn-primary mt-4 min-h-[3rem] w-full rounded-xl py-3 text-[13px] transition-all disabled:cursor-not-allowed disabled:opacity-50"
+          className="btn-primary mt-4 flex h-12 min-h-[48px] w-full items-center justify-center gap-2 rounded-xl py-3 text-sm font-semibold transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#06090b] disabled:cursor-not-allowed disabled:opacity-50 sm:text-base"
         >
           Review withdrawal
-          <ArrowRight className="h-3.5 w-3.5" />
+          <ArrowRight className="h-4 w-4 shrink-0" />
         </button>
         <p className="mt-2.5 flex min-h-8 items-start justify-center gap-1.5 text-center text-[11px] leading-relaxed text-slate-400">
           {disabledReason ? (

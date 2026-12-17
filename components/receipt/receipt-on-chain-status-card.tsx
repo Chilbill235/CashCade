@@ -24,8 +24,8 @@ export function ReceiptOnChainStatusCard({
   const completed = status === 'completed';
 
   return (
-    <section className="card overflow-hidden shadow-[inset_0_1px_0_0_rgba(255,255,255,0.06)]">
-      <div className="border-b border-white/[0.06] px-4 py-4 sm:px-6">
+    <section className="card overflow-hidden rounded-2xl">
+      <div className="border-b border-white/[0.08] p-5 sm:p-6">
         {failed && (
           <div className="rounded-2xl border border-rose-400/25 bg-rose-500/[0.07] px-3.5 py-3">
             <p className="flex items-center gap-2 text-sm font-semibold text-rose-300">
@@ -77,9 +77,9 @@ export function ReceiptOnChainStatusCard({
         )}
       </div>
 
-      <div className="px-4 py-4 sm:px-6">
-        <div className="flex items-center justify-between gap-2">
-          <p className="label">Blockchain transaction</p>
+      <div className="p-5 sm:p-6">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="label text-slate-300">Blockchain transaction</h2>
           {txHash ? (
             <span className="pill border-mint-400/25 bg-mint-400/10 text-mint-300">broadcast</span>
           ) : (
@@ -90,14 +90,14 @@ export function ReceiptOnChainStatusCard({
         {txHash ? (
           <>
             <div className="mt-3">
-              <CopyField value={txHash} wrap />
+              <CopyField value={txHash} wrap ariaLabel="Copy transaction hash" />
             </div>
             {explorerUrl && (
               <a
                 href={explorerUrl}
                 target="_blank"
                 rel="noreferrer"
-                className="press btn-primary mt-3 min-h-[44px] w-full justify-center py-2.5 text-xs"
+                className="press btn-primary mt-3 h-11 min-h-[44px] w-full justify-center rounded-xl py-2.5 text-xs font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#06090b]"
               >
                 View on {network} explorer <ExternalLink className="h-3.5 w-3.5" />
               </a>

@@ -1,8 +1,8 @@
 'use client';
 
-import { AlertTriangle, Check, ShieldCheck, Trash2, Wallet } from '@/components/icons';
+import { useState } from 'react';
+import { AlertTriangle, Check, Copy, ShieldCheck, Trash2, Wallet } from '@/components/icons';
 import { CryptoIcon } from '@/components/crypto-icon';
-import { CopyField } from '@/components/ui';
 import { checkAddress, type Currency } from './types';
 
 export function DestinationPreview({
@@ -16,11 +16,22 @@ export function DestinationPreview({
   compact?: boolean;
   onClear?: () => void;
 }) {
+  const [copied, setCopied] = useState(false);
   const value = address.trim();
   const ready = value.length >= 20;
   const check = checkAddress(currency, value);
   const warning = ready && check.state === 'warning' ? check.message : null;
   const valid = check.state === 'valid';
+
+  async function copyAddress() {
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1600);
+    } catch {
+      /* clipboard blocked */
+    }
+  }
 
   return (
     <div
@@ -29,82 +40,133 @@ export function DestinationPreview({
           ? 'border-mint-400/30 bg-mint-400/[0.055]'
           : ready
             ? 'border-gold/25 bg-gold/[0.04]'
-            : 'border-white/[0.07] bg-[#0e1117]'
-      } p-3.5`}
+            : 'border-white/[0.08] bg-[#0e1117]'
+      } ${compact ? 'p-4' : 'p-4 sm:p-5'}`}
     >
-      <div className="flex items-center justify-between gap-2">
-        <p className="label">Destination preview</p>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="label text-slate-300">Destination preview</p>
         <span
           className={`pill ${
             valid
               ? 'border-mint-400/30 bg-mint-400/10 text-mint-300'
-              : 'border-white/10 bg-white/[0.04] text-slate-400'
+              : ready
+                ? 'border-gold/25 bg-gold/10 text-gold'
+                : 'border-white/10 bg-white/[0.04] text-slate-300'
           }`}
         >
-          <span className={`h-1.5 w-1.5 rounded-full ${valid ? 'bg-mint-400' : ready ? 'bg-gold' : 'bg-slate-600'}`} />
+          <span className={`h-1.5 w-1.5 rounded-full ${valid ? 'bg-mint-400' : ready ? 'bg-gold' : 'bg-slate-500'}`} />
           {valid ? 'ready' : ready ? 'check' : 'waiting'}
         </span>
       </div>
 
-      <div className="mt-2.5 flex items-center gap-2">
+      <div className="mt-3 flex items-center gap-3">
         {currency ? (
           <span
-            className="grid h-8 w-8 shrink-0 place-items-center rounded-full"
+            className="grid h-10 w-10 shrink-0 place-items-center rounded-xl"
             style={{ background: `${currency.brand}1f` }}
           >
-            <CryptoIcon src={currency.iconPath} ticker={currency.ticker} network={currency.network} alt={`${currency.name} logo`} size={22} />
+            <CryptoIcon
+              src={currency.iconPath}
+              ticker={currency.ticker}
+              network={null}
+              badge={false}
+              alt={`${currency.name} logo`}
+              size={28}
+            />
           </span>
         ) : (
-          <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-white/[0.05] text-slate-500">
+          <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-white/[0.05] text-slate-500">
             <Wallet className="h-4 w-4" />
           </span>
         )}
         <div className="min-w-0">
-          <p className="truncate text-xs font-semibold text-white">
-            {currency ? `${currency.ticker} · ${currency.network}` : 'Choose a network'}
+          <p className="flex min-w-0 flex-wrap items-center gap-1.5 text-sm font-semibold text-white">
+            {currency ? (
+              <>
+                <span className="font-bold">{currency.ticker}</span>
+                <span
+                  className="rounded-md px-2 py-0.5 text-[10px] font-semibold uppercase leading-none tracking-wide"
+                  style={{ background: `${currency.brand}22`, color: currency.brand }}
+                >
+                  {currency.network}
+                </span>
+              </>
+            ) : (
+              'Choose a network'
+            )}
           </p>
-          <p className="truncate text-[11px] text-slate-500">
-            {currency ? `${currency.name} · ~${currency.arrivalMinutes} min` : 'Your payout destination appears here'}
+          <p className="mt-1 truncate text-[11px] tabular-nums text-slate-400">
+            {currency ? (
+              <>
+                {currency.name} · ~<span className="num">{currency.arrivalMinutes}</span> min
+              </>
+            ) : (
+              'Your payout destination appears here'
+            )}
           </p>
         </div>
       </div>
 
-      <div className="mt-2.5">
+      <div className="mt-3">
         {value ? (
-          <CopyField value={value} wrap />
+          <div className="flex min-h-[52px] items-center gap-3 rounded-xl border border-white/[0.08] bg-[#0b0e15] p-3">
+            <code
+              title={value}
+              className="min-w-0 flex-1 break-all font-mono text-xs leading-relaxed text-slate-200 sm:text-sm"
+            >
+              {value}
+            </code>
+            <button
+              type="button"
+              onClick={() => void copyAddress()}
+              aria-label={copied ? 'Destination address copied' : 'Copy destination address'}
+              title={copied ? 'Copied to clipboard' : 'Copy destination address'}
+              className="press grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-white/[0.08] bg-white/[0.03] text-slate-400 transition hover:border-mint-400/35 hover:text-mint-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0b0e15]"
+            >
+              {copied ? (
+                <Check className="h-3.5 w-3.5 text-mint-300" />
+              ) : (
+                <Copy className="h-3.5 w-3.5" />
+              )}
+            </button>
+            <span role="status" className="sr-only">
+              {copied ? 'Destination address copied' : ''}
+            </span>
+          </div>
         ) : (
-          <p className="rounded-xl border border-dashed border-white/10 bg-[#0b0e15] px-3 py-2.5 text-[11.5px] leading-relaxed text-slate-500">
+          <p className="rounded-xl border border-dashed border-white/[0.08] bg-[#0b0e15] p-3 text-[11.5px] leading-relaxed text-slate-400">
             Paste your wallet address above. The full address stays visible here while you withdraw.
           </p>
         )}
       </div>
 
       {warning && (
-        <p className="mt-2 flex items-start gap-1.5 rounded-lg border border-gold/25 bg-gold/[0.07] px-2 py-1.5 text-[11px] leading-relaxed text-gold">
+        <p className="mt-2.5 flex items-start gap-1.5 rounded-xl border border-gold/25 bg-gold/[0.07] px-3 py-2 text-[11px] leading-relaxed text-gold">
           <AlertTriangle className="mt-0.5 h-3 w-3 shrink-0" />
           {warning}
         </p>
       )}
 
       {ready && (
-        <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
-          <span className="inline-flex items-center gap-1.5 rounded-lg border border-mint-400/25 bg-mint-400/[0.08] px-2 py-1 text-[10.5px] font-semibold text-mint-300">
-            {valid ? <Check className="h-3 w-3" /> : <ShieldCheck className="h-3 w-3" />}
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+          <span className="inline-flex min-h-8 items-center gap-1.5 rounded-lg border border-mint-400/25 bg-mint-400/[0.08] px-2.5 py-1.5 text-[10.5px] font-semibold text-mint-300">
+            {valid ? <Check className="h-3 w-3 shrink-0" /> : <ShieldCheck className="h-3 w-3 shrink-0" />}
             Verify {currency?.network ?? 'network'} network
           </span>
           {onClear && (
             <button
               type="button"
               onClick={onClear}
-              className="press inline-flex min-h-8 items-center gap-1 rounded-lg px-2 text-[10.5px] font-medium text-slate-500 transition hover:text-coral"
+              aria-label="Clear destination address"
+              className="press inline-flex min-h-8 shrink-0 items-center gap-1 rounded-lg px-2.5 text-[11px] font-medium text-slate-400 transition hover:bg-white/[0.04] hover:text-coral focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#06090b]"
             >
-              <Trash2 className="h-3 w-3" /> Clear
+              <Trash2 className="h-3 w-3 shrink-0" /> Clear
             </button>
           )}
         </div>
       )}
 
-      <p className={`mt-2 text-[11px] leading-relaxed ${valid ? 'text-mint-300/75' : 'text-slate-500'}`}>
+      <p className={`mt-2.5 text-[11px] leading-relaxed ${valid ? 'text-mint-300/80' : 'text-slate-400'}`}>
         {valid
           ? 'This exact address receives the payout. Check the network before you confirm.'
           : 'The preview updates as you type or pick a saved address.'}

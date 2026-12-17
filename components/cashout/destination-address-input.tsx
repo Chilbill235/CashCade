@@ -56,19 +56,19 @@ export function DestinationAddressInput({
               type="button"
               onClick={() => setSavedOpen((open) => !open)}
               aria-expanded={savedOpen}
-              className="press inline-flex h-9 min-h-[36px] items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.03] px-3 text-xs font-semibold text-slate-300 transition hover:border-mint-400/30 hover:text-mint-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#06090b]"
+              className="press inline-flex h-9 min-h-[36px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border border-white/[0.08] bg-white/[0.03] px-3 text-xs font-semibold text-slate-300 transition hover:border-mint-400/30 hover:text-mint-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#06090b]"
             >
-              <Wallet className="h-3.5 w-3.5" />
-              Saved wallets
-              <span className="num rounded bg-white/[0.07] px-1 text-[10px]">{savedAddresses.length}</span>
-              <ChevronDown className={`h-3 w-3 transition-transform ${savedOpen ? 'rotate-180' : ''}`} />
+              <Wallet className="h-4 w-4 shrink-0" />
+              <span className="whitespace-nowrap">Saved wallets</span>
+              <span className="num rounded bg-white/[0.07] px-1.5 text-[10px] tabular-nums">{savedAddresses.length}</span>
+              <ChevronDown className={`h-4 w-4 shrink-0 transition-transform ${savedOpen ? 'rotate-180' : ''}`} />
             </button>
           )}
           <button
             type="button"
             onClick={onPaste}
             aria-label="Paste wallet address from clipboard"
-            className="press inline-flex h-9 min-h-[36px] items-center gap-1.5 rounded-lg border border-mint-400/30 bg-mint-400/[0.1] px-3 text-xs font-semibold text-mint-300 transition hover:bg-mint-400/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#06090b]"
+            className="press inline-flex h-9 min-h-[36px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border border-mint-400/30 bg-mint-400/[0.1] px-3 text-xs font-semibold text-mint-300 transition hover:bg-mint-400/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#06090b]"
           >
             Paste
           </button>
@@ -76,7 +76,7 @@ export function DestinationAddressInput({
       </div>
 
       {savedOpen && savedAddresses.length > 0 && (
-        <div className="animate-fade-up space-y-2 rounded-2xl border border-white/[0.07] bg-[#0e1117] p-2.5 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.05)]">
+        <div className="animate-fade-up space-y-2 rounded-2xl border border-white/[0.08] bg-[#0e1117] p-3 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.05)]">
           {savedAddresses.slice(0, 4).map((saved) => {
             const selected = trimmed === saved.address;
             return (
@@ -112,7 +112,7 @@ export function DestinationAddressInput({
                       </span>
                     )}
                   </span>
-                  <span className="block truncate font-mono text-[11px] text-slate-500">
+                  <span className="block truncate font-mono text-[11px] text-slate-400">
                     {saved.address.slice(0, 12)}…{saved.address.slice(-6)}
                   </span>
                 </span>
@@ -123,7 +123,7 @@ export function DestinationAddressInput({
       )}
 
       <div
-        className={`flex h-11 min-h-[44px] items-center gap-2.5 rounded-xl border bg-[#141821] px-3.5 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.05)] transition ${
+        className={`flex min-h-[48px] items-center gap-2.5 rounded-xl border bg-[#141821] px-3.5 py-2.5 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.05)] transition ${
           valid
             ? 'border-mint-400/50 ring-2 ring-mint-400/20'
             : warning
@@ -132,9 +132,16 @@ export function DestinationAddressInput({
         }`}
       >
         {currency ? (
-          <CryptoIcon src={currency.iconPath} ticker={currency.ticker} network={currency.network} alt="" size={20} />
+          <CryptoIcon
+            src={currency.iconPath}
+            ticker={currency.ticker}
+            network={null}
+            badge={false}
+            alt=""
+            size={22}
+          />
         ) : (
-          <Wallet className="h-4 w-4 text-slate-500" />
+          <Wallet className="h-4 w-4 shrink-0 text-slate-500" />
         )}
         <input
           id="address"
@@ -142,7 +149,7 @@ export function DestinationAddressInput({
           onChange={(event) => onChange(event.target.value.trim())}
           placeholder={currency ? `Paste your ${currency.network} wallet address` : 'Paste your wallet address'}
           aria-label={currency ? `${currency.ticker} wallet address on ${currency.network}` : 'Wallet address'}
-          className="h-full w-full min-w-0 bg-transparent py-0 font-mono text-base text-white outline-none placeholder:text-slate-600 focus-visible:outline-none sm:text-[13px]"
+          className="min-w-0 flex-1 bg-transparent py-0 font-mono text-base text-white outline-none placeholder:text-slate-500 focus-visible:outline-none sm:text-[13px]"
           spellCheck={false}
           autoComplete="off"
           autoCapitalize="none"
@@ -155,8 +162,8 @@ export function DestinationAddressInput({
           <button
             type="button"
             onClick={() => onChange('')}
-            className="press inline-flex min-h-9 shrink-0 items-center rounded-lg px-2.5 text-[10.5px] font-semibold text-slate-500 transition hover:bg-white/[0.05] hover:text-coral"
-            aria-label="Clear address"
+            aria-label="Clear wallet address"
+            className="press inline-flex h-8 shrink-0 items-center rounded-lg border border-white/[0.08] bg-white/[0.03] px-2.5 text-xs font-semibold text-slate-400 transition hover:border-coral/35 hover:bg-white/[0.05] hover:text-coral focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#141821]"
           >
             Clear
           </button>

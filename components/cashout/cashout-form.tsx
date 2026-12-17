@@ -459,11 +459,11 @@ export function CashoutForm() {
               <div className="flex items-start justify-between gap-3 border-b border-white/[0.06] bg-mint-400/[0.05] px-4 py-4">
                 <div className="min-w-0">
                   <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-mint-300/80">You receive</p>
-                  <p className="num mt-0.5 text-2xl font-bold leading-tight text-mint-300">
+                  <p className="num mt-0.5 text-2xl font-bold leading-tight tabular-nums text-mint-300">
                     {formatCents(receiveCents)}
                   </p>
-                  <p className="mt-1 flex items-center gap-1.5 text-[11px] text-slate-400">
-                    {currency && <CryptoIcon src={currency.iconPath} ticker={currency.ticker} network={currency.network} alt={`${currency.name} logo`} size={18} />}
+                  <p className="mt-1 flex items-center gap-1.5 text-[11px] text-slate-300">
+                    {currency && <CryptoIcon src={currency.iconPath} ticker={currency.ticker} network={null} badge={false} alt={`${currency.name} logo`} size={20} />}
                     {currency?.ticker} on {currency?.network}
                   </p>
                 </div>
@@ -475,14 +475,14 @@ export function CashoutForm() {
                 </div>
               </div>
 
-              <div className="space-y-2.5 px-4 py-3.5 text-xs">
+              <div className="space-y-2.5 px-4 py-3.5 text-xs tabular-nums">
                 <div className="flex items-center justify-between gap-3">
-                  <span className="text-slate-500">Network fee</span>
-                  <span className="num font-medium text-slate-300">{formatCents(feeCents)}</span>
+                  <span className="text-slate-400">Network fee</span>
+                  <span className="num font-medium text-slate-200">{formatCents(feeCents)}</span>
                 </div>
                 <div className="flex items-center justify-between gap-3">
-                  <span className="text-slate-500">Arrival</span>
-                  <span className="num font-medium text-slate-300">~{currency?.arrivalMinutes ?? 5} min</span>
+                  <span className="text-slate-400">Arrival</span>
+                  <span className="num font-medium text-slate-200">~{currency?.arrivalMinutes ?? 5} min</span>
                 </div>
                 <div className="pt-1">
                   <span className="text-slate-500">Destination</span>

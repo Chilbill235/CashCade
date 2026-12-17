@@ -47,7 +47,7 @@ export function MobileStickyCheckoutBar({
             compact
             onClear={address ? onClearAddress : undefined}
           />
-          <div className="mt-2.5 space-y-2 rounded-xl border border-white/[0.06] bg-[#0b0e15] px-3.5 py-3 text-[11.5px]">
+          <div className="mt-2.5 space-y-2 rounded-xl border border-white/[0.08] bg-[#0b0e15] px-3.5 py-3 text-xs tabular-nums">
             <div className="flex items-center justify-between gap-3">
               <span className="text-slate-400">You send</span>
               <span className="num font-medium text-slate-200">{formatCents(amountCents)}</span>
@@ -71,14 +71,21 @@ export function MobileStickyCheckoutBar({
             style={currency ? { background: `${currency.brand}1f` } : undefined}
           >
             {currency ? (
-              <CryptoIcon src={currency.iconPath} ticker={currency.ticker} network={currency.network} alt="" size={22} />
+              <CryptoIcon
+                src={currency.iconPath}
+                ticker={currency.ticker}
+                network={null}
+                badge={false}
+                alt=""
+                size={26}
+              />
             ) : (
               <Wallet className="h-4 w-4 text-slate-500" />
             )}
           </span>
           <div className="min-w-0 flex-1">
             <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-mint-300/75">You receive</p>
-            <p className="num truncate text-lg font-bold leading-tight text-mint-300">
+            <p className="num truncate text-lg font-bold leading-tight tabular-nums text-mint-300">
               {formatCents(receiveCents)}
               {currency ? (
                 <span className="ml-1.5 text-[11px] font-medium text-slate-400">{currency.ticker}</span>
@@ -90,8 +97,8 @@ export function MobileStickyCheckoutBar({
               aria-expanded={expanded}
               className="mt-1 flex min-h-7 w-full items-center gap-1.5 text-left"
             >
-              <span className="num truncate text-[10.5px] text-slate-400">
-                {currency ? `${currency.network} · fee ${formatCents(feeCents)} · ~${currency.arrivalMinutes}m` : 'Choose a network'}
+              <span className="num truncate text-[10.5px] tabular-nums text-slate-400">
+                {currency ? `${currency.network} · fee ${formatCents(feeCents)} · ~${currency.arrivalMinutes} min` : 'Choose a network'}
               </span>
               <span className="ml-auto inline-flex shrink-0 items-center gap-0.5 text-[10.5px] font-semibold text-mint-300/85">
                 {expanded ? 'Hide' : 'Details'}

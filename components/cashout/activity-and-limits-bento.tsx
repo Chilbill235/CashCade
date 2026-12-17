@@ -13,7 +13,7 @@ import type { Meta } from './types';
 function RecentActivity({ recent }: { recent: WithdrawalView[] }) {
   return (
     <section className="card overflow-hidden">
-      <div className="flex min-h-[3.25rem] items-center justify-between gap-2 border-b border-white/[0.08] px-4 py-3 sm:px-5">
+      <div className="flex min-h-[3.25rem] flex-wrap items-center justify-between gap-2 border-b border-white/[0.08] px-4 py-3 sm:px-5">
         <h2 className="label text-slate-300">Recent activity</h2>
         <Link
           href="/dashboard/withdrawals"
@@ -26,7 +26,7 @@ function RecentActivity({ recent }: { recent: WithdrawalView[] }) {
       {recent.length === 0 ? (
         <div className="flex min-h-[4.75rem] items-center gap-3 px-4 py-4">
           <DomainIllustration kind="payout" className="h-12 w-12 shrink-0 drop-shadow-[0_8px_18px_rgba(0,0,0,0.45)]" />
-          <p className="text-[11px] leading-relaxed text-slate-500">
+          <p className="text-[11px] leading-relaxed text-slate-400">
             No payouts yet. Your first withdrawal appears here with its status, tx hash and explorer link.
           </p>
         </div>
@@ -39,7 +39,14 @@ function RecentActivity({ recent }: { recent: WithdrawalView[] }) {
             >
               <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-white/[0.04]">
                 {currencyIconPath(item.currency) ? (
-                  <CryptoIcon src={currencyIconPath(item.currency)!} ticker={item.ticker} network={item.network} alt={`${item.ticker} logo`} size={24} />
+                  <CryptoIcon
+                    src={currencyIconPath(item.currency)!}
+                    ticker={item.ticker}
+                    network={null}
+                    badge={false}
+                    alt={`${item.ticker} logo`}
+                    size={26}
+                  />
                 ) : (
                   <Wallet className="h-4 w-4 text-slate-400" />
                 )}
@@ -142,11 +149,11 @@ export function ActivityAndLimitsBento({
                 {ownerBypass ? 'unlimited' : balance >= effectiveMin ? 'ready' : 'not yet'}
               </Badge>
             </div>
-            <p className="num mt-2 text-xl font-semibold text-white">{formatCents(balance)}</p>
+            <p className="num mt-2 text-xl font-semibold tabular-nums text-white">{formatCents(balance)}</p>
             {ownerBypass ? (
               <p className="mt-1 text-[11px] text-gold">No minimum · withdraw any amount, any time</p>
             ) : (
-              <p className="mt-1 text-[11px] leading-relaxed text-slate-400">
+              <p className="num mt-1 text-[11px] leading-relaxed tabular-nums text-slate-400">
                 {meta.rule.firstCashout
                   ? `First cashout unlocks at ${formatCents(meta.rule.minCents)}`
                   : `Minimum ${formatCents(meta.rule.minCents)} · 5% of ${formatCents(meta.lifetimeEarnedCents)} lifetime`}
@@ -160,11 +167,11 @@ export function ActivityAndLimitsBento({
         <section className="card flex h-full flex-col justify-between rounded-2xl p-5">
           <div>
             <p className="label">Payout engine</p>
-            <div className="mt-3 space-y-2 text-[11px]">
+            <div className="mt-3 space-y-2 text-[11px] tabular-nums">
               {engineRows.map(([label, value]) => (
                 <div key={label} className="flex items-center justify-between gap-2">
-                  <span className="text-slate-500">{label}</span>
-                  <span className="text-right font-medium text-slate-300">{value}</span>
+                  <span className="text-slate-400">{label}</span>
+                  <span className="num text-right font-medium text-slate-200">{value}</span>
                 </div>
               ))}
             </div>

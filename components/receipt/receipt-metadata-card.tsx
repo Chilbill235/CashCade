@@ -47,8 +47,8 @@ export function ReceiptMetadataCard({
         </span>
       ),
     },
-    { label: 'Status', value: meta.label },
-    { label: 'Crypto amount', value: formatCryptoAmount(cryptoAmount, ticker) },
+    { label: 'Status', value: <span className="tabular-nums">{meta.label}</span> },
+    { label: 'Crypto amount', value: <span className="num tabular-nums">{formatCryptoAmount(cryptoAmount, ticker)}</span> },
     {
       label: 'Masked destination',
       value: <MaskedAddressPill address={address} className="ml-auto w-full max-w-[220px]" />,
@@ -67,12 +67,12 @@ export function ReceiptMetadataCard({
   ];
 
   return (
-    <section className="card p-4 sm:p-5 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.06)]">
-      <p className="label">Receipt details</p>
-      <dl className="mt-3 divide-y divide-white/[0.05] text-xs">
+    <section className="card rounded-2xl p-5 sm:p-6">
+      <h2 className="label text-slate-300">Receipt details</h2>
+      <dl className="mt-3.5 divide-y divide-white/[0.06] text-xs">
         {rows.map((row) => (
-          <div key={row.label} className="flex items-start justify-between gap-4 py-2.5 first:pt-0 last:pb-0">
-            <dt className="shrink-0 text-[11px] text-slate-500">{row.label}</dt>
+          <div key={row.label} className="flex items-start justify-between gap-4 py-3 first:pt-0 last:pb-0">
+            <dt className="shrink-0 text-[11px] text-slate-400">{row.label}</dt>
             <dd className="min-w-0 break-all text-right font-medium text-slate-200">{row.value}</dd>
           </div>
         ))}

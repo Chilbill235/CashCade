@@ -36,7 +36,7 @@ export function MaskedAddressPill({
 
   return (
     <div
-      className={`flex min-h-[44px] min-w-0 items-center gap-2 rounded-xl border border-white/[0.07] bg-[#0B0E15] py-1.5 pl-3 pr-1.5 ${className}`}
+      className={`flex min-h-[44px] min-w-0 items-center gap-2 rounded-xl border border-white/[0.08] bg-[#0B0E15] py-1.5 pl-3 pr-1.5 ${className}`}
     >
       <span className="flex min-w-0 flex-1 items-center font-mono text-[11px] leading-none sm:text-xs" title={address}>
         <span className="shrink-0 font-semibold text-white">{head}</span>
@@ -50,7 +50,7 @@ export function MaskedAddressPill({
       <button
         type="button"
         onClick={() => void copy()}
-        className="press grid h-11 w-11 shrink-0 place-items-center rounded-lg border border-white/10 text-slate-400 transition hover:border-mint-400/35 hover:text-mint-300 sm:h-9 sm:w-9"
+        className="press grid h-11 w-11 shrink-0 place-items-center rounded-lg border border-white/[0.08] text-slate-400 transition hover:border-mint-400/35 hover:text-mint-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0B0E15] sm:h-9 sm:w-9"
         aria-label={copied ? 'Address copied' : 'Copy address'}
         title={copied ? 'Copied to clipboard' : 'Copy address'}
       >

@@ -41,15 +41,15 @@ export default async function ReceiptPage({ params }: { params: Promise<{ token:
         <ReceiptBackdrop />
         <PublicReceiptNavbar />
         <main className="relative flex flex-1 items-center justify-center px-4 py-10 sm:px-6">
-          <div className="card animate-fade-up w-full max-w-sm p-7 text-center shadow-[inset_0_1px_0_0_rgba(255,255,255,0.06)]">
+          <div className="card animate-fade-up w-full max-w-sm rounded-2xl p-6 text-center sm:p-8">
             <span className="mx-auto grid h-11 w-11 place-items-center rounded-2xl bg-rose-500/10 text-rose-300">
               <XCircle className="h-5 w-5" />
             </span>
             <p className="mt-3 text-sm font-semibold text-white">Receipt not found</p>
-            <p className="mt-1.5 text-xs leading-relaxed text-slate-500">
+            <p className="mt-1.5 text-xs leading-relaxed text-slate-400">
               This link is invalid or has expired. Receipt links are signed and cannot be edited.
             </p>
-            <Link href="/" className="btn-ghost btn-sm mt-4 min-h-[44px] w-full justify-center">
+            <Link href="/" className="btn-ghost btn-sm mt-4 h-11 min-h-[44px] w-full justify-center rounded-xl">
               <ArrowLeft className="h-3.5 w-3.5" /> Back to Cashcade
             </Link>
           </div>
@@ -66,8 +66,8 @@ export default async function ReceiptPage({ params }: { params: Promise<{ token:
       <PublicReceiptNavbar />
 
       <main className="relative flex-1">
-        <div className="mx-auto w-full max-w-6xl animate-fade-up px-4 pb-28 pt-5 sm:px-6 sm:pt-7 lg:px-8 lg:pb-12">
-          <div className="grid grid-cols-1 gap-4 lg:grid-cols-12 lg:gap-6">
+        <div className="mx-auto w-full max-w-6xl animate-fade-up px-4 pb-[calc(7rem+env(safe-area-inset-bottom))] pt-5 sm:px-6 sm:pt-7 lg:px-8 lg:pb-12">
+          <div className="grid grid-cols-1 items-start gap-4 sm:gap-5 lg:grid-cols-12">
             {/* Left column: hero receipt and on-chain proof. */}
             <div className="min-w-0 space-y-4 lg:col-span-7 lg:space-y-5">
               <ReceiptHeroCard
@@ -109,7 +109,7 @@ export default async function ReceiptPage({ params }: { params: Promise<{ token:
             </aside>
           </div>
 
-          <p className="mt-6 pb-2 text-center text-[11px] text-slate-500">
+          <p className="mt-6 pb-2 text-center text-[11px] text-slate-400">
             Receipt <span className="num tabular-nums">#{receipt.shortId}</span> · signed link, safe to share
           </p>
         </div>
