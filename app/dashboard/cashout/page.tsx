@@ -10,7 +10,7 @@ export default async function CashoutPage() {
   const owner = account?.role === 'owner';
 
   return (
-    <div className="space-y-4 pb-10 sm:space-y-5">
+    <div className="space-y-4 sm:space-y-5">
       <PageHeader
         eyebrow="Payouts"
         title="Cash out"

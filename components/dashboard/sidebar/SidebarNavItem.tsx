@@ -97,7 +97,7 @@ export function SidebarNavItem({
         title={item.label}
         aria-current={active ? 'page' : undefined}
         aria-label={accessibleLabel}
-        className={`group relative mx-auto flex min-h-[58px] w-full flex-col items-center justify-center gap-1.5 overflow-hidden rounded-2xl border px-1 py-2 text-center transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#090B10] ${
+        className={`group relative mx-auto flex min-h-[60px] w-full flex-col items-center justify-center gap-1.5 overflow-hidden rounded-2xl border px-0.5 py-2 text-center transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#090B10] ${
           active
             ? 'border-emerald-400/35 bg-gradient-to-b from-emerald-500/[0.18] to-emerald-500/[0.06] shadow-[0_0_20px_rgba(16,185,129,0.15),inset_0_1px_0_0_rgba(255,255,255,0.12)]'
             : 'border-transparent hover:border-white/[0.08] hover:bg-white/[0.05]'
@@ -111,7 +111,7 @@ export function SidebarNavItem({
         )}
         <IconWell item={item} active={active} badge={badge} />
         <span
-          className={`w-full truncate px-0.5 text-[9.5px] font-semibold leading-none tracking-tight ${
+          className={`max-w-full truncate px-0.5 text-[10px] font-semibold leading-tight tracking-tight ${
             active ? 'text-white' : 'text-slate-400 group-hover:text-slate-200'
           }`}
         >
@@ -158,7 +158,7 @@ export function SidebarNavItem({
         />
       )}
       <IconWell item={item} active={active} badge={badge} />
-      <span className="min-w-0 flex-1 truncate leading-snug">{item.label}</span>
+      <span className="min-w-0 flex-1 truncate text-sm font-medium leading-snug">{item.label}</span>
       {item.badge === 'offers' && badge != null && (
         <span
           aria-hidden="true"

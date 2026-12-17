@@ -22,7 +22,7 @@ import { AmountSelector } from './amount-selector';
 import { CashoutHeader } from './cashout-header';
 import { CompactNetworkPicker } from './compact-network-picker';
 import { DestinationAddressInput } from './destination-address-input';
-import { MobileStickyCheckoutBar } from './mobile-sticky-checkout-bar';
+import { DestinationPreview } from './destination-preview';
 import { StickyPayoutSummary } from './sticky-payout-summary';
 import {
   checkAddress,
@@ -395,7 +395,7 @@ export function CashoutForm() {
       : null;
 
   return (
-    <div className="grid grid-cols-1 gap-5 lg:grid-cols-12 lg:items-start">
+    <div className="grid grid-cols-1 gap-5 pb-[calc(7rem+env(safe-area-inset-bottom))] lg:grid-cols-12 lg:items-start lg:pb-0">
       <div data-tour="cashout-form" className="card min-w-0 animate-fade-up overflow-hidden rounded-2xl lg:col-span-7">
         <CashoutHeader step={step} meta={meta} payoutAuthOk={payoutAuthOk} />
 
@@ -577,6 +577,65 @@ export function CashoutForm() {
               onUseSuggestion={applySuggestion}
             />
 
+            {/* Mobile only: destination preview, breakdown and primary CTA sit inline
+                in the flow instead of a floating bottom stack. Desktop uses the sticky rail. */}
+            <div className="space-y-4 lg:hidden">
+              <DestinationPreview
+                currency={currency}
+                address={address}
+                onClear={address ? () => updateAddress('') : undefined}
+              />
+
+              <div className="space-y-2.5 rounded-2xl border border-white/[0.08] bg-[#0e1117] p-4 text-xs tabular-nums sm:p-5">
+                <div className="flex items-center justify-between gap-3">
+                  <span className="text-slate-400">You send</span>
+                  <span className="num font-medium text-slate-200">{formatCents(amountCents)}</span>
+                </div>
+                <div className="flex items-center justify-between gap-3">
+                  <span className="text-slate-400">Network fee</span>
+                  <span className="num font-medium text-slate-200">
+                    {feeCents > 0 ? formatCents(feeCents) : 'No fee'}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between gap-3">
+                  <span className="text-slate-400">Arrival</span>
+                  <span className="num font-medium text-slate-200">
+                    ~{currency?.arrivalMinutes ?? 5} min
+                  </span>
+                </div>
+                <div className="flex items-center justify-between gap-3 border-t border-white/[0.08] pt-2.5">
+                  <span className="text-sm font-semibold text-white">You receive</span>
+                  <span className="num text-base font-bold tabular-nums text-mint-300">
+                    {formatCents(receiveCents)}
+                  </span>
+                </div>
+              </div>
+
+              <div className="mb-6 space-y-2.5">
+                <button
+                  type="button"
+                  onClick={beginReview}
+                  disabled={!canReview}
+                  className="btn-primary flex h-12 min-h-[48px] w-full items-center justify-center gap-2 rounded-xl py-3 text-sm font-semibold transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#06090b] disabled:cursor-not-allowed disabled:opacity-50 sm:text-base"
+                >
+                  Review withdrawal
+                  <ArrowRight className="h-4 w-4 shrink-0" />
+                </button>
+                <p className="flex min-h-8 items-start justify-center gap-1.5 text-center text-[11px] leading-relaxed text-slate-400">
+                  {disabledReason ? (
+                    disabledReason
+                  ) : destinationReady ? (
+                    <>
+                      <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0 text-mint-300/80" />
+                      Address locked in this summary.
+                    </>
+                  ) : (
+                    'Add a destination to continue.'
+                  )}
+                </p>
+              </div>
+            </div>
+
             {error && (
               <p className="flex items-start gap-2 rounded-xl border border-coral/30 bg-coral/10 px-3 py-2.5 text-[11px] leading-relaxed text-coral">
                 <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
@@ -592,7 +651,7 @@ export function CashoutForm() {
         )}
       </div>
 
-      <div className="min-w-0 space-y-4 pb-10 lg:col-span-5">
+      <div className="min-w-0 space-y-4 lg:col-span-5">
         {step === 'form' && (
           <StickyPayoutSummary
             currency={currency}
@@ -622,26 +681,6 @@ export function CashoutForm() {
           payoutAuthError={payoutAuthError}
         />
       </div>
-
-      {(step === 'form' || step === 'review') && (
-        <MobileStickyCheckoutBar
-          step={step}
-          currency={currency}
-          address={address}
-          amountCents={amountCents}
-          receiveCents={receiveCents}
-          feeCents={feeCents}
-          canReview={canReview}
-          providerReady={providerReady}
-          accountFrozen={accountFrozen}
-          onReview={beginReview}
-          onConfirm={confirm}
-          onClearAddress={() => updateAddress('')}
-        />
-      )}
-
-      {/* Clears the sticky checkout bar plus the mobile tab bar. */}
-      <div className="h-48 lg:hidden" aria-hidden="true" />
     </div>
   );
 }

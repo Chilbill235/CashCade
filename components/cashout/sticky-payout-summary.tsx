@@ -41,7 +41,7 @@ export function StickyPayoutSummary({
           <Badge tone={addressOk ? 'mint' : 'slate'}>{addressOk ? 'ready' : 'draft'}</Badge>
         </div>
 
-        <div className="mt-4 flex items-start justify-between gap-3">
+        <div className="mt-4 flex items-center justify-between gap-3">
           <div className="min-w-0">
             <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-mint-300/80">You receive</p>
             <p className="num mt-1 text-[2.1rem] font-bold leading-none tracking-tight tabular-nums text-mint-300">
@@ -81,16 +81,22 @@ export function StickyPayoutSummary({
 
         <div className="mt-3.5 space-y-2 rounded-xl border border-white/[0.08] bg-[#0e1117] px-3.5 py-3 text-xs tabular-nums">
           <div className="flex items-center justify-between gap-3">
-            <span className="text-slate-400">Fee deduction</span>
-            <span className="num text-right font-medium text-slate-200">
-              {feeCents > 0
-                ? `${formatCents(Math.max(0, amountCents - feeCents))} after ${formatCents(feeCents)} fee`
-                : 'No network fee'}
+            <span className="text-slate-400">You send</span>
+            <span className="num font-medium text-slate-200">{formatCents(amountCents)}</span>
+          </div>
+          <div className="flex items-center justify-between gap-3">
+            <span className="text-slate-400">Network fee</span>
+            <span className="num font-medium text-slate-200">
+              {feeCents > 0 ? formatCents(feeCents) : 'No fee'}
             </span>
           </div>
           <div className="flex items-center justify-between gap-3">
             <span className="text-slate-400">Arrival</span>
             <span className="num font-medium text-slate-200">~{currency?.arrivalMinutes ?? 5} min</span>
+          </div>
+          <div className="flex items-center justify-between gap-3 border-t border-white/[0.08] pt-2">
+            <span className="font-medium text-slate-300">You receive</span>
+            <span className="num font-semibold tabular-nums text-mint-300">{formatCents(receiveCents)}</span>
           </div>
         </div>
 

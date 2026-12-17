@@ -142,9 +142,9 @@ export function DashboardSidebar({
               onClick={onMobileClose}
               aria-label="Close navigation"
             />
-            <div className="animate-sidebar-drawer-in absolute inset-y-0 left-0 z-10 flex w-[300px] max-w-[86vw] flex-col border-r border-white/10 bg-[#090B10] pb-[calc(0.75rem+env(safe-area-inset-bottom))] shadow-[20px_0_60px_rgba(0,0,0,0.85)]">
+            <div className="animate-sidebar-drawer-in absolute inset-y-0 left-0 z-10 flex w-[300px] max-w-[86vw] flex-col border-r border-white/10 bg-[#090B10] pb-[calc(0.75rem+env(safe-area-inset-bottom))] pt-[env(safe-area-inset-top)] shadow-[20px_0_60px_rgba(0,0,0,0.85)]">
               <div className="flex shrink-0 items-center justify-between gap-2 border-b border-white/[0.07] px-4 py-3.5">
-                <span className="min-w-0 flex-1 truncate px-1 text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-500">
+                <span className="min-w-0 flex-1 truncate px-1 text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-400">
                   Navigation
                 </span>
                 <span
@@ -233,7 +233,7 @@ export function DashboardSidebar({
         className={`sticky left-0 top-0 z-40 hidden h-dvh max-h-dvh shrink-0 flex-col self-start border-r border-white/[0.06] bg-[#090B10]/85 pb-5 pt-4 lg:flex ${
           collapsed ? 'px-2' : 'px-3'
         } ${ready ? 'transition-[width,padding] duration-[250ms] ease-[cubic-bezier(0.22,1,0.36,1)]' : ''}`}
-        style={{ width: collapsed ? 78 : 272 }}
+        style={{ width: collapsed ? 80 : 272 }}
         aria-label={`${siteName} sidebar`}
       >
         {collapsed ? (
@@ -258,7 +258,7 @@ export function DashboardSidebar({
           </div>
         ) : (
           <div className="flex shrink-0 items-center gap-2 px-1">
-            <span className="min-w-0 flex-1 truncate px-1 text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-600">
+            <span className="min-w-0 flex-1 truncate px-1 text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-400">
               Navigation
             </span>
             <span
@@ -326,7 +326,7 @@ export function DashboardSidebar({
                 ) : (
                   <p
                     className={`flex items-center gap-2 px-2.5 pb-1.5 text-[10px] font-semibold uppercase tracking-[0.16em] ${
-                      groupActive ? tone.accentText : 'text-slate-600'
+                      groupActive ? tone.accentText : 'text-slate-400'
                     }`}
                   >
                     {groupActive && <span className={`h-1 w-1 rounded-full ${tone.accentDot}`} aria-hidden="true" />}
