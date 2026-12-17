@@ -592,7 +592,7 @@ export function CashoutForm() {
         )}
       </div>
 
-      <div className="min-w-0 space-y-4">
+      <div className="min-w-0 space-y-4 pb-10">
         {step === 'form' && (
           <StickyPayoutSummary
             currency={currency}
@@ -641,7 +641,7 @@ export function CashoutForm() {
       )}
 
       {/* Clears the sticky checkout bar plus the mobile tab bar. */}
-      <div className="h-32 lg:hidden" aria-hidden="true" />
+      <div className="h-48 lg:hidden" aria-hidden="true" />
     </div>
   );
 }

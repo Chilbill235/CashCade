@@ -123,7 +123,7 @@ export function DestinationAddressInput({
       )}
 
       <div
-        className={`flex min-h-[3.25rem] items-center gap-2.5 rounded-2xl border bg-[#141821] px-3.5 py-0.5 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.05)] transition ${
+        className={`flex h-11 min-h-[44px] items-center gap-2.5 rounded-xl border bg-[#141821] px-3.5 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.05)] transition ${
           valid
             ? 'border-mint-400/50 ring-2 ring-mint-400/20'
             : warning
@@ -142,7 +142,7 @@ export function DestinationAddressInput({
           onChange={(event) => onChange(event.target.value.trim())}
           placeholder={currency ? `Paste your ${currency.network} wallet address` : 'Paste your wallet address'}
           aria-label={currency ? `${currency.ticker} wallet address on ${currency.network}` : 'Wallet address'}
-          className="w-full min-w-0 bg-transparent py-3 font-mono text-base text-white outline-none placeholder:text-slate-600 focus-visible:outline-none sm:text-[13px]"
+          className="h-full w-full min-w-0 bg-transparent py-0 font-mono text-base text-white outline-none placeholder:text-slate-600 focus-visible:outline-none sm:text-[13px]"
           spellCheck={false}
           autoComplete="off"
           autoCapitalize="none"
@@ -202,7 +202,7 @@ export function DestinationAddressInput({
           onChange={(event) => onToggleSave(event.target.checked)}
           className="h-4 w-4 shrink-0 rounded border-white/20 bg-ink-900 accent-mint-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#141821]"
         />
-        Save this address for next time
+        <span>Save this address for next time</span>
       </label>
       {saveAddress && (
         <>
@@ -216,7 +216,7 @@ export function DestinationAddressInput({
             placeholder="Label (optional, e.g. Binance)"
             maxLength={40}
             aria-label="Address label (optional)"
-            className="input min-h-11 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#141821]"
+            className="input h-11 min-h-[44px] rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#141821]"
           />
         </>
       )}

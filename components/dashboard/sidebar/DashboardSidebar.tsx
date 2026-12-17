@@ -251,7 +251,7 @@ export function DashboardSidebar({
               aria-label="Expand sidebar (⌘B)"
               aria-expanded={false}
               title="Expand sidebar (⌘B)"
-              className="grid h-11 w-11 place-items-center rounded-xl text-slate-500 transition hover:bg-white/[0.06] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#090B10]"
+              className="grid h-11 w-11 shrink-0 place-items-center rounded-xl text-slate-500 transition hover:bg-white/[0.06] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#090B10]"
             >
               <PanelLeftOpen className="h-4 w-4" />
             </button>
@@ -274,7 +274,7 @@ export function DashboardSidebar({
               aria-label="Collapse sidebar (⌘B)"
               aria-expanded
               title="Collapse sidebar (⌘B)"
-              className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-slate-500 transition hover:bg-white/[0.06] hover:text-white"
+              className="grid h-8 w-8 shrink-0 place-items-center rounded-lg text-slate-500 transition hover:bg-white/[0.06] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#090B10]"
             >
               <PanelLeftClose className="h-4 w-4" />
             </button>

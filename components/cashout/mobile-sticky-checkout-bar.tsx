@@ -38,9 +38,9 @@ export function MobileStickyCheckoutBar({
   const receiveDisabled = step === 'review' ? !providerReady || accountFrozen : !canReview;
 
   return (
-    <div className="pointer-events-none fixed inset-x-0 bottom-[calc(4rem_+_env(safe-area-inset-bottom))] z-40 flex flex-col items-center gap-2 px-3 lg:hidden">
+    <div className="pointer-events-none fixed inset-x-0 bottom-[calc(64px+env(safe-area-inset-bottom))] z-40 flex flex-col items-center gap-2 px-3 lg:hidden">
       {expanded && (
-        <div className="pointer-events-auto w-full max-w-xl animate-fade-up overflow-y-auto overscroll-contain rounded-2xl border border-white/10 bg-[#0e1117]/95 p-3 shadow-[0_24px_60px_-24px_rgba(0,0,0,0.96)] backdrop-blur-xl">
+        <div className="pointer-events-auto w-full max-w-xl animate-fade-up overflow-y-auto overscroll-contain rounded-2xl border border-white/10 bg-[#0a0f12] p-3 shadow-[0_24px_60px_-24px_rgba(0,0,0,0.96)]">
           <DestinationPreview
             currency={currency}
             address={address}
@@ -64,7 +64,7 @@ export function MobileStickyCheckoutBar({
         </div>
       )}
 
-      <div className="pointer-events-auto w-full max-w-xl rounded-2xl border border-white/10 bg-[#0e1117]/95 px-3.5 py-3 shadow-[0_20px_50px_-22px_rgba(0,0,0,0.95)] backdrop-blur-xl">
+      <div className="pointer-events-auto w-full max-w-xl rounded-2xl border border-white/10 bg-[#0a0f12] px-3.5 py-3 shadow-[0_20px_50px_-22px_rgba(0,0,0,0.95)]">
         <div className="flex items-center gap-3">
           <span
             className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-white/[0.05]"
@@ -103,7 +103,7 @@ export function MobileStickyCheckoutBar({
             type="button"
             onClick={step === 'review' ? onConfirm : onReview}
             disabled={receiveDisabled}
-            className="btn-primary ml-auto min-h-11 shrink-0 rounded-xl px-4 py-2.5 text-xs transition-all active:scale-[0.98] disabled:opacity-50"
+            className="btn-primary ml-auto h-11 min-h-11 shrink-0 rounded-xl px-4 py-2.5 text-xs font-semibold transition-all active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0a0f12] disabled:opacity-50"
           >
             {step === 'review' ? <Lock className="h-3.5 w-3.5" /> : <ArrowRight className="h-3.5 w-3.5" />}
             {step === 'review' ? 'Confirm' : 'Review'}

@@ -128,7 +128,7 @@ export function ActivityAndLimitsBento({
       <RecentActivity recent={recent} />
 
       <div className="grid grid-cols-1 items-stretch gap-4 md:grid-cols-2">
-        <section className="card flex h-full flex-col justify-between p-5">
+        <section className="card flex h-full flex-col justify-between rounded-2xl p-5">
           <div>
             <div className="flex items-center justify-between gap-2">
               <p className="label">Readiness</p>
@@ -151,7 +151,7 @@ export function ActivityAndLimitsBento({
           <p className="mt-4 text-[11px] leading-relaxed text-slate-500">{meta.rule.detail}</p>
         </section>
 
-        <section className="card flex h-full flex-col justify-between p-5">
+        <section className="card flex h-full flex-col justify-between rounded-2xl p-5">
           <div>
             <p className="label">Payout engine</p>
             <div className="mt-3 space-y-2 text-[11px]">
@@ -183,7 +183,7 @@ export function ActivityAndLimitsBento({
           </div>
         </section>
 
-        <section className="card flex h-full flex-col justify-between p-5">
+        <section className="card flex h-full flex-col justify-between rounded-2xl p-5">
           <div>
             <div className="flex items-center gap-2.5">
               <span className="grid h-9 w-9 place-items-center rounded-xl bg-plum-500/15 text-plum-300">
@@ -204,16 +204,16 @@ export function ActivityAndLimitsBento({
           </Link>
         </section>
 
-        <section className="card flex h-full flex-col justify-between p-5">
+        <section className="card flex h-full flex-col justify-between rounded-2xl p-5">
           <div>
             <p className="label">Lifetime totals</p>
             <div className="mt-2 flex items-end justify-between gap-3">
               <div>
-                <p className="num text-lg font-semibold text-white">{formatCents(meta.lifetimeEarnedCents)}</p>
+                <p className="num text-lg font-semibold tabular-nums text-white">{formatCents(meta.lifetimeEarnedCents)}</p>
                 <p className="text-[11px] text-slate-500">earned</p>
               </div>
               <div className="text-right">
-                <p className="num text-lg font-semibold text-mint-300">{formatCents(totalCashedOutCents)}</p>
+                <p className="num text-lg font-semibold tabular-nums text-mint-300">{formatCents(totalCashedOutCents)}</p>
                 <p className="text-[11px] text-slate-500">cashed out</p>
               </div>
             </div>

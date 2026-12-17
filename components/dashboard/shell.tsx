@@ -159,7 +159,7 @@ export function DashboardShell({
 
         <main
           id="dashboard-main"
-          className="relative isolate mx-auto w-full min-w-0 max-w-7xl overflow-x-clip px-4 pb-28 pt-4 sm:px-6 sm:pt-6 lg:px-8 lg:pb-12"
+          className="relative isolate mx-auto w-full min-w-0 max-w-7xl overflow-x-clip px-4 pb-[calc(7.5rem+env(safe-area-inset-bottom))] pt-4 sm:px-6 sm:pt-6 lg:px-8 lg:pb-12"
         >
           <span
             aria-hidden="true"
@@ -241,7 +241,7 @@ export function DashboardShell({
           an OLED phone in daylight. */}
       <nav
         aria-label="Primary"
-        className="fixed inset-x-0 bottom-0 z-40 border-t border-white/[0.07] bg-ink-950/95 pb-[env(safe-area-inset-bottom)] shadow-[0_-18px_40px_-30px_rgba(0,0,0,0.9)] lg:hidden"
+        className="fixed inset-x-0 bottom-0 z-50 border-t border-white/10 bg-[#0a0f12]/95 pb-[env(safe-area-inset-bottom)] shadow-[0_-18px_40px_-16px_rgba(0,0,0,0.95)] backdrop-blur-md lg:hidden"
       >
         <div className="grid grid-cols-5 px-1.5 pt-1.5">
           {MOBILE.map((item) => {
@@ -251,8 +251,8 @@ export function DashboardShell({
                 key={item.href}
                 href={item.href}
                 aria-current={active ? 'page' : undefined}
-                className={`press relative flex min-h-[3.25rem] flex-col items-center justify-center gap-1 rounded-xl text-[10px] font-medium transition ${
-                  active ? 'text-mint-300' : 'text-slate-500'
+                className={`press relative flex min-h-[44px] flex-col items-center justify-center gap-0.5 rounded-xl text-[11px] font-medium whitespace-nowrap transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0a0f12] ${
+                  active ? 'text-mint-300' : 'text-slate-400'
                 }`}
               >
                 <span
@@ -260,7 +260,7 @@ export function DashboardShell({
                     active ? 'bg-mint-400/15' : 'bg-transparent'
                   }`}
                 >
-                  <item.icon className={`h-[18px] w-[18px] transition-transform ${active ? 'scale-105' : ''}`} />
+                  <item.icon className={`h-5 w-5 transition-transform ${active ? 'scale-105' : ''}`} />
                 </span>
                 {item.label}
                 {pendingWithdrawals && item.href === '/dashboard/withdrawals' && !active && (
@@ -277,10 +277,10 @@ export function DashboardShell({
             onClick={() => setMobileNavOpen(true)}
             aria-label="All sections"
             aria-expanded={mobileNavOpen}
-            className="press relative flex min-h-[3.25rem] flex-col items-center justify-center gap-1 rounded-xl text-[10px] font-medium text-slate-500"
+            className="press relative flex min-h-[44px] flex-col items-center justify-center gap-0.5 rounded-xl text-[11px] font-medium whitespace-nowrap text-slate-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0a0f12]"
           >
             <span className="grid h-7 w-12 place-items-center rounded-full">
-              <LayoutGrid className="h-[18px] w-[18px]" />
+              <LayoutGrid className="h-5 w-5" />
             </span>
             More
           </button>

@@ -110,11 +110,9 @@ export function NotificationRow({
   const content = (
     <>
       <span
-        className={`mt-0.5 grid shrink-0 place-items-center rounded-xl border shadow-[inset_0_1px_0_0_rgba(255,255,255,0.06)] ${
-          compact ? 'h-8 w-8' : 'h-10 w-10'
-        } ${CATEGORY_TILE[category]}`}
+        className={`mt-0.5 grid h-10 w-10 shrink-0 place-items-center rounded-xl border shadow-[inset_0_1px_0_0_rgba(255,255,255,0.06)] ${CATEGORY_TILE[category]}`}
       >
-        <CategoryIcon className={compact ? 'h-3.5 w-3.5' : 'h-4 w-4'} />
+        <CategoryIcon className="h-4 w-4" />
       </span>
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-2">
@@ -124,14 +122,14 @@ export function NotificationRow({
         </div>
         <p
           className={`mt-0.5 text-slate-400 ${
-            compact ? 'line-clamp-2 text-[11px] leading-relaxed' : 'text-xs leading-relaxed'
+            compact ? 'line-clamp-2 text-[11.5px] leading-relaxed' : 'text-xs leading-relaxed'
           }`}
         >
           {notification.body}
         </p>
         <p
           suppressHydrationWarning
-          className="mt-1 flex flex-wrap items-center gap-x-1.5 text-[10px] text-slate-600"
+          className="mt-1 flex flex-wrap items-center gap-x-1.5 text-[10px] tabular-nums text-slate-600"
           title={`Exact time: ${formatDateTime(notification.createdAt)}`}
         >
           <span className="font-medium text-slate-500" suppressHydrationWarning>
@@ -180,7 +178,7 @@ export function NotificationRow({
           type="button"
           onClick={() => setSheetOpen(true)}
           aria-label={`Actions for ${notification.title}`}
-          className="grid h-9 w-9 shrink-0 place-items-center rounded-lg text-slate-500 transition hover:bg-white/[0.06] hover:text-white"
+          className="grid h-9 w-9 shrink-0 place-items-center rounded-lg text-slate-500 transition hover:bg-white/[0.06] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#06090b]"
         >
           <MoreHorizontal className="h-4 w-4" />
         </button>
@@ -205,7 +203,7 @@ export function NotificationRow({
                   key={action.key}
                   href={action.href}
                   onClick={handleOpen}
-                  className={`inline-flex min-h-[32px] items-center justify-center rounded-lg border px-2.5 text-[10.5px] font-semibold transition ${actionClass(action.tone)}`}
+                  className={`inline-flex h-9 items-center justify-center rounded-lg border px-3.5 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#06090b] ${actionClass(action.tone)}`}
                 >
                   {action.label}
                 </Link>
@@ -215,7 +213,7 @@ export function NotificationRow({
                   type="button"
                   onClick={() => void acknowledge()}
                   disabled={acting !== null}
-                  className={`inline-flex min-h-[32px] items-center justify-center rounded-lg border px-2.5 text-[10.5px] font-semibold transition disabled:opacity-50 ${actionClass(action.tone)}`}
+                  className={`inline-flex h-9 items-center justify-center rounded-lg border px-3.5 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#06090b] disabled:opacity-50 ${actionClass(action.tone)}`}
                 >
                   {acting === 'ack' ? 'Saving…' : action.label}
                 </button>

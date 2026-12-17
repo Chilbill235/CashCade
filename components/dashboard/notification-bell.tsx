@@ -36,9 +36,14 @@ export function NotificationBell() {
   const [pwaTip, setPwaTip] = useState(false);
   const [pushBusy, setPushBusy] = useState(false);
   const container = useRef<HTMLDivElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
   const [clearing, setClearing] = useState(false);
-  const unread = snapshot.stats.unread;
   const notifications = snapshot.notifications ?? [];
+  // Single source of truth: the bell badge, the sheet subtitle and every
+  // filter pill all count from the same fetched list, so the numbers match.
+  const unread = useMemo(() => notifications.filter((item) => !item.readAt).length, [notifications]);
+  const totalUnread = snapshot.stats.unread;
+  const hasMoreUnread = totalUnread > unread;
 
   useEffect(() => {
     setMounted(true);
@@ -57,6 +62,7 @@ export function NotificationBell() {
 
   useEffect(() => {
     if (open && typeof Notification !== 'undefined') setPermission(Notification.permission);
+    if (open) panelRef.current?.focus();
   }, [open]);
 
   async function requestPush() {
@@ -136,10 +142,13 @@ export function NotificationBell() {
               aria-label="Close notifications"
             />
             <div
+              ref={panelRef}
+              tabIndex={-1}
               data-notification-panel
               role="dialog"
+              aria-modal="true"
               aria-label="Notifications"
-              className="fixed inset-x-0 bottom-0 z-[72] flex max-h-[min(84dvh,36rem)] flex-col overflow-hidden rounded-t-3xl border-t border-white/10 bg-[#0B0E14]/98 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-[0_-30px_80px_-30px_rgba(0,0,0,1)] backdrop-blur-2xl animate-sheet-up sm:inset-x-auto sm:bottom-auto sm:right-4 sm:top-[calc(env(safe-area-inset-top)_+_4.5rem)] sm:max-h-[min(84vh,34rem)] sm:w-[min(94vw,430px)] sm:animate-pop-in sm:rounded-2xl sm:border sm:border-white/[0.11] sm:pb-0 sm:shadow-[0_28px_72px_rgba(0,0,0,0.92)]"
+              className="fixed inset-x-0 bottom-0 z-[72] flex max-h-[min(84dvh,36rem)] flex-col overflow-hidden rounded-t-3xl border-t border-white/10 bg-[#0B0E14]/98 pb-[calc(1.25rem+env(safe-area-inset-bottom))] shadow-[0_-30px_80px_-30px_rgba(0,0,0,1)] outline-none backdrop-blur-2xl animate-sheet-up sm:inset-x-auto sm:bottom-auto sm:right-4 sm:top-[calc(env(safe-area-inset-top)_+_4.5rem)] sm:max-h-[min(84vh,34rem)] sm:w-[min(94vw,430px)] sm:animate-pop-in sm:rounded-2xl sm:border sm:border-white/[0.11] sm:pb-0 sm:shadow-[0_28px_72px_rgba(0,0,0,0.92)]"
             >
               <div className="sheet-handle mx-auto mt-2 shrink-0 sm:hidden" />
               <div className="flex shrink-0 items-center justify-between gap-2 border-b border-white/[0.07] px-4 py-3">
@@ -152,6 +161,7 @@ export function NotificationBell() {
                     <p className="text-sm font-semibold text-white">Notification center</p>
                     <p className="text-[10px] text-slate-500 tabular-nums">
                       {unread > 0 ? `${unread} unread · updates live` : 'You are all caught up'}
+                      {hasMoreUnread ? ` · ${totalUnread} total, latest ${notifications.length} shown` : ''}
                     </p>
                   </div>
                 </div>
@@ -160,7 +170,7 @@ export function NotificationBell() {
                     type="button"
                     onClick={markAll}
                     disabled={unread === 0}
-                    className="inline-flex min-h-[36px] items-center gap-1 rounded-lg px-2 text-[10px] font-medium text-slate-400 transition hover:bg-white/[0.05] hover:text-emerald-300 disabled:opacity-40"
+                    className="inline-flex h-9 min-h-[36px] items-center justify-center gap-1 rounded-lg px-2.5 text-[10px] font-medium text-slate-400 transition hover:bg-white/[0.05] hover:text-emerald-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0B0E14] disabled:opacity-40"
                   >
                     <CheckCheck className="h-3 w-3" />
                     Mark all read
@@ -169,7 +179,7 @@ export function NotificationBell() {
                     type="button"
                     onClick={clearAll}
                     disabled={clearing || notifications.length === 0}
-                    className="inline-flex min-h-[36px] items-center gap-1 rounded-lg px-2 text-[10px] font-medium text-slate-400 transition hover:bg-rose-500/10 hover:text-rose-300 disabled:opacity-40"
+                    className="inline-flex h-9 min-h-[36px] items-center justify-center gap-1 rounded-lg px-2.5 text-[10px] font-medium text-slate-400 transition hover:bg-rose-500/10 hover:text-rose-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0B0E14] disabled:opacity-40"
                     aria-label="Clear all notifications"
                     title="Delete all notifications"
                   >
@@ -179,7 +189,7 @@ export function NotificationBell() {
                   <button
                     type="button"
                     onClick={() => setOpen(false)}
-                    className="grid h-10 w-10 place-items-center rounded-lg text-slate-500 transition hover:bg-white/[0.06] hover:text-white sm:hidden"
+                    className="grid h-9 min-h-[36px] w-9 place-items-center rounded-lg text-slate-500 transition hover:bg-white/[0.06] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0B0E14] sm:hidden"
                     aria-label="Close notifications"
                   >
                     <X className="h-4 w-4" />
@@ -287,21 +297,19 @@ export function NotificationBell() {
       <button
         type="button"
         onClick={() => setOpen((value) => !value)}
-        className="relative inline-flex h-10 w-10 items-center justify-center rounded-xl border border-white/[0.08] bg-[#0E1117] text-slate-300 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.05)] transition-all duration-150 hover:border-white/[0.16] hover:bg-[#151A24] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/60 active:scale-[0.97]"
+        className="relative inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-white/[0.08] bg-[#0E1117] text-slate-300 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.05)] transition-all duration-150 hover:border-white/[0.16] hover:bg-[#151A24] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#06090b] active:scale-[0.97]"
         aria-label={`Notifications${unread > 0 ? ` (${unread} unread)` : ''}`}
         aria-haspopup="true"
         aria-expanded={open}
       >
         <Bell className="h-4 w-4" />
         {unread > 0 && (
-          <>
-            <span className="absolute right-2 top-2.5 h-2 w-2 rounded-full bg-rose-500 shadow-[0_0_8px_#F43F5E] ring-2 ring-[#07080C]" aria-hidden="true" />
-            {unread > 9 && (
-              <span className="absolute -right-1 -top-1 grid h-4 min-w-4 place-items-center rounded-full bg-rose-500 px-1 text-[9px] font-bold tabular-nums text-white">
-                {unread > 99 ? '99+' : unread}
-              </span>
-            )}
-          </>
+          <span
+            aria-hidden="true"
+            className="absolute -right-1 -top-1 grid h-[18px] min-w-[18px] place-items-center rounded-full bg-rose-500 px-1 text-[10px] font-bold leading-none tabular-nums text-white shadow-[0_0_10px_rgba(244,63,94,0.6)] ring-2 ring-[#07080C]"
+          >
+            {unread > 99 ? '99+' : unread}
+          </span>
         )}
       </button>
       {panel}

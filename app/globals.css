@@ -182,7 +182,7 @@
      and a soft ambient shadow. Tighter radius and lower contrast gradients keep
      dense pages (settings, admin, cashout) calm and readable. */
   .card {
-    @apply rounded-[20px] border border-white/[0.065];
+    @apply rounded-2xl border border-white/[0.08];
     background-color: rgba(9, 12, 21, 0.72);
     background-image:
       linear-gradient(180deg, rgba(255, 255, 255, 0.042), rgba(255, 255, 255, 0.008)),
