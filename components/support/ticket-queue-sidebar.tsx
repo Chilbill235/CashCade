@@ -14,8 +14,8 @@ import {
 } from '@/lib/support-format';
 import type { SupportTicketSummary } from '@/lib/support-types';
 
-export type QueueTab = 'open' | 'my' | 'unassigned' | 'resolved';
-export type QueueCategory = 'all' | 'payout' | 'offer' | 'account';
+export type QueueTab = 'open' | 'waiting' | 'my' | 'unassigned' | 'resolved';
+export type QueueCategory = 'all' | 'payout' | 'offer' | 'account' | 'technical';
 export type QueueSort = 'recent' | 'oldest' | 'priority';
 
 export function TicketQueueSidebar({
@@ -56,13 +56,14 @@ export function TicketQueueSidebar({
   onSelect: (id: string) => void;
   onBulk: (action: 'resolve' | 'assign' | 'priority') => void;
   typingByTicket: Record<string, { name: string; mode: 'reply' | 'internal_note' }>;
-  counts: { open: number; my: number; unassigned: number; resolved: number };
+  counts: { open: number; my: number; unassigned: number; waiting: number; resolved: number };
   now: number;
 }) {
   const [bulkBusy, setBulkBusy] = useState(false);
 
   const tabs: Array<{ id: QueueTab; label: string; count: number }> = [
     { id: 'open', label: 'Open', count: counts.open },
+    { id: 'waiting', label: 'Waiting', count: counts.waiting },
     { id: 'my', label: 'Mine', count: counts.my },
     { id: 'unassigned', label: 'Queue', count: counts.unassigned },
     { id: 'resolved', label: 'Done', count: counts.resolved },
@@ -71,7 +72,8 @@ export function TicketQueueSidebar({
     { id: 'all', label: 'All' },
     { id: 'payout', label: 'Payout' },
     { id: 'offer', label: 'Offer' },
-    { id: 'account', label: 'Security' },
+    { id: 'account', label: 'Account' },
+    { id: 'technical', label: 'Technical' },
   ];
 
   const term = search.trim().toLowerCase();
@@ -82,11 +84,13 @@ export function TicketQueueSidebar({
       } else if (ticket.status === 'resolved' || ticket.status === 'closed') {
         return false;
       }
+      if (tab === 'waiting' && ticket.status !== 'waiting_user') return false;
       if (tab === 'my' && ticket.assignedAgentId !== staffId) return false;
       if (tab === 'unassigned' && ticket.assignedAgentId) return false;
       if (category === 'payout' && ticket.category !== 'payout') return false;
       if (category === 'offer' && ticket.category !== 'offer' && ticket.category !== 'offer_dispute') return false;
       if (category === 'account' && ticket.category !== 'account' && ticket.category !== 'account_security') return false;
+      if (category === 'technical' && ticket.category !== 'bug_report' && ticket.category !== 'technical') return false;
       if (term) {
         const haystack = `${ticket.ticketNumber} ${ticket.subject} ${ticket.username} ${ticket.lastMessagePreview ?? ''} ${ticket.linkedWithdrawalId ?? ''}`.toLowerCase();
         if (!haystack.includes(term)) return false;
@@ -126,7 +130,7 @@ export function TicketQueueSidebar({
           <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
           <input
             id="support-queue-search"
-            className="input min-h-[44px] w-full py-2 pl-8 pr-8 text-xs"
+            className="input h-11 min-h-[44px] w-full rounded-xl py-2 pl-9 pr-10 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#06090b]"
             placeholder="Search user, #ID, subject, TX hash..."
             value={search}
             onChange={(event) => onSearch(event.target.value)}
@@ -136,7 +140,7 @@ export function TicketQueueSidebar({
             <button
               type="button"
               onClick={() => onSearch('')}
-              className="press absolute right-1.5 top-1/2 grid h-8 w-8 -translate-y-1/2 place-items-center rounded-lg text-slate-400 hover:text-white"
+              className="press absolute right-1.5 top-1/2 grid h-9 w-9 -translate-y-1/2 place-items-center rounded-lg text-slate-400 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#06090b]"
               aria-label="Clear search"
             >
               <X className="h-3.5 w-3.5" />
@@ -144,13 +148,15 @@ export function TicketQueueSidebar({
           )}
         </div>
 
-        <div className="no-scrollbar grid grid-cols-4 gap-1 overflow-hidden rounded-xl border border-white/[0.06] bg-[#090B10] p-1">
+        <div className="no-scrollbar flex gap-1 overflow-x-auto rounded-xl border border-white/[0.08] bg-[#090B10] p-1" role="tablist" aria-label="Ticket status filters">
           {tabs.map((item) => (
             <button
               key={item.id}
               type="button"
+              role="tab"
+              aria-selected={tab === item.id}
               onClick={() => onTab(item.id)}
-              className={`press inline-flex min-h-[40px] items-center justify-center gap-1 rounded-lg border px-1 text-[10.5px] font-semibold transition ${
+              className={`press inline-flex min-h-[40px] shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-lg border px-2 text-[10.5px] font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#06090b] ${
                 tab === item.id
                   ? 'border-mint-400/30 bg-mint-400/10 text-mint-200'
                   : 'border-transparent text-slate-400 hover:bg-white/[0.04] hover:text-white'
@@ -169,13 +175,14 @@ export function TicketQueueSidebar({
         </div>
 
         <div className="flex items-center justify-between gap-2">
-          <div className="no-scrollbar flex min-w-0 items-center gap-0.5 overflow-hidden rounded-lg border border-white/[0.06] bg-[#090B10] p-0.5">
+          <div className="no-scrollbar flex min-w-0 items-center gap-0.5 overflow-x-auto rounded-lg border border-white/[0.08] bg-[#090B10] p-0.5">
             {categories.map((item) => (
               <button
                 key={item.id}
                 type="button"
+                aria-pressed={category === item.id}
                 onClick={() => onCategory(item.id)}
-                className={`press inline-flex h-7 shrink-0 items-center rounded-md px-1.5 text-[10px] font-medium transition ${
+                className={`press inline-flex h-8 shrink-0 items-center whitespace-nowrap rounded-md px-2 text-[10px] font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#06090b] ${
                   category === item.id
                     ? 'bg-white/[0.09] text-white'
                     : 'text-slate-400 hover:text-white'
@@ -189,7 +196,7 @@ export function TicketQueueSidebar({
             aria-label="Sort tickets"
             value={sort}
             onChange={(event) => onSort(event.target.value as QueueSort)}
-            className="h-8 shrink-0 rounded-lg border border-white/[0.08] bg-[#141821] px-1.5 text-[10px] text-slate-300"
+            className="h-9 shrink-0 rounded-xl border border-white/[0.08] bg-[#141821] px-2 text-[10px] text-slate-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#06090b]"
           >
             <option value="recent">Newest</option>
             <option value="oldest">Oldest</option>
@@ -200,12 +207,12 @@ export function TicketQueueSidebar({
 
       {selectedCount > 0 && (
         <div className="flex shrink-0 flex-wrap items-center gap-1.5 border-b border-mint-400/20 bg-mint-400/[0.07] px-3 py-2">
-          <span className="text-[11px] font-semibold text-mint-200">{selectedCount} selected</span>
+          <span className="text-[11px] font-semibold tabular-nums text-mint-200">{selectedCount} selected</span>
           <button
             type="button"
             disabled={bulkBusy}
             onClick={() => void runBulk('resolve')}
-            className="press inline-flex min-h-8 items-center rounded-lg border border-mint-400/30 bg-mint-400/10 px-2 text-[10.5px] font-semibold text-mint-200 disabled:opacity-50"
+            className="press inline-flex min-h-9 items-center rounded-lg border border-mint-400/30 bg-mint-400/10 px-2.5 text-[10.5px] font-semibold text-mint-200 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#06090b]"
           >
             Resolve selected
           </button>
@@ -213,7 +220,7 @@ export function TicketQueueSidebar({
             type="button"
             disabled={bulkBusy}
             onClick={() => void runBulk('assign')}
-            className="press inline-flex min-h-8 items-center rounded-lg border border-white/10 bg-white/[0.04] px-2 text-[10.5px] text-slate-200 disabled:opacity-50"
+            className="press inline-flex min-h-9 items-center rounded-lg border border-white/10 bg-white/[0.04] px-2.5 text-[10.5px] text-slate-200 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#06090b]"
           >
             Assign to me
           </button>
@@ -221,11 +228,11 @@ export function TicketQueueSidebar({
             type="button"
             disabled={bulkBusy}
             onClick={() => void runBulk('priority')}
-            className="press inline-flex min-h-8 items-center rounded-lg border border-amber-400/25 bg-amber-400/10 px-2 text-[10.5px] text-amber-200 disabled:opacity-50"
+            className="press inline-flex min-h-9 items-center rounded-lg border border-amber-400/25 bg-amber-400/10 px-2.5 text-[10.5px] text-amber-200 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#06090b]"
           >
             Mark high
           </button>
-          <button type="button" onClick={onClearSelection} className="ml-auto text-[10.5px] text-slate-400 hover:text-white">
+          <button type="button" onClick={onClearSelection} className="ml-auto inline-flex min-h-9 items-center px-2 text-[10.5px] text-slate-400 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#06090b]">
             Clear
           </button>
         </div>
@@ -284,8 +291,8 @@ export function TicketQueueSidebar({
                 <button
                   type="button"
                   onClick={() => onToggleSelect(ticket.id)}
-                  className="press grid w-8 shrink-0 place-items-center text-slate-500 hover:text-mint-300"
-                  aria-label={selected ? 'Deselect ticket' : 'Select ticket'}
+                  className="press grid min-h-[44px] w-9 shrink-0 place-items-center text-slate-500 hover:text-mint-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#06090b]"
+                  aria-label={selected ? `Deselect ticket ${ticket.subject}` : `Select ticket ${ticket.subject}`}
                   aria-pressed={selected}
                 >
                   {selected ? <CheckSquare className="h-4 w-4 text-mint-300" /> : <Square className="h-4 w-4" />}
@@ -293,7 +300,9 @@ export function TicketQueueSidebar({
                 <button
                   type="button"
                   onClick={() => onSelect(ticket.id)}
-                  className="min-w-0 flex-1 py-2.5 pl-1 pr-2.5 text-left"
+                  aria-label={`Open ticket #${ticket.ticketNumber}: ${ticket.subject}, ${ticket.username}`}
+                  aria-current={active ? 'true' : undefined}
+                  className="min-w-0 flex-1 py-2.5 pl-1 pr-2.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#06090b]"
                 >
                   <div className="flex items-center gap-1.5">
                     <Avatar name={ticket.username} seed={ticket.avatarSeed} size={22} />

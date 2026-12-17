@@ -205,7 +205,8 @@ export function AgentComposerDock({
           <button
             type="button"
             onClick={() => onModeChange('reply')}
-            className={`press inline-flex min-h-[36px] items-center gap-1.5 rounded-[10px] px-2.5 text-[11px] font-semibold transition ${
+            aria-pressed={!internal}
+            className={`press inline-flex min-h-[40px] items-center gap-1.5 rounded-lg px-2.5 text-[11px] font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#06090b] ${
               !internal ? 'bg-mint-500/[0.14] text-mint-200' : 'text-slate-400 hover:text-white'
             }`}
           >
@@ -216,7 +217,8 @@ export function AgentComposerDock({
           <button
             type="button"
             onClick={() => onModeChange('internal_note')}
-            className={`press inline-flex min-h-[36px] items-center gap-1.5 rounded-[10px] px-2.5 text-[11px] font-semibold transition ${
+            aria-pressed={internal}
+            className={`press inline-flex min-h-[40px] items-center gap-1.5 rounded-lg px-2.5 text-[11px] font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#06090b] ${
               internal ? 'bg-amber-500/15 text-amber-200' : 'text-slate-400 hover:text-white'
             }`}
           >
@@ -233,7 +235,7 @@ export function AgentComposerDock({
                 key={macro.id}
                 type="button"
                 onClick={() => applyMacro(macro)}
-                className="press inline-flex h-8 shrink-0 items-center gap-1 rounded-lg border border-white/[0.08] bg-white/[0.03] px-2 text-[10px] text-slate-300 transition hover:border-mint-400/30 hover:text-mint-200"
+                className="press inline-flex h-9 shrink-0 items-center gap-1 rounded-lg border border-white/[0.08] bg-white/[0.03] px-2.5 text-[10px] text-slate-300 transition hover:border-mint-400/30 hover:text-mint-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#06090b]"
                 title={macro.title}
               >
                 <Terminal className="h-3 w-3" /> {macro.shortcut}
@@ -249,14 +251,14 @@ export function AgentComposerDock({
       </div>
 
       <div
-        className={`flex items-end gap-1.5 rounded-2xl border p-1.5 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.04)] ${
-          internal ? 'border-amber-500/30 bg-[#1A1610]' : 'border-white/[0.09] bg-[#141821]'
+        className={`flex items-end gap-1.5 rounded-2xl border p-1.5 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.04)] transition focus-within:ring-2 focus-within:ring-mint-400/15 ${
+          internal ? 'border-amber-500/30 bg-[#1A1610] focus-within:border-amber-400/60' : 'border-white/[0.08] bg-[#141821] focus-within:border-mint-400/50'
         }`}
       >
         <button
           type="button"
           onClick={openMacroList}
-          className="press grid min-h-[44px] min-w-[44px] shrink-0 place-items-center rounded-xl border border-white/[0.07] bg-white/[0.03] text-slate-400 transition hover:border-mint-400/30 hover:text-mint-200 sm:hidden"
+          className="press grid min-h-[44px] min-w-[44px] shrink-0 place-items-center rounded-xl border border-white/[0.08] bg-white/[0.03] text-slate-400 transition hover:border-mint-400/30 hover:text-mint-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#06090b] sm:hidden"
           aria-label="Insert macro"
           title="Macros"
         >
@@ -282,7 +284,7 @@ export function AgentComposerDock({
           type="button"
           onClick={() => void submit()}
           disabled={sending || !text.trim()}
-          className={`press inline-flex min-h-[44px] shrink-0 items-center justify-center gap-1.5 self-end rounded-full px-3 text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-45 sm:rounded-xl ${
+          className={`press inline-flex h-11 min-h-[44px] shrink-0 items-center justify-center gap-1.5 self-end rounded-xl px-3 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#06090b] disabled:cursor-not-allowed disabled:opacity-45 ${
             internal
               ? 'border border-amber-400/35 bg-amber-400/15 text-amber-100 hover:bg-amber-400/20'
               : 'btn-primary'

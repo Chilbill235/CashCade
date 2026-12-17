@@ -27,13 +27,15 @@ export function SupportAnalyticsBar({
 }) {
   const live = connected;
   const kpiClass =
-    'press inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border border-white/[0.07] bg-white/[0.03] px-2 text-[10.5px] font-medium text-slate-300 transition hover:border-white/15 hover:text-white';
+    'press inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl border border-white/[0.08] bg-white/[0.03] px-2.5 text-[10.5px] font-medium text-slate-300 transition hover:border-white/20 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#06090b]';
 
   return (
-    <div className="flex h-11 shrink-0 items-center justify-between gap-2 border-b border-white/[0.07] bg-[#0B0D13] px-3 sm:px-4">
+    <div className="flex h-12 shrink-0 items-center justify-between gap-2 border-b border-white/[0.08] bg-[#0B0D13] px-3 sm:px-4">
       <div className="no-scrollbar flex min-w-0 items-center gap-1.5 overflow-x-auto">
         <span
-          className={`inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border px-2.5 text-[10px] font-bold uppercase tracking-[0.12em] ${
+          role="status"
+          aria-live="polite"
+          className={`inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border px-2.5 text-[10px] font-bold uppercase tracking-[0.12em] tabular-nums ${
             live
               ? 'border-mint-400/30 bg-mint-400/10 text-mint-300'
               : 'border-amber-400/25 bg-amber-400/[0.07] text-amber-300'
@@ -45,12 +47,12 @@ export function SupportAnalyticsBar({
           <span className="sm:hidden">{live ? 'Live' : transport === 'polling' ? 'Sync' : 'Off'}</span>
         </span>
 
-        <button type="button" onClick={onOpenAnalytics} className={kpiClass} title="Open ticket analytics">
+        <button type="button" onClick={onOpenAnalytics} className={kpiClass} aria-label={`Open ticket analytics: ${counts.open} open`} title="Open ticket analytics">
           <Activity className="h-3.5 w-3.5 shrink-0 text-mint-300" />
           <span>Open</span>
           <span className="rounded bg-white/[0.06] px-1 tabular-nums text-white">{counts.open}</span>
         </button>
-        <button type="button" onClick={onOpenAnalytics} className={kpiClass} title="Unassigned tickets">
+        <button type="button" onClick={onOpenAnalytics} className={kpiClass} aria-label={`Unassigned tickets: ${counts.unassigned}`} title="Unassigned tickets">
           <span>Unassigned</span>
           <span className="rounded bg-white/[0.06] px-1 tabular-nums text-white">{counts.unassigned}</span>
         </button>
@@ -58,6 +60,7 @@ export function SupportAnalyticsBar({
           type="button"
           onClick={onOpenAnalytics}
           className={`${kpiClass} hidden sm:inline-flex`}
+          aria-label="Open analytics: median first response time"
           title="Median first response time"
         >
           <BarChart3 className="h-3.5 w-3.5 shrink-0 text-sky-300" />
@@ -70,6 +73,7 @@ export function SupportAnalyticsBar({
           type="button"
           onClick={onOpenAnalytics}
           className={`${kpiClass} hidden sm:inline-flex`}
+          aria-label="Open analytics: average customer satisfaction"
           title="Average customer satisfaction"
         >
           <span>CSAT</span>
@@ -83,8 +87,9 @@ export function SupportAnalyticsBar({
         <button
           type="button"
           onClick={onToggleSound}
-          className="press grid h-8 w-8 place-items-center rounded-lg border border-white/[0.07] bg-white/[0.03] text-slate-300 transition hover:border-white/15 hover:text-white"
+          className="press grid h-10 w-10 place-items-center rounded-xl border border-white/[0.08] bg-white/[0.03] text-slate-300 transition hover:border-white/20 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#06090b]"
           aria-label={soundEnabled ? 'Mute sound alerts' : 'Enable sound alerts'}
+          aria-pressed={soundEnabled}
           title={soundEnabled ? 'Sound alerts on' : 'Sound alerts off'}
         >
           {soundEnabled ? <BellRing className="h-4 w-4 text-mint-300" /> : <BellOff className="h-4 w-4 text-slate-500" />}
@@ -92,7 +97,7 @@ export function SupportAnalyticsBar({
         <button
           type="button"
           onClick={onOpenMacros}
-          className="press inline-flex h-8 items-center gap-1.5 rounded-lg border border-white/[0.07] bg-white/[0.03] px-2 text-[10.5px] font-medium text-slate-300 transition hover:border-mint-400/30 hover:text-mint-300"
+          className="press inline-flex h-10 items-center gap-1.5 rounded-xl border border-white/[0.08] bg-white/[0.03] px-2.5 text-[10.5px] font-medium text-slate-300 transition hover:border-mint-400/30 hover:text-mint-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#06090b]"
         >
           <Terminal className="h-3.5 w-3.5" />
           <span>Macros</span>
@@ -100,7 +105,7 @@ export function SupportAnalyticsBar({
         <button
           type="button"
           onClick={onOpenShortcuts}
-          className="press grid h-8 w-8 place-items-center rounded-lg border border-white/[0.07] bg-white/[0.03] text-slate-300 transition hover:border-white/15 hover:text-white"
+          className="press grid h-10 w-10 place-items-center rounded-xl border border-white/[0.08] bg-white/[0.03] text-slate-300 transition hover:border-white/20 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#06090b]"
           aria-label="Keyboard shortcuts"
           title="Keyboard shortcuts"
         >

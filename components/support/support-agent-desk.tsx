@@ -352,6 +352,7 @@ export function SupportAgentDesk({ bootstrap }: { bootstrap: SupportBootstrap })
     let open = 0;
     let my = 0;
     let unassigned = 0;
+    let waiting = 0;
     let resolved = 0;
     let urgent = 0;
     let unread = 0;
@@ -362,12 +363,13 @@ export function SupportAgentDesk({ bootstrap }: { bootstrap: SupportBootstrap })
         continue;
       }
       open += 1;
+      if (ticket.status === 'waiting_user') waiting += 1;
       if (ticket.assignedAgentId === me.id) my += 1;
       if (!ticket.assignedAgentId) unassigned += 1;
       if (ticket.priority === 'urgent') urgent += 1;
       unread += ticket.unreadByStaff;
     }
-    return { open, my, myChats: my, unassigned, resolved, urgent, unread };
+    return { open, my, myChats: my, unassigned, waiting, resolved, urgent, unread };
   }, [tickets, me.id]);
 
   const activeTicket: SupportTicketSummary | null =
@@ -659,7 +661,7 @@ export function SupportAgentDesk({ bootstrap }: { bootstrap: SupportBootstrap })
             onSelect={selectTicket}
             onBulk={bulkAction}
             typingByTicket={typingByTicket}
-            counts={{ open: counts.open, my: counts.my, unassigned: counts.unassigned, resolved: counts.resolved }}
+            counts={{ open: counts.open, my: counts.my, unassigned: counts.unassigned, waiting: counts.waiting, resolved: counts.resolved }}
             now={now}
           />
           {!ticketsLoaded && (
@@ -676,7 +678,7 @@ export function SupportAgentDesk({ bootstrap }: { bootstrap: SupportBootstrap })
                 <button
                   type="button"
                   onClick={() => setMobileChat(false)}
-                  className="press grid min-h-[44px] min-w-[44px] shrink-0 place-items-center rounded-xl border border-white/10 bg-white/[0.03] text-slate-300"
+                  className="press grid min-h-[44px] min-w-[44px] shrink-0 place-items-center rounded-xl border border-white/10 bg-white/[0.03] text-slate-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#06090b]"
                   aria-label="Back to queue"
                 >
                   <ArrowLeft className="h-4 w-4" />
@@ -696,7 +698,7 @@ export function SupportAgentDesk({ bootstrap }: { bootstrap: SupportBootstrap })
                   type="button"
                   onClick={() => void patchTicket({ action: 'status', status: 'resolved' })}
                   disabled={activeTicket.status === 'resolved' || activeTicket.status === 'closed'}
-                  className="press grid min-h-[44px] min-w-[44px] shrink-0 place-items-center rounded-xl border border-mint-500/25 bg-mint-500/[0.12] text-mint-200 disabled:opacity-40"
+                  className="press grid min-h-[44px] min-w-[44px] shrink-0 place-items-center rounded-xl border border-mint-500/25 bg-mint-500/[0.12] text-mint-200 disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#06090b]"
                   aria-label="Resolve ticket"
                   title="Resolve ticket"
                 >
@@ -705,7 +707,7 @@ export function SupportAgentDesk({ bootstrap }: { bootstrap: SupportBootstrap })
                 <button
                   type="button"
                   onClick={toggleContext}
-                  className="press grid min-h-[44px] min-w-[44px] shrink-0 place-items-center rounded-xl border border-white/10 bg-white/[0.03] text-slate-300"
+                  className="press grid min-h-[44px] min-w-[44px] shrink-0 place-items-center rounded-xl border border-white/10 bg-white/[0.03] text-slate-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#06090b]"
                   aria-label="User info"
                   title="User info"
                 >
@@ -719,8 +721,9 @@ export function SupportAgentDesk({ bootstrap }: { bootstrap: SupportBootstrap })
                     <button
                       type="button"
                       onClick={copyTicketNumber}
-                      className="press inline-flex shrink-0 items-center gap-1 rounded-lg border border-white/[0.08] bg-white/[0.03] px-1.5 py-1 font-mono text-[11px] text-mint-300 hover:border-mint-400/30"
+                      className="press inline-flex h-9 shrink-0 items-center gap-1 rounded-lg border border-white/[0.08] bg-white/[0.03] px-2 font-mono text-[11px] tabular-nums text-mint-300 hover:border-mint-400/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#06090b]"
                       title="Copy ticket number"
+                      aria-label={`Copy ticket number ${activeTicket.ticketNumber}`}
                     >
                       #{activeTicket.ticketNumber}
                       {copiedId ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3 text-slate-500" />}
@@ -738,7 +741,7 @@ export function SupportAgentDesk({ bootstrap }: { bootstrap: SupportBootstrap })
                         <button
                           type="button"
                           onClick={() => void patchTicket({ action: activeTicket.assignedAgentId ? 'join' : 'claim' })}
-                          className="btn-primary h-8 min-h-8 px-2.5 text-[11px]"
+                          className="btn-primary h-10 min-h-10 rounded-xl px-3 text-[11px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#06090b]"
                         >
                           <UserCheck className="h-3.5 w-3.5" />
                           {activeTicket.assignedAgentId ? 'Join' : 'Take'}
@@ -748,7 +751,7 @@ export function SupportAgentDesk({ bootstrap }: { bootstrap: SupportBootstrap })
                       aria-label="Assignee"
                       value={activeTicket.assignedAgentId ?? ''}
                       onChange={(event) => void patchTicket({ action: 'transfer', agentId: event.target.value || null })}
-                      className="h-8 max-w-[140px] rounded-lg border border-white/[0.08] bg-[#141821] px-2 text-[11px] text-slate-200"
+                      className="h-10 max-w-[150px] rounded-xl border border-white/[0.08] bg-[#141821] px-2.5 text-[11px] text-slate-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#06090b]"
                     >
                       <option value="">Unassigned</option>
                       {agents.map((agent) => (
@@ -761,7 +764,7 @@ export function SupportAgentDesk({ bootstrap }: { bootstrap: SupportBootstrap })
                       aria-label="Priority"
                       value={activeTicket.priority}
                       onChange={(event) => void patchTicket({ action: 'priority', priority: event.target.value as TicketPriority })}
-                      className={`h-8 rounded-lg border bg-[#141821] px-2 text-[11px] ${PRIORITY_TONE[activeTicket.priority] ?? PRIORITY_TONE.normal}`}
+                      className={`h-10 rounded-xl border bg-[#141821] px-2.5 text-[11px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#06090b] ${PRIORITY_TONE[activeTicket.priority] ?? PRIORITY_TONE.normal}`}
                     >
                       {(Object.keys(PRIORITY_LABEL) as TicketPriority[]).map((priority) => (
                         <option key={priority} value={priority}>
@@ -769,12 +772,12 @@ export function SupportAgentDesk({ bootstrap }: { bootstrap: SupportBootstrap })
                         </option>
                       ))}
                     </select>
-                    <div className="flex h-8 overflow-hidden rounded-lg border border-white/[0.08]">
+                    <div className="flex h-10 overflow-hidden rounded-xl border border-white/[0.08]">
                       <button
                         type="button"
                         onClick={() => void patchTicket({ action: 'status', status: 'resolved' })}
                         disabled={activeTicket.status === 'resolved' || activeTicket.status === 'closed'}
-                        className="press inline-flex items-center gap-1 bg-emerald-500/[0.14] px-2.5 text-[11px] font-semibold text-emerald-200 transition hover:bg-emerald-500/[0.22] disabled:opacity-40"
+                        className="press inline-flex items-center gap-1 bg-emerald-500/[0.14] px-3 text-[11px] font-semibold text-emerald-200 transition hover:bg-emerald-500/[0.22] disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#06090b]"
                       >
                         <Check className="h-3.5 w-3.5" /> Resolve
                       </button>
@@ -782,7 +785,7 @@ export function SupportAgentDesk({ bootstrap }: { bootstrap: SupportBootstrap })
                         aria-label="Ticket status"
                         value={activeTicket.status}
                         onChange={(event) => void patchTicket({ action: 'status', status: event.target.value as TicketStatus })}
-                        className="h-8 border-l border-white/[0.08] bg-[#141821] px-1.5 text-[11px] text-slate-200"
+                        className="h-10 border-l border-white/[0.08] bg-[#141821] px-2 text-[11px] text-slate-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#06090b]"
                       >
                         {(Object.keys(STATUS_LABEL) as TicketStatus[]).map((status) => (
                           <option key={status} value={status}>
@@ -795,7 +798,7 @@ export function SupportAgentDesk({ bootstrap }: { bootstrap: SupportBootstrap })
                       type="button"
                       onClick={toggleContext}
                       aria-expanded={!contextCollapsed || contextOpen}
-                      className="press inline-flex h-8 items-center gap-1.5 rounded-lg border border-white/[0.08] bg-white/[0.03] px-2.5 text-[11px] font-medium text-slate-200 hover:border-mint-400/30 hover:text-mint-200"
+                      className="press inline-flex h-10 items-center gap-1.5 rounded-xl border border-white/[0.08] bg-white/[0.03] px-3 text-[11px] font-medium text-slate-200 hover:border-mint-400/30 hover:text-mint-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#06090b]"
                     >
                       <Info className="h-3.5 w-3.5" /> User Context
                     </button>
@@ -996,9 +999,17 @@ function Modal({
   onClose: () => void;
   children: React.ReactNode;
 }) {
+  useEffect(() => {
+    function onKey(event: KeyboardEvent) {
+      if (event.key === 'Escape') onClose();
+    }
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [onClose]);
   return (
-    <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/70 p-3 backdrop-blur-sm" role="dialog" aria-modal="true">
-      <div className="max-h-[88dvh] w-full max-w-lg overflow-y-auto rounded-2xl border border-white/10 bg-[#0E1117] p-4 shadow-2xl">
+        <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/70 p-3 backdrop-blur-sm" role="dialog" aria-modal="true" aria-label={title}>
+      <button type="button" className="absolute inset-0 cursor-default" onClick={onClose} aria-label="Close dialog" />
+      <div className="relative max-h-[88dvh] w-full max-w-lg overflow-y-auto rounded-2xl border border-white/[0.08] bg-[#0E1117] p-5 shadow-2xl">
         <div className="mb-3 flex items-center justify-between gap-2">
           <h3 className="inline-flex items-center gap-2 text-sm font-semibold text-white">
             {icon}
@@ -1007,7 +1018,7 @@ function Modal({
           <button
             type="button"
             onClick={onClose}
-            className="press grid h-9 w-9 place-items-center rounded-lg border border-white/10 text-slate-400 hover:text-white"
+            className="press grid h-10 w-10 place-items-center rounded-xl border border-white/10 text-slate-400 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#06090b]"
             aria-label="Close"
           >
             <X className="h-4 w-4" />

@@ -104,7 +104,7 @@ function ContextCard({ message, viewerRole }: { message: SupportMessage; viewerR
         {href && (
           <Link
             href={href}
-            className="press mt-2.5 inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl border border-white/[0.08] bg-white/[0.03] px-3 text-[11px] font-semibold text-mint-300 transition hover:border-mint-400/30"
+            className="press mt-2.5 inline-flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl border border-white/[0.08] bg-white/[0.03] px-3 text-[11px] font-semibold text-mint-300 transition hover:border-mint-400/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#06090b]"
           >
             Open record <ExternalLink className="h-3 w-3" />
           </Link>
@@ -188,7 +188,7 @@ export function LiveChatThread({
           <button
             type="button"
             onClick={() => setNotesOnly((value) => !value)}
-            className={`press inline-flex min-h-8 items-center rounded-lg border px-2 text-[10.5px] font-semibold transition ${
+            className={`press inline-flex min-h-[36px] items-center rounded-lg border px-2.5 text-[10.5px] font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#06090b] ${
               notesOnly
                 ? 'border-amber-400/35 bg-amber-400/15 text-amber-200'
                 : 'border-white/10 bg-white/[0.03] text-slate-300 hover:text-white'
@@ -246,7 +246,7 @@ export function LiveChatThread({
                     return (
                       <div key={message.id} className="space-y-1">
                         <ContextCard message={message} viewerRole={viewerRole} />
-                        <p className="text-center text-[9.5px] tabular-nums text-slate-600">{formatDateTime(message.createdAt)}</p>
+                        <p className="text-center text-[10px] tabular-nums text-slate-400">{formatDateTime(message.createdAt)}</p>
                       </div>
                     );
                   }
@@ -259,7 +259,7 @@ export function LiveChatThread({
                             <span className="inline-flex items-center gap-1 rounded-md border border-amber-400/30 bg-amber-400/10 px-1.5 py-0.5 text-[9.5px] font-bold uppercase tracking-[0.08em] text-amber-300">
                               <Lock className="h-2.5 w-2.5" /> Internal staff note · Hidden from user
                             </span>
-                            <span className="text-[10px] text-amber-200/70">
+                            <span className="text-[10px] tabular-nums text-amber-200/80">
                               {message.senderName} · {formatDateTime(message.createdAt)}
                             </span>
                           </div>
@@ -298,7 +298,7 @@ export function LiveChatThread({
                           <span className="text-[9.5px] tabular-nums text-slate-500">{formatDateTime(message.createdAt)}</span>
                         </div>
                         <div
-                          className={`mt-1 inline-block rounded-2xl border px-3 py-2 text-left text-xs leading-relaxed shadow-[inset_0_1px_0_0_rgba(255,255,255,0.04)] ${bubbleTone}`}
+                          className={`mt-1 inline-block rounded-2xl border px-3.5 py-2.5 text-left text-[13px] leading-relaxed shadow-[inset_0_1px_0_0_rgba(255,255,255,0.04)] ${bubbleTone}`}
                         >
                           <p className="whitespace-pre-wrap break-words">{message.body}</p>
                         </div>
