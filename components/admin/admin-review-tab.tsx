@@ -6,6 +6,7 @@ import { Check, Clock3, Eye, Loader2, ShieldAlert, XCircle } from '@/components/
 import type { AdminSummary, AdminOfferReview } from '@/lib/admin';
 import { formatCents } from '@/lib/format';
 import { RelativeTime, StatusPill } from './admin-ui';
+import { DEFAULT_MODERATION_SETTINGS } from '@/lib/moderation-defaults';
 import type { DrawerTarget } from './user-inspector-drawer';
 
 export function AdminReviewTab({
@@ -21,7 +22,9 @@ export function AdminReviewTab({
 }) {
   const [reasons, setReasons] = useState<Record<string, string>>({});
   const reviews = data.offerReviews ?? [];
-  const holdMode = data.moderation?.holdMode ?? 'off';
+  const moderation = data.moderation ?? DEFAULT_MODERATION_SETTINGS;
+  const holdMode = moderation.holdMode ?? 'off';
+  const holdRiskScore = Number(moderation.holdRiskScore ?? 0);
 
   async function decide(review: AdminOfferReview, decision: 'approve' | 'reject') {
     const reason = (reasons[review.id] ?? '').trim();
@@ -69,9 +72,12 @@ export function AdminReviewTab({
           </span>
         </div>
         <div className="mt-2.5 flex flex-wrap items-center gap-1.5 text-[10px] text-slate-500">
-          <span className="admin-chip !text-[10px]">Hold mode: {holdMode === 'all' ? 'All offers' : holdMode === 'high_value' ? `Offers ${formatCents(data.moderation.holdMinCents)}+` : 'Off'}</span>
-          <span className="admin-chip !text-[10px]">Approvals: {data.moderation.reviewMinRole === 'mod' ? 'Moderators and above' : data.moderation.reviewMinRole === 'admin' ? 'Admins and owners' : 'Owners only'}</span>
-          <Link href="/dashboard/admin?tab=moderation" className="font-semibold text-emerald-300 hover:text-emerald-200">
+          <span className="admin-chip !text-[10px]">
+            Holds: {holdRiskScore > 0 ? `Risk score ${holdRiskScore}+` : 'Risky accounts off'}
+            {holdMode === 'high_value' ? ` · ${formatCents(moderation.holdMinCents)}+ offers` : ''}
+          </span>
+          <span className="admin-chip !text-[10px]">Approvals: {moderation.reviewMinRole === 'mod' ? 'Moderators and above' : moderation.reviewMinRole === 'admin' ? 'Admins and owners' : 'Owners only'}</span>
+          <Link href="/dashboard/admin/moderation" className="font-semibold text-emerald-300 hover:text-emerald-200">
             Change rules →
           </Link>
         </div>
@@ -84,9 +90,9 @@ export function AdminReviewTab({
           </span>
           <p className="mt-3 text-sm font-medium text-white">Nothing is waiting for review</p>
           <p className="mx-auto mt-1 max-w-sm text-xs leading-relaxed text-slate-500">
-            {holdMode === 'off'
-              ? 'Offer holds are off, so completions credit instantly. Turn holds on in Moderation to send completions here for approval.'
-              : 'New held completions appear here as soon as a user submits an offer.'}
+            {holdMode === 'off' && holdRiskScore <= 0
+              ? 'Offer holds are off, so completions credit instantly. Set a risk-score hold threshold in Moderation to review risky accounts only.'
+              : 'Only risky accounts (or the optional high-value rule) are held. Normal users are credited instantly.'}
           </p>
         </div>
       ) : (

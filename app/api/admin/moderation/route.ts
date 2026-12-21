@@ -9,8 +9,9 @@ export const dynamic = 'force-dynamic';
 
 const schema = z
   .object({
-    holdMode: z.enum(['off', 'all', 'high_value']).optional(),
+    holdMode: z.enum(['off', 'high_value']).optional(),
     holdMinCents: z.number().int().min(0).max(10_000_000).optional(),
+    holdRiskScore: z.number().int().min(0).max(10_000).optional(),
     reviewMinRole: z.enum(['mod', 'admin', 'owner']).optional(),
     autoModerationEnabled: z.boolean().optional(),
     autoHoldSharedNetwork: z.boolean().optional(),

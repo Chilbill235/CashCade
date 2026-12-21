@@ -213,7 +213,7 @@ export function OffersBrowser({ initialCategory = 'all' }: { initialCategory?: s
         <span>
           {offers === null ? 'Loading offers…' : `${filtered.length} offers · ${formatCents(totalValue)} available`}
         </span>
-        <span className="hidden sm:inline">Verified server-side · held offers wait for staff review</span>
+        <span className="hidden sm:inline">Verified server-side · risky submissions may be held for review</span>
       </div>
 
       {offers === null ? (

@@ -432,7 +432,8 @@ export async function submitOffer(input: {
 
   const progress = await one<any>(
     `select id, status, completed_at, started_at,
-            extract(epoch from (now() - started_at))::float8 as server_elapsed_seconds
+            extract(epoch from (now() - started_at))::float8 as server_elapsed_seconds,
+            (select risk_score from accounts where id = $1) as risk_score
        from offer_progress
       where account_id = $1 and offer_id = $2 and external_txn_id is null`,
     [input.account.id, offer.slug],
@@ -519,7 +520,12 @@ export async function submitOffer(input: {
   // Held completions: the task is valid, but the payout waits in the review
   // queue until a moderator or owner confirms it. Nothing is credited here.
   const moderation = await getModerationSettings().catch(() => normalizeModerationSettings({}));
-  if (offerNeedsReview(moderation, payoutCents)) {
+  if (
+    offerNeedsReview(moderation, payoutCents, {
+      riskScore: Number(progress.risk_score ?? 0),
+      role: input.account.role,
+    })
+  ) {
     const held = await query<{ id: string }>(
       `update offer_progress
           set status = 'pending_review',
@@ -537,53 +543,59 @@ export async function submitOffer(input: {
       `select balance_cents::float8 as balance_cents, streak_days from accounts where id = $1`,
       [input.account.id],
     );
-    await recordOfferEvent({
-      accountId: input.account.id,
-      offerId: offer.slug,
-      kind: 'pending_review',
-      ip: input.ip,
-      userAgent: input.userAgent,
-      meta: { payoutCents, progressId: held[0].id, sameNetworkAccounts: 0 },
-    });
-    await logAudit(input.account.id, 'offer_pending_review', {
-      ip: input.ip,
-      userAgent: input.userAgent,
-      offer: offer.slug,
-      payoutCents,
-      progressId: held[0].id,
-    });
-    await publish(input.account.id, 'offer_pending_review', {
-      slug: offer.slug,
-      title: offer.title,
-      payoutCents,
-      status: 'pending_review',
-    });
-    await notify({
-      accountId: input.account.id,
-      type: 'offer',
-      title: 'Offer submitted for review',
-      body: `${offer.title} passed verification and is waiting for a moderator to confirm the ${formatCents(payoutCents)} credit.`,
-      url: '/dashboard/offers',
-      toastKey: `offer-pending:${offer.slug}`,
-    });
-    await raiseOwnerAlert({
-      kind: 'offer_review',
-      severity: 'info',
-      title: `Offer waiting for review · ${input.account.username}`,
-      body: `${offer.title} (${formatCents(payoutCents)}) is held until a ${moderation.reviewMinRole === 'mod' ? 'moderator' : moderation.reviewMinRole} confirms it.`,
-      url: '/dashboard/admin?tab=review',
-      accountId: input.account.id,
-      meta: {
-        actor: input.account.username,
-        actorId: input.account.id,
-        action: 'offer_pending_review',
-        offer: offer.title,
-        offerSlug: offer.slug,
+    // Notifications and alerts are side effects: the hold is already saved, so
+    // a failure here must never turn it into a 500 for the user.
+    try {
+      await recordOfferEvent({
+        accountId: input.account.id,
+        offerId: offer.slug,
+        kind: 'pending_review',
+        ip: input.ip,
+        userAgent: input.userAgent,
+        meta: { payoutCents, progressId: held[0].id, sameNetworkAccounts: 0 },
+      });
+      await logAudit(input.account.id, 'offer_pending_review', {
+        ip: input.ip,
+        userAgent: input.userAgent,
+        offer: offer.slug,
         payoutCents,
         progressId: held[0].id,
-      },
-      dedupeKey: `offer-review:${held[0].id}`,
-    });
+      });
+      await publish(input.account.id, 'offer_pending_review', {
+        slug: offer.slug,
+        title: offer.title,
+        payoutCents,
+        status: 'pending_review',
+      });
+      await notify({
+        accountId: input.account.id,
+        type: 'offer',
+        title: 'Offer submitted for review',
+        body: `${offer.title} passed verification and is waiting for a moderator to confirm the ${formatCents(payoutCents)} credit.`,
+        url: '/dashboard/offers',
+        toastKey: `offer-pending:${offer.slug}`,
+      });
+      await raiseOwnerAlert({
+        kind: 'offer_review',
+        severity: 'info',
+        title: `Offer waiting for review · ${input.account.username}`,
+        body: `${offer.title} (${formatCents(payoutCents)}) is held until a ${moderation.reviewMinRole === 'mod' ? 'moderator' : moderation.reviewMinRole} confirms it.`,
+        url: '/dashboard/admin/review',
+        accountId: input.account.id,
+        meta: {
+          actor: input.account.username,
+          actorId: input.account.id,
+          action: 'offer_pending_review',
+          offer: offer.title,
+          offerSlug: offer.slug,
+          payoutCents,
+          progressId: held[0].id,
+        },
+        dedupeKey: `offer-review:${held[0].id}`,
+      });
+    } catch (error) {
+      console.warn('[offers] held offer notifications failed', error);
+    }
     return {
       payoutCents,
       balanceCents: Number(accountRow?.balance_cents ?? 0),
@@ -628,7 +640,9 @@ export async function submitOffer(input: {
     toastKey: `offer-credit:${offer.slug}`,
   });
 
-  const sameNetworkAccounts = input.ip ? await offerIpRisk(input.account.id, offer.slug, input.ip) : 0;
+  const sameNetworkAccounts = input.ip
+    ? await offerIpRisk(input.account.id, offer.slug, input.ip).catch(() => 0)
+    : 0;
   await recordOfferEvent({
     accountId: input.account.id,
     offerId: offer.slug,
@@ -781,7 +795,7 @@ export async function submitOffer(input: {
     balanceCents: outcome.balance,
     streakDays: outcome.streak,
   });
-  await syncAchievements(input.account.id);
+  await syncAchievements(input.account.id).catch(() => undefined);
 
   return {
     payoutCents,
@@ -838,8 +852,8 @@ export async function awardPostback(input: {
     };
   }
 
-  const account = await one<{ id: string }>(
-    `select id from accounts
+  const account = await one<{ id: string; risk_score: number | null; role: string | null }>(
+    `select id, risk_score, role from accounts
       where id::text = $1 or referral_code = upper($1) or lower(username) = lower($1)
       limit 1`,
     [input.accountRef],
@@ -868,10 +882,15 @@ export async function awardPostback(input: {
   // Partner postbacks follow the same hold policy as in-app completions: when
   // holds are on, the conversion waits in the review queue instead of paying.
   const postbackModeration = await getModerationSettings().catch(() => normalizeModerationSettings({}));
-  if (offerNeedsReview(postbackModeration, payout)) {
+  if (
+    offerNeedsReview(postbackModeration, payout, {
+      riskScore: Number(account.risk_score ?? 0),
+      role: account.role,
+    })
+  ) {
     const held = await query<{ id: string }>(
-      `insert into offer_progress (account_id, offer_id, status, source, external_txn_id, completed_at, payout_cents, meta)
-       values ($1, $2, 'pending_review', 'postback', $3, now(), $4, $5::jsonb)
+      `insert into offer_progress (account_id, offer_id, status, source, external_txn_id, started_at, completed_at, payout_cents, meta)
+       values ($1, $2, 'pending_review', 'postback', $3, now(), now(), $4, $5::jsonb)
        on conflict do nothing
        returning id`,
       [account.id, offer.slug, input.txnId, payout, JSON.stringify({ txnId: input.txnId, device, heldReason: 'moderation_review' })],
@@ -886,44 +905,48 @@ export async function awardPostback(input: {
         device,
       };
     }
-    await recordOfferEvent({
-      accountId: account.id,
-      offerId: offer.slug,
-      kind: 'pending_review',
-      ip: device.ip,
-      userAgent: device.userAgent,
-      meta: { txnId: input.txnId, payoutCents: payout, progressId: held[0].id, source: 'postback' },
-    });
-    await notify({
-      accountId: account.id,
-      type: 'offer',
-      title: 'Offer submitted for review',
-      body: `${offer.title} was reported by ${offer.brand} and is waiting for a moderator to confirm the ${formatCents(payout)} credit.`,
-      url: '/dashboard/offers',
-      toastKey: `offer-pending:${offer.slug}`,
-    });
-    await raiseOwnerAlert({
-      kind: 'offer_review',
-      severity: 'info',
-      title: `Offer waiting for review · ${account.id}`,
-      body: `${offer.title} postback (${formatCents(payout)}) is held until a moderator confirms it.`,
-      url: '/dashboard/admin?tab=review',
-      accountId: account.id,
-      meta: { offer: offer.title, offerSlug: offer.slug, payoutCents: payout, progressId: held[0].id, txnId: input.txnId },
-      dedupeKey: `offer-review:${held[0].id}`,
-    });
-    await logAudit(account.id, 'offer_pending_review', {
-      offer: offer.slug,
-      txnId: input.txnId,
-      payoutCents: payout,
-      progressId: held[0].id,
-    });
-    await publish(account.id, 'offer_pending_review', {
-      slug: offer.slug,
-      title: offer.title,
-      payoutCents: payout,
-      status: 'pending_review',
-    });
+    try {
+      await recordOfferEvent({
+        accountId: account.id,
+        offerId: offer.slug,
+        kind: 'pending_review',
+        ip: device.ip,
+        userAgent: device.userAgent,
+        meta: { txnId: input.txnId, payoutCents: payout, progressId: held[0].id, source: 'postback' },
+      });
+      await notify({
+        accountId: account.id,
+        type: 'offer',
+        title: 'Offer submitted for review',
+        body: `${offer.title} was reported by ${offer.brand} and is waiting for a moderator to confirm the ${formatCents(payout)} credit.`,
+        url: '/dashboard/offers',
+        toastKey: `offer-pending:${offer.slug}`,
+      });
+      await raiseOwnerAlert({
+        kind: 'offer_review',
+        severity: 'info',
+        title: `Offer waiting for review · ${account.id}`,
+        body: `${offer.title} postback (${formatCents(payout)}) is held until a moderator confirms it.`,
+        url: '/dashboard/admin/review',
+        accountId: account.id,
+        meta: { offer: offer.title, offerSlug: offer.slug, payoutCents: payout, progressId: held[0].id, txnId: input.txnId },
+        dedupeKey: `offer-review:${held[0].id}`,
+      });
+      await logAudit(account.id, 'offer_pending_review', {
+        offer: offer.slug,
+        txnId: input.txnId,
+        payoutCents: payout,
+        progressId: held[0].id,
+      });
+      await publish(account.id, 'offer_pending_review', {
+        slug: offer.slug,
+        title: offer.title,
+        payoutCents: payout,
+        status: 'pending_review',
+      });
+    } catch (error) {
+      console.warn('[offers] held postback notifications failed', error);
+    }
     return {
       credited: false,
       pendingReview: true,
@@ -940,20 +963,17 @@ export async function awardPostback(input: {
     const locked = await client.query(`select id from accounts where id = $1 for update`, [account.id]);
     if (!locked.rows.length) throw new HttpError(404, 'Account not found.', 'not_found');
 
-    // Any completed row counts, including a previous postback's own row.
+    // Any completed or held row counts, including a previous postback's own row.
+    // The day check uses the database clock so it agrees with the ledger.
     const completed = await client.query(
-      `select completed_at from offer_progress
-        where account_id = $1 and offer_id = $2 and status = 'completed'
-        order by completed_at desc limit 1`,
+      `select (completed_at >= current_date) as today from offer_progress
+        where account_id = $1 and offer_id = $2 and status in ('completed', 'pending_review')
+        order by completed_at desc nulls last limit 1`,
       [account.id, offer.slug],
     );
     if (completed.rows.length) {
       if (!offer.repeatable) return { credited: false, reason: 'already_completed' };
-      if (
-        offer.repeatable === 'daily' &&
-        completed.rows[0].completed_at &&
-        new Date(completed.rows[0].completed_at).toDateString() === new Date().toDateString()
-      ) {
+      if (offer.repeatable === 'daily' && completed.rows[0].today) {
         return { credited: false, reason: 'daily_locked' };
       }
     }
@@ -1197,12 +1217,17 @@ export async function getOfferProgress(accountId: string) {
        from offer_progress where account_id = $1`,
     [accountId],
   );
+  const toIso = (value: unknown): string | null => {
+    if (!value) return null;
+    const date = new Date(value as string);
+    return Number.isNaN(date.getTime()) ? null : date.toISOString();
+  };
   return rows.map((row) => ({
     offerId: row.offer_id as string,
     status: row.status as string,
     pendingReview: row.status === 'pending_review',
-    startedAt: new Date(row.started_at).toISOString(),
-    completedAt: row.completed_at ? new Date(row.completed_at).toISOString() : null,
+    startedAt: toIso(row.started_at) ?? toIso(row.completed_at) ?? new Date().toISOString(),
+    completedAt: toIso(row.completed_at),
     payoutCents: Number(row.payout_cents ?? 0),
     // Decided by Postgres, the same clock the credit uses. The offers API used
     // to compare `toDateString()` in Node, which disagreed with the database

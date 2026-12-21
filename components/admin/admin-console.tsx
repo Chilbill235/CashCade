@@ -17,6 +17,7 @@ import { AdminModLogTab } from './admin-mod-log-tab';
 import { AdminMaintenanceTab } from './admin-maintenance-tab';
 import { AdminReviewTab } from './admin-review-tab';
 import { AdminModerationTab } from './admin-moderation-tab';
+import { DEFAULT_MODERATION_SETTINGS } from '@/lib/moderation-defaults';
 import { UserInspectorDrawer, type DrawerTarget } from './user-inspector-drawer';
 import { PayoutAuthBanner } from './payout-auth-banner';
 import { tabsFor, type AdminSection } from './admin-tabs';
@@ -407,7 +408,7 @@ export function AdminConsole({
           onOpenUser={setDrawerTarget}
         />
       ) : activeSection === 'moderation' ? (
-        <AdminModerationTab role={role} initial={data.moderation} />
+        <AdminModerationTab role={role} initial={data.moderation ?? DEFAULT_MODERATION_SETTINGS} />
       ) : activeSection === 'users' ? (
         <AdminUsersTab
           data={data}

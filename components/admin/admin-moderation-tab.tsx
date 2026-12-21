@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { Check, Loader2, Lock, Save, ShieldAlert, SlidersHorizontal } from '@/components/icons';
-import type { ModerationSettings } from '@/lib/moderation-settings';
+import { DEFAULT_MODERATION_SETTINGS, type ModerationSettings } from '@/lib/moderation-defaults';
 
 function Toggle({
   checked,
@@ -95,7 +95,7 @@ export function AdminModerationTab({
   initial: ModerationSettings;
 }) {
   const canEdit = role === 'owner' || role === 'admin';
-  const [value, setValue] = useState<ModerationSettings>(initial);
+  const [value, setValue] = useState<ModerationSettings>(initial ?? DEFAULT_MODERATION_SETTINGS);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -104,7 +104,7 @@ export function AdminModerationTab({
   const [dirty, setDirty] = useState(false);
 
   useEffect(() => {
-    if (!dirty) setValue(initial);
+    if (!dirty) setValue(initial ?? DEFAULT_MODERATION_SETTINGS);
   }, [initial, dirty]);
 
   function patch(next: Partial<ModerationSettings>) {
@@ -173,20 +173,29 @@ export function AdminModerationTab({
         <section className="rounded-2xl border border-white/[0.07] bg-[#0E1117] p-4">
           <p className="text-sm font-semibold text-white">Offer completion holds</p>
           <p className="mt-1 text-[11px] leading-relaxed text-slate-500">
-            When an offer is held, the completion passes verification but pays nothing until a moderator or owner approves it in the Review queue.
+            Holds are per-account. Normal users are credited instantly; an account whose risk score reaches the threshold below has its completions held until a moderator or owner approves them in the Review queue.
           </p>
           <div className="mt-3 space-y-3">
+            <NumberField
+              label="Hold accounts at risk score"
+              hint={`Currently ${value.holdRiskScore > 0 ? `risk score ${value.holdRiskScore} or higher` : 'off — no account is held by risk'}. 0 turns this off.`}
+              value={value.holdRiskScore}
+              min={0}
+              max={10_000}
+              disabled={!canEdit}
+              onChange={(next) => patch({ holdRiskScore: next })}
+              suffix="points"
+            />
             <label className="block">
-              <span className="label">Hold mode</span>
+              <span className="label">Additional hold rule</span>
               <select
                 value={value.holdMode}
                 disabled={!canEdit}
                 onChange={(event) => patch({ holdMode: event.target.value as ModerationSettings['holdMode'] })}
                 className="input mt-1.5 min-h-[44px] text-xs disabled:opacity-60"
               >
-                <option value="off">Off — credit instantly</option>
-                <option value="high_value">Hold high-value offers only</option>
-                <option value="all">Hold every offer completion</option>
+                <option value="off">Off — only risky accounts are held</option>
+                <option value="high_value">Also hold high-value offers</option>
               </select>
             </label>
             {value.holdMode === 'high_value' && (
