@@ -1,4 +1,4 @@
-import { one } from './db';
+import { one, query } from './db';
 import { appBaseUrl } from './apps';
 import {
   emailConfigStatus,
@@ -17,6 +17,40 @@ import {
 
 function baseUrl(): string {
   return appBaseUrl().replace(/\/$/, '');
+}
+
+let emailEventsReady: Promise<void> | null = null;
+
+/**
+ * Send a given account email at most once (for the same key). Withdrawal
+ * callbacks can arrive from both the IPN and the status poll, and without
+ * this guard the same "payout completed" email went out twice.
+ */
+async function claimEmailOnce(key: string): Promise<boolean> {
+  try {
+    if (!emailEventsReady) {
+      emailEventsReady = query(
+        `create table if not exists email_events (
+          key text primary key,
+          created_at timestamptz not null default now()
+        )`,
+      )
+        .then(() => undefined)
+        .catch((error) => {
+          emailEventsReady = null;
+          throw error;
+        });
+    }
+    await emailEventsReady;
+    const rows = await query<{ key: string }>(
+      `insert into email_events (key) values ($1) on conflict (key) do nothing returning key`,
+      [key],
+    );
+    return rows.length > 0;
+  } catch {
+    // If the guard table is unavailable, send the email rather than lose it.
+    return true;
+  }
 }
 
 /** Styled welcome email sent once when an account is created. */
@@ -94,6 +128,8 @@ export async function queueWithdrawalEmail(input: {
     [input.accountId],
   ).catch(() => null);
   if (!account?.email) return false;
+  const dedupeKey = `withdrawal:${input.withdrawalId}:${(input.status ?? input.title).toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
+  if (!(await claimEmailOnce(dedupeKey))) return false;
   const actionUrl = `${baseUrl()}/dashboard/withdrawals/${input.withdrawalId}`;
   return sendEmailSafely({
     to: account.email,

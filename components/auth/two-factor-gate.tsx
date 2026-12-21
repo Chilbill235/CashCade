@@ -209,11 +209,7 @@ export function TwoFactorGate({
           autoComplete={index === 0 ? 'one-time-code' : 'off'}
           maxLength={1}
           aria-label={`Digit ${index + 1} of 6`}
-          className={`h-12 w-full min-w-0 rounded-xl border bg-[#080b13] text-center font-mono text-xl font-semibold text-white outline-none transition sm:text-2xl ${
-            digit
-              ? 'border-mint-400/45 shadow-[0_0_0_3px_rgba(78,242,192,0.06)]'
-              : 'border-white/[0.09]'
-          } focus:border-mint-400/70 focus:ring-2 focus:ring-mint-400/15`}
+          className={`code-digit ${digit ? 'code-digit-filled' : ''}`}
         />
       ))}
     </div>

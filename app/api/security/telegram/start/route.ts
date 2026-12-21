@@ -2,6 +2,7 @@ import { handler, ok, assertSameOrigin, clientIp, HttpError } from '@/lib/api';
 import { logAudit, requestAuditContext, requireAccount } from '@/lib/auth';
 import { rateLimit } from '@/lib/rate-limit';
 import { supportSiteName } from '@/lib/support';
+import { requestBaseUrl } from '@/lib/app-tracking';
 import {
   createTelegramLinkToken,
   ensureTelegramSchema,
@@ -31,7 +32,7 @@ export async function POST(req: Request) {
     }
 
     const siteName = supportSiteName();
-    const origin = new URL(req.url).origin;
+    const origin = requestBaseUrl(req);
     const appUrl = resolveAppUrl(origin);
     const botUsername = await getTelegramBotUsername();
     const linked = await getTelegramAccountByAccountId(account.id);

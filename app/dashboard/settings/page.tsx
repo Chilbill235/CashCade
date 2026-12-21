@@ -18,6 +18,7 @@ import {
 import { useLive } from '@/components/live-provider';
 import { Badge, CopyField, PageHeader, Segmented } from '@/components/ui';
 import { PushToggle } from '@/components/push-toggle';
+import { AppearanceSettings } from '@/components/appearance-settings';
 import { formatCents } from '@/lib/format';
 import { isSoundMuted, setSoundMuted } from '@/lib/sound';
 import { TIERS } from '@/lib/levels';
@@ -84,18 +85,11 @@ function Toggle({
         type="button"
         role="switch"
         aria-checked={checked}
+        aria-label={label}
         onClick={() => onChange(!checked)}
-        className={`relative mt-0.5 h-6 w-11 shrink-0 rounded-full border transition-all duration-200 ${
-          checked
-            ? 'border-emerald-400/40 bg-emerald-400/90 shadow-[0_0_18px_-6px_rgba(16,185,129,0.75)]'
-            : 'border-white/10 bg-white/[0.09]'
-        }`}
+        className="switch-track mt-0.5 shrink-0"
       >
-        <span
-          className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow-[0_2px_6px_rgba(0,0,0,0.4)] transition-all duration-200 ${
-            checked ? 'left-[1.35rem]' : 'left-0.5 bg-slate-300'
-          }`}
-        />
+        <span className="switch-knob" />
       </button>
     </div>
   );
@@ -232,7 +226,7 @@ export default function SettingsPage() {
   const activeLayers = [twoFa, telegram, approval].filter(Boolean).length;
 
   return (
-    <div className="mx-auto w-full max-w-5xl space-y-4 overflow-x-hidden sm:space-y-5">
+    <div className="mx-auto w-full max-w-5xl space-y-4 overflow-x-clip sm:space-y-5">
       <PageHeader
         eyebrow="Account"
         title="Settings"
@@ -384,6 +378,8 @@ export default function SettingsPage() {
               </div>
             </div>
 
+            <AppearanceSettings />
+
             <div className="card p-4 sm:p-5">
               <p className="label">Tier</p>
               <p className="num mt-2 text-xl font-semibold text-white">
@@ -494,16 +490,11 @@ export default function SettingsPage() {
                       type="button"
                       role="switch"
                       aria-checked={prefs.quietHoursEnabled}
+                      aria-label="Quiet hours"
                       onClick={() => void updatePref('quietHoursEnabled', !prefs.quietHoursEnabled)}
-                      className={`relative mt-0.5 h-6 w-11 shrink-0 rounded-full border transition-all duration-200 ${
-                        prefs.quietHoursEnabled ? 'border-mint-400/40 bg-mint-400/90' : 'border-white/10 bg-white/[0.09]'
-                      }`}
+                      className="switch-track mt-0.5 shrink-0"
                     >
-                      <span
-                        className={`absolute top-0.5 h-5 w-5 rounded-full transition-all duration-200 ${
-                          prefs.quietHoursEnabled ? 'left-[1.35rem] bg-white' : 'left-0.5 bg-slate-300'
-                        }`}
-                      />
+                      <span className="switch-knob" />
                     </button>
                   </div>
 

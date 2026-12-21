@@ -350,6 +350,13 @@ create table if not exists achievement_unlocks (
   primary key (account_id, achievement_key)
 );
 
+-- One row per delivered account email so IPN + poll callbacks never send the
+-- same payout email twice. Created lazily by lib/account-emails.ts too.
+create table if not exists email_events (
+  key text primary key,
+  created_at timestamptz not null default now()
+);
+
 create table if not exists push_deliveries (
   id bigserial primary key,
   account_id uuid references accounts(id) on delete cascade,

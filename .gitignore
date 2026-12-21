@@ -17,3 +17,8 @@ next-env.d.ts
 # isolated verification build
 .next-e2e/
 .next-ipn/
+
+# Desktop build outputs (150-250 MB each). Upload the .exe files to the
+# GitHub release instead; see WINDOWS-APP.md.
+dist-electron/
+public/downloads/

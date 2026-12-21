@@ -201,7 +201,7 @@ export function PushToggle({ configured }: { configured: boolean }) {
           <div>
             <p className="text-sm font-semibold text-white">Browser push notifications</p>
             <p className="mt-1 max-w-sm text-xs leading-relaxed text-slate-500">
-              Get pinged the moment an offer is approved, a payout moves on-chain, or a new device signs in.
+              OS push is for when Cashcade is closed or in the background. While any Cashcade tab or app window is visible, you get an in-app toast instead — never both.
             </p>
           </div>
         </div>

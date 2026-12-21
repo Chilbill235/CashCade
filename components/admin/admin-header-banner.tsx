@@ -28,20 +28,31 @@ export function AdminHeaderBanner({
   const isMod = role === 'mod';
   const ConsoleIcon = isMod ? ShieldCheck : Crown;
   return (
-    <header className="relative isolate overflow-hidden rounded-2xl border border-white/[0.07] bg-[#0E1117] px-3.5 py-3 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.05)] sm:px-4">
+    <header
+      className={`relative isolate overflow-hidden rounded-[1.35rem] border px-4 py-3.5 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.07),0_24px_56px_-38px_rgba(0,0,0,0.98)] sm:px-5 sm:py-4 ${
+        isMod
+          ? 'border-emerald-400/20 bg-[linear-gradient(135deg,rgba(16,185,129,0.16),rgba(11,15,24,0.94)_46%,rgba(139,92,246,0.08))]'
+          : 'border-amber-400/20 bg-[linear-gradient(135deg,rgba(247,201,72,0.14),rgba(11,15,24,0.94)_46%,rgba(139,92,246,0.09))]'
+      }`}
+    >
       <span
         aria-hidden="true"
-        className={`pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent to-transparent ${isMod ? 'via-emerald-400/40' : 'via-amber-400/40'}`}
+        className={`pointer-events-none absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-transparent to-transparent ${isMod ? 'via-emerald-400/80' : 'via-amber-400/80'}`}
       />
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+      <span
+        aria-hidden="true"
+        className={`pointer-events-none absolute -right-16 -top-24 h-52 w-52 rounded-full blur-3xl ${isMod ? 'bg-emerald-400/15' : 'bg-amber-400/12'}`}
+      />
+      <span aria-hidden="true" className="pointer-events-none absolute inset-0 grid-lines opacity-[0.14]" />
+      <div className="relative flex flex-wrap items-center gap-x-3.5 gap-y-2.5">
         <span
-          className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl border ${
+          className={`relative grid h-12 w-12 shrink-0 place-items-center rounded-2xl border shadow-[inset_0_1px_0_rgba(255,255,255,0.18),0_14px_28px_-16px_rgba(0,0,0,0.9)] ${
             isMod
-              ? 'border-emerald-500/25 bg-emerald-500/10 text-emerald-300'
-              : 'border-amber-500/25 bg-amber-500/10 text-amber-300'
+              ? 'border-emerald-400/35 bg-gradient-to-br from-emerald-400/30 to-emerald-500/5 text-emerald-200'
+              : 'border-amber-400/35 bg-gradient-to-br from-amber-400/30 to-amber-500/5 text-amber-200'
           }`}
         >
-          <ConsoleIcon className="h-4.5 w-4.5" />
+          <ConsoleIcon className="h-5 w-5" />
         </span>
         <div className="min-w-0 flex-1">
           <p
@@ -54,13 +65,13 @@ export function AdminHeaderBanner({
             <span className="text-slate-600">·</span>
             <span className="text-slate-400">Trust &amp; safety</span>
           </p>
-          <h1 className="h-display mt-0.5 text-lg font-semibold leading-tight text-white sm:text-xl">
-            Trust &amp; safety
+          <h1 className="h-display mt-0.5 text-xl font-semibold leading-tight text-white sm:text-2xl">
+            {isMod ? 'Moderation console' : 'Owner console'}
           </h1>
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5">
-          <span className="inline-flex min-h-[32px] items-center gap-1.5 rounded-full border border-emerald-500/25 bg-emerald-500/[0.08] px-2.5 text-[10px] font-semibold text-emerald-300">
+          <span className="inline-flex min-h-[34px] items-center gap-1.5 rounded-full border border-emerald-400/30 bg-emerald-400/[0.12] px-3 text-[10px] font-bold uppercase tracking-[0.08em] text-emerald-200 shadow-[inset_0_1px_0_rgba(255,255,255,0.1)]">
             <span className="live-dot h-1.5 w-1.5 rounded-full bg-emerald-400" />
             Live Sync
           </span>

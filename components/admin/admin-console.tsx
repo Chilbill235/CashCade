@@ -300,7 +300,7 @@ export function AdminConsole({
   const hasAccessToCurrent = unlockedKeys.has(activeSection);
 
   return (
-    <div className="mx-auto w-full max-w-7xl space-y-3.5 overflow-x-hidden">
+    <div className="admin-console mx-auto w-full max-w-7xl space-y-3.5 overflow-x-clip">
       <AdminHeaderBanner
         role={role}
         maintenanceEnabled={data.maintenance.enabled}

@@ -454,6 +454,6 @@ Web Push is delivered by the browser's push service (FCM, Mozilla autopush, APNs
 - Email delivery uses **Brevo** (`BREVO_API_KEY`): welcome email on signup, password reset, 2FA codes, new-device alerts, payout and promo emails. Without a key, email is skipped and the action still succeeds.
 - Offers with `qualify` questions run a server-enforced pre-qualification screener. Answer keys never go to the browser, and a screened-out profile cannot retry that offer for 24 hours.
 - iPhone: install as a PWA via Safari **Add to Home Screen**, or build a native IPA with Capacitor (native APNs push included). See `IOS-APP.md`.
-- Windows: install or run a desktop `.exe` with Electron. See `WINDOWS-APP.md`.
+- Windows: download the installer or portable `.exe` from `/install` (Desktop tab) or `/download`. The files are hosted as assets on the latest GitHub release, because they are too large for git. Build outputs (`dist-electron/` and `public/downloads/`) are git-ignored. See `WINDOWS-APP.md`.
 - Every offer type (survey, game, video, app install) can carry a `qualify` screener. The shared client gate posts to `/api/offers/:slug/qualify`; the server records `qualified` for 30 minutes and a mismatch blocks the offer for 24 hours.
 - Payout status is driven by NOWPayments IPN callbacks, with a 5s tracker poll and a daily reconciliation cron as fallbacks. If the IPN URL is not publicly reachable, only the fallbacks run — set `APP_URL` to the public origin before going live.

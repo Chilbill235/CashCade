@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getVideoSessionByToken, videoWatchPath } from '@/lib/video';
 import { findOffer } from '@/lib/offers/catalog';
+import { requestBaseUrl } from '@/lib/app-tracking';
 
 export const dynamic = 'force-dynamic';
 
@@ -12,5 +13,5 @@ export async function GET(req: Request, { params }: { params: Promise<{ token: s
   const path = session
     ? videoWatchPath(offer, String(session.offer_id), token)
     : `/watch/video/unknown/${encodeURIComponent(token)}`;
-  return NextResponse.redirect(new URL(path, new URL(req.url).origin), { status: 307 });
+  return NextResponse.redirect(new URL(path, requestBaseUrl(req)), { status: 307 });
 }

@@ -122,7 +122,7 @@ export function DashboardShell({
   const pendingWithdrawals = snapshot.stats.pendingWithdrawals > 0;
 
   return (
-    <div className="relative min-h-dvh w-full max-w-full overflow-x-hidden lg:flex">
+    <div className="relative min-h-dvh w-full max-w-full overflow-x-clip lg:flex">
       <PwaTracker />
       <a
         href="#dashboard-main"
@@ -140,7 +140,7 @@ export function DashboardShell({
         onMobileClose={() => setMobileNavOpen(false)}
       />
 
-      <div className="flex min-w-0 max-w-full flex-1 flex-col">
+      <div className="flex min-w-0 max-w-full flex-1 flex-col overflow-x-clip">
         <DashboardTopBar
           siteName={siteName}
           account={{
@@ -241,9 +241,9 @@ export function DashboardShell({
           an OLED phone in daylight. */}
       <nav
         aria-label="Primary"
-        className="fixed inset-x-0 bottom-0 z-[var(--z-fixed-nav)] border-t border-white/10 bg-[#070b0e]/95 pb-[env(safe-area-inset-bottom)] shadow-[0_-18px_40px_-16px_rgba(0,0,0,0.95)] backdrop-blur-md lg:hidden"
+        className="fixed inset-x-0 bottom-0 z-[var(--z-fixed-nav)] border-t border-white/[0.09] bg-[#060a0e]/90 pb-[env(safe-area-inset-bottom)] shadow-[0_-20px_46px_-18px_rgba(0,0,0,0.98),inset_0_1px_0_0_rgba(255,255,255,0.05)] backdrop-blur-2xl lg:hidden"
       >
-        <div className="grid grid-cols-5 px-1.5 pt-1.5">
+        <div className="mx-auto grid max-w-lg grid-cols-5 px-1.5 pt-1.5">
           {MOBILE.map((item) => {
             const active = isNavActive(pathname, item.href, item.exact);
             return (
@@ -256,8 +256,10 @@ export function DashboardShell({
                 }`}
               >
                 <span
-                  className={`grid h-7 w-12 place-items-center rounded-full transition ${
-                    active ? 'bg-mint-400/15' : 'bg-transparent'
+                  className={`grid h-7 w-12 place-items-center rounded-full transition-all duration-200 ${
+                    active
+                      ? 'bg-mint-400/[0.18] shadow-[0_0_20px_-4px_rgba(78,242,192,0.6)] ring-1 ring-mint-400/25'
+                      : 'bg-transparent'
                   }`}
                 >
                   <item.icon className={`h-5 w-5 transition-transform ${active ? 'scale-105' : ''}`} />

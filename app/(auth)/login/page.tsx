@@ -4,6 +4,7 @@ import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { AlertTriangle, CheckCircle2, ShieldCheck } from '@/components/icons';
 import { AuthForm } from '@/components/auth/auth-form';
+import { GoogleTwoFactorGate } from '@/components/auth/google-two-factor-gate';
 import { getSessionAccount } from '@/lib/auth';
 import { readPayload } from '@/lib/crypto';
 import { GOOGLE_2FA_COOKIE, googleConfigured } from '@/lib/google';
@@ -61,6 +62,16 @@ export default async function LoginPage({
   const signupHref = next && next.startsWith('/') && !next.startsWith('//') ? `/signup?next=${encodeURIComponent(next)}` : '/signup';
   const forgotHref = `/forgot-password${next ? `?next=${encodeURIComponent(next)}` : ''}${prefillEmail ? `${next ? '&' : '?'}email=${encodeURIComponent(prefillEmail)}` : ''}`;
   const siteName = supportSiteName();
+
+  // Google already verified the email. Show only the code-entry screen — no
+  // sign-in form, tabs, marketing cards or login prompt behind it.
+  if (googleTwoFactor) {
+    return (
+      <div className="flex min-h-[60vh] flex-col items-center justify-center">
+        <GoogleTwoFactorGate email={googleTwoFactor.email} />
+      </div>
+    );
+  }
 
   return (
     <div>
@@ -123,7 +134,6 @@ export default async function LoginPage({
         initialEmail={prefillEmail}
         googleEnabled={googleConfigured()}
         telegramEnabled={telegramWebhookConfigured()}
-        googleTwoFactor={googleTwoFactor}
         pendingApproval={
           approval && expires
             ? { token: approval, expiresAt: expires, deviceLabel: device ?? null, approverLabel: approver ?? null, ip: ip ?? null }

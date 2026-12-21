@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { useId, useState } from 'react';
+import { useLandingSession } from './landing-session';
 import {
   ArrowRight,
   BadgeCheck,
@@ -64,7 +65,9 @@ export function CalculatorAndCashoutSection({
   const activeRail =
     SETTLEMENT_PREVIEW_NETWORKS.find((rail) => rail.id === railId) ?? SETTLEMENT_PREVIEW_NETWORKS[0];
   const txHash = activeRail ? TX_PREVIEW[activeRail.id] ?? '' : '';
-  const startHref = signedIn ? '/dashboard' : '/signup';
+  const live = useLandingSession();
+  const isSignedIn = live ? live.signedIn : signedIn;
+  const startHref = isSignedIn ? '/dashboard' : '/signup';
 
   async function copyHash() {
     if (!txHash) return;
@@ -189,7 +192,7 @@ export function CalculatorAndCashoutSection({
               href={startHref}
               className="mt-3 inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-emerald-400 to-teal-400 px-4 text-sm font-bold text-[#04130D] shadow-[0_0_26px_rgba(16,185,129,0.25)] transition-all hover:brightness-110 active:scale-[0.99]"
             >
-              {signedIn ? 'Open dashboard' : 'Start earning'}
+              {isSignedIn ? 'Open dashboard' : 'Start earning'}
               <ArrowRight className="h-4 w-4" />
             </Link>
             <p className="mt-1.5 text-center text-[10px] leading-relaxed text-slate-600">

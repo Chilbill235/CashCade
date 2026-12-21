@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import { ArrowRight, Menu, Wallet, X } from '@/components/icons';
 import { BrandLogo } from '@/components/brand/BrandLogo';
 import { formatCents } from '@/lib/format';
+import { useLandingSession } from './landing-session';
 
 const LINKS = [
   { id: 'offers', label: 'Offers' },
@@ -24,6 +25,9 @@ export function PublicNavbar({
 }) {
   const [active, setActive] = useState<string>('offers');
   const [open, setOpen] = useState(false);
+  const live = useLandingSession();
+  const isSignedIn = live ? live.signedIn : signedIn;
+  const shownBalance = live ? live.balanceCents : balanceCents;
 
   useEffect(() => {
     const sections = LINKS.map((link) => document.getElementById(link.id)).filter(
@@ -94,11 +98,11 @@ export function PublicNavbar({
         </nav>
 
         <div className="flex items-center gap-1.5 sm:gap-2">
-          {signedIn ? (
+          {isSignedIn ? (
             <>
               <span className="hidden items-center gap-1.5 rounded-full border border-emerald-500/25 bg-emerald-500/[0.08] px-3 py-1.5 text-xs font-semibold tabular-nums text-emerald-300 sm:inline-flex">
                 <Wallet className="h-3.5 w-3.5" />
-                {formatCents(balanceCents)}
+                {formatCents(shownBalance)}
               </span>
               <Link
                 href="/dashboard"
@@ -155,11 +159,11 @@ export function PublicNavbar({
               ))}
             </nav>
             <div className="mt-2 grid gap-2 border-t border-white/[0.06] p-1 pt-3">
-              {signedIn ? (
+              {isSignedIn ? (
                 <>
                   <span className="inline-flex items-center gap-2 px-2.5 text-xs text-slate-400">
                     <Wallet className="h-3.5 w-3.5 text-emerald-300" />
-                    Available balance: <span className="font-semibold tabular-nums text-emerald-300">{formatCents(balanceCents)}</span>
+                    Available balance: <span className="font-semibold tabular-nums text-emerald-300">{formatCents(shownBalance)}</span>
                   </span>
                   <Link
                     href="/dashboard"

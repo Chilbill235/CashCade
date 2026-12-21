@@ -363,7 +363,7 @@ export function TelegramVerificationCard({ overview, onRefresh }: Props) {
                     if (event.key === 'Enter') void verifyCode();
                   }}
                   placeholder="••••••"
-                  className="mt-2 min-h-[44px] w-full rounded-xl border border-white/[0.08] bg-[#0B0E14] px-3 py-3 text-center font-mono text-2xl font-bold tracking-[0.35em] text-white placeholder:text-slate-600 focus:border-emerald-400/60 focus:outline-none focus:ring-2 focus:ring-emerald-400/25 sm:max-w-xs sm:tracking-[0.45em]"
+                  className="code-input mt-2.5 h-14 w-full text-2xl tracking-[0.35em] sm:max-w-xs sm:tracking-[0.45em]"
                 />
               </div>
 

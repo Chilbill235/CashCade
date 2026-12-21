@@ -136,14 +136,11 @@ export function LiveProvider({ initial, children }: { initial: WalletSnapshot; c
   const accountStatusRef = useRef(initial.account.status);
 
   const pushToast = useCallback((message: string, tone: Tone = 'info', title?: string, url?: string, toastKey?: string, fromServer = false, sound?: SoundCue | null, meta?: ToastMeta) => {
-    // Server events become toasts while this tab is on screen. Focus is not
-    // required: an installed app that is visible but not focused still has the
-    // user's eyes on it, and the service worker uses the same rule before it
-    // decides not to show a system notification.
-    // Only the focused tab shows an in-app toast. The service worker shows the
-    // OS banner for every other case, so a visible-but-covered tab no longer
-    // produced both a banner and a toast for the same event.
-    if (fromServer && (document.visibilityState !== 'visible' || !document.hasFocus())) return;
+    // Server events become toasts whenever this tab is visible. Focus is not
+    // required: a visible app window is still "in the app", and the service
+    // worker uses the same rule — it shows only the toast and never an OS push
+    // banner while any Cashcade window is visible.
+    if (fromServer && document.visibilityState !== 'visible') return;
     // Dedupe by explicit key AND by title/message text. A local action toast
     // ("+$1.25 credited") and the server notification for the same credit often
     // swap title and body, so matching either string catches the duplicate.
@@ -156,7 +153,15 @@ export function LiveProvider({ initial, children }: { initial: WalletSnapshot; c
     const now = Date.now();
     const normalized = (value: string) => value.trim().toLowerCase().replace(/\s+/g, ' ');
     const candidates: string[] = [];
-    if (toastKey) candidates.push(`k:${toastKey}`);
+    if (meta?.id) candidates.push(`k:id:${meta.id}`);
+    if (toastKey) {
+      candidates.push(`k:${toastKey}`);
+      // The SSE toast (notification:<id>) and the service-worker push toast
+      // (push:<id>) describe the same notification with different prefixes.
+      // Collapse both onto the bare id so one event can never show twice.
+      const bare = toastKey.match(/^(?:push|notification|toast)[:_](.+)$/);
+      if (bare) candidates.push(`k:id:${bare[1]}`);
+    }
     if (title) candidates.push(`t:${normalized(title)}`);
     candidates.push(`m:${normalized(message)}`);
     candidates.push(`c:${title ? normalized(title) : ''}|${normalized(message)}`);
@@ -834,6 +839,40 @@ export function LiveProvider({ initial, children }: { initial: WalletSnapshot; c
     return () => navigator.serviceWorker.removeEventListener('message', handler);
   }, [pushToast, refresh]);
 
+  // Native iOS/Android app: a push that arrives while the app is open comes in
+  // through the Capacitor listener (foreground banners are turned off in
+  // capacitor.config.ts), so show the same in-app toast and never a duplicate
+  // OS banner.
+  useEffect(() => {
+    const handler = (event: Event) => {
+      const detail = (event as CustomEvent<{ title?: string; body?: string; data?: Record<string, any> }>).detail ?? {};
+      const title = typeof detail.title === 'string' && detail.title ? detail.title : 'Notification';
+      const body = typeof detail.body === 'string' && detail.body ? detail.body : 'New activity on your account.';
+      const data = detail.data ?? {};
+      const notificationId =
+        typeof data.notificationId === 'string'
+          ? data.notificationId
+          : typeof data.id === 'string'
+            ? data.id
+            : null;
+      const approvalId = typeof data.approvalId === 'string' ? data.approvalId : null;
+      const url = typeof data.url === 'string' ? data.url : undefined;
+      const kind = typeof data.kind === 'string' ? data.kind : 'system';
+      pushToast(body, 'info', title, url, `push:${notificationId ?? approvalId ?? title}`, false, undefined, {
+        id: notificationId,
+        approvalId,
+        type: kind,
+        kind,
+        url: url ?? null,
+        title,
+      });
+      if (url && url.includes('/approve/')) window.dispatchEvent(new CustomEvent('cashcade:approval'));
+      void refresh();
+    };
+    window.addEventListener('cashcade:native-push', handler);
+    return () => window.removeEventListener('cashcade:native-push', handler);
+  }, [pushToast, refresh]);
+
   // Load the ad switches once; `ads_updated` and `prefs_updated` keep them in
   // sync from then on.
   useEffect(() => {
@@ -858,7 +897,7 @@ export function LiveProvider({ initial, children }: { initial: WalletSnapshot; c
         role="status"
         aria-live="polite"
         aria-atomic="false"
-        className="pointer-events-none fixed z-[var(--z-toast)] flex flex-col items-stretch gap-2.5 left-[max(0.75rem,env(safe-area-inset-left,0px))] right-[max(0.75rem,env(safe-area-inset-right,0px))] top-[calc(env(safe-area-inset-top,0px)+4.25rem)] sm:left-auto sm:right-[max(1.25rem,env(safe-area-inset-right,0px))] sm:top-auto sm:bottom-[max(1.25rem,env(safe-area-inset-bottom,0px))] sm:w-[min(400px,calc(100vw-2.5rem))] sm:gap-3"
+        className="pointer-events-none fixed left-[max(0.5rem,env(safe-area-inset-left,0px))] right-[max(0.5rem,env(safe-area-inset-right,0px))] top-[calc(env(safe-area-inset-top,0px)+0.5rem)] z-[var(--z-toast)] mx-auto flex max-w-[30rem] flex-col items-stretch gap-2 sm:bottom-[max(1.25rem,env(safe-area-inset-bottom,0px))] sm:left-auto sm:right-[max(1.25rem,env(safe-area-inset-right,0px))] sm:top-auto sm:w-[min(410px,calc(100vw-2.5rem))] sm:max-w-none sm:gap-3"
       >
         {visibleToasts.map((toast) => (
           <ToastCard key={toast.id} toast={toast} onDismiss={dismissToast} />
@@ -1047,19 +1086,21 @@ function ToastCard({ toast, onDismiss }: { toast: Toast; onDismiss: (id: number)
         leaving ? 'animate-toast-out pointer-events-none' : 'animate-toast-in pointer-events-auto'
       } ${tone}`}
     >
-      <span aria-hidden="true" className={`absolute inset-y-0 left-0 w-1 ${barTone}`} />
+      <span aria-hidden="true" className={`absolute inset-y-0 left-0 w-[3px] ${barTone}`} />
       <span
-        className={`mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-xl border shadow-[inset_0_1px_0_0_rgba(255,255,255,0.08)] sm:h-9 sm:w-9 ${iconTone}`}
+        className={`mt-0.5 grid h-9 w-9 shrink-0 place-items-center rounded-xl border shadow-[inset_0_1px_0_0_rgba(255,255,255,0.1),0_8px_18px_-12px_rgba(0,0,0,0.9)] sm:h-10 sm:w-10 ${iconTone}`}
       >
-        <Icon className="h-4 w-4 sm:h-[18px] sm:w-[18px]" />
+        <Icon className="h-[18px] w-[18px] sm:h-5 sm:w-5" />
       </span>
       <div className="min-w-0 flex-1">
         <div className="flex items-start justify-between gap-2.5">
           <div className="min-w-0">
             {toast.title && (
-              <p className="break-words text-[13px] font-semibold leading-snug text-white">{toast.title}</p>
+              <p className="break-words text-[13.5px] font-bold leading-snug tracking-[-0.01em] text-white">
+                {toast.title}
+              </p>
             )}
-            <p className={`break-words text-[12px] leading-relaxed text-slate-400 ${toast.title ? 'mt-1' : ''}`}>
+            <p className={`break-words text-[12px] leading-relaxed text-slate-300/90 ${toast.title ? 'mt-1' : ''}`}>
               {toast.message}
             </p>
           </div>
@@ -1067,7 +1108,7 @@ function ToastCard({ toast, onDismiss }: { toast: Toast; onDismiss: (id: number)
             type="button"
             aria-label="Dismiss notification"
             onClick={finish}
-            className="pointer-events-auto -mr-1.5 -mt-1.5 grid h-8 w-8 shrink-0 place-items-center rounded-lg text-slate-500 transition hover:bg-white/[0.07] hover:text-white active:scale-95"
+            className="pointer-events-auto -mr-1 -mt-1 grid h-8 w-8 shrink-0 place-items-center rounded-full border border-white/[0.06] bg-white/[0.03] text-slate-400 transition hover:border-white/20 hover:bg-white/[0.09] hover:text-white active:scale-90"
           >
             <X className="h-3.5 w-3.5" />
           </button>

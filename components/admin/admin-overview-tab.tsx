@@ -118,7 +118,8 @@ export function AdminOverviewTab({
         <button
           type="button"
           onClick={() => onNavigate('users')}
-          className="group rounded-2xl border border-white/[0.07] bg-[#0E1117] p-3.5 text-left shadow-[inset_0_1px_0_0_rgba(255,255,255,0.05)] transition hover:border-emerald-500/30 hover:bg-[#141821]"
+          className="admin-kpi group p-3.5 text-left"
+          style={{ ['--kpi-accent' as string]: '#4ef2c0', ['--kpi-glow' as string]: 'rgba(78,242,192,0.16)' }}
         >
           <span className="flex items-center justify-between">
             <span className="label">Platform users</span>
@@ -133,7 +134,8 @@ export function AdminOverviewTab({
         <button
           type="button"
           onClick={() => router.push('/dashboard/withdrawals')}
-          className="group rounded-2xl border border-white/[0.07] bg-[#0E1117] p-3.5 text-left shadow-[inset_0_1px_0_0_rgba(255,255,255,0.05)] transition hover:border-sky-400/30 hover:bg-[#141821]"
+          className="admin-kpi group p-3.5 text-left"
+          style={{ ['--kpi-accent' as string]: '#38bdf8', ['--kpi-glow' as string]: 'rgba(56,189,248,0.16)' }}
         >
           <span className="flex items-center justify-between">
             <span className="label">Payouts &amp; cashouts</span>
@@ -150,7 +152,8 @@ export function AdminOverviewTab({
         <button
           type="button"
           onClick={() => onNavigate('alerts')}
-          className="group rounded-2xl border border-white/[0.07] bg-[#0E1117] p-3.5 text-left shadow-[inset_0_1px_0_0_rgba(255,255,255,0.05)] transition hover:border-amber-500/30 hover:bg-[#141821]"
+          className="admin-kpi group p-3.5 text-left"
+          style={{ ['--kpi-accent' as string]: '#f7c948', ['--kpi-glow' as string]: 'rgba(247,201,72,0.16)' }}
         >
           <span className="flex items-center justify-between">
             <span className="label">Active trust alerts</span>
@@ -167,7 +170,8 @@ export function AdminOverviewTab({
         <button
           type="button"
           onClick={() => onNavigate('ip-bans')}
-          className="group rounded-2xl border border-white/[0.07] bg-[#0E1117] p-3.5 text-left shadow-[inset_0_1px_0_0_rgba(255,255,255,0.05)] transition hover:border-rose-500/30 hover:bg-[#141821]"
+          className="admin-kpi group p-3.5 text-left"
+          style={{ ['--kpi-accent' as string]: '#ff6b6b', ['--kpi-glow' as string]: 'rgba(255,107,107,0.16)' }}
         >
           <span className="flex items-center justify-between">
             <span className="label">Security &amp; enforcement</span>

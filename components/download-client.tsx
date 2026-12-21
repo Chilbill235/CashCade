@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import { ArrowLeft, Check, Download, Loader2, Radio, Rocket, Smartphone } from '@/components/icons';
 import { Badge } from '@/components/ui';
 import { BrandMark } from '@/components/brand-mark';
+import { DESKTOP_DOWNLOAD_URLS } from '@/lib/desktop-downloads';
 
 type InstallPromptEvent = Event & {
   prompt: () => Promise<void>;
@@ -21,10 +22,12 @@ export function DownloadClient({
   campaign,
   platform,
   clickId,
+  signedIn = false,
 }: {
   campaign: string;
   platform: string;
   clickId: string | null;
+  signedIn?: boolean;
 }) {
   const [promptEvent, setPromptEvent] = useState<InstallPromptEvent | null>(null);
   const [state, setState] = useState<'idle' | 'installing' | 'installed'>('idle');
@@ -48,6 +51,8 @@ export function DownloadClient({
       window.removeEventListener('appinstalled', onInstalled);
     };
   }, []);
+
+  const isDesktop = platform === 'desktop';
 
   async function install() {
     setMessage(null);
@@ -88,8 +93,8 @@ export function DownloadClient({
             <BrandMark className="h-9 w-9" />
             <span className="h-display text-lg font-semibold">Cashcade</span>
           </Link>
-          <Link href="/dashboard" className="btn-ghost btn-sm">
-            Dashboard
+          <Link href={signedIn ? '/dashboard' : '/login'} className="btn-ghost btn-sm">
+            {signedIn ? 'Dashboard' : 'Sign in'}
           </Link>
         </div>
 
@@ -111,8 +116,9 @@ export function DownloadClient({
               </span>
             </h1>
             <p className="mt-2 text-sm leading-relaxed text-slate-400">
-              Install the app, then open it from your home screen. The install, every open and your offer progress are
-              reported from the installed app back to your dashboard.
+              {isDesktop
+                ? 'Download the Windows app. It opens in its own window, signs in to your account and keeps push notifications on while it runs in the background.'
+                : 'Install the app, then open it from your home screen. The install, every open and your offer progress are reported from the installed app back to your dashboard.'}
             </p>
 
             <div className="mt-4 flex flex-wrap justify-center gap-2">
@@ -124,16 +130,39 @@ export function DownloadClient({
               <Badge tone="slate">v1.4.2</Badge>
             </div>
 
-            <button type="button" onClick={install} disabled={state === 'installing'} className="btn-primary mt-6 w-full py-3">
-              {state === 'installing' ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : state === 'installed' ? (
-                <Check className="h-4 w-4" />
-              ) : (
-                <Download className="h-4 w-4" />
-              )}
-              {state === 'installing' ? 'Waiting for your browser…' : state === 'installed' ? 'Installed' : 'Install Cashcade'}
-            </button>
+            {isDesktop ? (
+              <>
+                <a
+                  href={DESKTOP_DOWNLOAD_URLS.installer}
+                  className="btn-primary mt-6 w-full py-3"
+                >
+                  <Download className="h-4 w-4" />
+                  Download installer (.exe) · 184 MB
+                </a>
+                <a
+                  href={DESKTOP_DOWNLOAD_URLS.portable}
+                  className="btn-ghost mt-2 w-full py-2.5"
+                >
+                  <Download className="h-4 w-4" />
+                  Download portable .exe · 156 MB
+                </a>
+                <p className="mt-3 text-[10px] leading-relaxed text-slate-500">
+                  Windows 10 or 11, 64-bit. SmartScreen may warn because the build is unsigned — choose More info → Run
+                  anyway. The app loads the live site, so it always shows the newest version.
+                </p>
+              </>
+            ) : (
+              <button type="button" onClick={install} disabled={state === 'installing'} className="btn-primary mt-6 w-full py-3">
+                {state === 'installing' ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : state === 'installed' ? (
+                  <Check className="h-4 w-4" />
+                ) : (
+                  <Download className="h-4 w-4" />
+                )}
+                {state === 'installing' ? 'Waiting for your browser…' : state === 'installed' ? 'Installed' : 'Install Cashcade'}
+              </button>
+            )}
 
             {message && (
               <p className="mt-3 rounded-xl border border-mint-400/25 bg-mint-400/[0.07] px-3 py-2.5 text-[11px] leading-relaxed text-mint-300">
@@ -142,11 +171,18 @@ export function DownloadClient({
             )}
 
             <div className="mt-6 space-y-2 text-left">
-              {[
-                ['1', 'Install from the browser prompt (or Share → Add to Home Screen on iOS)'],
-                ['2', 'Launch Cashcade from the home screen — a normal browser tab is not an install'],
-                ['3', 'The app posts install and open events; the $0.50 bonus lands on the first verified launch'],
-              ].map(([step, body]) => (
+              {(isDesktop
+                ? [
+                    ['1', 'Run the installer and open Cashcade from the Start Menu or desktop'],
+                    ['2', 'Sign in once — the app remembers your session'],
+                    ['3', 'Open Settings → Notifications and turn on push for payout and offer alerts'],
+                  ]
+                : [
+                    ['1', 'Install from the browser prompt (or Share → Add to Home Screen on iOS)'],
+                    ['2', 'Launch Cashcade from the home screen — a normal browser tab is not an install'],
+                    ['3', 'The app posts install and open events; the $0.50 bonus lands on the first verified launch'],
+                  ]
+              ).map(([step, body]) => (
                 <div key={step} className="flex items-start gap-2.5 rounded-xl border border-white/[0.06] bg-white/[0.025] px-3 py-2.5 transition hover:border-white/[0.12] hover:bg-white/[0.04]">
                   <span className="grid h-5 w-5 shrink-0 place-items-center rounded-md border border-mint-400/20 bg-mint-400/15 text-[10px] font-semibold text-mint-300">
                     {step}

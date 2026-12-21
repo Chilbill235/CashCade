@@ -131,7 +131,7 @@ export function AdminUsersTab({
               <select
                 value={sort}
                 onChange={(event) => setSort(event.target.value as SortKey)}
-                className="min-w-0 flex-1 bg-transparent text-[11px] font-medium text-slate-200 outline-none"
+                className="select-inline min-w-0 flex-1 bg-transparent text-[11px] font-medium text-slate-200 outline-none"
                 aria-label="Sort users"
               >
                 <option value="balance">Highest available balance</option>

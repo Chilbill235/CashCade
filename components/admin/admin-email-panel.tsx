@@ -538,16 +538,9 @@ export function AdminEmailPanel({
                   aria-checked={includeReward}
                   aria-label="Attach a claimable reward"
                   onClick={() => setIncludeReward((value) => !value)}
-                  className={`relative mt-0.5 h-6 w-11 shrink-0 rounded-full border transition ${
-                    includeReward ? 'border-gold/40 bg-gold/25' : 'border-white/10 bg-white/[0.06]'
-                  }`}
+                  className="switch-track mt-0.5 shrink-0"
                 >
-                  <span
-                    className={`absolute top-0.5 h-4.5 w-4.5 rounded-full bg-white shadow transition ${
-                      includeReward ? 'left-[1.45rem]' : 'left-0.5'
-                    }`}
-                    style={{ width: 18, height: 18 }}
-                  />
+                  <span className="switch-knob" />
                 </button>
               </div>
 

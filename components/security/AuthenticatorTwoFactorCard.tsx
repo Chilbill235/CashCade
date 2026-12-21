@@ -374,7 +374,7 @@ export function AuthenticatorTwoFactorCard({ overview, onRefresh }: Props) {
                             maxLength={6}
                             value={code}
                             onChange={(event) => setCode(event.target.value.replace(/\D/g, '').slice(0, 6))}
-                            className="h-11 flex-1 rounded-xl border border-white/10 bg-[#090B10] px-3.5 text-center font-mono text-lg tabular-nums tracking-[0.35em] text-white focus:border-emerald-500/50 focus:outline-none"
+                            className="code-input h-12 flex-1 text-lg tracking-[0.35em]"
                             placeholder="000000"
                           />
                           <button
@@ -452,7 +452,7 @@ export function AuthenticatorTwoFactorCard({ overview, onRefresh }: Props) {
                             autoComplete="one-time-code"
                             value={manageCode}
                             onChange={(event) => setManageCode(event.target.value)}
-                            className="h-11 flex-1 rounded-xl border border-white/10 bg-[#090B10] px-3.5 font-mono text-sm tabular-nums tracking-[0.2em] text-white focus:border-emerald-500/50 focus:outline-none"
+                            className="code-input h-12 flex-1 text-sm tracking-[0.2em]"
                             placeholder="Authenticator or backup code"
                           />
                           <button
@@ -487,7 +487,7 @@ export function AuthenticatorTwoFactorCard({ overview, onRefresh }: Props) {
                             autoComplete="one-time-code"
                             value={manageCode}
                             onChange={(event) => setManageCode(event.target.value)}
-                            className="h-11 flex-1 rounded-xl border border-white/10 bg-[#090B10] px-3.5 font-mono text-sm tabular-nums tracking-[0.2em] text-white focus:border-rose-500/50 focus:outline-none"
+                            className="code-input code-input-danger h-12 flex-1 text-sm tracking-[0.2em]"
                             placeholder="Authenticator or backup code"
                           />
                           <button

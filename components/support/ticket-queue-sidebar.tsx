@@ -196,7 +196,7 @@ export function TicketQueueSidebar({
             aria-label="Sort tickets"
             value={sort}
             onChange={(event) => onSort(event.target.value as QueueSort)}
-            className="h-9 shrink-0 rounded-xl border border-white/[0.08] bg-[#141821] px-2 text-[10px] text-slate-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#06090b]"
+            className="input !h-9 !min-h-9 !w-auto shrink-0 !py-1 !pl-2.5 !pr-8 !text-[10.5px]"
           >
             <option value="recent">Newest</option>
             <option value="oldest">Oldest</option>

@@ -1,6 +1,7 @@
 import { handler, ok, HttpError } from '@/lib/api';
 import { requireOwnerOrAdmin } from '@/lib/auth';
 import { supportSiteName } from '@/lib/support';
+import { requestBaseUrl } from '@/lib/app-tracking';
 import {
   resolveAppUrl,
   setupTelegramWebhook,
@@ -19,7 +20,7 @@ export async function GET(req: Request) {
         'telegram_unconfigured',
       );
     }
-    const origin = new URL(req.url).origin;
+    const origin = requestBaseUrl(req);
     const appUrl = resolveAppUrl(origin);
     if (!appUrl) {
       throw new HttpError(400, 'App URL is not available for Telegram webhook setup.', 'app_url_missing');

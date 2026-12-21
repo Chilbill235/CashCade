@@ -6,7 +6,7 @@
  * off in settings. Every notification this worker shows is now one of our own
  * pushes, and the app's rewarded break is in-app only.
  */
-const VERSION = 'cashcade-v19';
+const VERSION = 'cashcade-v20';
 const SHELL = ['/offline', '/icon.svg', '/manifest.webmanifest'];
 
 self.addEventListener('install', (event) => {
@@ -242,6 +242,9 @@ self.addEventListener('push', (event) => {
       const clientList = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
       for (const client of clientList) {
         client.postMessage({ type: 'PUSH_RECEIVED', title, body: options.body, url: target });
+        // Only a tab the user can actually see gets the in-app toast. A hidden
+        // tab would otherwise queue a stale toast for when it is opened again.
+        if (client.visibilityState !== 'visible') continue;
         client.postMessage({
           type: 'SW_PUSH_RECEIVED',
           payload: {
@@ -257,19 +260,15 @@ self.addEventListener('push', (event) => {
         });
       }
       // Notification policy, identical on phone and desktop:
-      //  - A focused app tab/sheet already shows the in-app toast, so no OS
-      //    banner is drawn (that was the double notification).
-      //  - An app that is visible but not focused (e.g. open on another tab or
-      //    home screen in the background) only gets a system banner for
-      //    important events: payouts, security and sign-in approvals.
-      //  - Offer credits, bonuses and marketing only ring the OS when the app
-      //    is closed or hidden.
+      //  - When any Cashcade tab or app window is visible (focused or just on
+      //    screen), the user is already in the app. Show ONLY the in-app toast —
+      //    never an OS push banner, even for important events.
+      //  - The OS push banner is used only when the app is closed or hidden.
       // Test pushes opt out with forceShow so buttons can be checked.
       const focused = clientList.some((client) => client.focused);
       const visible = clientList.some((client) => client.visibilityState === 'visible');
       if (!payload.forceShow) {
-        if (focused) return;
-        if (visible && !important) return;
+        if (focused || visible) return;
       }
       try {
         await self.registration.showNotification(title, options);

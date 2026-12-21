@@ -17,6 +17,7 @@ import { publish } from './realtime';
 import { formatCents, shortId } from './format';
 import type { WithdrawalDetailView, WithdrawalEventView, WithdrawalView } from './view-types';
 import { queueWithdrawalEmail } from './account-emails';
+import { appBaseUrl } from './apps';
 import { receiptToken } from './receipt';
 import { raiseOwnerAlert } from './alerts';
 
@@ -81,7 +82,7 @@ export async function getWithdrawalDetail(accountId: string, id: string): Promis
     events,
     nowpaymentsPayoutId: row.nowpayments_payout_id ?? null,
     requestedIp: row.requested_ip ?? null,
-    receiptUrl: `${(process.env.APP_URL || 'http://localhost:3000').replace(/\/$/, '')}/receipt/${receiptToken(row.id)}`,
+    receiptUrl: `${appBaseUrl()}/receipt/${receiptToken(row.id)}`,
   };
 }
 
@@ -244,7 +245,10 @@ export async function requestWithdrawal(input: {
       currency: currency.code,
       address,
       externalId: withdrawalId,
-      ipnUrl: `${(process.env.APP_URL || 'http://localhost:3000').replace(/\/$/, '')}/api/nowpayments/ipn`,
+      // Always use the public production origin. An unset or localhost APP_URL
+      // made NOWPayments post IPN callbacks to localhost, so payout status and
+      // payout emails never arrived on the live site.
+      ipnUrl: `${appBaseUrl()}/api/nowpayments/ipn`,
       label: `Cashcade payout ${shortId(withdrawalId)}`,
     });
   } catch (error) {

@@ -22,6 +22,13 @@ const config: CapacitorConfig = {
     contentInset: 'automatic',
     allowsLinkPreview: false,
   },
+  plugins: {
+    PushNotifications: {
+      // In the foreground the app shows its own in-app toast. No native banner
+      // is drawn, so an open app never gets both a banner and a toast.
+      presentationOptions: [],
+    },
+  },
 };
 
 export default config;

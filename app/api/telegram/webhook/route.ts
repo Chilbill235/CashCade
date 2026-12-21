@@ -1,5 +1,6 @@
 import { safeEqual } from '@/lib/crypto';
 import { supportSiteName } from '@/lib/support';
+import { requestBaseUrl } from '@/lib/app-tracking';
 import { confirmTelegramLogin } from '@/lib/telegram-login';
 import {
   answerCallbackQuery,
@@ -382,7 +383,7 @@ export async function POST(req: Request) {
   }
 
   const siteName = supportSiteName();
-  const appUrl = resolveAppUrl(new URL(req.url).origin);
+  const appUrl = resolveAppUrl(requestBaseUrl(req));
 
   try {
     if (update.callback_query) {

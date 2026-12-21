@@ -90,6 +90,13 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="en" className={displayFont.variable} suppressHydrationWarning>
       <body>
+        {/* Apply saved appearance before first paint so the page never flashes. */}
+        <script
+          dangerouslySetInnerHTML={{
+            __html:
+              "try{var a=JSON.parse(localStorage.getItem('cashcade:appearance')||'{}');var r=document.documentElement;if(a.reduceMotion)r.dataset.reduceMotion='true';if(a.compact)r.dataset.density='compact';if(a.dimGlow)r.dataset.glow='off';}catch(e){}",
+          }}
+        />
         <ChunkRecovery />
         <PwaBootstrap />
         <NativePushBridge />

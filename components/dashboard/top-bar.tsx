@@ -79,7 +79,7 @@ export function DashboardTopBar({
       : 'bg-slate-400';
 
   return (
-    <header className="sticky top-0 z-[var(--z-sticky)] w-full shrink-0 border-b border-white/[0.08] bg-[#07080C]/90 pt-[env(safe-area-inset-top)] backdrop-blur-xl">
+    <header className="sticky top-0 z-[var(--z-sticky)] w-full shrink-0 border-b border-white/[0.08] bg-[#07080c]/80 pt-[env(safe-area-inset-top)] shadow-[0_14px_34px_-28px_rgba(0,0,0,0.95),inset_0_-1px_0_0_rgba(78,242,192,0.05)] backdrop-blur-2xl">
       <div className="flex h-14 w-full items-center justify-between gap-2 px-3 sm:gap-3 sm:px-6">
         {/* Left zone: mobile drawer trigger, mobile brand mark, breadcrumb, AVAILABLE pill */}
         <div className="flex min-w-0 items-center gap-1.5 sm:gap-3">
@@ -114,7 +114,7 @@ export function DashboardTopBar({
           <Link
             href="/dashboard/cashout"
             aria-label="Open Cashout"
-            className="group inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border border-emerald-500/30 bg-gradient-to-r from-[#0C1915] via-[#0E131B] to-[#0E1117] px-3 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.08),0_0_20px_rgba(16,185,129,0.08)] transition-all duration-200 hover:border-emerald-400/60 hover:shadow-[inset_0_1px_0_0_rgba(255,255,255,0.14),0_0_26px_rgba(16,185,129,0.18)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#06090b] active:scale-[0.98] sm:gap-2"
+            className="group inline-flex h-9 min-w-0 shrink items-center gap-1.5 rounded-full border border-emerald-500/30 bg-gradient-to-r from-[#0C1915] via-[#0E131B] to-[#0E1117] px-2.5 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.08),0_0_20px_rgba(16,185,129,0.08)] transition-all duration-200 hover:border-emerald-400/60 hover:shadow-[inset_0_1px_0_0_rgba(255,255,255,0.14),0_0_26px_rgba(16,185,129,0.18)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#06090b] active:scale-[0.98] sm:gap-2 sm:px-3"
           >
             <span className="hidden text-[10px] font-bold uppercase tracking-[0.12em] text-emerald-300/85 min-[420px]:inline sm:text-[11px]">
               Available

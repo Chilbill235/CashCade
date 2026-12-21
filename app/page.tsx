@@ -9,6 +9,7 @@ import { CryptoNetworkMarquee } from '@/components/landing/crypto-network-marque
 import { CompactOfferWall } from '@/components/landing/offer-wall';
 import { CalculatorAndCashoutSection } from '@/components/landing/calculator-and-cashout-section';
 import { FaqAndFooter } from '@/components/landing/faq-and-footer';
+import { LandingSessionProvider } from '@/components/landing/landing-session';
 
 export const dynamic = 'force-dynamic';
 
@@ -37,7 +38,12 @@ export default async function LandingPage() {
   };
 
   return (
-    <div id="top" className="relative min-h-screen overflow-x-hidden bg-[#07080C] text-slate-200">
+    <LandingSessionProvider
+      initialSignedIn={signedIn}
+      initialUsername={account?.username ?? null}
+      initialBalanceCents={account?.balance_cents ?? 0}
+    >
+    <div id="top" className="relative min-h-screen overflow-x-clip bg-[#07080C] text-slate-200">
       <PageSplash />
       <script
         type="application/ld+json"
@@ -65,7 +71,7 @@ export default async function LandingPage() {
 
       <PublicNavbar siteName={siteName} signedIn={signedIn} balanceCents={account?.balance_cents ?? 0} />
 
-      <main className="relative overflow-x-hidden">
+      <main className="relative overflow-x-clip">
         <HeroSection
           offers={data.heroOffers}
           liveOfferCount={data.offerCount}
@@ -95,5 +101,6 @@ export default async function LandingPage() {
         <FaqAndFooter siteName={siteName} faqs={data.faqs} signedIn={signedIn} />
       </main>
     </div>
+    </LandingSessionProvider>
   );
 }

@@ -3,9 +3,13 @@ import { ArrowLeft, Download, Sparkles } from '@/components/icons';
 import { InstallGuide } from '@/components/install-guide';
 import { BrandMark } from '@/components/brand-mark';
 
-export const metadata = { title: 'Install Cashcade' };
+import { getSessionAccount } from '@/lib/auth';
 
-export default function InstallPage() {
+export const metadata = { title: 'Install Cashcade' };
+export const dynamic = 'force-dynamic';
+export default async function InstallPage() {
+  const account = await getSessionAccount().catch(() => null);
+  const signedIn = Boolean(account && account.status !== 'banned');
   return (
     <div className="relative min-h-dvh overflow-hidden">
       <div className="pointer-events-none absolute inset-x-0 top-0 h-[520px] grid-lines opacity-25" />
@@ -23,9 +27,9 @@ export default function InstallPage() {
             <BrandMark className="h-9 w-9" />
             <span className="h-display text-lg font-semibold">Cashcade</span>
           </Link>
-          <Link href="/dashboard" className="btn-ghost btn-sm">
+          <Link href={signedIn ? '/dashboard' : '/login'} className="btn-ghost btn-sm">
             <ArrowLeft className="h-3.5 w-3.5" />
-            Dashboard
+            {signedIn ? 'Dashboard' : 'Sign in'}
           </Link>
         </div>
 

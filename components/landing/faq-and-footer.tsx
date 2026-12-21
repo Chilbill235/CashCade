@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { ChevronDown } from '@/components/icons';
 import { BrandLogo } from '@/components/brand/BrandLogo';
 import type { LandingFaq } from '@/lib/landing-types';
+import { useLandingSession } from './landing-session';
 
 export function FaqAndFooter({
   siteName,
@@ -16,6 +17,7 @@ export function FaqAndFooter({
   signedIn: boolean;
 }) {
   const [openIndex, setOpenIndex] = useState<number>(0);
+  const live = useLandingSession();
 
   return (
     <>
@@ -88,9 +90,9 @@ export function FaqAndFooter({
             </a>
             <Link
               className="inline-flex min-h-[44px] items-center font-semibold text-emerald-300 transition hover:text-emerald-200"
-              href={signedIn ? '/dashboard' : '/login'}
+              href={(live ? live.signedIn : signedIn) ? '/dashboard' : '/login'}
             >
-              {signedIn ? 'Dashboard' : 'Sign in'}
+              {(live ? live.signedIn : signedIn) ? 'Dashboard' : 'Sign in'}
             </Link>
           </nav>
         </div>
