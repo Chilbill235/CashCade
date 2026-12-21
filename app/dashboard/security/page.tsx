@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { useRouter } from 'next/navigation';
 import {
   AlertTriangle,
   Download,
@@ -46,7 +45,6 @@ type SecurityOverview = {
 type Stats = { logins: number; failed: number; revocations: number };
 
 export default function SecurityPage() {
-  const router = useRouter();
   const { snapshot, toast } = useLive();
   const [events, setEvents] = useState<AuditEvent[]>([]);
   const [securityLoading, setSecurityLoading] = useState(true);
@@ -272,8 +270,7 @@ export default function SecurityPage() {
         return;
       }
       toast('Account closed. Sorry to see you go.', 'info');
-      router.push('/');
-      router.refresh();
+      window.location.replace('/');
     } catch {
       toast('Network error. Please try again.', 'error');
     } finally {
@@ -304,9 +301,9 @@ export default function SecurityPage() {
         pushDevices={pushDevices}
       />
 
-      <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-12">
+      <div className="grid grid-cols-1 items-start gap-4 sm:gap-5 lg:grid-cols-12">
         {/* Left column (7 cols): Two-step sign-in, authenticator 2FA, Telegram verification */}
-        <div className="space-y-5 lg:col-span-7">
+        <div className="space-y-4 sm:space-y-5 lg:col-span-7">
           <TwoStepDeviceApprovalCard
             loading={!prefsLoaded}
             enabled={prefsLoaded ? loginApprovalEnabled : false}
@@ -355,7 +352,7 @@ export default function SecurityPage() {
         </div>
 
         {/* Right column (5 cols): Email & password, active sessions, session security */}
-        <div className="space-y-5 lg:col-span-5">
+        <div className="space-y-4 sm:space-y-5 lg:col-span-5">
           <PasswordAndSessionsColumn
             email={snapshot.account.email}
             passwordSet={snapshot.account.passwordSet}

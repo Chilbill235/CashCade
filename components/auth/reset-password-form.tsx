@@ -1,7 +1,6 @@
 'use client';
 
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import {
   AlertTriangle,
@@ -36,7 +35,6 @@ export function ResetPasswordForm({
   valid: boolean;
   invalidReason?: 'missing' | 'expired' | 'used' | null;
 }) {
-  const router = useRouter();
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -116,7 +114,7 @@ export function ResetPasswordForm({
       if (!response.ok) {
         setError(data?.error ?? 'Could not reset the password. Request a new link.');
         if (data?.code === 'invalid_reset_token') {
-          router.replace(forgotHref);
+          window.location.assign(forgotHref);
         }
         return;
       }
@@ -125,8 +123,8 @@ export function ResetPasswordForm({
       if (typeof data.email === 'string' && data.email) params.set('email', data.email);
       if (nextPath && nextPath.startsWith('/') && !nextPath.startsWith('//')) params.set('next', nextPath);
       window.setTimeout(() => {
-        router.replace(`/login?${params.toString()}`);
-        router.refresh();
+        // Full load so the installed app picks up a clean document and styles.
+        window.location.replace(`/login?${params.toString()}`);
       }, 900);
     } catch {
       setError('Network error. Check your connection and try again.');

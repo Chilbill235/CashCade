@@ -80,14 +80,18 @@ export function TwoFactorGate({
 
   useEffect(() => {
     if (!mounted) return;
-    const previous = document.body.style.overflow;
+    const root = document.documentElement;
+    const previousRoot = root.style.overflow;
+    const previousBody = document.body.style.overflow;
+    root.style.overflow = 'hidden';
     document.body.style.overflow = 'hidden';
     cardRef.current?.focus();
     const timer = window.setTimeout(() => {
       if (mode !== 'password' && (mode !== 'email' || emailSent)) inputs.current[0]?.focus();
     }, 80);
     return () => {
-      document.body.style.overflow = previous;
+      root.style.overflow = previousRoot;
+      document.body.style.overflow = previousBody;
       window.clearTimeout(timer);
     };
   }, [mounted, mode, emailSent]);

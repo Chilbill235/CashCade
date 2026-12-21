@@ -1,7 +1,6 @@
 'use client';
 
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
@@ -123,7 +122,6 @@ export function SuspendedView({
   state: string | null;
   reason: string | null;
 }) {
-  const router = useRouter();
   const blocked = state === 'blocked';
   const [status, setStatus] = useState(account.status);
   const [statusReason, setStatusReason] = useState(account.statusReason);
@@ -152,11 +150,10 @@ export function SuspendedView({
   }, []);
 
   const leave = useCallback(() => {
-    // `replace` already fetches the dynamic dashboard layout. Calling
-    // `refresh()` in the same tick aborts that transition, which left people
-    // stuck on the restore card.
-    router.replace('/dashboard');
-  }, [router]);
+    // Full load so the restored account lands on a clean dashboard with all
+    // styles and chunks, instead of reusing stale client router state.
+    window.location.replace('/dashboard');
+  }, []);
 
   const markRestored = useCallback(
     (kind: 'account' | 'device') => {

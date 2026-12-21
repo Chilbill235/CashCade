@@ -13,6 +13,16 @@ const RELOAD_KEY = 'cashcade:chunk-reload';
  */
 export function ChunkRecovery() {
   useEffect(() => {
+    // Once the document has loaded and stayed alive for a moment, the reload
+    // worked. Clear the guard so a later deployment can recover again.
+    const clearGuard = window.setTimeout(() => {
+      try {
+        sessionStorage.removeItem(RELOAD_KEY);
+      } catch {
+        /* storage blocked */
+      }
+    }, 4000);
+
     function reloadOnce() {
       try {
         if (sessionStorage.getItem(RELOAD_KEY)) return;
@@ -54,6 +64,7 @@ export function ChunkRecovery() {
     window.addEventListener('error', onError, true);
     window.addEventListener('unhandledrejection', onRejection);
     return () => {
+      window.clearTimeout(clearGuard);
       window.removeEventListener('error', onError, true);
       window.removeEventListener('unhandledrejection', onRejection);
     };

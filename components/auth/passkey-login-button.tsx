@@ -1,7 +1,6 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { useRouter } from 'next/navigation';
 import { Loader2, Lock } from '@/components/icons';
 import { getClientDevice } from '@/lib/device-client';
 
@@ -14,7 +13,6 @@ export function PasskeyLoginButton({
   nextPath?: string;
   onError?: (message: string | null) => void;
 }) {
-  const router = useRouter();
   const [supported, setSupported] = useState(false);
   const [busy, setBusy] = useState(false);
 
@@ -77,8 +75,15 @@ export function PasskeyLoginButton({
         return;
       }
       const target = nextPath && nextPath.startsWith('/') && !nextPath.startsWith('//') ? nextPath : '/dashboard';
-      router.push(target);
-      router.refresh();
+      // Full load so the installed app never keeps stale styles or chunks.
+      try {
+        document.documentElement.style.overflow = '';
+        document.body.style.overflow = '';
+        window.sessionStorage.removeItem('cashcade:chunk-reload');
+      } catch {
+        /* storage unavailable */
+      }
+      window.location.replace(target);
     } catch {
       onError?.('Network error while checking your passkey. Try again.');
     } finally {

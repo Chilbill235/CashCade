@@ -1,7 +1,6 @@
 'use client';
 
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { getClientDevice } from '@/lib/device-client';
 import { formatDateTime } from '@/lib/format';
@@ -27,6 +26,25 @@ type Mode = 'login' | 'signup';
 
 function safePath(value?: string): string {
   return value && value.startsWith('/') && !value.startsWith('//') ? value : '';
+}
+
+/**
+ * Finish sign-in with a full page load.
+ *
+ * A soft router push can reuse client router state in the installed app and
+ * leave the next screen without its styles or chunks until the app is closed
+ * and reopened. A hard navigation always loads a clean document with the new
+ * session cookie, and also clears the 2FA scroll lock.
+ */
+function completeSignIn(target: string) {
+  try {
+    document.documentElement.style.overflow = '';
+    document.body.style.overflow = '';
+    window.sessionStorage.removeItem('cashcade:chunk-reload');
+  } catch {
+    /* storage or DOM unavailable */
+  }
+  window.location.replace(target);
 }
 
 function GoogleMark({ className = 'h-4 w-4' }: { className?: string }) {
@@ -161,7 +179,6 @@ export function AuthForm({
     ip?: string | null;
   } | null;
 }) {
-  const router = useRouter();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [blockedCode, setBlockedCode] = useState<string | null>(null);
@@ -421,8 +438,7 @@ export function AuthForm({
         if (response.ok && data?.status === 'completed') {
           stopped = true;
           setTelegramPending(null);
-          router.push(safePath(nextPath) || '/dashboard');
-          router.refresh();
+          completeSignIn(safePath(nextPath) || '/dashboard');
           return;
         }
         if (response.ok && data?.status === 'approval_required' && data?.approvalToken) {
@@ -482,7 +498,7 @@ export function AuthForm({
       window.removeEventListener('focus', wake);
       document.removeEventListener('visibilitychange', wake);
     };
-  }, [telegramPending, nextPath, router]);
+  }, [telegramPending, nextPath]);
 
   /** Send the full browser device identity through OAuth so the callback can gate it. */
   function startGoogle() {
@@ -603,8 +619,7 @@ export function AuthForm({
         return;
       }
       setTwoFactor(false);
-      router.push(safePath(nextPath) || '/dashboard');
-      router.refresh();
+      completeSignIn(safePath(nextPath) || '/dashboard');
     } catch (error) {
       const timedOut = error instanceof Error && (error.name === 'TimeoutError' || error.name === 'AbortError');
       setError(
@@ -683,8 +698,7 @@ export function AuthForm({
       return;
     }
     setTwoFactor(false);
-    router.push(safePath(nextPath) || '/dashboard');
-    router.refresh();
+    completeSignIn(safePath(nextPath) || '/dashboard');
   }
 
   const isSignup = mode === 'signup';
