@@ -11,6 +11,7 @@ type FilterKey = 'all' | 'staff' | 'high' | 'restricted';
 type SortKey = 'balance' | 'lifetime' | 'newest' | 'active';
 
 const HIGH_BALANCE_CENTS = 10_000;
+const RESTRICTED = new Set(['banned', 'frozen', 'suspended', 'timeout']);
 
 export function AdminUsersTab({
   data,
@@ -47,7 +48,7 @@ export function AdminUsersTab({
       all: data.users.length,
       staff: data.users.filter((user) => user.role !== 'user').length,
       high: data.users.filter((user) => user.balanceCents >= HIGH_BALANCE_CENTS).length,
-      restricted: data.users.filter((user) => user.status === 'banned' || user.status === 'frozen').length,
+      restricted: data.users.filter((user) => RESTRICTED.has(user.status)).length,
     }),
     [data.users],
   );
@@ -57,7 +58,7 @@ export function AdminUsersTab({
       if (filter === 'all') return true;
       if (filter === 'staff') return user.role !== 'user';
       if (filter === 'high') return user.balanceCents >= HIGH_BALANCE_CENTS;
-      return user.status === 'banned' || user.status === 'frozen';
+      return RESTRICTED.has(user.status);
     });
     const sorted = [...filtered];
     if (sort === 'balance') sorted.sort((a, b) => b.balanceCents - a.balanceCents);

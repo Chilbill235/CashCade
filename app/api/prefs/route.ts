@@ -53,7 +53,12 @@ export async function GET() {
       prefs: prefsResponse(prefs),
       pushConfigured: pushConfigured(),
       email: emailConfigStatus(),
-      account: { username: account.username, email: account.email, country: account.country },
+      account: {
+        username: account.username,
+        email: account.email,
+        country: account.country,
+        avatarSeed: account.avatar_seed,
+      },
     });
   });
 }
@@ -118,7 +123,24 @@ export async function PUT(req: Request) {
         body.country.slice(0, 60) || null,
       ]);
     }
+    if (typeof body.avatarSeed === 'string') {
+      await query(`update accounts set avatar_seed = $2, updated_at = now() where id = $1`, [
+        account.id,
+        body.avatarSeed,
+      ]);
+    }
     await publish(account.id, 'profile_updated', {});
-    return ok({ ok: true });
+    const saved = await query<{ username: string; country: string | null; avatar_seed: string }>(
+      `select username, country, avatar_seed from accounts where id = $1`,
+      [account.id],
+    );
+    return ok({
+      ok: true,
+      account: {
+        username: saved[0]?.username ?? account.username,
+        country: saved[0]?.country ?? null,
+        avatarSeed: saved[0]?.avatar_seed ?? account.avatar_seed,
+      },
+    });
   });
 }

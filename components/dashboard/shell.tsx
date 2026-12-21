@@ -113,7 +113,7 @@ export function DashboardShell({
   const liveRole = snapshot.account.role || account.role;
   const liveStatus = snapshot.account.status || account.status;
   const liveReason = snapshot.account.statusReason ?? account.statusReason;
-  const frozen = liveStatus === 'frozen';
+  const frozen = liveStatus === 'frozen' || liveStatus === 'timeout';
   const currentLabel =
     sidebarGroupsFor(liveRole)
       .flatMap((group) => group.items)
@@ -203,20 +203,20 @@ export function DashboardShell({
               <div className="mb-5 rounded-2xl border border-sky-400/25 bg-sky-400/[0.07] px-4 py-3.5">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="flex items-center gap-2 text-sm font-semibold text-sky-200">
-                    <Snowflake className="h-4 w-4 shrink-0" /> Account frozen
+                    <Snowflake className="h-4 w-4 shrink-0" /> {liveStatus === 'timeout' ? 'Account on timeout' : 'Account frozen'}
                   </span>
                   <span className="rounded-full bg-sky-400/10 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-sky-200/90 ring-1 ring-sky-400/20">
                     Earning paused
                   </span>
                   <Link
-                    href="/suspended?state=frozen"
+                    href={`/suspended?state=${liveStatus === 'timeout' ? 'timeout' : 'frozen'}`}
                     className="ml-auto inline-flex items-center gap-1 text-[11px] font-semibold text-sky-200 underline-offset-2 hover:underline"
                   >
                     View status <ArrowUpRight className="h-3 w-3" />
                   </Link>
                 </div>
                 <p className="mt-1.5 text-xs leading-relaxed text-slate-400">
-                  {liveReason || 'Earning and cashouts are paused while we review your account.'}
+                  {liveReason || (liveStatus === 'timeout' ? 'Earning and cashouts are paused for a short time.' : 'Earning and cashouts are paused while we review your account.')}
                 </p>
                 {account.statusUntil && new Date(account.statusUntil) > new Date() && (
                   <p suppressHydrationWarning className="mt-1 text-[11px] text-sky-200/80">
@@ -227,7 +227,7 @@ export function DashboardShell({
                   href="mailto:team@cashcade.gg?subject=Frozen%20account"
                   className="mt-1.5 inline-block text-[11px] font-semibold text-mint-300 underline-offset-2 hover:underline"
                 >
-                  Appeal this freeze
+                  {liveStatus === 'timeout' ? 'View timeout details' : 'Appeal this freeze'}
                 </a>
               </div>
             )}

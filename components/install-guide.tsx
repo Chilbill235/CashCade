@@ -68,6 +68,19 @@ export function InstallGuide() {
           notifications while the app is closed.
         </p>
 
+        <div className="mt-4 grid gap-2 sm:grid-cols-3">
+          {[
+            { label: 'Full-screen app', detail: 'Own window and home-screen icon' },
+            { label: 'Background push', detail: 'Closed-app payout and security alerts' },
+            { label: 'Offline shell', detail: 'Faster launch on weak connections' },
+          ].map((item) => (
+            <div key={item.label} className="rounded-xl border border-white/[0.06] bg-white/[0.025] px-3 py-2.5">
+              <p className="text-[11px] font-semibold text-slate-100">{item.label}</p>
+              <p className="mt-0.5 text-[10px] leading-snug text-slate-500">{item.detail}</p>
+            </div>
+          ))}
+        </div>
+
         <Segmented
           ariaLabel="Install platform"
           value={platform}
@@ -80,7 +93,7 @@ export function InstallGuide() {
           className="mt-4"
         />
 
-                {platform === 'desktop' && (
+        {platform === 'desktop' && (
           <div className="mt-4">
             <DesktopInstaller compact />
           </div>
@@ -147,10 +160,13 @@ export function InstallGuide() {
           </p>
         </div>
         <div className="mt-4 flex flex-wrap gap-2">
-          <Link href="/dashboard/settings?tab=notifications" className="btn-primary btn-sm">
+          <Link href="/dashboard/settings?tab=notifications" className="btn-primary btn-sm min-h-[44px]">
             Open notification settings
           </Link>
-          <Link href="/dashboard" className="btn-ghost btn-sm">
+          <Link href="/download" className="btn-ghost btn-sm min-h-[44px]">
+            Download page
+          </Link>
+          <Link href="/dashboard" className="btn-ghost btn-sm min-h-[44px]">
             Back to dashboard
           </Link>
         </div>

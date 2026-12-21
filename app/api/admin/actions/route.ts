@@ -11,8 +11,13 @@ const schema = z.object({
   action: z.enum([
     'ban',
     'freeze',
+    'suspend',
+    'timeout',
     'unban',
     'unfreeze',
+    'unsuspend',
+    'untimeout',
+    'review_offer',
     'revoke_sessions',
     'credit',
     'warn',
@@ -25,6 +30,8 @@ const schema = z.object({
     'reset_2fa',
   ]),
   accountId: z.string().uuid().optional(),
+  progressId: z.string().uuid().optional(),
+  decision: z.enum(['approve', 'reject']).optional(),
   reason: z.string().trim().max(300).optional(),
   amountCents: z.number().int().min(-10_000_000).max(10_000_000).optional(),
   role: z.enum(['user', 'mod', 'admin', 'owner']).optional(),
@@ -32,6 +39,7 @@ const schema = z.object({
   deviceId: z.string().trim().max(80).optional(),
   fingerprint: z.string().trim().regex(/^[a-f0-9]{64}$/).optional(),
   hours: z.number().int().min(0).max(8760).optional(),
+  minutes: z.number().int().min(0).max(525_600).optional(),
   /** Keep the console's current user search when the action response refreshes. */
   search: z.string().trim().max(120).optional(),
 });
@@ -43,9 +51,27 @@ export async function POST(req: Request) {
     await rateLimit(`admin-action:${admin.id}`, 40, 300);
     const body = schema.parse(await readJson(req));
 
-    const needsAccount = ['ban', 'freeze', 'unban', 'unfreeze', 'revoke_sessions', 'credit', 'warn', 'set_role', 'reset_2fa'];
+    const needsAccount = [
+      'ban',
+      'freeze',
+      'suspend',
+      'timeout',
+      'unban',
+      'unfreeze',
+      'unsuspend',
+      'untimeout',
+      'revoke_sessions',
+      'credit',
+      'warn',
+      'set_role',
+      'reset_2fa',
+    ];
     if (needsAccount.includes(body.action) && !body.accountId) {
       throw new HttpError(400, 'Pick an account first.', 'account_required');
+    }
+    if (body.action === 'review_offer') {
+      if (!body.progressId) throw new HttpError(400, 'A held offer submission is required.', 'progress_required');
+      if (!body.decision) throw new HttpError(400, 'Choose approve or reject.', 'decision_required');
     }
     if (body.action === 'credit' && typeof body.amountCents !== 'number') {
       throw new HttpError(400, 'Enter an amount.', 'amount_required');

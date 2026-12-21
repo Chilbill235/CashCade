@@ -80,6 +80,8 @@ export type OfferSummary = {
   completedAt: string | null;
   locked: boolean;
   completed: boolean;
+  /** Completion is held until a mod/owner confirms it. */
+  pendingReview?: boolean;
   saved: boolean;
   /** Offer has a pre-qualification screener before it can start. */
   requiresQualify?: boolean;

@@ -57,6 +57,7 @@ export function OfferDetail({ slug }: { slug: string }) {
     streakBonusCents: number;
     streakDays: number;
     balanceCents: number;
+    pendingReview?: boolean;
   } | null>(null);
 
   useEffect(() => {
@@ -253,9 +254,22 @@ export function OfferDetail({ slug }: { slug: string }) {
       setResult(data.result);
       setStage('done');
       setResumed(false);
-      setProgress({ status: 'completed', completedAt: new Date().toISOString() });
+      setProgress({
+        status: data.result.pendingReview ? 'pending_review' : 'completed',
+        completedAt: new Date().toISOString(),
+      });
       await refresh();
-      toast(`+${formatCents(data.result.payoutCents)} credited`, 'success', 'Offer approved', undefined, `offer-credit:${slug}`);
+      if (data.result.pendingReview) {
+        toast(
+          `Submitted for review · ${formatCents(data.result.payoutCents)} pending`,
+          'info',
+          'Waiting for moderator',
+          undefined,
+          `offer-pending:${slug}`,
+        );
+      } else {
+        toast(`+${formatCents(data.result.payoutCents)} credited`, 'success', 'Offer approved', undefined, `offer-credit:${slug}`);
+      }
     } catch {
       setError('Network error while submitting. Your task is still open — retry.');
       setStage('running');
@@ -291,6 +305,7 @@ export function OfferDetail({ slug }: { slug: string }) {
   }
 
   const alreadyCompleted = progress?.status === 'completed' && !offer.repeatable;
+  const pendingReview = progress?.status === 'pending_review';
   // A video session assigns 90–180 seconds at 3¢/second, so a single number in
   // the header would be wrong for almost every watch.
   const quizCount = offer.videoQuiz?.length ?? 0;
@@ -331,6 +346,7 @@ export function OfferDetail({ slug }: { slug: string }) {
                 {offer.premium && <Badge tone="gold">Premium</Badge>}
                 {offer.hot && <Badge tone="coral">Hot</Badge>}
                 {alreadyCompleted && <Badge tone="mint">Credited</Badge>}
+                {pendingReview && <Badge tone="gold">Pending review</Badge>}
               </div>
               <h1 className="h-display mt-2 text-xl font-semibold leading-tight sm:text-[1.75rem]">{offer.title}</h1>
               <p className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] text-slate-500 sm:text-sm">
@@ -466,6 +482,21 @@ export function OfferDetail({ slug }: { slug: string }) {
                     <p className="mt-1.5 text-xs text-slate-400">
                       You completed this offer{progress?.completedAt ? ` on ${new Date(progress.completedAt).toLocaleDateString()}` : ''}.
                       Try a daily offer to keep your streak alive.
+                    </p>
+                    <Link href="/dashboard/offers" className="btn-ghost btn-sm mt-3">
+                      Find another offer
+                    </Link>
+                  </div>
+                ) : pendingReview ? (
+                  <div className="rounded-xl border border-gold/25 bg-gold/[0.07] p-4">
+                    <div className="flex items-center gap-2 text-gold">
+                      <BadgeCheck className="h-4 w-4" />
+                      <p className="text-sm font-semibold">Submitted — waiting for review</p>
+                    </div>
+                    <p className="mt-1.5 text-xs leading-relaxed text-slate-400">
+                      Your submission passed verification. A moderator will confirm it and the{' '}
+                      {formatCents(offer.payoutCents)} credit will land in your balance. You can browse other offers while
+                      it is reviewed.
                     </p>
                     <Link href="/dashboard/offers" className="btn-ghost btn-sm mt-3">
                       Find another offer
@@ -750,31 +781,48 @@ export function OfferDetail({ slug }: { slug: string }) {
 
             {stage === 'done' && result && (
               <div className="relative animate-fade-up">
-                <Confetti />
+                {!result.pendingReview && <Confetti />}
                 <div className="flex flex-col items-center text-center">
-                  <span className="grid h-14 w-14 place-items-center rounded-2xl bg-mint-400/15 text-mint-300 animate-pulse-ring">
-                    <PartyPopper className="h-6 w-6" />
+                  <span
+                    className={`grid h-14 w-14 place-items-center rounded-2xl animate-pulse-ring ${
+                      result.pendingReview ? 'bg-gold/15 text-gold' : 'bg-mint-400/15 text-mint-300'
+                    }`}
+                  >
+                    {result.pendingReview ? <ShieldCheck className="h-6 w-6" /> : <PartyPopper className="h-6 w-6" />}
                   </span>
-                  <h2 className="h-display mt-4 text-xl font-semibold">Credited instantly</h2>
-                  <p className="num mt-1 text-3xl font-semibold text-mint-300">
-                    +{formatCents(result.payoutCents + result.streakBonusCents)}
+                  <h2 className="h-display mt-4 text-xl font-semibold">
+                    {result.pendingReview ? 'Submitted for review' : 'Credited instantly'}
+                  </h2>
+                  <p className={`num mt-1 text-3xl font-semibold ${result.pendingReview ? 'text-gold' : 'text-mint-300'}`}>
+                    {result.pendingReview ? formatCents(result.payoutCents) : `+${formatCents(result.payoutCents + result.streakBonusCents)}`}
                   </p>
-                  {result.streakBonusCents > 0 && (
-                    <p className="mt-1 text-[11px] text-gold">
-                      includes {formatCents(result.streakBonusCents)} for a {result.streakDays}-day streak
+                  {result.pendingReview ? (
+                    <p className="mt-2 max-w-xs text-xs leading-relaxed text-slate-400">
+                      Pending moderator confirmation. The credit lands automatically once it is approved; no balance was
+                      added yet.
                     </p>
+                  ) : (
+                    <>
+                      {result.streakBonusCents > 0 && (
+                        <p className="mt-1 text-[11px] text-gold">
+                          includes {formatCents(result.streakBonusCents)} for a {result.streakDays}-day streak
+                        </p>
+                      )}
+                      <p className="mt-2 text-xs text-slate-500">
+                        New balance: {formatCents(result.balanceCents)} · {result.streakDays} day streak
+                      </p>
+                    </>
                   )}
-                  <p className="mt-2 text-xs text-slate-500">
-                    New balance: {formatCents(result.balanceCents)} · {result.streakDays} day streak
-                  </p>
                 </div>
 
                 <div className="mt-5 space-y-2">
-                  <Link href="/dashboard/cashout" className="btn-primary w-full py-2.5">
-                    Cash out in crypto
-                    <ArrowRight className="h-4 w-4" />
-                  </Link>
-                  <Link href="/dashboard/offers" className="btn-ghost w-full py-2.5">
+                  {!result.pendingReview && (
+                    <Link href="/dashboard/cashout" className="btn-primary w-full py-2.5">
+                      Cash out in crypto
+                      <ArrowRight className="h-4 w-4" />
+                    </Link>
+                  )}
+                  <Link href="/dashboard/offers" className={`${result.pendingReview ? 'btn-primary' : 'btn-ghost'} w-full py-2.5`}>
                     Next offer
                   </Link>
                 </div>

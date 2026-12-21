@@ -22,8 +22,19 @@ function requestIp(headers: Headers): string {
 export async function requireEarningPage(nextPath: string): Promise<Account> {
   const account = await getSessionAccount();
   if (!account) redirect(`/login?next=${encodeURIComponent(nextPath)}`);
-  if (account.status === 'banned') redirect('/suspended?state=banned');
-  if (account.status === 'frozen') redirect('/suspended?state=frozen');
+  if (account.status !== 'active') {
+    const state =
+      account.status === 'banned'
+        ? 'banned'
+        : account.status === 'frozen'
+          ? 'frozen'
+          : account.status === 'suspended'
+            ? 'suspended'
+            : account.status === 'timeout'
+              ? 'timeout'
+              : 'blocked';
+    redirect(`/suspended?state=${state}`);
+  }
 
   const requestHeaders = await headers();
   const ip = requestIp(requestHeaders);

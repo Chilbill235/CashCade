@@ -60,11 +60,13 @@ export function StatusPill({ status }: { status: string }) {
   const tone =
     value === 'active' || value === 'completed' || value === 'paid' || value === 'resolved'
       ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
-      : value === 'frozen' || value === 'pending' || value === 'processing' || value === 'queued' || value === 'investigating' || value === 'in_progress'
+      : value === 'frozen' || value === 'pending' || value === 'processing' || value === 'queued' || value === 'investigating' || value === 'in_progress' || value === 'timeout'
         ? 'border-sky-400/30 bg-sky-400/10 text-sky-300'
-        : value === 'banned' || value === 'failed' || value === 'confirmed' || value === 'urgent'
-          ? 'border-rose-500/30 bg-rose-500/10 text-rose-300'
-          : 'border-white/10 bg-white/[0.04] text-slate-300';
+        : value === 'pending_review'
+          ? 'border-amber-500/30 bg-amber-500/10 text-amber-300'
+          : value === 'banned' || value === 'failed' || value === 'confirmed' || value === 'urgent' || value === 'suspended' || value === 'rejected'
+            ? 'border-rose-500/30 bg-rose-500/10 text-rose-300'
+            : 'border-white/10 bg-white/[0.04] text-slate-300';
   return (
     <span className={`pill ${tone}`}>
       <span className="h-1.5 w-1.5 rounded-full bg-current" />

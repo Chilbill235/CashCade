@@ -303,12 +303,13 @@ export function AdminOverviewTab({
                 Open reports
               </button>
             </div>
-            <div className="grid grid-cols-2 gap-2 p-3.5 sm:grid-cols-4">
+            <div className="grid grid-cols-2 gap-2 p-3.5 sm:grid-cols-5">
               {[
                 { label: 'Shared networks', value: data.reports.length, tone: 'text-rose-300' },
                 { label: 'High risk', value: data.users.filter((user) => user.riskScore >= 30).length, tone: 'text-rose-300' },
                 { label: 'VPN / proxy', value: data.users.filter((user) => user.vpnSuspected).length, tone: 'text-amber-300' },
                 { label: 'Auto-holds 24h', value: stats.autoHolds24h, tone: 'text-violet-300' },
+                { label: 'Offers to review', value: stats.pendingReviews, tone: 'text-amber-300' },
               ].map((item) => (
                 <div key={item.label} className="rounded-xl border border-white/[0.06] bg-white/[0.02] px-3 py-2.5">
                   <p className="text-[9px] font-semibold uppercase tracking-[0.12em] text-slate-600">{item.label}</p>

@@ -15,11 +15,16 @@ import type { Account } from '@/lib/auth';
 
 export const dynamic = 'force-dynamic';
 
-const MOD_ACTIONS: Record<string, 'ban' | 'freeze' | 'unban' | 'unfreeze'> = {
+const MOD_ACTIONS: Record<string, 'ban' | 'freeze' | 'suspend' | 'timeout' | 'unban' | 'unfreeze' | 'unsuspend' | 'untimeout'> = {
   'account.ban': 'ban',
   'account.frozen': 'freeze',
   'account.freeze': 'freeze',
+  'account.suspend': 'suspend',
+  'account.suspended': 'suspend',
+  'account.timeout': 'timeout',
   'account.unfreeze': 'unfreeze',
+  'account.unsuspend': 'unsuspend',
+  'account.untimeout': 'untimeout',
   'account.unban': 'unban',
   'account.restore': 'unban',
 };
@@ -210,7 +215,8 @@ export async function POST(req: Request) {
       return ok({
         ok: true,
         event: eventName,
-        credited: true,
+        credited: !result.pendingReview,
+        pendingReview: Boolean(result.pendingReview),
         accountId: account.id,
         payoutCents: result.payoutCents,
         balanceCents: result.balanceCents,

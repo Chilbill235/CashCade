@@ -23,8 +23,26 @@ export type AccountStatusBody = {
   appealUrl: string;
 };
 
+export const RESTRICTED_STATUSES = ['banned', 'frozen', 'suspended', 'timeout'] as const;
+
+/** Maps a restriction status to the /suspended?state= view and its appeal subject. */
+export function statusViewFor(status: string): { state: string; appealSubject: string } {
+  switch (status) {
+    case 'banned':
+      return { state: 'banned', appealSubject: 'Account%20appeal' };
+    case 'suspended':
+      return { state: 'suspended', appealSubject: 'Suspended%20account' };
+    case 'timeout':
+      return { state: 'timeout', appealSubject: 'Timeout%20appeal' };
+    case 'frozen':
+      return { state: 'frozen', appealSubject: 'Frozen%20account' };
+    default:
+      return { state: status, appealSubject: 'Account%20appeal' };
+  }
+}
+
 export function accountStatusBody(status: string, reason?: string | null): AccountStatusBody {
-  const banned = status === 'banned';
+  const view = statusViewFor(status);
   return {
     ok: false,
     blocked: true,
@@ -32,18 +50,35 @@ export function accountStatusBody(status: string, reason?: string | null): Accou
     reason: reason ?? null,
     earningDisabled: true,
     cashoutDisabled: true,
-    statusUrl: `/suspended?state=${banned ? 'banned' : status === 'frozen' ? 'frozen' : 'blocked'}`,
-    appealUrl: banned
-      ? 'mailto:team@cashcade.gg?subject=Account%20appeal'
-      : 'mailto:team@cashcade.gg?subject=Frozen%20account',
+    statusUrl: `/suspended?state=${view.state}`,
+    appealUrl: `mailto:team@cashcade.gg?subject=${view.appealSubject}`,
   };
 }
 
 export function accountBlockedMessage(status: string): string {
-  if (status === 'banned') {
-    return 'This account is banned. Tracking links, offer credits and payouts are disabled.';
+  switch (status) {
+    case 'banned':
+      return 'This account is banned. Tracking links, offer credits and payouts are disabled.';
+    case 'suspended':
+      return 'This account is suspended. Sign-in and earning are paused until staff restore it.';
+    case 'timeout':
+      return 'This account is on a temporary timeout. Earning and cashouts resume automatically when it ends.';
+    default:
+      return 'This account is frozen while we review it. Tracking links, offer credits and payouts are paused.';
   }
-  return 'This account is frozen while we review it. Tracking links, offer credits and payouts are paused.';
+}
+
+export function accountStatusCode(status: string): string {
+  switch (status) {
+    case 'banned':
+      return 'account_banned';
+    case 'suspended':
+      return 'account_suspended';
+    case 'timeout':
+      return 'account_timeout';
+    default:
+      return 'account_frozen';
+  }
 }
 
 /** Throws a rich 403 unless the account is active. */
@@ -52,7 +87,7 @@ export function assertAccountActive(account: AccountGate): void {
   throw new HttpError(
     403,
     accountBlockedMessage(account.status),
-    account.status === 'banned' ? 'account_banned' : 'account_frozen',
+    accountStatusCode(account.status),
     accountStatusBody(account.status, account.status_reason ?? null),
   );
 }
@@ -88,12 +123,11 @@ export async function assertAccountIdActive(accountId: string) {
  * the answer instead of an image or a store redirect.
  */
 export function blockedResponse(status: string, reason?: string | null) {
-  const banned = status === 'banned';
   return NextResponse.json(
     {
       ...accountStatusBody(status, reason ?? null),
       error: accountBlockedMessage(status),
-      code: banned ? 'account_banned' : 'account_frozen',
+      code: accountStatusCode(status),
     },
     { status: 403, headers: { 'cache-control': 'no-store, no-cache, must-revalidate, private' } },
   );

@@ -70,7 +70,7 @@ export function OffersBrowser({ initialCategory = 'all' }: { initialCategory?: s
     if (!offers) return [];
     const list = offers.filter((offer) => {
       if (category !== 'all' && offer.category !== category) return false;
-      if (hideDone && (offer.completed || offer.locked)) return false;
+      if (hideDone && (offer.completed || offer.locked || offer.pendingReview)) return false;
       if (savedOnly && !offer.saved) return false;
       if (query) {
         const haystack = `${offer.title} ${offer.brand} ${offer.tagline}`.toLowerCase();
@@ -213,7 +213,7 @@ export function OffersBrowser({ initialCategory = 'all' }: { initialCategory?: s
         <span>
           {offers === null ? 'Loading offers…' : `${filtered.length} offers · ${formatCents(totalValue)} available`}
         </span>
-        <span className="hidden sm:inline">Credited instantly after server verification</span>
+        <span className="hidden sm:inline">Verified server-side · held offers wait for staff review</span>
       </div>
 
       {offers === null ? (
@@ -329,7 +329,14 @@ export function OffersBrowser({ initialCategory = 'all' }: { initialCategory?: s
                 </div>
 
                 <div className="relative mt-3">
-                  {completed ? (
+                  {offer.pendingReview ? (
+                    <Link
+                      href={`/dashboard/offers/${offer.slug}`}
+                      className="flex h-11 w-full items-center justify-center gap-1.5 rounded-xl border border-gold/25 bg-gold/[0.08] text-[11px] font-semibold text-gold transition hover:bg-gold/[0.14]"
+                    >
+                      <Check className="h-3.5 w-3.5" /> Pending review
+                    </Link>
+                  ) : completed ? (
                     <span className="flex h-11 w-full items-center justify-center gap-1.5 rounded-xl border border-mint-400/20 bg-mint-400/[0.07] text-[11px] font-semibold text-mint-300">
                       <Check className="h-3.5 w-3.5" /> Credited
                     </span>

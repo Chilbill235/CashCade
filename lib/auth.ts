@@ -18,7 +18,7 @@ import {
   type DeviceInput,
 } from './device';
 import { queueSecurityEmail } from './account-emails';
-import { accountStatusBody, assertAccountActive } from './account-status';
+import { accountStatusBody, accountStatusCode, assertAccountActive } from './account-status';
 import { getMaintenanceSettings, isMaintenanceBypass } from './maintenance';
 
 export const SESSION_COOKIE = 'cashcade_session';
@@ -420,20 +420,23 @@ export async function loginAccount(input: {
   }
   const restrictionExpired =
     row.status !== 'active' && row.status_until && new Date(row.status_until).getTime() <= Date.now();
-  if (row.status === 'banned' && !restrictionExpired) {
+  if ((row.status === 'banned' || row.status === 'suspended') && !restrictionExpired) {
     await logAudit(row.id, 'login_blocked', { ...auditBase, status: row.status });
     const lift = row.status_until ? ` It lifts automatically on ${new Date(row.status_until).toISOString().slice(0, 16).replace('T', ' ')} UTC.` : '';
+    const label = row.status === 'suspended' ? 'suspended' : 'banned';
+    const body = accountStatusBody(row.status, row.status_reason ?? null);
     throw new HttpError(
       403,
-      `This account is banned.${lift} Contact support if you believe this is a mistake.`,
-      'account_banned',
+      `This account is ${label}.${lift} Contact support if you believe this is a mistake.`,
+      accountStatusCode(row.status),
       {
         blocked: true,
-        accountStatus: 'banned',
-        status: 'banned',
+        accountStatus: row.status,
+        status: row.status,
         reason: row.status_reason ?? null,
         statusUntil: row.status_until ? new Date(row.status_until).toISOString() : null,
-        statusUrl: '/suspended?state=banned',
+        statusUrl: body.statusUrl,
+        appealUrl: body.appealUrl,
       },
     );
   }
@@ -755,11 +758,14 @@ export async function requireAccount(): Promise<Account> {
   // routes return, so an API client always sees `blocked`, `accountStatus` and
   // the reason instead of a bare 403. Frozen accounts can still read their
   // dashboard; write routes reject them through `assertNotFrozen`.
-  if (account.status === 'banned') {
+  if (account.status === 'banned' || account.status === 'suspended') {
+    const banned = account.status === 'banned';
     throw new HttpError(
       403,
-      'This account is banned. Tracking links, offer credits and payouts are disabled.',
-      'account_banned',
+      banned
+        ? 'This account is banned. Tracking links, offer credits and payouts are disabled.'
+        : 'This account is suspended. Sign-in and earning are paused until staff restore it.',
+      accountStatusCode(account.status),
       accountStatusBody(account.status, account.status_reason),
     );
   }

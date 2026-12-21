@@ -113,7 +113,8 @@ async function handle(input: {
 
   return {
     ok: true,
-    credited: true,
+    credited: !result.pendingReview,
+    pendingReview: Boolean(result.pendingReview),
     accountId: account.id,
     payoutCents: result.payoutCents,
     balanceCents: result.balanceCents,

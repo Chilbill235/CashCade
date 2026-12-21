@@ -392,28 +392,48 @@ export function LiveProvider({ initial, children }: { initial: WalletSnapshot; c
           if (payload.type === 'account_status') {
             const status = String(body.status ?? '');
             const statusReason = typeof body.reason === 'string' ? body.reason : null;
-            setSnapshot((prev) => ({ ...prev, account: { ...prev.account, status, statusReason } }));
+            const statusUntil =
+              typeof body.statusUntil === 'string'
+                ? body.statusUntil
+                : typeof body.until === 'string'
+                  ? body.until
+                  : null;
+            setSnapshot((prev) => ({
+              ...prev,
+              account: { ...prev.account, status, statusReason, statusUntil },
+            }));
             if (status === 'banned') {
               goSuspended('?state=banned');
               return;
             }
-            if (status === 'frozen') {
+            if (status === 'suspended') {
+              goSuspended('?state=suspended');
+              return;
+            }
+            if (status === 'frozen' || status === 'timeout') {
               pushToast(
-                statusReason || 'Earning and cashouts are paused while we review your account.',
+                statusReason ||
+                  (status === 'timeout'
+                    ? 'Earning and cashouts are paused for a short time.'
+                    : 'Earning and cashouts are paused while we review your account.'),
                 'error',
-                'Account frozen',
-                '/suspended?state=frozen',
-                'account-status:frozen',
+                status === 'timeout' ? 'Account on timeout' : 'Account frozen',
+                `/suspended?state=${status}`,
+                `account-status:${status}`,
               );
             } else if (status === 'active') {
               const previous = accountStatusRef.current;
               accountStatusRef.current = status;
               if (previous && previous !== 'active') {
-                // A freeze or ban was lifted while this tab was open.
+                // A restriction was lifted while this tab was open.
                 pushToast(
                   previous === 'banned'
                     ? "You're unbanned — offers and cashouts are back."
-                    : "You're unfrozen — offers and cashouts are back.",
+                    : previous === 'suspended'
+                      ? "You're reinstated — offers and cashouts are back."
+                      : previous === 'timeout'
+                        ? "You're off timeout — offers and cashouts are back."
+                        : "You're unfrozen — offers and cashouts are back.",
                   'success',
                   'Account restored',
                   undefined,

@@ -18,7 +18,10 @@ export const dynamic = 'force-dynamic';
 export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
   const account = await getSessionAccount();
   if (!account) redirect('/login?next=/dashboard');
-  if (account.status === 'banned') redirect('/suspended');
+  // Banned and suspended accounts are locked out of the dashboard. Frozen and
+  // timeout accounts keep read-only access with a banner in the shell.
+  if (account.status === 'banned') redirect('/suspended?state=banned');
+  if (account.status === 'suspended') redirect('/suspended?state=suspended');
 
   // Server-side page guard: regular accounts and junior moderators see the
   // maintenance screen before any dashboard data is rendered.

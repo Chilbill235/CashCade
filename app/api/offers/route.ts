@@ -54,6 +54,7 @@ export async function GET() {
           completedAt: record?.completedAt ?? null,
           locked: Boolean(offer.repeatable === 'daily' && completedToday),
           completed: record?.status === 'completed' && !offer.repeatable,
+          pendingReview: record?.status === 'pending_review',
           saved: saved.has(offer.slug),
           requiresQualify: Boolean(offer.qualify?.length),
         };

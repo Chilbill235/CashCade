@@ -77,6 +77,11 @@ export const profileSchema = z.object({
     .regex(/^[a-zA-Z0-9_]+$/, 'Letters, numbers and underscores only.')
     .optional(),
   country: z.string().trim().max(60).optional(),
+  avatarSeed: z
+    .string()
+    .trim()
+    .regex(/^[a-z0-9-]{2,24}$/, 'Pick one of the profile colours.')
+    .optional(),
 });
 
 export const deviceSchema = z.object({

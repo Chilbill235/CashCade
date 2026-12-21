@@ -12,6 +12,10 @@ import { getAdsSettings } from './settings';
 import { ensureSecuritySchema } from './security';
 import { getMaintenanceSettings } from './maintenance';
 import { demoPayoutsEnabled, paymentsConfigured } from './nowpayments';
+import { getModerationSettings, normalizeModerationSettings, type ModerationSettings } from './moderation-settings';
+import { reviewOfferSubmission } from './offers/service';
+import { findOffer } from './offers/catalog';
+import { statusViewFor } from './account-status';
 
 export type AdminStats = {
   accounts: number;
@@ -30,6 +34,7 @@ export type AdminStats = {
   deviceBans: number;
   offerEvents24h: number;
   autoHolds24h: number;
+  pendingReviews: number;
   adBreaksToday: number;
   adRewardsTodayCents: number;
   adRewards7dCents: number;
@@ -107,6 +112,25 @@ export type AdminDeviceBan = {
   createdBy: string | null;
 };
 
+export type AdminOfferReview = {
+  id: string;
+  accountId: string;
+  username: string;
+  email: string;
+  accountStatus: string;
+  riskScore: number;
+  offerId: string;
+  offerTitle: string;
+  brand: string;
+  category: string;
+  payoutCents: number;
+  submittedAt: string;
+  startedAt: string;
+  source: string;
+  sameNetworkFlags: number;
+  meta: Record<string, unknown>;
+};
+
 export type AdminModAction = {
   id: number;
   action: string;
@@ -136,6 +160,10 @@ export type AdminSummary = {
   deviceBans: AdminDeviceBan[];
   audit: AdminModAction[];
   signals: AdminSignal[];
+  /** Offer completions held until a mod/owner confirms them. */
+  offerReviews: AdminOfferReview[];
+  /** Current moderation rules from the Moderation tab. */
+  moderation: ModerationSettings;
   /** Trust & safety alert feed for staff accounts. */
   alerts: OwnerAlert[];
   alertCount: { unread: number; total: number };
@@ -166,7 +194,7 @@ export async function getAdminSummary(
   const showAlerts = viewerRole === 'owner' || viewerRole === 'admin' || viewerRole === 'mod';
   await ensureSecuritySchema().catch(() => undefined);
 
-  const [statsRow, userRows, reportRows, banRows, deviceBanRows, auditRows, signalRows] = await Promise.all([
+  const [statsRow, userRows, reportRows, banRows, deviceBanRows, auditRows, signalRows, reviewRows] = await Promise.all([
     one<any>(`select
         -- The owner account is intentionally kept out of the Users tab and its
         -- counts. The list shows signed-up users (including moderators) only.
@@ -189,7 +217,8 @@ export async function getAdminSummary(
         (select count(*) from ip_bans where expires_at is null or expires_at > now())::int as ip_bans,
         (select count(*) from device_bans where expires_at is null or expires_at > now())::int as device_bans,
         (select count(*) from offer_events where created_at >= now() - interval '24 hours')::int as offer_events,
-        (select count(*) from audit_log where action = 'auto_hold' and created_at >= now() - interval '24 hours')::int as auto_holds`),
+        (select count(*) from audit_log where action = 'auto_hold' and created_at >= now() - interval '24 hours')::int as auto_holds,
+        (select count(*) from offer_progress where status = 'pending_review')::int as pending_reviews`),
     query<any>(
       `select a.id, a.email, a.username, a.role,
               -- A temporary restriction that has run out reads as active here
@@ -283,12 +312,26 @@ export async function getAdminSummary(
          from audit_log l left join accounts a on a.id = l.account_id
         order by l.created_at desc limit 25`,
     ),
+    query<any>(
+      `select p.id, p.account_id, p.offer_id, p.source, p.payout_cents::float8 as payout_cents,
+              p.started_at, p.completed_at, p.meta,
+              a.username, a.email, a.status as account_status, a.risk_score,
+              (select count(*)::int from offer_events e
+                where e.account_id = p.account_id and e.kind = 'fraud_flag'
+                  and e.created_at > now() - interval '24 hours') as same_network_flags
+         from offer_progress p
+         join accounts a on a.id = p.account_id
+        where p.status = 'pending_review'
+        order by p.completed_at asc nulls last
+        limit 60`,
+    ).catch(() => [] as any[]),
   ]);
 
-  const [alerts, alertCount, maintenanceSettings] = await Promise.all([
+  const [alerts, alertCount, maintenanceSettings, moderationSettings] = await Promise.all([
     showAlerts ? getOwnerAlerts(60).catch(() => [] as OwnerAlert[]) : Promise.resolve([] as OwnerAlert[]),
     showAlerts ? getOwnerAlertCount().catch(() => ({ unread: 0, total: 0 })) : Promise.resolve({ unread: 0, total: 0 }),
     getMaintenanceSettings().catch(() => ({ enabled: false, title: '', message: '', endsAt: null, updatedAt: null, updatedBy: null })),
+    getModerationSettings().catch(() => normalizeModerationSettings({})),
   ]);
 
   // Ad monetization: what the rewarded breaks cost versus how much they run.
@@ -338,6 +381,7 @@ export async function getAdminSummary(
     deviceBans: Number(statsRow?.device_bans ?? 0),
     offerEvents24h: Number(statsRow?.offer_events ?? 0),
     autoHolds24h: Number(statsRow?.auto_holds ?? 0),
+    pendingReviews: Number(statsRow?.pending_reviews ?? 0),
     adBreaksToday: Number(adRow?.breaks_today ?? 0),
     adRewardsTodayCents: Number(adRow?.rewards_today ?? 0),
     adRewards7dCents: Number(adRow?.rewards_7d ?? 0),
@@ -457,6 +501,28 @@ export async function getAdminSummary(
       ip: row.ip ?? null,
       createdAt: iso(row.created_at) ?? new Date().toISOString(),
     })),
+    offerReviews: reviewRows.map((row) => {
+      const catalogOffer = findOffer(String(row.offer_id));
+      return {
+        id: String(row.id),
+        accountId: String(row.account_id),
+        username: String(row.username ?? 'Unknown'),
+        email: String(row.email ?? ''),
+        accountStatus: String(row.account_status ?? 'active'),
+        riskScore: Number(row.risk_score ?? 0),
+        offerId: String(row.offer_id),
+        offerTitle: catalogOffer?.title ?? String(row.offer_id),
+        brand: catalogOffer?.brand ?? 'Offer',
+        category: catalogOffer?.category ?? 'task',
+        payoutCents: Number(row.payout_cents ?? 0),
+        submittedAt: iso(row.completed_at) ?? new Date().toISOString(),
+        startedAt: iso(row.started_at) ?? new Date().toISOString(),
+        source: String(row.source ?? 'web'),
+        sameNetworkFlags: Number(row.same_network_flags ?? 0),
+        meta: row.meta && typeof row.meta === 'object' ? (row.meta as Record<string, unknown>) : {},
+      };
+    }),
+    moderation: moderationSettings,
     alerts,
     alertCount,
     maintenance: {
@@ -477,8 +543,9 @@ export async function getAdminSummary(
 }
 
 export type AdminActionInput =
-  | { action: 'ban' | 'freeze'; accountId: string; reason?: string; hours?: number }
-  | { action: 'unban' | 'unfreeze'; accountId: string; reason?: string }
+  | { action: 'ban' | 'freeze' | 'suspend' | 'timeout'; accountId: string; reason?: string; hours?: number; minutes?: number }
+  | { action: 'unban' | 'unfreeze' | 'unsuspend' | 'untimeout'; accountId: string; reason?: string }
+  | { action: 'review_offer'; progressId: string; decision: 'approve' | 'reject'; reason?: string }
   | { action: 'revoke_sessions'; accountId: string }
   | { action: 'credit'; accountId: string; amountCents: number; reason: string }
   | { action: 'warn'; accountId: string; reason: string }
@@ -634,45 +701,100 @@ export async function runAdminAction(admin: Account, input: AdminActionInput) {
   switch (input.action) {
     case 'ban':
     case 'freeze':
+    case 'suspend':
+    case 'timeout':
     case 'unban':
-    case 'unfreeze': {
+    case 'unfreeze':
+    case 'unsuspend':
+    case 'untimeout': {
       const target = await requireTargetAccount(input.accountId);
       assertTargetAccess(admin, target);
       if (target.id === admin.id) {
         throw new HttpError(400, 'You cannot change your own account status.', 'self_action');
       }
-      const next = input.action === 'ban' ? 'banned' : input.action === 'freeze' ? 'frozen' : 'active';
-      const reason = input.reason?.trim() || (next === 'active' ? null : 'Offer policy violation');
+      const moderation = await getModerationSettings().catch(() => normalizeModerationSettings({}));
+      const restoring =
+        input.action === 'unban' ||
+        input.action === 'unfreeze' ||
+        input.action === 'unsuspend' ||
+        input.action === 'untimeout';
+      const next = restoring
+        ? 'active'
+        : input.action === 'ban'
+          ? 'banned'
+          : input.action === 'freeze'
+            ? 'frozen'
+            : input.action === 'suspend'
+              ? 'suspended'
+              : 'timeout';
+      const defaultReason =
+        next === 'banned'
+          ? moderation.defaultBanReason
+          : next === 'frozen'
+            ? moderation.defaultFreezeReason
+            : next === 'suspended'
+              ? moderation.defaultSuspendReason
+              : moderation.defaultTimeoutReason;
+      const reason = input.reason?.trim() || (restoring ? null : defaultReason || 'Offer policy violation');
+
       // A duration turns the restriction into a temporary one; the account
       // lifts itself when it expires (see releaseExpiredRestriction).
-      const requestedHours = 'hours' in input ? Number(input.hours ?? 0) : 0;
-      const hours = next === 'active' ? 0 : Math.max(0, Math.trunc(requestedHours || 0));
-      const until = hours > 0 ? new Date(Date.now() + Math.min(hours, 24 * 365) * 3_600_000) : null;
+      let minutes = 0;
+      if (!restoring) {
+        const explicitMinutes =
+          'minutes' in input && typeof input.minutes === 'number' && input.minutes > 0
+            ? Math.trunc(input.minutes)
+            : 0;
+        if (explicitMinutes > 0) {
+          minutes = explicitMinutes;
+        } else {
+          const hasHours = 'hours' in input && typeof input.hours === 'number' && input.hours > 0;
+          const requestedHours = hasHours
+            ? Math.trunc(input.hours as number)
+            : next === 'banned'
+              ? moderation.defaultBanHours
+              : next === 'frozen'
+                ? moderation.defaultFreezeHours
+                : next === 'suspended'
+                  ? moderation.defaultSuspendHours
+                  : moderation.defaultTimeoutMinutes / 60;
+          minutes = next === 'timeout' && requestedHours <= 0 ? moderation.defaultTimeoutMinutes : Math.max(0, requestedHours) * 60;
+        }
+        if (next === 'timeout' && minutes <= 0) minutes = moderation.defaultTimeoutMinutes;
+        minutes = Math.min(minutes, 60 * 24 * 365);
+      }
+      const until = minutes > 0 ? new Date(Date.now() + minutes * 60_000) : null;
 
       await query(
         `update accounts set status = $2, status_reason = $3, status_until = $4, updated_at = now() where id = $1`,
         [target.id, next, reason, until],
       );
 
-      if (next === 'banned') {
-        // A ban must end every live session immediately, otherwise a banned tab
-        // keeps its cookie until expiry. The rows are deleted so nothing live is
-        // left in Neon; the account_status event below moves an open tab to the
-        // suspended screen. Device bans are only created for a permanent ban: a
-        // temporary one would leave permanent device blocks behind after it lifts.
+      if (next === 'banned' || next === 'suspended') {
+        // A ban or suspension ends every live session immediately, otherwise an
+        // open tab keeps its cookie until expiry. Device bans are only created
+        // for a permanent ban: a temporary one would leave permanent blocks.
         await deleteSessions(target.id).catch(() => undefined);
-        if (!until) {
+        if (next === 'banned' && !until) {
           await banAccountDevices(target.id, admin.id, reason ?? 'Account ban');
         }
       } else if (input.action === 'unban') {
-        // Only an unban clears the hardware blocks a ban created. Unfreezing
-        // used to delete them too, which quietly let banned devices back in.
+        // Only an unban clears the hardware blocks a ban created.
         await unbanAccountDevices(target.id);
       }
 
+      const view = statusViewFor(next);
+      const untilIso = until?.toISOString() ?? null;
       // Push the status change before notifications so an open tab reacts even
-      // if a notification write fails.
-      await publish(target.id, 'account_status', { status: next, reason, until: until?.toISOString() ?? null });
+      // if a notification write fails. Both `until` and `statusUntil` are sent so
+      // older clients keep working.
+      await publish(target.id, 'account_status', {
+        status: next,
+        reason,
+        until: untilIso,
+        statusUntil: untilIso,
+        state: view.state,
+      });
       await publishStaffRefresh(`status:${input.action}`, target.id);
 
       // Account-status notices bypass preferences: someone whose income on the
@@ -687,26 +809,22 @@ export async function runAdminAction(admin: Account, input: AdminActionInput) {
           toastKey: 'account-status:active',
           bypassPrefs: true,
         });
-      } else if (next === 'frozen') {
+      } else {
+        const labels: Record<string, { name: string; action: string }> = {
+          banned: { name: 'banned', action: 'banned' },
+          frozen: { name: 'frozen', action: 'frozen' },
+          suspended: { name: 'suspended', action: 'suspended' },
+          timeout: { name: 'on a timeout', action: 'timed out' },
+        };
+        const copy = labels[next] ?? { name: next, action: next };
         await notify({
           accountId: target.id,
           type: 'system',
-          title: until ? 'Account frozen temporarily' : 'Account frozen',
-          body: `Earning and cashouts are paused: ${reason}. ${until ? `This lifts by itself${untilSuffix(until)}.` : 'Open your status page to appeal.'}`,
-          url: '/suspended',
+          title: until ? `Account ${copy.name} temporarily` : `Account ${copy.name}`,
+          body: `Your account was ${copy.action}: ${reason}.${until ? ` This lifts automatically${untilSuffix(until)}.` : ' Open your status page for the appeal details.'}`,
+          url: `/suspended?state=${view.state}`,
           priority: 'high',
-          toastKey: 'account-status:frozen',
-          bypassPrefs: true,
-        });
-      } else if (next === 'banned') {
-        await notify({
-          accountId: target.id,
-          type: 'system',
-          title: until ? 'Account banned temporarily' : 'Account banned',
-          body: `Your account was banned: ${reason}.${until ? ` It lifts automatically${untilSuffix(until)}.` : ' Open your status page for the appeal details.'}`,
-          url: '/suspended?state=banned',
-          priority: 'high',
-          toastKey: 'account-status:banned',
+          toastKey: `account-status:${next}`,
           bypassPrefs: true,
         });
       }
@@ -716,13 +834,13 @@ export async function runAdminAction(admin: Account, input: AdminActionInput) {
         targetId: target.id,
         action: input.action,
         reason,
-        meta: { status: next, statusUntil: until?.toISOString() ?? null },
+        meta: { status: next, statusUntil: untilIso, minutes: minutes || null },
       });
-      if (admin.role !== 'owner' && (input.action === 'ban' || input.action === 'freeze')) {
+      if (admin.role !== 'owner' && !restoring) {
         await raiseOwnerAlert({
           kind: 'moderation',
           severity: 'warning',
-          title: `${target.username} ${input.action === 'ban' ? 'banned' : 'frozen'} by ${admin.username}`,
+          title: `${target.username} ${input.action === 'ban' ? 'banned' : input.action === 'freeze' ? 'frozen' : input.action === 'suspend' ? 'suspended' : 'timed out'} by ${admin.username}`,
           body: reason ?? 'No reason provided',
           url: '/dashboard/admin/audit',
           accountId: target.id,
@@ -734,11 +852,34 @@ export async function runAdminAction(admin: Account, input: AdminActionInput) {
             action: input.action,
             reason: reason ?? null,
             status: next,
-            until: until?.toISOString() ?? null,
+            until: untilIso,
           },
         });
       }
-      return { ok: true, status: next, target: target.username };
+      return { ok: true, status: next, target: target.username, statusUntil: untilIso };
+    }
+
+    case 'review_offer': {
+      const result = await reviewOfferSubmission({
+        admin,
+        progressId: input.progressId,
+        decision: input.decision,
+        reason: input.reason,
+      });
+      await writeModAction({
+        admin,
+        targetId: null,
+        action: input.decision === 'approve' ? 'offer_approve' : 'offer_reject',
+        reason: input.reason?.trim() || (input.decision === 'approve' ? 'Offer approved after review' : 'Offer rejected after review'),
+        meta: {
+          progressId: input.progressId,
+          payoutCents: result.payoutCents,
+          username: result.username,
+          decision: input.decision,
+        },
+      });
+      await publishStaffRefresh('review_offer', null);
+      return { ...result };
     }
 
     case 'reset_2fa': {

@@ -126,6 +126,7 @@ export function publicAccount(account: Account) {
     memberSince: account.created_at,
     status: account.status,
     statusReason: account.status_reason,
+    statusUntil: account.status_until,
     role: account.role,
     passwordSet: account.password_set,
   };

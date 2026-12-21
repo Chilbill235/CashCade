@@ -37,6 +37,7 @@ type CreditResult = {
   balanceCents: number;
   streakBonusCents: number;
   streakDays: number;
+  pendingReview?: boolean;
 };
 
 const EVENT_LABEL: Record<string, string> = {
@@ -138,13 +139,23 @@ export function AppInstallPanel({ offer }: { offer: PublicOffer }) {
           setResult(data.result as CreditResult);
           localStorage.removeItem(storageKey(offer.slug));
           await refresh();
-          toast(
-            `+${formatCents(data.result.payoutCents)} credited`,
-            'success',
-            'Install verified',
-            undefined,
-            `offer-credit:${offer.slug}`,
-          );
+          if (data.result.pendingReview) {
+            toast(
+              `Submitted for review · ${formatCents(data.result.payoutCents)} pending`,
+              'info',
+              'Waiting for moderator',
+              undefined,
+              `offer-pending:${offer.slug}`,
+            );
+          } else {
+            toast(
+              `+${formatCents(data.result.payoutCents)} credited`,
+              'success',
+              'Install verified',
+              undefined,
+              `offer-credit:${offer.slug}`,
+            );
+          }
         }
       } catch {
         if (manual) setError('Network error while verifying.');
@@ -227,23 +238,28 @@ export function AppInstallPanel({ offer }: { offer: PublicOffer }) {
   }
 
   if (result) {
+    const held = Boolean(result.pendingReview);
     return (
       <div className="text-center">
-        <span className="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-mint-400/15 text-mint-300">
+        <span className={`mx-auto grid h-14 w-14 place-items-center rounded-2xl ${held ? 'bg-gold/15 text-gold' : 'bg-mint-400/15 text-mint-300'}`}>
           <CheckCircle2 className="h-7 w-7" />
         </span>
-        <h2 className="h-display mt-4 text-xl font-semibold">Install credited</h2>
-        <p className="num mt-1 text-3xl font-semibold text-mint-300">
-          +{formatCents(result.payoutCents + result.streakBonusCents)}
+        <h2 className="h-display mt-4 text-xl font-semibold">{held ? 'Submitted for review' : 'Install credited'}</h2>
+        <p className={`num mt-1 text-3xl font-semibold ${held ? 'text-gold' : 'text-mint-300'}`}>
+          {held ? formatCents(result.payoutCents) : `+${formatCents(result.payoutCents + result.streakBonusCents)}`}
         </p>
         <p className="mt-2 text-xs text-slate-500">
-          New balance {formatCents(result.balanceCents)} · {result.streakDays} day streak
+          {held
+            ? 'Pending moderator confirmation. The credit lands automatically once approved.'
+            : `New balance ${formatCents(result.balanceCents)} · ${result.streakDays} day streak`}
         </p>
         <div className="mt-5 space-y-2">
-          <Link href="/dashboard/cashout" className="btn-primary w-full py-2.5">
-            Cash out in crypto <ArrowRight className="h-4 w-4" />
-          </Link>
-          <Link href="/dashboard/offers" className="btn-ghost w-full py-2.5">
+          {!held && (
+            <Link href="/dashboard/cashout" className="btn-primary w-full py-2.5">
+              Cash out in crypto <ArrowRight className="h-4 w-4" />
+            </Link>
+          )}
+          <Link href="/dashboard/offers" className={`${held ? 'btn-primary' : 'btn-ghost'} w-full py-2.5`}>
             Next offer
           </Link>
         </div>

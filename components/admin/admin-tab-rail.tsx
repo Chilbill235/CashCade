@@ -10,6 +10,7 @@ export function AdminTabRail({
   onSelect,
   alertCount,
   reportCount,
+  reviewCount,
   ipBanCount,
 }: {
   tabs: AdminTabMeta[];
@@ -17,6 +18,7 @@ export function AdminTabRail({
   onSelect: (key: AdminSection) => void;
   alertCount: number;
   reportCount: number;
+  reviewCount?: number;
   ipBanCount: number;
 }) {
   const refs = useRef<Record<string, HTMLButtonElement | null>>({});
@@ -28,11 +30,11 @@ export function AdminTabRail({
     }
   }, [active]);
 
-  // Alt + 1..8 switches tabs quickly on desktop.
+  // Alt + 1..9 switches tabs quickly on desktop.
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
       if (!event.altKey || event.ctrlKey || event.metaKey) return;
-      const match = /^[1-8]$/.test(event.key) ? Number(event.key) : null;
+      const match = /^[1-9]$/.test(event.key) ? Number(event.key) : null;
       if (match == null) return;
       const tab = tabs[match - 1];
       if (!tab) return;
@@ -46,6 +48,7 @@ export function AdminTabRail({
   const counts: Partial<Record<AdminSection, number>> = {
     alerts: alertCount,
     reports: reportCount,
+    review: reviewCount ?? 0,
     'ip-bans': ipBanCount,
   };
 
@@ -98,7 +101,7 @@ export function AdminTabRail({
                     className={`grid min-w-4 place-items-center rounded-full px-1 text-[9px] font-bold tabular-nums ${
                       selected
                         ? 'bg-emerald-400 text-black'
-                        : tab.key === 'alerts'
+                        : tab.key === 'alerts' || tab.key === 'review'
                           ? 'bg-amber-400 text-black'
                           : tab.key === 'reports'
                             ? 'bg-rose-500 text-white'

@@ -79,6 +79,7 @@ export function UserInspectorDrawer({
   const [busy, setBusy] = useState<string | null>(null);
   const [reason, setReason] = useState('');
   const [mode, setMode] = useState<'credit' | 'debit'>('credit');
+  const [durationHours, setDurationHours] = useState('0');
   const [amount, setAmount] = useState('');
   const [role, setRole] = useState<AssignableRole>('user');
   const [tab, setTab] = useState<'withdrawals' | 'history'>('withdrawals');
@@ -115,6 +116,7 @@ export function UserInspectorDrawer({
     setReason('');
     setAmount('');
     setMode('credit');
+    setDurationHours('0');
     setTab('withdrawals');
     setAlertOpen(false);
     setError(null);
@@ -255,22 +257,48 @@ export function UserInspectorDrawer({
     await act({ action: 'ban_ip', ip, reason: `Linked to ${user?.username ?? 'account'}` }, `${ip} blocked.`, `banip:${ip}`);
   }
 
-  async function toggleStatus(next: 'freeze' | 'unfreeze' | 'ban' | 'unban') {
+  async function toggleStatus(
+    next: 'freeze' | 'unfreeze' | 'ban' | 'unban' | 'suspend' | 'unsuspend' | 'timeout' | 'untimeout',
+  ) {
     if (!user) return;
+    const hours = Math.max(0, Number.parseInt(durationHours, 10) || 0);
+    const reasonText = reason.trim() || undefined;
+    const durationLabel = hours > 0 ? `${hours}h` : 'no automatic end';
     if (next === 'ban') {
-      if (!window.confirm(`Suspend ${user.username} and sign them out everywhere?`)) return;
-      await act({ action: 'ban', accountId: user.id, reason: reason.trim() || undefined }, `${user.username} suspended.`, 'status');
+      if (!window.confirm(`Ban ${user.username} (${durationLabel}) and sign them out everywhere?`)) return;
+      await act({ action: 'ban', accountId: user.id, reason: reasonText, hours: hours || undefined }, `${user.username} banned.`, 'status');
+      return;
+    }
+    if (next === 'suspend') {
+      if (!window.confirm(`Suspend ${user.username} (${durationLabel}) and sign them out everywhere?`)) return;
+      await act({ action: 'suspend', accountId: user.id, reason: reasonText, hours: hours || undefined }, `${user.username} suspended.`, 'status');
+      return;
+    }
+    if (next === 'timeout') {
+      await act(
+        { action: 'timeout', accountId: user.id, reason: reasonText, hours: hours || undefined },
+        `${user.username} put on a timeout.`,
+        'status',
+      );
       return;
     }
     if (next === 'freeze') {
-      await act({ action: 'freeze', accountId: user.id, reason: reason.trim() || undefined }, `${user.username} frozen.`, 'status');
+      await act({ action: 'freeze', accountId: user.id, reason: reasonText, hours: hours || undefined }, `${user.username} frozen.`, 'status');
       return;
     }
     if (next === 'unfreeze') {
-      await act({ action: 'unfreeze', accountId: user.id, reason: reason.trim() || undefined }, `${user.username} unfrozen.`, 'status');
+      await act({ action: 'unfreeze', accountId: user.id, reason: reasonText }, `${user.username} unfrozen.`, 'status');
       return;
     }
-    await act({ action: 'unban', accountId: user.id, reason: reason.trim() || undefined }, `${user.username} restored.`, 'status');
+    if (next === 'unsuspend') {
+      await act({ action: 'unsuspend', accountId: user.id, reason: reasonText }, `${user.username} reinstated.`, 'status');
+      return;
+    }
+    if (next === 'untimeout') {
+      await act({ action: 'untimeout', accountId: user.id, reason: reasonText }, `${user.username} taken off timeout.`, 'status');
+      return;
+    }
+    await act({ action: 'unban', accountId: user.id, reason: reasonText }, `${user.username} restored.`, 'status');
   }
 
   const parsedAmount = Math.round((Number.parseFloat(amount) || 0) * 100);
@@ -538,34 +566,81 @@ export function UserInspectorDrawer({
                   </div>
                 ) : (
                   <div className="mt-3 space-y-2">
+                    <label className="block">
+                      <span className="label">Restriction duration</span>
+                      <select
+                        value={durationHours}
+                        onChange={(event) => setDurationHours(event.target.value)}
+                        disabled={Boolean(busy)}
+                        className="input mt-1.5 min-h-[44px] text-xs"
+                        aria-label="Restriction duration"
+                      >
+                        <option value="0">Permanent (timeout uses default)</option>
+                        <option value="1">1 hour</option>
+                        <option value="6">6 hours</option>
+                        <option value="24">24 hours</option>
+                        <option value="72">3 days</option>
+                        <option value="168">7 days</option>
+                        <option value="720">30 days</option>
+                      </select>
+                    </label>
+                    {user.status !== 'active' && (
+                      <button
+                        type="button"
+                        disabled={Boolean(busy)}
+                        onClick={() =>
+                          void toggleStatus(
+                            user.status === 'banned'
+                              ? 'unban'
+                              : user.status === 'suspended'
+                                ? 'unsuspend'
+                                : user.status === 'timeout'
+                                  ? 'untimeout'
+                                  : 'unfreeze',
+                          )
+                        }
+                        className="admin-action admin-action-mint min-h-[46px] w-full justify-center text-xs"
+                      >
+                        {busy === 'status' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <UserCheck className="h-3.5 w-3.5" />}
+                        Restore account ({user.status})
+                      </button>
+                    )}
                     <div className="grid grid-cols-2 gap-2">
                       <button
                         type="button"
-                        disabled={Boolean(busy) || user.status === 'banned'}
-                        onClick={() => void toggleStatus(user.status === 'frozen' ? 'unfreeze' : 'freeze')}
-                        className="admin-action admin-action-sky min-h-[48px] justify-center !whitespace-normal text-center text-[11px] leading-tight"
+                        disabled={Boolean(busy)}
+                        onClick={() => void toggleStatus('timeout')}
+                        className="admin-action admin-action-gold min-h-[48px] justify-center !whitespace-normal text-center text-[11px] leading-tight"
                       >
-                        {busy === 'status' ? (
-                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                        ) : (
-                          <Snowflake className="h-3.5 w-3.5" />
-                        )}
-                        {user.status === 'frozen' ? 'Unfreeze withdrawals' : 'Freeze withdrawals'}
+                        {busy === 'status' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Snowflake className="h-3.5 w-3.5" />}
+                        Timeout (short pause)
                       </button>
                       <button
                         type="button"
                         disabled={Boolean(busy)}
-                        onClick={() => void toggleStatus(user.status === 'banned' ? 'unban' : 'ban')}
+                        onClick={() => void toggleStatus('freeze')}
+                        className="admin-action admin-action-sky min-h-[48px] justify-center !whitespace-normal text-center text-[11px] leading-tight"
+                      >
+                        {busy === 'status' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Snowflake className="h-3.5 w-3.5" />}
+                        Freeze account
+                      </button>
+                      <button
+                        type="button"
+                        disabled={Boolean(busy)}
+                        onClick={() => void toggleStatus('suspend')}
                         className="admin-action admin-action-danger min-h-[48px] justify-center !whitespace-normal text-center text-[11px] leading-tight"
                       >
-                        {busy === 'status' ? (
-                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                        ) : user.status === 'banned' ? (
-                          <UserCheck className="h-3.5 w-3.5" />
-                        ) : (
-                          <Ban className="h-3.5 w-3.5" />
-                        )}
-                        {user.status === 'banned' ? 'Unsuspend account' : 'Suspend account'}
+                        {busy === 'status' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <ShieldAlert className="h-3.5 w-3.5" />}
+                        Suspend account
+                      </button>
+                      <button
+                        type="button"
+                        disabled={Boolean(busy)}
+                        onClick={() => void toggleStatus('ban')}
+                        className="admin-action admin-action-danger min-h-[48px] justify-center !whitespace-normal text-center text-[11px] leading-tight"
+                      >
+                        {busy === 'status' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Ban className="h-3.5 w-3.5" />}
+                        Ban account
                       </button>
                     </div>
                     <button

@@ -15,6 +15,8 @@ import { AdminFraudTab } from './admin-fraud-tab';
 import { AdminIpBansTab } from './admin-ip-bans-tab';
 import { AdminModLogTab } from './admin-mod-log-tab';
 import { AdminMaintenanceTab } from './admin-maintenance-tab';
+import { AdminReviewTab } from './admin-review-tab';
+import { AdminModerationTab } from './admin-moderation-tab';
 import { UserInspectorDrawer, type DrawerTarget } from './user-inspector-drawer';
 import { PayoutAuthBanner } from './payout-auth-banner';
 import { tabsFor, type AdminSection } from './admin-tabs';
@@ -24,10 +26,12 @@ export type { AdminSection } from './admin-tabs';
 const ALL_KEYS: AdminSection[] = [
   'overview',
   'alerts',
+  'review',
   'users',
   'emails',
   'reports',
   'ip-bans',
+  'moderation',
   'audit',
   'maintenance',
 ];
@@ -201,7 +205,7 @@ export function AdminConsole({
   }, []);
 
   async function runAction(body: Record<string, unknown>, successText: string) {
-    const key = `${String(body.action)}${String(body.accountId ?? body.ip ?? body.deviceId ?? '')}`;
+    const key = `${String(body.action)}${String(body.accountId ?? body.progressId ?? body.ip ?? body.deviceId ?? '')}`;
     setBusy(key);
     setError(null);
     setNotice(null);
@@ -319,6 +323,7 @@ export function AdminConsole({
         onSelect={selectSection}
         alertCount={data.alertCount.unread}
         reportCount={data.reports.filter((report) => report.status === 'open' || report.status === 'investigating').length}
+        reviewCount={data.offerReviews?.length ?? 0}
         ipBanCount={data.ipBans.length}
       />
 
@@ -394,6 +399,15 @@ export function AdminConsole({
           onClearAlerts={clearAlerts}
           onOpenUser={setDrawerTarget}
         />
+      ) : activeSection === 'review' ? (
+        <AdminReviewTab
+          data={data}
+          busy={busy}
+          runAction={runAction}
+          onOpenUser={setDrawerTarget}
+        />
+      ) : activeSection === 'moderation' ? (
+        <AdminModerationTab role={role} initial={data.moderation} />
       ) : activeSection === 'users' ? (
         <AdminUsersTab
           data={data}

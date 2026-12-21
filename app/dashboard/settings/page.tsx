@@ -40,7 +40,17 @@ type Prefs = {
   quietHoursStart: number;
   quietHoursEnd: number;
   timezone: string;
+  weeklyGoalCents: number;
 };
+
+const AVATAR_COLOURS: Array<{ id: string; label: string; className: string }> = [
+  { id: 'mint', label: 'Mint', className: 'from-mint-400 to-emerald-500' },
+  { id: 'plum', label: 'Plum', className: 'from-plum-400 to-violet-600' },
+  { id: 'gold', label: 'Gold', className: 'from-amber-300 to-orange-500' },
+  { id: 'sky', label: 'Sky', className: 'from-sky-400 to-blue-600' },
+  { id: 'coral', label: 'Coral', className: 'from-rose-400 to-coral' },
+  { id: 'slate', label: 'Slate', className: 'from-slate-400 to-slate-600' },
+];
 
 type EmailConfig = {
   configured: boolean;
@@ -102,7 +112,13 @@ export default function SettingsPage() {
   const [origin, setOrigin] = useState('');
   const [copied, setCopied] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [account, setAccount] = useState({ username: snapshot.account.username, country: snapshot.account.country ?? '' });
+  const [account, setAccount] = useState({
+    username: snapshot.account.username,
+    country: snapshot.account.country ?? '',
+    avatarSeed: snapshot.account.avatarSeed || 'mint',
+  });
+  const [goalInput, setGoalInput] = useState('');
+  const [savingGoal, setSavingGoal] = useState(false);
   const [prefs, setPrefs] = useState<Prefs | null>(null);
   const [emailConfig, setEmailConfig] = useState<EmailConfig | null>(null);
   const [timezone, setTimezone] = useState('UTC');
@@ -149,7 +165,12 @@ export default function SettingsPage() {
         setPrefsLoaded(true);
         setEmailConfig(data.email ?? null);
         setTimezone(data.prefs.timezone ?? 'UTC');
-        setAccount({ username: data.account.username, country: data.account.country ?? '' });
+        setGoalInput(((Number(data.prefs.weeklyGoalCents ?? 0) || 0) / 100).toFixed(2).replace(/\.00$/, '') || '');
+        setAccount({
+          username: data.account.username,
+          country: data.account.country ?? '',
+          avatarSeed: data.account.avatarSeed || snapshot.account.avatarSeed || 'mint',
+        });
       })
       .catch(() => undefined);
     fetch('/api/security', { cache: 'no-store' })
@@ -211,10 +232,31 @@ export default function SettingsPage() {
         toast(data?.error ?? 'Could not save your profile.', 'error');
         return;
       }
+      if (data?.account) {
+        setAccount({
+          username: data.account.username ?? account.username,
+          country: data.account.country ?? '',
+          avatarSeed: data.account.avatarSeed ?? account.avatarSeed,
+        });
+      }
       toast('Profile updated.', 'success');
       await refresh();
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function saveGoal() {
+    if (!prefs) return;
+    const parsed = Number.parseFloat(goalInput);
+    const cents = Number.isFinite(parsed) && parsed > 0 ? Math.round(parsed * 100) : 0;
+    setSavingGoal(true);
+    try {
+      await updatePref('weeklyGoalCents', cents);
+      setGoalInput(cents ? (cents / 100).toFixed(2).replace(/\.00$/, '') : '');
+      toast(cents ? 'Weekly goal saved.' : 'Weekly goal cleared.', 'success');
+    } finally {
+      setSavingGoal(false);
     }
   }
 
@@ -336,6 +378,30 @@ export default function SettingsPage() {
                   placeholder="US"
                 />
               </div>
+              <div>
+                <span className="label">Profile colour</span>
+                <p className="mt-1 text-[11px] text-slate-500">Used for your avatar in staff support tools and the leaderboard.</p>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  {AVATAR_COLOURS.map((colour) => {
+                    const selected = account.avatarSeed === colour.id;
+                    return (
+                      <button
+                        key={colour.id}
+                        type="button"
+                        onClick={() => setAccount((prev) => ({ ...prev, avatarSeed: colour.id }))}
+                        aria-pressed={selected}
+                        aria-label={`${colour.label} profile colour`}
+                        title={colour.label}
+                        className={`relative grid h-11 w-11 place-items-center rounded-full bg-gradient-to-br ${colour.className} text-xs font-bold text-ink-950 ring-offset-2 ring-offset-[#0B0E14] transition ${
+                          selected ? 'ring-2 ring-white' : 'opacity-75 hover:opacity-100'
+                        }`}
+                      >
+                        {selected ? <Check className="h-4 w-4" /> : account.username.slice(0, 1).toUpperCase()}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
               <button type="button" onClick={() => void saveProfile()} disabled={saving} className="btn-primary btn-sm">
                 {saving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />}
                 Save changes
@@ -380,6 +446,33 @@ export default function SettingsPage() {
             </div>
 
             <AppearanceSettings />
+
+            <div className="card p-4 sm:p-5">
+              <p className="label">Weekly earnings goal</p>
+              <p className="mt-1 text-[11px] leading-relaxed text-slate-500">
+                Set a personal target in USD. Progress shows on your dashboard; enter 0 to clear it.
+              </p>
+              <div className="mt-2.5 flex items-center gap-2">
+                <span className="text-xs text-slate-500">$</span>
+                <input
+                  value={goalInput}
+                  onChange={(event) => setGoalInput(event.target.value.replace(/[^0-9.]/g, ''))}
+                  inputMode="decimal"
+                  placeholder="50"
+                  aria-label="Weekly earnings goal in USD"
+                  className="input min-h-[42px] min-w-0 flex-1 tabular-nums"
+                />
+                <button
+                  type="button"
+                  onClick={() => void saveGoal()}
+                  disabled={savingGoal || !prefs}
+                  className="btn-primary btn-sm min-h-[42px] shrink-0"
+                >
+                  {savingGoal ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />}
+                  Save
+                </button>
+              </div>
+            </div>
 
             <div className="card p-4 sm:p-5">
               <p className="label">Tier</p>

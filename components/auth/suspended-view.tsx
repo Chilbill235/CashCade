@@ -164,7 +164,15 @@ export function SuspendedView({
       restoredRef.current = true;
       const previous = statusRef.current;
       const label =
-        kind === 'device' ? "You're unblocked" : previous === 'banned' ? "You're unbanned" : "You're unfrozen";
+        kind === 'device'
+          ? "You're unblocked"
+          : previous === 'banned'
+            ? "You're unbanned"
+            : previous === 'suspended'
+              ? "You're reinstated"
+              : previous === 'timeout'
+                ? "You're off timeout"
+                : "You're unfrozen";
       const detail =
         kind === 'device'
           ? blockCode === 'vpn_blocked'
@@ -311,7 +319,10 @@ export function SuspendedView({
 
   const banned = status === 'banned';
   const frozen = status === 'frozen';
+  const suspended = status === 'suspended';
+  const timeout = status === 'timeout';
   const active = status === 'active';
+  const locked = banned || suspended;
   const copy = blockCopy(String(blockCode || 'ip_banned'));
   const until = blocked ? blockUntil : statusUntil;
   const remainingMs = now && until ? new Date(until).getTime() - now : null;
@@ -325,7 +336,11 @@ export function SuspendedView({
       ? 'Restored'
       : banned
         ? 'Account banned'
-        : 'Account frozen';
+        : suspended
+          ? 'Account suspended'
+          : timeout
+            ? 'Account timeout'
+            : 'Account frozen';
 
   const title = blocked
     ? copy.title
@@ -333,15 +348,23 @@ export function SuspendedView({
       ? 'Your account is active'
       : banned
         ? 'Your account is banned'
-        : 'Your account is frozen';
+        : suspended
+          ? 'Your account is suspended'
+          : timeout
+            ? 'Your account is on a timeout'
+            : 'Your account is frozen';
 
   const lead = blocked
     ? copy.body
     : banned
       ? 'This account can no longer complete offers or request payouts. Your balance is held, not deleted.'
-      : active
-        ? 'Everything is available again.'
-        : 'Earning and cashouts are paused while we review your account. You can still browse your dashboard.';
+      : suspended
+        ? 'Sign-in and earning are paused while staff review this account. Your balance is held, not deleted.'
+        : timeout
+          ? 'Earning and cashouts are paused for a short time. Your dashboard stays open and access returns automatically.'
+          : active
+            ? 'Everything is available again.'
+            : 'Earning and cashouts are paused while we review your account. You can still browse your dashboard.';
 
   // Prefill everything support needs so the user is not asked to retype ids.
   const appealParams = new URLSearchParams({
@@ -389,7 +412,7 @@ export function SuspendedView({
     );
   }
 
-  const accent = blocked ? 'gold' : active ? 'mint' : banned ? 'coral' : 'sky';
+  const accent = blocked ? 'gold' : active ? 'mint' : banned || suspended ? 'coral' : timeout ? 'gold' : 'sky';
 
   return (
     <div className="relative isolate flex min-h-dvh justify-center overflow-hidden py-10 sm:py-16">
@@ -446,8 +469,10 @@ export function SuspendedView({
           >
             {active ? (
               <CheckCircle2 className="h-5 w-5" />
-            ) : banned ? (
+            ) : banned || suspended ? (
               <ShieldAlert className="h-5 w-5" />
+            ) : timeout ? (
+              <Clock3 className="h-5 w-5" />
             ) : frozen ? (
               <Snowflake className="h-5 w-5" />
             ) : blockCode === 'vpn_blocked' ? (
@@ -486,7 +511,17 @@ export function SuspendedView({
                     : 'bg-mint-400/10 text-mint-300 ring-mint-400/25'
             }`}
           >
-            {blocked ? 'Restricted' : active ? 'Active' : banned ? 'Banned' : 'Frozen'}
+            {blocked
+              ? 'Restricted'
+              : active
+                ? 'Active'
+                : banned
+                  ? 'Banned'
+                  : suspended
+                    ? 'Suspended'
+                    : timeout
+                      ? 'Timeout'
+                      : 'Frozen'}
           </span>
         </div>
 
@@ -496,15 +531,15 @@ export function SuspendedView({
           <div className="grid gap-2 sm:grid-cols-2">
             <StatusRow
               label="Offers & earning"
-              value={banned || frozen || blocked ? 'Paused' : 'Available'}
-              allowed={!(banned || frozen || blocked)}
+              value={blocked || !active ? 'Paused' : 'Available'}
+              allowed={!(blocked || !active)}
             />
             <StatusRow
               label="Cashouts"
-              value={banned || frozen || blocked ? 'Paused' : 'Available'}
-              allowed={!(banned || frozen || blocked)}
+              value={blocked || !active ? 'Paused' : 'Available'}
+              allowed={!(blocked || !active)}
             />
-            <StatusRow label="Dashboard" value={banned ? 'Locked' : 'Browsable'} allowed={!banned} />
+            <StatusRow label="Dashboard" value={locked ? 'Locked' : 'Browsable'} allowed={!locked} />
             <StatusRow label="Appeals" value="Open to everyone" allowed />
           </div>
 
@@ -519,7 +554,15 @@ export function SuspendedView({
               {blocked
                 ? copy.body
                 : statusReason ||
-                  (banned ? 'Offer policy violation.' : frozen ? 'Manual review in progress.' : 'Access restored.')}
+                  (banned
+                    ? 'Offer policy violation.'
+                    : suspended
+                      ? 'Account suspended for review.'
+                      : timeout
+                        ? 'Temporary timeout.'
+                        : frozen
+                          ? 'Manual review in progress.'
+                          : 'Access restored.')}
             </p>
             {!blocked && !active && (
               <p className="mt-2 text-[10.5px] leading-relaxed text-slate-500">
@@ -528,7 +571,7 @@ export function SuspendedView({
             )}
           </div>
 
-          {until && (frozen || banned || blocked) && (
+          {until && (!active || blocked) && (
             <div
               className={`rounded-xl border px-4 py-3 ${
                 expired ? 'border-mint-400/25 bg-mint-400/[0.06]' : 'border-gold/25 bg-gold/[0.07]'
@@ -641,12 +684,12 @@ export function SuspendedView({
           </div>
 
           <div className="flex flex-col gap-2 sm:flex-row">
-            {!banned && (
+            {!locked && (
               <Link href="/dashboard" className="btn-ghost flex-1 justify-center py-2.5">
                 <ArrowLeft className="h-4 w-4" /> Dashboard
               </Link>
             )}
-            {banned && (
+            {locked && (
               <span className="flex flex-1 items-center justify-center gap-2 rounded-xl border border-white/[0.06] px-4 py-2.5 text-xs text-slate-600">
                 <Lock className="h-4 w-4" /> Dashboard locked
               </span>
@@ -677,7 +720,10 @@ export function SuspendedSignedOut({
   const requestedBlock = state === 'blocked';
   const banned = state === 'banned';
   const frozen = state === 'frozen';
-  const accountState = banned || frozen;
+  const suspended = state === 'suspended';
+  const timeout = state === 'timeout';
+  const accountState = banned || frozen || suspended || timeout;
+  const stateLabel = banned ? 'banned' : suspended ? 'suspended' : timeout ? 'on a timeout' : 'frozen';
   const [device, setDevice] = useState<{ id: string; label: string } | null>(null);
   const [checking, setChecking] = useState(false);
   // A device ban drops the session, so this page has no account to read. Ask the
@@ -718,7 +764,11 @@ export function SuspendedSignedOut({
       : accountState
         ? banned
           ? 'Account ban appeal'
-          : 'Account freeze appeal'
+          : suspended
+            ? 'Suspended account appeal'
+            : timeout
+              ? 'Timeout appeal'
+              : 'Account freeze appeal'
         : 'Support request',
     body: blocked
       ? [
@@ -730,7 +780,7 @@ export function SuspendedSignedOut({
         ].join('\n')
       : accountState
         ? [
-            `Account state: ${banned ? 'banned' : 'frozen'}`,
+            `Account state: ${stateLabel}`,
             `Reason: ${reason || 'not provided'}`,
             `Until: ${until ? formatDateTime(until) : 'no automatic end date'}`,
             '',
@@ -776,7 +826,11 @@ export function SuspendedSignedOut({
               : accountState
                 ? banned
                   ? 'Your account is banned'
-                  : 'Your account is frozen'
+                  : suspended
+                    ? 'Your account is suspended'
+                    : timeout
+                      ? 'Your account is on a timeout'
+                      : 'Your account is frozen'
                 : 'This account is unavailable'}
         </h1>
         <p className="mt-2 text-sm leading-relaxed text-slate-400">
@@ -787,7 +841,11 @@ export function SuspendedSignedOut({
               : accountState
                 ? banned
                   ? 'Sign-in is blocked while this ban is active. Your balance stays on the account, and you can appeal below.'
-                  : 'Sign-in may work, but earning, tracking links and cashouts are paused while this freeze is active.'
+                  : suspended
+                    ? 'Sign-in is paused while this suspension is active. Your balance stays on the account, and you can appeal below.'
+                    : timeout
+                      ? 'Sign-in works, but earning and cashouts are paused until the timeout ends. It lifts by itself.'
+                      : 'Sign-in may work, but earning, tracking links and cashouts are paused while this freeze is active.'
                 : 'Sign in to see your account status, or contact support if you think this is a mistake.'}
         </p>
 
@@ -846,7 +904,7 @@ export function SuspendedSignedOut({
             </a>
           ) : accountState ? (
             <a href={appeal} className="btn-ghost justify-center py-2.5">
-              <Mail className="h-4 w-4" /> Appeal this {banned ? 'ban' : 'freeze'}
+              <Mail className="h-4 w-4" /> Appeal this {banned ? 'ban' : suspended ? 'suspension' : timeout ? 'timeout' : 'freeze'}
             </a>
           ) : (
             <a href={appeal} className="btn-ghost justify-center py-2.5">

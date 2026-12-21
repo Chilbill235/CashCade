@@ -120,19 +120,22 @@ export async function POST(req: Request) {
     const restrictionExpired =
       row.status !== 'active' && row.status_until && new Date(row.status_until).getTime() <= Date.now();
     if (restrictionExpired) await releaseExpiredRestriction(row.id);
-    if (row.status === 'banned' && !restrictionExpired) {
+    if ((row.status === 'banned' || row.status === 'suspended') && !restrictionExpired) {
       await clearChallengeCookie();
+      const banned = row.status === 'banned';
       throw new HttpError(
         403,
-        'This account is banned. Contact support if you believe this is a mistake.',
-        'account_banned',
+        banned
+          ? 'This account is banned. Contact support if you believe this is a mistake.'
+          : 'This account is suspended. Contact support if you believe this is a mistake.',
+        banned ? 'account_banned' : 'account_suspended',
         {
           blocked: true,
-          accountStatus: 'banned',
-          status: 'banned',
+          accountStatus: row.status,
+          status: row.status,
           reason: row.status_reason ?? null,
           statusUntil: row.status_until ? new Date(row.status_until).toISOString() : null,
-          statusUrl: '/suspended?state=banned',
+          statusUrl: `/suspended?state=${banned ? 'banned' : 'suspended'}`,
         },
       );
     }

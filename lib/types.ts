@@ -23,6 +23,8 @@ export type WalletAccount = {
   memberSince: string;
   status: string;
   statusReason: string | null;
+  /** End of a temporary ban/freeze/suspension/timeout; null when permanent or active. */
+  statusUntil: string | null;
   /** Live role, so a promotion/demotion updates navigation without a reload. */
   role: string;
   /** False for Google sign-ups until they choose a password. */

@@ -30,6 +30,7 @@ type Result = {
   streakBonusCents: number;
   balanceCents: number;
   streakDays: number;
+  pendingReview?: boolean;
 };
 
 type ProgressQuiz = {
@@ -610,23 +611,26 @@ export function VideoWatch({
   );
 
   if (result) {
+    const held = Boolean(result.pendingReview);
     return (
       <div className="card glow-ring animate-pop-in p-6 text-center">
-        <span className="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-mint-400/15 text-mint-300">
+        <span className={`mx-auto grid h-14 w-14 place-items-center rounded-2xl ${held ? 'bg-gold/15 text-gold' : 'bg-mint-400/15 text-mint-300'}`}>
           <CheckCircle2 className="h-7 w-7" />
         </span>
-        <h1 className="h-display mt-4 text-2xl font-semibold">Watch verified</h1>
-        <p className="num mt-2 text-3xl font-semibold text-mint-300">
-          +{formatCents(result.payoutCents + result.streakBonusCents)}
+        <h1 className="h-display mt-4 text-2xl font-semibold">{held ? 'Watch submitted for review' : 'Watch verified'}</h1>
+        <p className={`num mt-2 text-3xl font-semibold ${held ? 'text-gold' : 'text-mint-300'}`}>
+          {held ? formatCents(result.payoutCents) : `+${formatCents(result.payoutCents + result.streakBonusCents)}`}
         </p>
         {isQuizVideo && (
           <p className="mt-2 inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.03] px-3 py-1 text-[11px] text-slate-300">
             <HelpCircle className="h-3.5 w-3.5 text-plum-300" />
-            {correctCount}/{checkpoints.length} quiz answers correct · bonus included
+            {correctCount}/{checkpoints.length} quiz answers correct
           </p>
         )}
         <p className="mt-1 text-xs text-slate-500">
-          {result.streakDays}-day streak · new balance {formatCents(result.balanceCents)}
+          {held
+            ? 'Pending moderator confirmation. The credit lands automatically once approved.'
+            : `${result.streakDays}-day streak · new balance ${formatCents(result.balanceCents)}`}
         </p>
         <div className="mt-5 space-y-2">
           <Link href="/dashboard/rewards" className="btn-primary w-full py-3">

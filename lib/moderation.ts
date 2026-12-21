@@ -45,7 +45,7 @@ export async function offerIpRisk(accountId: string, offerId: string, ip: string
 export async function recordOfferEvent(input: {
   accountId: string;
   offerId: string;
-  kind: 'start' | 'complete' | 'rejected' | 'postback' | 'fraud_flag' | 'disqualified' | 'qualified';
+  kind: 'start' | 'complete' | 'rejected' | 'postback' | 'fraud_flag' | 'disqualified' | 'qualified' | 'pending_review';
   ip?: string | null;
   userAgent?: string | null;
   meta?: Record<string, unknown>;

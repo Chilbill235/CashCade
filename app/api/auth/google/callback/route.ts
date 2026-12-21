@@ -116,9 +116,9 @@ export async function GET(req: NextRequest) {
         existing.status_until &&
         new Date(existing.status_until).getTime() <= Date.now();
       if (restrictionExpired) await releaseExpiredRestriction(existing.id);
-      if (existing.status === 'banned' && !restrictionExpired) {
+      if ((existing.status === 'banned' || existing.status === 'suspended') && !restrictionExpired) {
         const suspended = new URL('/suspended', req.url);
-        suspended.searchParams.set('state', 'banned');
+        suspended.searchParams.set('state', existing.status === 'banned' ? 'banned' : 'suspended');
         if (existing.status_reason) suspended.searchParams.set('reason', existing.status_reason);
         if (existing.status_until) suspended.searchParams.set('until', new Date(existing.status_until).toISOString());
         return NextResponse.redirect(suspended);
