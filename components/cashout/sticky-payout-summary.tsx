@@ -34,7 +34,7 @@ export function StickyPayoutSummary({
   const addressOk = check.state === 'valid';
 
   return (
-    <div className="hidden lg:sticky lg:top-20 lg:block">
+    <div className="notification-scroll hidden lg:sticky lg:top-[calc(var(--header-height)+env(safe-area-inset-top,0px)+1rem)] lg:block lg:max-h-[calc(100dvh-var(--header-height)-env(safe-area-inset-top,0px)-2rem)] lg:overflow-y-auto lg:overscroll-contain lg:pr-1">
       <div className="card overflow-hidden rounded-2xl p-5 sm:p-6">
         <div className="flex items-center justify-between gap-2">
           <p className="label">Payout summary</p>

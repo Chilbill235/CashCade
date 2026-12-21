@@ -87,7 +87,7 @@ export default function QuestsPage() {
       }
       setDaily(data.daily);
       setCelebrate(Date.now());
-      toast(`+${formatCents(data.result.cents)} daily bonus`, 'success', `Day ${data.result.cycleDay} of 7`, undefined, 'daily-claim');
+      toast(`+${formatCents(data.result.cents)} daily bonus`, 'success', `Day ${data.result.cycleDay} of 7`, undefined, 'daily-claim', false, 'reward');
       await refresh();
     } finally {
       setClaiming(null);
@@ -109,7 +109,7 @@ export default function QuestsPage() {
       }
       setMissions(data.missions);
       setCelebrate(Date.now());
-      toast(`+${formatCents(data.result.cents)} mission bonus`, 'success', 'Weekly mission', undefined, `mission-claim:${key}`);
+      toast(`+${formatCents(data.result.cents)} mission bonus`, 'success', 'Weekly mission', undefined, `mission-claim:${key}`, false, 'reward');
       await refresh();
     } finally {
       setClaiming(null);

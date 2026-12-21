@@ -95,7 +95,7 @@ export function CompactNetworkPicker({
                     size={28}
                   />
                 </span>
-                <span className="flex items-center gap-1">
+                <span className="flex min-w-0 flex-wrap items-center justify-end gap-1">
                   {cheapest && (
                     <span className="rounded-md bg-mint-400/10 px-1.5 py-0.5 text-[9.5px] font-semibold uppercase tracking-wide text-mint-300">
                       Low fee
@@ -114,10 +114,10 @@ export function CompactNetworkPicker({
                 </span>
               </span>
 
-              <span className="mt-2.5 flex min-w-0 flex-wrap items-center gap-1.5">
-                <span className="text-sm font-bold leading-none text-white">{item.ticker}</span>
+              <span className="mt-2.5 flex min-w-0 flex-nowrap items-center gap-1.5 whitespace-nowrap">
+                <span className="text-[13px] font-bold leading-none text-white">{item.ticker}</span>
                 <span
-                  className="rounded-md px-2 py-0.5 text-[10px] font-semibold uppercase leading-none tracking-wide"
+                  className="min-w-0 truncate rounded-md px-1.5 py-0.5 text-[9.5px] font-semibold uppercase leading-none tracking-wide"
                   style={{ background: `${item.brand}22`, color: item.brand }}
                 >
                   {item.network}

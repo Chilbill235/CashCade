@@ -301,6 +301,8 @@ export function CashoutForm() {
           'Payout refunded',
           undefined,
           data.withdrawal?.id ? `withdrawal-refunded:${data.withdrawal.id}` : undefined,
+          false,
+          'error',
         );
         setError(data.warning);
         backToForm();
@@ -313,6 +315,8 @@ export function CashoutForm() {
           'Withdrawal created · verification pending',
           undefined,
           `withdrawal-submitted:${data.withdrawal.id}`,
+          false,
+          'cashout',
         );
       } else {
         toast(
@@ -321,6 +325,8 @@ export function CashoutForm() {
           'Withdrawal created',
           undefined,
           `withdrawal-submitted:${data.withdrawal.id}`,
+          false,
+          'cashout',
         );
       }
       // Show a short success state, then open the payout tracker. The tracker
@@ -395,7 +401,7 @@ export function CashoutForm() {
       : null;
 
   return (
-    <div className="grid grid-cols-1 gap-5 pb-[calc(10.5rem+env(safe-area-inset-bottom))] lg:grid-cols-12 lg:items-start lg:pb-0">
+    <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
       <div data-tour="cashout-form" className="card min-w-0 animate-fade-up overflow-hidden rounded-2xl lg:col-span-7">
         <CashoutHeader step={step} meta={meta} payoutAuthOk={payoutAuthOk} />
 
@@ -651,7 +657,7 @@ export function CashoutForm() {
         )}
       </div>
 
-      <div className="min-w-0 space-y-4 lg:col-span-5">
+      <div className="hidden min-w-0 space-y-4 lg:col-span-5 lg:block">
         {step === 'form' && (
           <StickyPayoutSummary
             currency={currency}

@@ -444,7 +444,7 @@ export function NotificationBell() {
                 </div>
               )}
 
-              <div className="notification-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain border-t border-white/[0.06]">
+              <div className="notification-scroll min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain border-t border-white/[0.06]">
                 {totalCount === 0 ? (
                   <div className="px-5 py-12 text-center">
                     <span className="mx-auto grid h-12 w-12 place-items-center rounded-2xl border border-dashed border-white/15 bg-white/[0.02] text-slate-500">

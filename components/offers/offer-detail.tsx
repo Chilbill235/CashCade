@@ -268,7 +268,7 @@ export function OfferDetail({ slug }: { slug: string }) {
           `offer-pending:${slug}`,
         );
       } else {
-        toast(`+${formatCents(data.result.payoutCents)} credited`, 'success', 'Offer approved', undefined, `offer-credit:${slug}`);
+        toast(`+${formatCents(data.result.payoutCents)} credited`, 'success', 'Offer approved', undefined, `offer-credit:${slug}`, false, 'reward');
       }
     } catch {
       setError('Network error while submitting. Your task is still open — retry.');

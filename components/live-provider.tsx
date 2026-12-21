@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { getClientDevice } from '@/lib/device-client';
 import { syncPushSubscription } from '@/lib/push-client';
 import { configureMonetag, type MonetagPublicConfig } from '@/lib/monetag';
-import { cueForTone, playChime, type SoundCue } from '@/lib/sound';
+import { playChime, type SoundCue } from '@/lib/sound';
 import { AlertTriangle, Check, CheckCircle2, Info, Loader2, ShieldX, X } from '@/components/icons';
 import type { WalletSnapshot } from '@/lib/types';
 import { actionClass, buildNotificationActions } from '@/lib/notification-ui';
@@ -46,8 +46,24 @@ type LiveContextValue = {
   ads: LiveAds | null;
   refresh: () => Promise<void>;
   refreshAds: () => Promise<void>;
-  toast: (message: string, tone?: Tone, title?: string, url?: string, toastKey?: string) => void;
+  toast: (
+    message: string,
+    tone?: Tone,
+    title?: string,
+    url?: string,
+    toastKey?: string,
+    fromServer?: boolean,
+    sound?: SoundCue | null,
+  ) => void;
 };
+
+/** Which sound cue fits a notification kind. */
+function cueForKind(kind: string): SoundCue {
+  if (kind === 'offer' || kind === 'bonus') return 'reward';
+  if (kind === 'cashout') return 'cashout';
+  if (kind === 'login' || kind === 'security') return 'alert';
+  return 'message';
+}
 
 const LiveContext = createContext<LiveContextValue | null>(null);
 
@@ -183,11 +199,9 @@ export function LiveProvider({ initial, children }: { initial: WalletSnapshot; c
       }
     }
     saveSeenToasts(recentToastKeys.current);
-    // Every toast that survives the dedupe check gets a short synthesized cue.
-    // Hidden tabs are already skipped inside playChime, and the browser blocks
-    // audio until the first gesture, so this can never be a surprise blast.
-    const cue = sound === null ? null : sound ?? cueForTone(tone);
-    if (cue) playChime(cue);
+    // Only an explicit cue makes a sound. Ordinary UI toasts (copy, saved,
+    // marked read) stay silent, so the site never chirps at random.
+    if (sound) playChime(sound);
     const id = ++toastSeed;
     const duration = meta?.approvalId ? 60_000 : tone === 'error' ? 12_000 : 7_000;
     // Keep the stack readable: at most four cards, newest on top. Each card owns
@@ -353,16 +367,7 @@ export function LiveProvider({ initial, children }: { initial: WalletSnapshot; c
               return;
             }
             const kind = String(body.type ?? '');
-            const cue: SoundCue =
-              kind === 'offer'
-                ? 'reward'
-                : kind === 'cashout'
-                  ? 'cashout'
-                  : kind === 'bonus'
-                    ? 'reward'
-                    : kind === 'login'
-                      ? 'alert'
-                      : 'message';
+            const cue: SoundCue = cueForKind(kind);
             pushToast(
               String(body.body ?? 'New activity on your account.'),
               'info',
@@ -845,7 +850,7 @@ export function LiveProvider({ initial, children }: { initial: WalletSnapshot; c
       const approvalId = typeof payload.approvalId === 'string' ? payload.approvalId : null;
       const notificationId = typeof payload.notificationId === 'string' ? payload.notificationId : null;
       const kind = typeof payload.kind === 'string' ? payload.kind : 'system';
-      pushToast(body, 'info', title, url, `push:${notificationId ?? approvalId ?? title}`, true, undefined, {
+      pushToast(body, 'info', title, url, `push:${notificationId ?? approvalId ?? title}`, true, cueForKind(kind), {
         id: notificationId,
         approvalId,
         type: kind,
@@ -878,7 +883,7 @@ export function LiveProvider({ initial, children }: { initial: WalletSnapshot; c
       const approvalId = typeof data.approvalId === 'string' ? data.approvalId : null;
       const url = typeof data.url === 'string' ? data.url : undefined;
       const kind = typeof data.kind === 'string' ? data.kind : 'system';
-      pushToast(body, 'info', title, url, `push:${notificationId ?? approvalId ?? title}`, false, undefined, {
+      pushToast(body, 'info', title, url, `push:${notificationId ?? approvalId ?? title}`, false, cueForKind(kind), {
         id: notificationId,
         approvalId,
         type: kind,

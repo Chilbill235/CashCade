@@ -252,7 +252,7 @@ export function NotificationRow({
               setSheetOpen(true);
             }}
             aria-label={`Actions for ${notification.title}`}
-            className="-mr-5 grid h-8 w-8 shrink-0 place-items-center rounded-lg text-slate-500 transition hover:bg-white/[0.07] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80"
+            className="-mr-1 grid h-8 w-8 shrink-0 place-items-center rounded-lg text-slate-500 transition hover:bg-white/[0.07] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80"
           >
             <MoreHorizontal className="h-4 w-4" />
           </button>

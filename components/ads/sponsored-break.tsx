@@ -443,7 +443,7 @@ export function SponsoredBreak() {
         // The daily reward is spent: no more nudges until it resets.
         setAvailableCents(0);
         setOfferVisible(false);
-        toast(`${formatCents(cents)} added — thanks for watching.`, 'success', 'Sponsored break');
+        toast(`${formatCents(cents)} added — thanks for watching.`, 'success', 'Sponsored break', undefined, undefined, false, 'reward');
         void refresh();
         // Re-read the resolved ad state so the card does not offer a second
         // reward the server would refuse today.

@@ -59,9 +59,11 @@ function bindUnlock() {
 export function isSoundMuted(): boolean {
   if (typeof window === 'undefined') return true;
   try {
-    return window.localStorage.getItem(MUTE_KEY) === '1';
+    // Sound is opt-in: only play after the user turns it on in Settings, so a
+    // fresh visit never makes unexpected noise.
+    return window.localStorage.getItem(MUTE_KEY) !== '0';
   } catch {
-    return false;
+    return true;
   }
 }
 
