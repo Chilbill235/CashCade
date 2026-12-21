@@ -55,6 +55,7 @@ export async function GET() {
           locked: Boolean(offer.repeatable === 'daily' && completedToday),
           completed: record?.status === 'completed' && !offer.repeatable,
           saved: saved.has(offer.slug),
+          requiresQualify: Boolean(offer.qualify?.length),
         };
       }),
     });

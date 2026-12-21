@@ -2,6 +2,7 @@
   "name": "cashcade",
   "version": "1.0.0",
   "private": true,
+  "main": "electron/main.cjs",
   "description": "Cashcade - paid offers, surveys and app tasks with crypto cashouts via NOWPayments.",
   "scripts": {
     "dev": "next dev --turbopack",
@@ -17,9 +18,19 @@
     "test:live": "node scripts/test-live-events.mjs",
     "app:postback": "node scripts/app-postback-check.mjs",
     "refund:drill": "node scripts/refund-drill.mjs",
-    "ipn:check": "node scripts/ipn-check.mjs"
+    "ipn:check": "node scripts/ipn-check.mjs",
+    "ios:add": "cap add ios",
+    "ios:sync": "cap sync ios",
+    "ios:open": "cap open ios",
+    "exe:dev": "electron .",
+    "exe:build": "electron-builder --win nsis portable"
   },
   "dependencies": {
+    "@capacitor/app": "^7.1.2",
+    "@capacitor/core": "^7.4.3",
+    "@capacitor/ios": "^7.4.3",
+    "@capacitor/local-notifications": "^7.0.7",
+    "@capacitor/push-notifications": "^7.0.7",
     "@neondatabase/serverless": "^1.0.1",
     "bcryptjs": "^3.0.2",
     "lucide-react": "^0.545.0",
@@ -32,6 +43,7 @@
     "zod": "^3.25.76"
   },
   "devDependencies": {
+    "@capacitor/cli": "^7.4.3",
     "@types/node": "^24.5.2",
     "@types/qrcode": "^1.5.6",
     "@types/react": "^19.1.13",
@@ -39,6 +51,8 @@
     "@types/web-push": "^3.6.4",
     "@types/ws": "^8.18.1",
     "autoprefixer": "^10.4.21",
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
     "pg": "^8.16.3",
     "postcss": "^8.5.6",
     "tailwindcss": "^3.4.17",

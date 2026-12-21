@@ -1,0 +1,23 @@
+appId: app.cashcade.desktop
+productName: Cashcade
+copyright: Copyright © Cashcade
+directories:
+  output: dist-electron
+  buildResources: build
+files:
+  - electron/**/*
+  - package.json
+win:
+  target:
+    - nsis
+    - portable
+  artifactName: Cashcade-${version}-${arch}.${ext}
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: Cashcade
+portable:
+  artifactName: Cashcade-Portable-${version}.${ext}

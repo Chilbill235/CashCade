@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from 'next';
 import localFont from 'next/font/local';
 import { ChunkRecovery } from '@/components/chunk-recovery';
 import { PwaBootstrap } from '@/components/pwa-bootstrap';
+import { NativePushBridge } from '@/components/native-push-bridge';
 import { MaintenanceGate } from '@/components/maintenance-gate';
 import { getLandingData } from '@/lib/landing';
 import { publicSiteUrl } from '@/lib/site-url';
@@ -91,6 +92,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body>
         <ChunkRecovery />
         <PwaBootstrap />
+        <NativePushBridge />
         <MaintenanceGate>{children}</MaintenanceGate>
       </body>
     </html>

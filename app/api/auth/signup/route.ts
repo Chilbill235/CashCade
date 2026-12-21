@@ -7,6 +7,7 @@ import { assertIpAllowed } from '@/lib/moderation';
 import { assertDeviceAllowed, assertNetworkAllowed, recordDevice } from '@/lib/device';
 import { getWalletSnapshot } from '@/lib/wallet';
 import { raiseOwnerAlert } from '@/lib/alerts';
+import { queueWelcomeEmail } from '@/lib/account-emails';
 
 export const dynamic = 'force-dynamic';
 
@@ -62,6 +63,9 @@ export async function POST(req: Request) {
       body: 'Your offer wall is live. Complete your first offer to unlock your $10 cashout.',
       url: '/dashboard/offers',
     });
+
+    // Fire-and-forget: a slow or unavailable mail provider never blocks signup.
+    void queueWelcomeEmail({ accountId, username: body.username, email: body.email }).catch(() => undefined);
 
     const snapshot = await getWalletSnapshot(accountId);
     return ok({ snapshot }, { status: 201 });

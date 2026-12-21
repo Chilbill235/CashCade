@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { one, query } from '@/lib/db';
 import { clientIp, userAgent } from '@/lib/api';
+import { requestBaseUrl } from '@/lib/app-tracking';
 
 export const dynamic = 'force-dynamic';
 
@@ -14,7 +15,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ code: st
       return String(rawCode ?? '').trim().toUpperCase().slice(0, 32);
     }
   })();
-  const origin = new URL(req.url).origin;
+  const origin = requestBaseUrl(req);
   const target = new URL('/signup', origin);
 
   if (!/^[A-Z0-9_-]{3,32}$/.test(code)) {

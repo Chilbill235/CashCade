@@ -36,6 +36,21 @@ export default async function SignupPage({
         <p className="mt-2 max-w-md text-[13px] leading-relaxed text-slate-400">
           No card, no subscription. Your first crypto cashout unlocks at $10.00.
         </p>
+        <div className="mt-4 grid grid-cols-3 gap-2">
+          {[
+            ['Free', 'To join'],
+            ['Verified', 'Tasks and offers'],
+            ['Instant', 'Balance credits'],
+          ].map(([value, label]) => (
+            <div
+              key={label}
+              className="rounded-xl border border-white/[0.06] bg-white/[0.025] px-2 py-2.5 text-center"
+            >
+              <p className="num text-sm font-semibold text-white">{value}</p>
+              <p className="mt-0.5 text-[10px] text-slate-500">{label}</p>
+            </div>
+          ))}
+        </div>
       </div>
       <AuthForm
         mode="signup"

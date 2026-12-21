@@ -298,6 +298,7 @@ export function OffersBrowser({ initialCategory = 'all' }: { initialCategory?: s
                   <Badge tone="slate">{CATEGORY_LABEL[offer.category] ?? offer.category}</Badge>
                   <Badge tone={DIFFICULTY_TONE[offer.difficulty] ?? 'slate'}>{offer.difficulty}</Badge>
                   {offer.repeatable && <Badge tone="blue">Daily</Badge>}
+                  {offer.requiresQualify && <Badge tone="violet">Screener</Badge>}
                   {offer.premium && <Badge tone="gold">Premium</Badge>}
                   {offer.hot && <Badge tone="coral">Hot</Badge>}
                 </div>

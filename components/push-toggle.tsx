@@ -19,14 +19,39 @@ export function PushToggle({ configured }: { configured: boolean }) {
     Array<{ key: string; deviceId: string | null; label: string; lastUsedAt: string | null }>
   >([]);
   const [thisDeviceId, setThisDeviceId] = useState<string | null>(null);
+  const [nativeDevices, setNativeDevices] = useState<
+    Array<{ id: string; platform: string; deviceId: string | null; label: string }>
+  >([]);
+  const [nativeConfigured, setNativeConfigured] = useState(false);
 
   async function loadDevices() {
     try {
       const response = await fetch('/api/push/subscribe', { cache: 'no-store' });
       const data = response.ok ? await response.json() : null;
       if (data) setDevices(data.devices ?? []);
+      const nativeResponse = await fetch('/api/push/native', { cache: 'no-store' });
+      const nativeData = nativeResponse.ok ? await nativeResponse.json() : null;
+      if (nativeData) {
+        setNativeDevices(nativeData.devices ?? []);
+        setNativeConfigured(Boolean(nativeData.configured));
+      }
     } catch {
       /* keep the previous list */
+    }
+  }
+
+  async function removeNative(id: string) {
+    setBusy(true);
+    try {
+      await fetch('/api/push/native', {
+        method: 'DELETE',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ id }),
+      });
+      await loadDevices();
+      toast('Native push removed for that device.', 'info');
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -297,6 +322,37 @@ export function PushToggle({ configured }: { configured: boolean }) {
           <p className="mt-2 text-[10px] leading-relaxed text-slate-600">
             Sign-in approvals are sent only to the device already signed in on your network — never to the browser
             asking to sign in.
+          </p>
+        </div>
+      )}
+
+      {nativeDevices.length > 0 && (
+        <div className="mt-4 rounded-xl border border-mint-400/20 bg-mint-400/[0.04] p-3">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-mint-300/90">
+              Native app push (iOS)
+            </p>
+            <span className="text-[9px] text-slate-500">{nativeConfigured ? 'APNs ready' : 'APNs keys needed'}</span>
+          </div>
+          <ul className="mt-2 space-y-1.5">
+            {nativeDevices.map((device) => (
+              <li key={device.id} className="flex items-center gap-2">
+                <Smartphone className="h-3.5 w-3.5 shrink-0 text-mint-300/80" />
+                <span className="min-w-0 flex-1 truncate text-[11px] text-slate-300">{device.label}</span>
+                <button
+                  type="button"
+                  onClick={() => void removeNative(device.id)}
+                  disabled={busy}
+                  aria-label={`Stop native push for ${device.label}`}
+                  className="grid h-6 w-6 shrink-0 place-items-center rounded-md text-slate-500 transition hover:bg-coral/10 hover:text-coral disabled:opacity-40"
+                >
+                  <Trash2 className="h-3 w-3" />
+                </button>
+              </li>
+            ))}
+          </ul>
+          <p className="mt-2 text-[10px] leading-relaxed text-slate-600">
+            Push buttons on the iPhone lock screen come from the native app build. See IOS-APP.md for the APNs setup.
           </p>
         </div>
       )}

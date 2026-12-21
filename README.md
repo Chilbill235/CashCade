@@ -163,6 +163,15 @@ Copy the three printed values into `.env` (and into Vercel). Push is optional: t
 | `CASHOUT_DEMO_MODE` | no | `true` forces the simulated payout engine |
 | `GOOGLE_CLIENT_ID` | for Google sign-in | OAuth 2.0 Web client id |
 | `GOOGLE_CLIENT_SECRET` | for Google sign-in | OAuth 2.0 Web client secret |
+| `APNS_KEY_ID` | for native iOS push | Apple Developer APNs key id |
+| `APNS_TEAM_ID` | for native iOS push | Apple Developer team id |
+| `APNS_BUNDLE_ID` | for native iOS push | App bundle id, default `app.cashcade.mobile` |
+| `APNS_PRIVATE_KEY` | for native iOS push | APNs `.p8` key contents |
+| `APNS_ENVIRONMENT` | no | `production` (default) or `sandbox` |
+| `BREVO_API_KEY` | for email | Brevo API key (sender, welcome, reset, 2FA and payout emails) |
+| `BREVO_FROM_EMAIL` | for email | Verified sender address in Brevo |
+| `BREVO_FROM_NAME` | no | Sender name, default `Cashcade` |
+| `BREVO_REPLY_TO` | no | Reply-to address |
 
 ---
 
@@ -210,6 +219,8 @@ Implemented in `lib/wallet.ts#computeCashoutRule` and enforced server-side insid
 | `GET/PATCH /api/prefs`, `PUT /api/prefs` | Preferences + profile |
 | `GET/POST/DELETE /api/push/subscribe` | Device subscriptions |
 | `POST /api/push/test` | Test delivery |
+| `GET/POST/DELETE /api/push/native` | Native iOS APNs token registration for the Capacitor app |
+| `POST /api/offers/:slug/qualify` | Pre-qualification screener for every offer type |
 | `GET /api/events` | SSE stream |
 | `GET /api/track/open` | 1×1 pixel |
 | `GET/POST /api/track/app` | Campaign links + app events |
@@ -440,5 +451,9 @@ Web Push is delivered by the browser's push service (FCM, Mozilla autopush, APNs
 - All money is handled in integer cents (`bigint` in Postgres, cast to `float8` on read) — no float math on balances.
 - The offer catalog is config, not a live network integration; the postback endpoint is the seam where real CPA networks plug in.
 - Demo payout mode is auto-enabled when NOWPayments keys are missing, and every such withdrawal is labelled `demo` in the UI.
-- Email delivery (verification, password reset) is intentionally out of scope; login and payout alerts are in-app + push.
+- Email delivery uses **Brevo** (`BREVO_API_KEY`): welcome email on signup, password reset, 2FA codes, new-device alerts, payout and promo emails. Without a key, email is skipped and the action still succeeds.
+- Offers with `qualify` questions run a server-enforced pre-qualification screener. Answer keys never go to the browser, and a screened-out profile cannot retry that offer for 24 hours.
+- iPhone: install as a PWA via Safari **Add to Home Screen**, or build a native IPA with Capacitor (native APNs push included). See `IOS-APP.md`.
+- Windows: install or run a desktop `.exe` with Electron. See `WINDOWS-APP.md`.
+- Every offer type (survey, game, video, app install) can carry a `qualify` screener. The shared client gate posts to `/api/offers/:slug/qualify`; the server records `qualified` for 30 minutes and a mismatch blocks the offer for 24 hours.
 - Payout status is driven by NOWPayments IPN callbacks, with a 5s tracker poll and a daily reconciliation cron as fallbacks. If the IPN URL is not publicly reachable, only the fallbacks run — set `APP_URL` to the public origin before going live.

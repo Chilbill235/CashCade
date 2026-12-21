@@ -80,6 +80,21 @@ export default async function LoginPage({
         <p className="mt-2 max-w-md text-[13px] leading-relaxed text-slate-400">
           Your balance, offers and payouts are waiting right where you left off.
         </p>
+        <div className="mt-4 grid grid-cols-3 gap-2">
+          {[
+            ['$10', 'First cashout'],
+            ['Instant', 'Offer credits'],
+            ['Crypto', 'Payouts'],
+          ].map(([value, label]) => (
+            <div
+              key={label}
+              className="rounded-xl border border-white/[0.06] bg-white/[0.025] px-2 py-2.5 text-center"
+            >
+              <p className="num text-sm font-semibold text-white">{value}</p>
+              <p className="mt-0.5 text-[10px] text-slate-500">{label}</p>
+            </div>
+          ))}
+        </div>
       </div>
 
       {banner && (

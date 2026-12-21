@@ -395,7 +395,7 @@ export function CashoutForm() {
       : null;
 
   return (
-    <div className="grid grid-cols-1 gap-5 pb-[calc(7rem+env(safe-area-inset-bottom))] lg:grid-cols-12 lg:items-start lg:pb-0">
+    <div className="grid grid-cols-1 gap-5 pb-[calc(10.5rem+env(safe-area-inset-bottom))] lg:grid-cols-12 lg:items-start lg:pb-0">
       <div data-tour="cashout-form" className="card min-w-0 animate-fade-up overflow-hidden rounded-2xl lg:col-span-7">
         <CashoutHeader step={step} meta={meta} payoutAuthOk={payoutAuthOk} />
 

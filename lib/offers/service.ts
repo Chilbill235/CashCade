@@ -74,11 +74,106 @@ export function evaluateSubmission(
   return { ok: true };
 }
 
+type QualificationOutcome =
+  | { ok: true }
+  | { ok: false; lockedOut: true }
+  | { ok: false; lockedOut?: false; message: string; questionId: string };
+
+/**
+ * Shared screener check for every offer type (surveys, games, videos and
+ * installs). Records `disqualified` or `qualified` in offer_events. A passed
+ * check is good for 30 minutes so the kind-specific start call can follow.
+ */
+async function evaluateQualification(
+  accountId: string,
+  offer: NonNullable<ReturnType<typeof findOffer>>,
+  answers: Record<string, number> | undefined,
+  source: string,
+  context: { ip?: string; userAgent?: string },
+): Promise<QualificationOutcome> {
+  const lockedOut = await one(
+    `select 1 from offer_events
+      where account_id = $1 and offer_id = $2 and kind = 'disqualified'
+        and created_at > now() - interval '24 hours'
+      limit 1`,
+    [accountId, offer.slug],
+  ).catch(() => null);
+  if (lockedOut) return { ok: false, lockedOut: true };
+
+  const provided = answers ?? {};
+  let failedQuestion: string | null = null;
+  for (const question of offer.qualify ?? []) {
+    const answer = provided[question.id];
+    if (
+      typeof answer !== 'number' ||
+      Number.isNaN(answer) ||
+      answer < 0 ||
+      answer >= question.options.length
+    ) {
+      throw new HttpError(422, 'Answer the screening questions before starting.', 'qualification_required');
+    }
+    if (!question.allow.includes(answer)) failedQuestion = question.id;
+  }
+  if (failedQuestion) {
+    await recordOfferEvent({
+      accountId,
+      offerId: offer.slug,
+      kind: 'disqualified',
+      ip: context.ip,
+      userAgent: context.userAgent,
+      meta: { questionId: failedQuestion, source },
+    });
+    await publish(accountId, 'offer_disqualified', { slug: offer.slug, title: offer.title });
+    return {
+      ok: false,
+      questionId: failedQuestion,
+      message:
+        'Thanks for your answers. This study needs a different profile, so it is not available to you today. Try another offer.',
+    };
+  }
+  await recordOfferEvent({
+    accountId,
+    offerId: offer.slug,
+    kind: 'qualified',
+    ip: context.ip,
+    userAgent: context.userAgent,
+    meta: { source },
+  });
+  return { ok: true };
+}
+
+/** Screen an account for an offer before any kind-specific start call. */
+export async function checkOfferQualification(
+  account: Account,
+  offerSlug: string,
+  answers: Record<string, number> | undefined,
+  context: { ip?: string; userAgent?: string } = {},
+  source = 'web',
+) {
+  const offer = findOffer(offerSlug);
+  if (!offer) throw new HttpError(404, 'Offer not found.', 'offer_not_found');
+  if (!offer.qualify?.length) return { qualified: true as const };
+  if (offer.repeatable === 'daily' && (await completedToday(account.id, offer.slug))) {
+    throw new HttpError(429, 'This daily offer is already credited today. It resets at midnight UTC.', 'daily_locked');
+  }
+  const outcome = await evaluateQualification(account.id, offer, answers, source, context);
+  if ('lockedOut' in outcome) {
+    throw new HttpError(
+      429,
+      'This study needs a different profile, so it is closed for you today. Try another offer.',
+      'disqualified_cooldown',
+    );
+  }
+  if (!outcome.ok) return { qualified: false as const, message: outcome.message };
+  return { qualified: true as const };
+}
+
 export async function startOffer(
   account: Account,
   offerSlug: string,
   source = 'web',
   context: { ip?: string; userAgent?: string } = {},
+  qualifyAnswers?: Record<string, number>,
 ) {
   const offer = findOffer(offerSlug);
   if (!offer) throw new HttpError(404, 'Offer not found.', 'offer_not_found');
@@ -91,6 +186,41 @@ export async function startOffer(
       'This daily offer is already credited today. It resets at midnight UTC.',
       'daily_locked',
     );
+  }
+
+  // Pre-qualification screener, the way real survey panels screen out
+  // profiles that do not match the study. Answer keys stay on the server and a
+  // screened-out account cannot keep retrying the same offer for 24 hours.
+  if (offer.qualify?.length) {
+    let alreadyQualified = false;
+    if (!qualifyAnswers) {
+      const recent = await one(
+        `select 1 from offer_events
+          where account_id = $1 and offer_id = $2 and kind = 'qualified'
+            and created_at > now() - interval '30 minutes'
+          limit 1`,
+        [account.id, offer.slug],
+      ).catch(() => null);
+      alreadyQualified = Boolean(recent);
+    }
+    if (!alreadyQualified) {
+      const outcome = await evaluateQualification(account.id, offer, qualifyAnswers, source, context);
+      if ('lockedOut' in outcome) {
+        throw new HttpError(
+          429,
+          'This study needs a different profile, so it is closed for you today. Try another offer.',
+          'disqualified_cooldown',
+        );
+      }
+      if (!outcome.ok) {
+        return {
+          startedAt: null,
+          payoutCents: offer.payoutCents,
+          qualified: false as const,
+          message: outcome.message,
+        };
+      }
+    }
   }
 
   const existing = await one<any>(

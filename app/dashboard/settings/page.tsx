@@ -370,6 +370,21 @@ export default function SettingsPage() {
             </div>
 
             <div className="card p-4 sm:p-5">
+              <p className="label">Get the app</p>
+              <p className="mt-1.5 text-[11px] leading-relaxed text-slate-500">
+                Install Cashcade on your phone, or use the Windows desktop app. Push buttons work on both.
+              </p>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <Link href="/install" className="btn-primary btn-sm">
+                  <Smartphone className="h-3.5 w-3.5" /> Install on phone
+                </Link>
+                <a href="/download" className="btn-ghost btn-sm">
+                  <BellRing className="h-3.5 w-3.5" /> Desktop &amp; PWA
+                </a>
+              </div>
+            </div>
+
+            <div className="card p-4 sm:p-5">
               <p className="label">Tier</p>
               <p className="num mt-2 text-xl font-semibold text-white">
                 Lv {snapshot.level.level} · {snapshot.level.title}

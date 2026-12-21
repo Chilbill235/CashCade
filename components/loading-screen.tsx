@@ -45,7 +45,7 @@ function useProgress(durationMs: number) {
       const eased = 1 - Math.pow(1 - ratio, 2.2);
       setProgress(Math.min(96, Math.round(6 + eased * 90)));
       if (elapsed > durationMs) clearInterval(timer);
-    }, 90);
+    }, 70);
     return () => clearInterval(timer);
   }, [durationMs]);
 
@@ -83,11 +83,11 @@ function ProgressBar({ progress, thin = false }: { progress: number; thin?: bool
 }
 
 function MobileLoading({ label, detail }: { label: string; detail: string }) {
-  const progress = useProgress(2600);
+  const progress = useProgress(2200);
   const [step, setStep] = useState(0);
 
   useEffect(() => {
-    const timer = setInterval(() => setStep((value) => Math.min(MOBILE_STEPS.length - 1, value + 1)), 640);
+    const timer = setInterval(() => setStep((value) => Math.min(MOBILE_STEPS.length - 1, value + 1)), 520);
     return () => clearInterval(timer);
   }, []);
 
@@ -130,7 +130,7 @@ function MobileLoading({ label, detail }: { label: string; detail: string }) {
             <span key={step} className="animate-tick font-medium uppercase tracking-[0.16em] text-mint-300/90">
               {MOBILE_STEPS[step]}
             </span>
-            <span className="num text-slate-500">{progress}%</span>
+            <span className="num animate-progress-glow text-mint-300/90">{progress}%</span>
           </div>
           <div className="mt-2.5">
             <ProgressBar progress={progress} thin />
@@ -157,11 +157,11 @@ function MobileLoading({ label, detail }: { label: string; detail: string }) {
 }
 
 function DesktopLoading({ label, detail }: { label: string; detail: string }) {
-  const progress = useProgress(2300);
+  const progress = useProgress(1900);
   const [line, setLine] = useState(0);
 
   useEffect(() => {
-    const timer = setInterval(() => setLine((value) => Math.min(DESKTOP_STEPS.length, value + 1)), 380);
+    const timer = setInterval(() => setLine((value) => Math.min(DESKTOP_STEPS.length, value + 1)), 320);
     return () => clearInterval(timer);
   }, []);
 

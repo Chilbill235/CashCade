@@ -81,6 +81,8 @@ export type OfferSummary = {
   locked: boolean;
   completed: boolean;
   saved: boolean;
+  /** Offer has a pre-qualification screener before it can start. */
+  requiresQualify?: boolean;
 };
 
 export type PublicStep =
@@ -118,4 +120,5 @@ export type PublicOffer = {
     engine?: 'lanes' | 'timing' | 'snake' | 'memory' | 'cipher' | 'word';
   };
   steps: PublicStep[];
+  qualify?: Array<{ id: string; prompt: string; options: string[] }>;
 };

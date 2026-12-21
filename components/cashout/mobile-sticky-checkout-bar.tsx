@@ -38,7 +38,7 @@ export function MobileStickyCheckoutBar({
   const receiveDisabled = step === 'review' ? !providerReady || accountFrozen : !canReview;
 
   return (
-    <div className="pointer-events-none fixed inset-x-0 bottom-[calc(4rem+env(safe-area-inset-bottom))] z-40 flex flex-col items-center gap-2 px-3 lg:hidden">
+    <div className="pointer-events-none fixed inset-x-0 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-40 flex flex-col items-center gap-2 px-3 lg:hidden">
       {expanded && (
         <div className="pointer-events-auto w-full max-w-xl animate-fade-up overflow-y-auto overscroll-contain rounded-2xl border border-white/10 bg-[#090e12]/95 p-3 shadow-[0_24px_60px_-24px_rgba(0,0,0,0.96)] backdrop-blur-md">
           <DestinationPreview

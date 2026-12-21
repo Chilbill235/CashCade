@@ -21,6 +21,19 @@ export type VideoQuiz = {
 };
 export type PublicVideoQuiz = Omit<VideoQuiz, 'answer'>;
 
+/**
+ * Pre-qualification screener question, like real survey providers use. The
+ * answer key (`allow`) stays on the server; only qualified profiles start.
+ */
+export type QualifyQuestion = {
+  id: string;
+  prompt: string;
+  options: string[];
+  /** Option indexes that qualify. Never sent to the browser. */
+  allow: number[];
+};
+export type PublicQualifyQuestion = Omit<QualifyQuestion, 'allow'>;
+
 export type Offer = {
   slug: string;
   title: string;
@@ -56,6 +69,8 @@ export type Offer = {
   videoQuiz?: VideoQuiz[];
   /** Built-in Cashcade game tracking config (no external store or SDK needed). */
   game?: { levels: number; secondsPerLevel: number; instructions: string; engine?: GameEngine };
+  /** Screening questions answered before the offer can start. */
+  qualify?: QualifyQuestion[];
 };
 
 export const CATEGORIES: Array<{ id: OfferCategory | 'all'; label: string }> = [
@@ -85,6 +100,10 @@ export const OFFERS: Offer[] = [
       'Panel researchers want a snapshot of how people discover and pay for streaming services. Answers are aggregated, never sold individually.',
     requirements: ['Answer all 5 questions', 'No VPN or ad-blockers during the study', 'One submission per account'],
     platform: 'Web',
+    qualify: [
+      { id: 'sq1', prompt: 'Do you currently pay for at least one streaming service?', options: ['Yes', 'No'], allow: [0] },
+      { id: 'sq2', prompt: 'Are you 18 years or older?', options: ['Yes', 'No'], allow: [0] },
+    ],
     steps: [
       { id: 'q1', type: 'survey', prompt: 'How many streaming services do you pay for?', options: ['None', '1', '2–3', '4+'] },
       { id: 'q2', type: 'survey', prompt: 'How do you usually find something new to watch?', options: ['Home page feed', 'Friends & family', 'Social clips', 'Search'] },
@@ -109,6 +128,10 @@ export const OFFERS: Offer[] = [
       'CartLab is rebuilding their checkout flow. Your answers decide which payment methods and delivery options ship next quarter.',
     requirements: ['Complete all 4 questions', 'Real shopping preferences only', 'Finish in one sitting'],
     platform: 'Any',
+    qualify: [
+      { id: 'cq1', prompt: 'Have you bought a physical product online in the last 30 days?', options: ['Yes', 'No'], allow: [0] },
+      { id: 'cq2', prompt: 'Are you 18 years or older?', options: ['Yes', 'No'], allow: [0] },
+    ],
     steps: [
       { id: 'q1', type: 'survey', prompt: 'How often do you buy physical goods online?', options: ['Weekly', 'Monthly', 'A few times a year', 'Rarely'] },
       { id: 'q2', type: 'survey', prompt: 'What makes you abandon a checkout?', options: ['Surprise fees', 'Forced account', 'Slow delivery', 'Too many steps'] },
@@ -156,6 +179,10 @@ export const OFFERS: Offer[] = [
     hot: true,
     kind: 'game',
     requiredEvents: ['install', 'open', 'level_complete'],
+    qualify: [
+      { id: 'grq1', prompt: 'Do you enjoy arcade games on your phone?', options: ['Yes', 'No'], allow: [0] },
+      { id: 'grq2', prompt: 'Can you play for about 10 minutes now?', options: ['Yes', 'No'], allow: [0] },
+    ],
     game: {
       levels: 10,
       secondsPerLevel: 60,
@@ -181,6 +208,10 @@ export const OFFERS: Offer[] = [
     platform: 'Any',
     kind: 'game',
     requiredEvents: ['install', 'open', 'level_complete'],
+    qualify: [
+      { id: 'pdq1', prompt: 'Do you enjoy arcade games on your phone?', options: ['Yes', 'No'], allow: [0] },
+      { id: 'pdq2', prompt: 'Can you play for about 10 minutes now?', options: ['Yes', 'No'], allow: [0] },
+    ],
     game: {
       levels: 10,
       secondsPerLevel: 60,
@@ -206,6 +237,10 @@ export const OFFERS: Offer[] = [
     platform: 'Any',
     kind: 'game',
     requiredEvents: ['install', 'open', 'level_complete'],
+    qualify: [
+      { id: 'nsq1', prompt: 'Do you enjoy arcade games on your phone?', options: ['Yes', 'No'], allow: [0] },
+      { id: 'nsq2', prompt: 'Can you play for about 12 minutes now?', options: ['Yes', 'No'], allow: [0] },
+    ],
     game: {
       levels: 12,
       secondsPerLevel: 60,
@@ -304,6 +339,10 @@ export const OFFERS: Offer[] = [
       'Finch pays for completed onboarding walkthroughs. This demo version walks the identical funnel without touching your real credit file.',
     requirements: ['Complete the 3-step walkthrough', 'Answer all 3 questions', 'US/EU residents only in live mode'],
     platform: 'Any',
+    qualify: [
+      { id: 'fq1', prompt: 'Are you 18 years or older?', options: ['Yes', 'No'], allow: [0] },
+      { id: 'fq2', prompt: 'Do you currently use a bank or savings app?', options: ['Yes', 'No'], allow: [0] },
+    ],
     steps: [
       { id: 'q1', type: 'survey', prompt: 'What matters most in a bank app?', options: ['No fees', 'Instant transfers', 'Cashback', 'Savings tools'] },
       { id: 'wait', type: 'wait', prompt: 'Finch is verifying the demo profile…', seconds: 30 },
@@ -349,6 +388,10 @@ export const OFFERS: Offer[] = [
     requirements: ['First order over $12', 'New QuickBite customers only', 'Delivery address in a supported city'],
     platform: 'iOS',
     hot: true,
+    qualify: [
+      { id: 'qq1', prompt: 'Are you a new QuickBite customer?', options: ['Yes', 'No'], allow: [0] },
+      { id: 'qq2', prompt: 'Do you live in a city with food delivery?', options: ['Yes', 'No'], allow: [0] },
+    ],
     steps: [
       { id: 'q1', type: 'survey', prompt: 'Pick a cuisine for your demo order.', options: ['Ramen', 'Tacos', 'Pizza', 'Sushi'] },
       { id: 'wait', type: 'wait', prompt: 'QuickBite is confirming the order postback…', seconds: 40 },
@@ -434,6 +477,10 @@ export const OFFERS: Offer[] = [
       'Travel brands use this panel to price packages. Longer surveys pay more, and every answer is verified for quality.',
     requirements: ['Complete all 5 questions thoughtfully', 'One submission per account'],
     platform: 'Any',
+    qualify: [
+      { id: 'wq1', prompt: 'Have you travelled for leisure in the last 12 months?', options: ['Yes', 'No'], allow: [0] },
+      { id: 'wq2', prompt: 'Are you 18 years or older?', options: ['Yes', 'No'], allow: [0] },
+    ],
     steps: [
       { id: 'q1', type: 'survey', prompt: 'Pick your next trip style.', options: ['City break', 'Beach', 'Mountains', 'Road trip'] },
       { id: 'q2', type: 'survey', prompt: 'What is your nightly budget?', options: ['Under $80', '$80–150', '$150–300', '$300+'] },
@@ -460,6 +507,10 @@ export const OFFERS: Offer[] = [
     platform: 'Web',
     premium: true,
     hot: true,
+    qualify: [
+      { id: 'vq1', prompt: 'Are you 18 years or older?', options: ['Yes', 'No'], allow: [0] },
+      { id: 'vq2', prompt: 'Do you live in the US or EU?', options: ['Yes', 'No'], allow: [0] },
+    ],
     steps: [
       { id: 'q1', type: 'survey', prompt: 'What do you want most from a card?', options: ['0% intro APR', 'Cashback', 'Travel points', 'No annual fee'] },
       { id: 'q2', type: 'survey', prompt: 'Do you pay your balance in full each month?', options: ['Always', 'Usually', 'Sometimes', 'Rarely'] },
@@ -487,6 +538,10 @@ export const OFFERS: Offer[] = [
     platform: 'iOS',
     hot: true,
     kind: 'app_store',
+    qualify: [
+      { id: 'tq1', prompt: 'Are you 18 years or older?', options: ['Yes', 'No'], allow: [0] },
+      { id: 'tq2', prompt: 'Do you have an iPhone with the App Store?', options: ['Yes', 'No'], allow: [0] },
+    ],
     storeUrl: 'https://apps.apple.com/us/app/tinder-dating-app-date-chat/id547702041',
     storeName: 'App Store',
     verifySeconds: 30,
@@ -509,6 +564,10 @@ export const OFFERS: Offer[] = [
     requirements: ['Open the tracked App Store link', 'Install and open Frenzy once', 'The app reports install + first open automatically'],
     platform: 'iOS',
     kind: 'app_store',
+    qualify: [
+      { id: 'fq1', prompt: 'Are you 18 years or older?', options: ['Yes', 'No'], allow: [0] },
+      { id: 'fq2', prompt: 'Do you have an iPhone with the App Store?', options: ['Yes', 'No'], allow: [0] },
+    ],
     storeUrl: 'https://apps.apple.com/us/app/frenzy-friends-only/id6753807741',
     storeName: 'App Store',
     verifySeconds: 30,
@@ -532,6 +591,10 @@ export const OFFERS: Offer[] = [
     platform: 'iOS',
     hot: true,
     kind: 'app_store',
+    qualify: [
+      { id: 'taq1', prompt: 'Are you 18 years or older?', options: ['Yes', 'No'], allow: [0] },
+      { id: 'taq2', prompt: 'Do you have an iPhone with the App Store?', options: ['Yes', 'No'], allow: [0] },
+    ],
     storeUrl: 'https://apps.apple.com/us/app/trump-accounts-official-app/id6767364919',
     storeName: 'App Store',
     verifySeconds: 30,
@@ -554,6 +617,10 @@ export const OFFERS: Offer[] = [
     requirements: ['Open the tracked App Store link', 'Install and open Claude once', 'The app reports install + first open automatically'],
     platform: 'iOS',
     kind: 'app_store',
+    qualify: [
+      { id: 'clq1', prompt: 'Are you 18 years or older?', options: ['Yes', 'No'], allow: [0] },
+      { id: 'clq2', prompt: 'Do you have an iPhone with the App Store?', options: ['Yes', 'No'], allow: [0] },
+    ],
     storeUrl: 'https://apps.apple.com/us/app/claude-by-anthropic/id6473753684',
     storeName: 'App Store',
     verifySeconds: 30,
@@ -583,6 +650,10 @@ export const OFFERS: Offer[] = [
     platform: 'Any',
     repeatable: 'daily',
     kind: 'video',
+    qualify: [
+      { id: 'wvq1', prompt: 'Can you watch a video for 2 to 3 minutes without leaving this tab?', options: ['Yes', 'No'], allow: [0] },
+      { id: 'wvq2', prompt: 'Are you 18 years or older?', options: ['Yes', 'No'], allow: [0] },
+    ],
     // Floor only: each session is randomly assigned 90–180 seconds and pays 3¢
     // per second, so `payoutCents` above is a representative amount.
     videoSeconds: 90,
@@ -609,6 +680,10 @@ export const OFFERS: Offer[] = [
     platform: 'Any',
     kind: 'video',
     videoSeconds: 120,
+    qualify: [
+      { id: 'bbq1', prompt: 'Can you watch a 2-minute video without leaving this tab?', options: ['Yes', 'No'], allow: [0] },
+      { id: 'bbq2', prompt: 'Are you 18 years or older?', options: ['Yes', 'No'], allow: [0] },
+    ],
     videoId: 'aqz-KE-bpKQ',
     videoQuiz: [
       {
@@ -670,6 +745,10 @@ export const OFFERS: Offer[] = [
     platform: 'Any',
     kind: 'video',
     videoSeconds: 150,
+    qualify: [
+      { id: 'siq1', prompt: 'Can you watch a 2.5-minute video without leaving this tab?', options: ['Yes', 'No'], allow: [0] },
+      { id: 'siq2', prompt: 'Are you 18 years or older?', options: ['Yes', 'No'], allow: [0] },
+    ],
     videoId: 'eRsGyueVLvQ',
     videoQuiz: [
       {
@@ -731,6 +810,10 @@ export const OFFERS: Offer[] = [
     platform: 'Any',
     kind: 'video',
     videoSeconds: 120,
+    qualify: [
+      { id: 'crq1', prompt: 'Can you watch a 2-minute video without leaving this tab?', options: ['Yes', 'No'], allow: [0] },
+      { id: 'crq2', prompt: 'Are you 18 years or older?', options: ['Yes', 'No'], allow: [0] },
+    ],
     videoId: 'LXb3EKWsInQ',
     videoQuiz: [
       {
@@ -773,9 +856,15 @@ export function findOffer(slug: string): Offer | undefined {
 /** Strips quiz answer keys before an offer is sent to the browser. */
 export function publicOffer(
   offer: Offer,
-): Omit<Offer, 'steps' | 'videoQuiz'> & { steps: TaskStep[]; videoQuiz?: PublicVideoQuiz[] } {
+): Omit<Offer, 'steps' | 'videoQuiz' | 'qualify'> & {
+  steps: TaskStep[];
+  videoQuiz?: PublicVideoQuiz[];
+  qualify?: PublicQualifyQuestion[];
+} {
+  const { qualify, ...rest } = offer;
   return {
-    ...offer,
+    ...rest,
+    qualify: qualify?.map(({ allow: _allow, ...question }) => question),
     steps: offer.steps.map((step) => {
       if (step.type === 'quiz') {
         // The browser only needs options; 'survey' keeps the payload free of answer keys.

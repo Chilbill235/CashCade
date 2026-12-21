@@ -1,6 +1,7 @@
 import webpush from 'web-push';
 import { createECDH, createHash } from 'node:crypto';
 import { query } from './db';
+import { nativePushConfigured, sendNativeToAccount } from './native-push';
 
 export type PushAction = { action: string; title: string; icon?: string };
 
@@ -370,7 +371,44 @@ function pushCategory(payload: PushPayload): string {
   return 'default';
 }
 
+/**
+ * Deliver to every channel for the account: native iOS app tokens (APNs) and
+ * browser web-push subscriptions (VAPID). Either channel can be configured
+ * alone; the result adds both together.
+ */
 export async function sendPushToAccount(
+  accountId: string,
+  payload: PushPayload,
+  options: { priority?: 'normal' | 'high'; skipLog?: boolean } & PushTargeting = {},
+): Promise<PushResult> {
+  const results: PushResult[] = [];
+  if (nativePushConfigured()) {
+    try {
+      const native = await sendNativeToAccount(accountId, payload, options);
+      if (native.delivered || native.failed) results.push(native);
+      else if (native.skipped) results.push({ delivered: 0, failed: 0, skipped: native.skipped });
+    } catch (error) {
+      console.warn('[apns] native delivery failed', error);
+    }
+  }
+  if (ensureVapid()) {
+    results.push(await sendWebPushToAccount(accountId, payload, options));
+  }
+  if (!results.length) return { delivered: 0, failed: 0, skipped: 'unconfigured' };
+  const delivered = results.reduce((sum, item) => sum + item.delivered, 0);
+  const failed = results.reduce((sum, item) => sum + item.failed, 0);
+  const targeted = results.reduce((sum, item) => sum + (item.targeted ?? 0), 0);
+  if (!delivered && !failed) {
+    return {
+      delivered: 0,
+      failed: 0,
+      skipped: results.find((item) => item.skipped)?.skipped ?? 'no_subscriptions',
+    };
+  }
+  return targeted ? { delivered, failed, targeted } : { delivered, failed };
+}
+
+async function sendWebPushToAccount(
   accountId: string,
   payload: PushPayload,
   options: { priority?: 'normal' | 'high'; skipLog?: boolean } & PushTargeting = {},

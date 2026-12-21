@@ -137,6 +137,43 @@ export function twoFactorCodeEmailHtml(input: {
   });
 }
 
+export function welcomeEmailSubject(username: string): string {
+  return `Welcome to Cashcade, ${username}`;
+}
+
+export function welcomeEmailHtml(input: { username: string; baseUrl?: string }) {
+  const base = safeBaseUrl(input.baseUrl ?? publicSiteUrl());
+  return emailShell({
+    subject: welcomeEmailSubject(input.username),
+    preheader: 'Your Cashcade account is ready. Start earning with your first verified offer.',
+    heading: 'Welcome to Cashcade',
+    intro: `Hi ${escapeHtml(input.username)},`,
+    badge: 'Account created',
+    accent: '#4ef2c0',
+    baseUrl: base,
+    paragraphs: [
+      'Your account is ready. Complete surveys, app tasks and micro-offers, and every approved credit lands in your balance instantly.',
+      `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:2px 0 18px;"><tr>
+        <td width="33%" style="padding:10px 8px;border:1px solid #1e2a3b;border-radius:12px 0 0 12px;background-color:#0e1521;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:11px;line-height:1.5;color:#c5d0df;text-align:center;"><strong style="color:#f8fafc;">$0</strong><br>to start</td>
+        <td width="33%" style="padding:10px 8px;border-top:1px solid #1e2a3b;border-bottom:1px solid #1e2a3b;background-color:#0e1521;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:11px;line-height:1.5;color:#c5d0df;text-align:center;"><strong style="color:#f8fafc;">$10</strong><br>first cashout</td>
+        <td width="33%" style="padding:10px 8px;border:1px solid #1e2a3b;border-radius:0 12px 12px 0;background-color:#0e1521;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:11px;line-height:1.5;color:#c5d0df;text-align:center;"><strong style="color:#f8fafc;">Crypto</strong><br>payouts by NOWPayments</td>
+      </tr></table>`,
+    ],
+    callout: {
+      title: 'First step: pick an easy offer',
+      body: 'Daily offers and short surveys take about a minute. Answers are graded on the server and credits are idempotent, so you are never paid twice or double-charged.',
+      tone: 'mint',
+    },
+    button: { href: `${base}/dashboard/offers`, label: 'Find your first offer' },
+    footer: 'You received this email because you created a Cashcade account. Account, payout and security emails are always sent to this address.',
+  });
+}
+
+export function welcomeEmailText(input: { username: string; baseUrl?: string }) {
+  const base = safeBaseUrl(input.baseUrl ?? publicSiteUrl());
+  return `Hi ${input.username},\n\nWelcome to Cashcade. Your account is ready.\n\nComplete surveys, app tasks and micro-offers, and approved credits land in your balance instantly.\n\nFind your first offer: ${base}/dashboard/offers\n\nAccount, payout and security emails are sent to this address.`;
+}
+
 export function twoFactorCodeEmailText(input: { username: string; code: string; expiresMinutes: number }) {
   return `Hi ${input.username},\n\nYour Cashcade security code is ${input.code}.\nIt expires in ${input.expiresMinutes} minutes and works once.\n\nIf you did not try to sign in, ignore this email.`;
 }

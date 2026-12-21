@@ -8,12 +8,34 @@ import {
   securityEmailSubject,
   sendEmail,
   sendEmailSafely,
+  welcomeEmailHtml,
+  welcomeEmailSubject,
+  welcomeEmailText,
   withdrawalEmailHtml,
   withdrawalEmailSubject,
 } from './email';
 
 function baseUrl(): string {
   return appBaseUrl().replace(/\/$/, '');
+}
+
+/** Styled welcome email sent once when an account is created. */
+export async function queueWelcomeEmail(input: {
+  accountId: string;
+  username: string;
+  email: string;
+}): Promise<boolean> {
+  if (!emailConfigStatus().configured) return false;
+  const base = baseUrl();
+  return sendEmailSafely({
+    to: input.email,
+    toName: input.username,
+    subject: welcomeEmailSubject(input.username),
+    html: welcomeEmailHtml({ username: input.username, baseUrl: base }),
+    text: welcomeEmailText({ username: input.username, baseUrl: base }),
+    tags: ['welcome'],
+    priority: 'normal',
+  });
 }
 
 /** Security/account email that never blocks the action that triggered it. */

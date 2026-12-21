@@ -172,6 +172,20 @@ alter table push_subscriptions add column if not exists device_label text;
 alter table push_subscriptions add column if not exists platform text;
 create index if not exists push_subscriptions_device_idx on push_subscriptions (account_id, device_id);
 
+-- APNs tokens for the native iOS app (Capacitor shell). Created lazily by lib/native-push.ts as well.
+create table if not exists native_push_tokens (
+  id uuid primary key default gen_random_uuid(),
+  account_id uuid not null references accounts(id) on delete cascade,
+  token text not null unique,
+  platform text not null default 'ios',
+  device_id text,
+  device_label text,
+  user_agent text,
+  created_at timestamptz not null default now(),
+  last_used_at timestamptz
+);
+create index if not exists native_push_tokens_account_idx on native_push_tokens (account_id);
+
 create table if not exists events (
   id bigserial primary key,
   account_id uuid references accounts(id) on delete cascade,
