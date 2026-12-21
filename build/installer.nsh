@@ -25,7 +25,7 @@ Function CashcadeOptionsPageCreate
     Abort
   ${EndIf}
 
-  ${NSD_CreateLabel} 0 0 100% 26u "Choose how Cashcade sets up on this PC. You can change these later in the app or tray menu."
+  ${NSD_CreateLabel} 0 0 100% 30u "Choose how Cashcade sets up on this PC. These setup options are only here and in the app setup screen. Closing Cashcade always signs you out for security."
   Pop $0
 
   ${NSD_CreateCheckbox} 0 34u 100% 14u "Create a desktop shortcut"
@@ -35,7 +35,7 @@ Function CashcadeOptionsPageCreate
   ${NSD_CreateCheckbox} 0 54u 100% 14u "Start Cashcade when Windows starts"
   Pop $StartupCheckbox
 
-  ${NSD_CreateCheckbox} 0 74u 100% 14u "Keep Cashcade running in the system tray when the window is closed"
+  ${NSD_CreateCheckbox} 0 74u 100% 14u "Minimize Cashcade to the system tray instead of the taskbar"
   Pop $TrayCheckbox
   ${NSD_Check} $TrayCheckbox
 

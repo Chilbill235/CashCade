@@ -12,8 +12,15 @@ import { getAdsSettings } from './settings';
 import { ensureSecuritySchema } from './security';
 import { getMaintenanceSettings } from './maintenance';
 import { demoPayoutsEnabled, paymentsConfigured } from './nowpayments';
-import { getModerationSettings, normalizeModerationSettings, type ModerationSettings } from './moderation-settings';
+import { getModerationSettings, normalizeModerationSettings, type ModerationSettings, type ModerationBotSummary } from './moderation-settings';
 import { reviewOfferSubmission } from './offers/service';
+import {
+  ensureModerationSchema,
+  evaluateAutoBot,
+  getBotSummary,
+  learnFromStaffDecision,
+  recordBotFeedback,
+} from './moderation-bot';
 import { findOffer } from './offers/catalog';
 import { statusViewFor } from './account-status';
 
@@ -72,6 +79,9 @@ export type AdminUser = {
   deviceCountry: string | null;
   vpnSuspected: boolean;
   riskScore: number;
+  /** True when staff (or the auto bot) holds every offer for review. */
+  holdOffers: boolean;
+  warningCount: number;
   totalCashedOutCents: number;
   cashoutCount: number;
   totpEnabled: boolean;
@@ -164,6 +174,8 @@ export type AdminSummary = {
   offerReviews: AdminOfferReview[];
   /** Current moderation rules from the Moderation tab. */
   moderation: ModerationSettings;
+  /** Learned state and recent decisions of the auto-moderation bot. */
+  bot: ModerationBotSummary;
   /** Trust & safety alert feed for staff accounts. */
   alerts: OwnerAlert[];
   alertCount: { unread: number; total: number };
@@ -192,7 +204,10 @@ export async function getAdminSummary(
   const term = search.trim();
   const pattern = `%${term.replace(/[%_]/g, '')}%`;
   const showAlerts = viewerRole === 'owner' || viewerRole === 'admin' || viewerRole === 'mod';
-  await ensureSecuritySchema().catch(() => undefined);
+  await Promise.all([
+    ensureSecuritySchema().catch(() => undefined),
+    ensureModerationSchema().catch(() => undefined),
+  ]);
 
   const [statsRow, userRows, reportRows, banRows, deviceBanRows, auditRows, signalRows, reviewRows] = await Promise.all([
     one<any>(`select
@@ -232,6 +247,8 @@ export async function getAdminSummary(
               a.balance_cents::float8 as balance_cents,
               a.lifetime_earned_cents::float8 as lifetime_earned_cents,
               a.risk_score, a.xp, a.created_at, a.last_login_at,
+              coalesce((to_jsonb(a)->>'hold_offers')::boolean, false) as hold_offers,
+              coalesce((to_jsonb(a)->>'warning_count')::int, 0) as warning_count,
               a.total_cashed_out_cents::float8 as total_cashed_out_cents,
               a.cashout_count,
               (select count(*) from offer_progress p
@@ -442,6 +459,8 @@ export async function getAdminSummary(
       deviceCountry: row.device_country ?? null,
       vpnSuspected: Boolean(row.device_vpn),
       riskScore: Number(row.risk_score ?? 0),
+      holdOffers: Boolean(row.hold_offers),
+      warningCount: Number(row.warning_count ?? 0),
       totalCashedOutCents: Number(row.total_cashed_out_cents ?? 0),
       cashoutCount: Number(row.cashout_count ?? 0),
       totpEnabled: Boolean(row.totp_enabled),
@@ -523,6 +542,19 @@ export async function getAdminSummary(
       };
     }),
     moderation: moderationSettings,
+    bot: await getBotSummary().catch(() => ({
+      bias: 0,
+      outcomes: 0,
+      adjustments: 0,
+      lastAction: null,
+      lastAccountId: null,
+      lastUsername: null,
+      lastReason: null,
+      lastAt: null,
+      updatedAt: null,
+      recent: [],
+      thresholds: null,
+    })),
     alerts,
     alertCount,
     maintenance: {
@@ -549,6 +581,8 @@ export type AdminActionInput =
   | { action: 'revoke_sessions'; accountId: string }
   | { action: 'credit'; accountId: string; amountCents: number; reason: string }
   | { action: 'warn'; accountId: string; reason: string }
+  | { action: 'hold_offers'; accountId: string; enabled?: boolean; reason?: string }
+  | { action: 'bot_feedback'; direction: 'harsher' | 'softer'; note?: string }
   | { action: 'set_role'; accountId: string; role: 'user' | 'mod' | 'admin' | 'owner' }
   | { action: 'ban_ip'; ip: string; reason?: string; hours?: number }
   | { action: 'unban_ip'; ip: string }
@@ -836,6 +870,36 @@ export async function runAdminAction(admin: Account, input: AdminActionInput) {
         reason,
         meta: { status: next, statusUntil: untilIso, minutes: minutes || null },
       });
+      // Teach the auto-mod bot from staff decisions without blocking the action.
+      try {
+        if (restoring) {
+          await learnFromStaffDecision({
+            direction: 'softer',
+            accountId: target.id,
+            actor: admin.username,
+            note: `${admin.username} restored ${target.username} (${input.action}).`,
+          });
+        } else {
+          const signal = await one<{ warning_count: number | null; risk_score: number | null }>(
+            `select coalesce((to_jsonb(accounts)->>'warning_count')::int, 0) as warning_count,
+                    risk_score
+               from accounts where id = $1`,
+            [target.id],
+          );
+          const warnings = Number(signal?.warning_count ?? 0);
+          const risky = moderation.holdRiskScore > 0 && Number(signal?.risk_score ?? 0) >= moderation.holdRiskScore;
+          if (warnings >= 1 || risky) {
+            await learnFromStaffDecision({
+              direction: 'harsher',
+              accountId: target.id,
+              actor: admin.username,
+              note: `${admin.username} applied ${input.action} to ${target.username} (${warnings} warning${warnings === 1 ? '' : 's'}).`,
+            });
+          }
+        }
+      } catch (error) {
+        console.warn('[moderation-bot] learning skipped', error);
+      }
       if (admin.role !== 'owner' && !restoring) {
         await raiseOwnerAlert({
           kind: 'moderation',
@@ -866,19 +930,25 @@ export async function runAdminAction(admin: Account, input: AdminActionInput) {
         decision: input.decision,
         reason: input.reason,
       });
-      await writeModAction({
-        admin,
-        targetId: null,
-        action: input.decision === 'approve' ? 'offer_approve' : 'offer_reject',
-        reason: input.reason?.trim() || (input.decision === 'approve' ? 'Offer approved after review' : 'Offer rejected after review'),
-        meta: {
-          progressId: input.progressId,
-          payoutCents: result.payoutCents,
-          username: result.username,
-          decision: input.decision,
-        },
-      });
-      await publishStaffRefresh('review_offer', null);
+      // The payout/status change is already saved. Mod log and refresh are
+      // best-effort so a logging failure never turns an approval into a 500.
+      try {
+        await writeModAction({
+          admin,
+          targetId: null,
+          action: input.decision === 'approve' ? 'offer_approve' : 'offer_reject',
+          reason: input.reason?.trim() || (input.decision === 'approve' ? 'Offer approved after review' : 'Offer rejected after review'),
+          meta: {
+            progressId: input.progressId,
+            payoutCents: result.payoutCents,
+            username: result.username,
+            decision: input.decision,
+          },
+        });
+      } catch (error) {
+        console.warn('[review_offer] mod log failed', error);
+      }
+      await publishStaffRefresh('review_offer', null).catch(() => undefined);
       return { ...result };
     }
 
@@ -1004,7 +1074,83 @@ export async function runAdminAction(admin: Account, input: AdminActionInput) {
       });
       await publishStaffRefresh('warn', target.id);
       await writeModAction({ admin, targetId: target.id, action: 'warn', reason });
-      return { ok: true, warned: target.username };
+      let warnings: number | null = null;
+      let bot: Awaited<ReturnType<typeof evaluateAutoBot>> | null = null;
+      try {
+        await ensureModerationSchema();
+        const updated = await one<{ warning_count: number | null }>(
+          `update accounts
+              set warning_count = coalesce(warning_count, 0) + 1,
+                  last_warning_at = now(),
+                  updated_at = now()
+            where id = $1
+            returning warning_count`,
+          [target.id],
+        );
+        warnings = Number(updated?.warning_count ?? 1);
+        bot = await evaluateAutoBot({
+          accountId: target.id,
+          actor: admin.id,
+          actorUsername: admin.username,
+          note: reason,
+        });
+        await publishStaffRefresh('warn_bot', target.id);
+      } catch (error) {
+        console.warn('[moderation-bot] warn escalation failed', error);
+      }
+      return { ok: true, warned: target.username, warnings, bot };
+    }
+
+    case 'hold_offers': {
+      const target = await requireTargetAccount(input.accountId);
+      assertTargetAccess(admin, target);
+      if (target.id === admin.id) {
+        throw new HttpError(400, 'You cannot change your own offer hold.', 'self_action');
+      }
+      await ensureModerationSchema();
+      const enabled = input.enabled !== false;
+      await query(
+        `update accounts set hold_offers = $2, updated_at = now() where id = $1`,
+        [target.id, enabled],
+      );
+      const reason = input.reason?.trim() || (enabled ? 'Offers held for review by staff' : 'Offer hold removed by staff');
+      await writeModAction({
+        admin,
+        targetId: target.id,
+        action: enabled ? 'hold_offers_on' : 'hold_offers_off',
+        reason,
+        meta: { holdOffers: enabled },
+      });
+      await publish(target.id, 'offer_hold_changed', { holdOffers: enabled }).catch(() => undefined);
+      await notify({
+        accountId: target.id,
+        type: 'system',
+        title: enabled ? 'Offers held for review' : 'Offer hold removed',
+        body: enabled
+          ? 'Every offer you complete now waits for a moderator to confirm the credit before it is paid.'
+          : 'New offers you complete can credit normally again.',
+        url: '/dashboard/offers',
+        toastKey: `offer-hold:${enabled ? 'on' : 'off'}:${Date.now()}`,
+        bypassPrefs: true,
+      }).catch(() => undefined);
+      await publishStaffRefresh('hold_offers', target.id);
+      return { ok: true, target: target.username, holdOffers: enabled };
+    }
+
+    case 'bot_feedback': {
+      const state = await recordBotFeedback({
+        direction: input.direction,
+        note: input.note?.trim() || undefined,
+        actor: admin.username,
+      });
+      await writeModAction({
+        admin,
+        action: 'bot_feedback',
+        reason: input.note?.trim() || (input.direction === 'harsher' ? 'Taught the bot to be stricter' : 'Taught the bot to be softer'),
+        meta: { direction: input.direction, bias: state.bias, outcomes: state.outcomes },
+      }).catch(() => undefined);
+      await publishStaffRefresh('bot_feedback', null);
+      return { ok: true, bot: state };
     }
 
     case 'set_role': {

@@ -39,9 +39,12 @@ export default async function LoginPage({
     ip?: string;
     /** Set after Google verified the email but the account needs its 2FA code. */
     google_2fa?: string;
+    /** Windows desktop app: always show sign-in again, pre-filled from the saved account. */
+    desktop?: string;
   }>;
 }) {
-  const { next, error, reset, email, approval, expires, device, approver, ip, google_2fa } = await searchParams;
+  const { next, error, reset, email, approval, expires, device, approver, ip, google_2fa, desktop } = await searchParams;
+  const desktopApp = desktop === '1';
   const target = next && next.startsWith('/') && !next.startsWith('//') ? next : '/dashboard';
   const account = await getSessionAccount().catch(() => null);
   if (account) redirect(target);
@@ -84,13 +87,27 @@ export default async function LoginPage({
           <span className="inline-flex items-center gap-1 text-[10px] font-medium text-slate-500">
             <ShieldCheck className="h-3 w-3 text-mint-400/60" /> Encrypted sign-in
           </span>
+          {desktopApp && (
+            <span className="inline-flex items-center gap-1 rounded-full border border-mint-400/25 bg-mint-400/[0.08] px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-mint-300">
+              Windows app
+            </span>
+          )}
         </div>
         <h1 className="h-display mt-3 text-[2.05rem] font-semibold leading-[1.08] tracking-tight sm:text-[2.35rem]">
-          Sign in to <span className="text-gradient">{siteName}</span>
+          {desktopApp && prefillEmail ? 'Welcome back to ' : 'Sign in to '}
+          <span className="text-gradient">{siteName}</span>
         </h1>
         <p className="mt-2 max-w-md text-[13px] leading-relaxed text-slate-400">
-          Your balance, offers and payouts are waiting right where you left off.
+          {desktopApp
+            ? 'Cashcade signed you out when you closed the app. Verify with your password and 2FA if enabled to continue.'
+            : 'Your balance, offers and payouts are waiting right where you left off.'}
         </p>
+        {desktopApp && prefillEmail && (
+          <p className="mt-3 flex items-start gap-2 rounded-2xl border border-mint-400/20 bg-mint-400/[0.06] px-3.5 py-2.5 text-[11.5px] leading-relaxed text-mint-200">
+            <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-mint-300" />
+            Saved account ready: <span className="font-semibold">{prefillEmail}</span>. Enter your password or 2FA code to continue.
+          </p>
+        )}
         <div className="mt-4 grid grid-cols-3 gap-2">
           {[
             ['$10', 'First cashout'],

@@ -78,6 +78,8 @@ export function UserInspectorDrawer({
   const [toast, setToast] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [reason, setReason] = useState('');
+  const [modReason, setModReason] = useState('');
+  const [section, setSection] = useState<'overview' | 'moderation' | 'money' | 'activity'>('overview');
   const [mode, setMode] = useState<'credit' | 'debit'>('credit');
   const [durationHours, setDurationHours] = useState('0');
   const [amount, setAmount] = useState('');
@@ -114,6 +116,8 @@ export function UserInspectorDrawer({
     if (!target) return;
     setDetail(null);
     setReason('');
+    setModReason('');
+    setSection('overview');
     setAmount('');
     setMode('credit');
     setDurationHours('0');
@@ -262,7 +266,7 @@ export function UserInspectorDrawer({
   ) {
     if (!user) return;
     const hours = Math.max(0, Number.parseInt(durationHours, 10) || 0);
-    const reasonText = reason.trim() || undefined;
+    const reasonText = modReason.trim() || undefined;
     const durationLabel = hours > 0 ? `${hours}h` : 'no automatic end';
     if (next === 'ban') {
       if (!window.confirm(`Ban ${user.username} (${durationLabel}) and sign them out everywhere?`)) return;
@@ -299,6 +303,36 @@ export function UserInspectorDrawer({
       return;
     }
     await act({ action: 'unban', accountId: user.id, reason: reasonText }, `${user.username} restored.`, 'status');
+  }
+
+  async function warnUser() {
+    if (!user || enforceLocked) return;
+    if (!modReason.trim()) {
+      setError('Write a short warning message before sending it.');
+      return;
+    }
+    await act(
+      { action: 'warn', accountId: user.id, reason: modReason.trim() },
+      `Warning sent to ${user.username}.`,
+      'warn',
+    );
+  }
+
+  async function toggleHoldOffers() {
+    if (!user || enforceLocked) return;
+    const next = !(user.holdOffers ?? false);
+    await act(
+      {
+        action: 'hold_offers',
+        accountId: user.id,
+        enabled: next,
+        reason: modReason.trim() || undefined,
+      },
+      next
+        ? `Every offer from ${user.username} will wait for review.`
+        : `Offer hold removed for ${user.username}.`,
+      'hold',
+    );
   }
 
   const parsedAmount = Math.round((Number.parseFloat(amount) || 0) * 100);
@@ -356,6 +390,19 @@ export function UserInspectorDrawer({
                 <div className="mt-1 flex flex-wrap items-center gap-1.5">
                   <RoleBadge role={user.role} compact />
                   <StatusPill status={user.status} />
+                  <span className="pill border-white/10 bg-white/[0.04] text-[9px] text-slate-300">
+                    {user.warningCount ?? 0} warning{(user.warningCount ?? 0) === 1 ? '' : 's'}
+                  </span>
+                  {user.riskScore > 0 && (
+                    <span className="pill border-amber-500/25 bg-amber-500/10 text-[9px] text-amber-300">
+                      Risk {user.riskScore}
+                    </span>
+                  )}
+                  {user.holdOffers && (
+                    <span className="pill border-sky-500/30 bg-sky-500/10 text-[9px] text-sky-300">
+                      Offers held
+                    </span>
+                  )}
                 </div>
               )}
             </div>
@@ -371,6 +418,36 @@ export function UserInspectorDrawer({
             <X className="h-4 w-4" />
           </button>
         </div>
+
+        {user && (
+          <nav
+            aria-label="Inspector sections"
+            className="grid shrink-0 grid-cols-4 gap-1 border-b border-white/[0.07] bg-[#0B0E14] px-3 py-2"
+          >
+            {(
+              [
+                { key: 'overview', label: 'Overview' },
+                { key: 'moderation', label: 'Moderation' },
+                { key: 'money', label: 'Money' },
+                { key: 'activity', label: 'Activity' },
+              ] as const
+            ).map((item) => (
+              <button
+                key={item.key}
+                type="button"
+                onClick={() => setSection(item.key)}
+                aria-pressed={section === item.key}
+                className={`min-h-[40px] rounded-lg px-1 text-[11px] font-semibold transition ${
+                  section === item.key
+                    ? 'bg-emerald-500/12 text-emerald-300'
+                    : 'text-slate-400 hover:bg-white/[0.04] hover:text-white'
+                }`}
+              >
+                {item.label}
+              </button>
+            ))}
+          </nav>
+        )}
 
         <div className="min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain p-5 pb-[calc(6rem+env(safe-area-inset-bottom))] sm:pb-24">
           {toast && (
@@ -471,6 +548,7 @@ export function UserInspectorDrawer({
           {user && (
             <>
               {/* Identity & security telemetry */}
+              {section === 'overview' && (
               <section className="rounded-xl border border-white/[0.07] bg-[#0E1117] p-4">
                 <p className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-400">
                   Identity &amp; security
@@ -549,6 +627,97 @@ export function UserInspectorDrawer({
                     </div>
                   </details>
                 ) : null}
+              </section>
+              )}
+
+              {section === 'moderation' && (
+                <>
+              {/* Per-user moderation controls */}
+              <section className="rounded-xl border border-white/[0.07] bg-[#0E1117] p-4">
+                <div className="flex flex-wrap items-center gap-2">
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-400">Moderation</p>
+                  <span className="pill ml-auto border-white/10 bg-white/[0.04] text-[9px] text-slate-300">
+                    {user.warningCount ?? 0} warning{(user.warningCount ?? 0) === 1 ? '' : 's'}
+                  </span>
+                  <span className="pill border-amber-500/25 bg-amber-500/10 text-[9px] text-amber-300">
+                    Risk {user.riskScore}
+                  </span>
+                </div>
+                <div className="mt-3 grid grid-cols-2 gap-2">
+                  <div className="min-w-0 rounded-lg border border-white/[0.06] bg-white/[0.02] px-2.5 py-2">
+                    <p className="text-[9px] font-semibold uppercase tracking-[0.08em] text-slate-600">Offer hold</p>
+                    <p className={`mt-0.5 text-[12px] font-semibold ${user.holdOffers ? 'text-sky-300' : 'text-slate-300'}`}>
+                      {user.holdOffers ? 'On — all offers wait for review' : 'Off — offers credit normally'}
+                    </p>
+                  </div>
+                  <div className="min-w-0 rounded-lg border border-white/[0.06] bg-white/[0.02] px-2.5 py-2">
+                    <p className="text-[9px] font-semibold uppercase tracking-[0.08em] text-slate-600">Auto-mod bot</p>
+                    <p className="mt-0.5 text-[12px] font-semibold text-slate-300">
+                      Learns from each warning and staff action
+                    </p>
+                  </div>
+                </div>
+                <label className="mt-3 block">
+                  <span className="label">Reason or warning message</span>
+                  <textarea
+                    value={modReason}
+                    onChange={(event) => setModReason(event.target.value)}
+                    placeholder="Explain the action. Required for warnings."
+                    maxLength={300}
+                    rows={2}
+                    disabled={Boolean(busy) || enforceLocked}
+                    className="input mt-1.5 min-h-[64px] resize-y text-xs disabled:opacity-60"
+                    aria-label="Moderation reason or warning message"
+                  />
+                </label>
+                <div className="mt-2 flex flex-wrap gap-1.5">
+                  {PRESET_REASONS.slice(0, 4).map((preset) => (
+                    <button
+                      key={preset}
+                      type="button"
+                      onClick={() => setModReason(preset)}
+                      disabled={Boolean(busy) || enforceLocked}
+                      className="preset-chip"
+                    >
+                      {preset}
+                    </button>
+                  ))}
+                </div>
+                <div className="mt-3 space-y-2">
+                  <button
+                    type="button"
+                    disabled={Boolean(busy) || enforceLocked}
+                    onClick={() => void toggleHoldOffers()}
+                    className={`admin-action min-h-[48px] w-full justify-center text-xs ${
+                      user.holdOffers ? 'admin-action-mint' : 'admin-action-sky'
+                    }`}
+                  >
+                    {busy === 'hold' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : user.holdOffers ? <Check className="h-3.5 w-3.5" /> : <Lock className="h-3.5 w-3.5" />}
+                    {busy === 'hold'
+                      ? 'Updating offer hold…'
+                      : user.holdOffers
+                        ? 'Stop holding offers for review'
+                        : 'Hold all offers for review'}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={Boolean(busy) || enforceLocked}
+                    onClick={() => void warnUser()}
+                    className="admin-action admin-action-gold min-h-[48px] w-full justify-center text-xs"
+                  >
+                    {busy === 'warn' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <ShieldAlert className="h-3.5 w-3.5" />}
+                    {busy === 'warn' ? 'Sending warning…' : 'Send warning to user'}
+                  </button>
+                </div>
+                <p className="mt-2 text-[10.5px] leading-relaxed text-slate-500">
+                  Each warning raises this account&apos;s warning count. The auto-mod bot can then hold offers, timeout, freeze, suspend or ban automatically based on the rules in the Moderation tab.
+                </p>
+                <Link
+                  href="/dashboard/admin?tab=moderation"
+                  className="admin-action mt-2 min-h-[40px] w-full justify-center text-[11px]"
+                >
+                  <ExternalLink className="h-3 w-3" /> Open auto-moderation rules
+                </Link>
               </section>
 
               {/* Quick enforcement grid */}
@@ -655,8 +824,11 @@ export function UserInspectorDrawer({
                   </div>
                 )}
               </section>
+                </>
+              )}
 
               {/* Role management */}
+              {section === 'overview' && (
               <section className="rounded-xl border border-white/[0.07] bg-[#0E1117] p-4">
                 <div className="flex flex-wrap items-center gap-2">
                   <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-400">Role management</p>
@@ -696,9 +868,11 @@ export function UserInspectorDrawer({
                   </p>
                 )}
               </section>
+              )}
 
-              {/* Balance adjustment */}
+              {section === 'money' && (
               <section className="rounded-xl border border-white/[0.07] bg-[#0E1117] p-4">
+                {/* Balance adjustment */}
                 <div className="flex flex-wrap items-center gap-2">
                   <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-400">Balance</p>
                   {balanceLocked && <span className="ml-auto">{lockBadge}</span>}
@@ -810,9 +984,11 @@ export function UserInspectorDrawer({
                   </>
                 )}
               </section>
+              )}
 
-              {/* Recent withdrawals & mod history */}
+              {section === 'activity' && (
               <section className="overflow-hidden rounded-xl border border-white/[0.07] bg-[#0E1117]">
+                {/* Recent withdrawals & mod history */}
                 <div className="flex items-center gap-1 border-b border-white/[0.07] bg-white/[0.015] p-1">
                   {(['withdrawals', 'history'] as const).map((item) => (
                     <button
@@ -876,6 +1052,7 @@ export function UserInspectorDrawer({
                   )}
                 </div>
               </section>
+              )}
             </>
           )}
         </div>

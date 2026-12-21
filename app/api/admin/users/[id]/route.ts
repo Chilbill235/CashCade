@@ -27,6 +27,8 @@ export async function GET(_req: Request, context: { params: Promise<{ id: string
               a.lifetime_earned_cents::float8 as lifetime_earned_cents,
               a.total_cashed_out_cents::float8 as total_cashed_out_cents,
               a.cashout_count, a.risk_score, a.xp, a.created_at, a.last_login_at,
+              coalesce((to_jsonb(a)->>'hold_offers')::boolean, false) as hold_offers,
+              coalesce((to_jsonb(a)->>'warning_count')::int, 0) as warning_count,
               a.referral_code, a.country,
               (select count(*) from offer_progress p
                 where p.account_id = a.id and p.status = 'completed')::int as offers_completed,
@@ -111,6 +113,8 @@ export async function GET(_req: Request, context: { params: Promise<{ id: string
         deviceCountry: row.device_country ?? null,
         vpnSuspected: Boolean(row.device_vpn),
         riskScore: Number(row.risk_score ?? 0),
+        holdOffers: Boolean(row.hold_offers),
+        warningCount: Number(row.warning_count ?? 0),
         totpEnabled: Boolean(row.totp_enabled),
         phoneVerified: Boolean(row.phone_verified),
         phoneNumber: row.phone_number ?? null,

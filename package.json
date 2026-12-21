@@ -32,6 +32,8 @@
     "@capacitor/local-notifications": "^7.0.7",
     "@capacitor/push-notifications": "^7.0.7",
     "@neondatabase/serverless": "^1.0.1",
+    "@simplewebauthn/browser": "^14.2.0",
+    "@simplewebauthn/server": "^14.2.1",
     "bcryptjs": "^3.0.2",
     "lucide-react": "^0.545.0",
     "next": "^15.5.31",

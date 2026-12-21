@@ -89,12 +89,12 @@ function platformCopy(active: DownloadPlatform): { title: string; lead: string; 
     case 'windows':
       return {
         title: 'Cashcade for Windows',
-        lead: 'Download the Windows app for native toasts, tray alerts and a quick-show shortcut. Pick Installer or Portable below.',
+        lead: 'Download the Windows app for native toasts, tray alerts and a quick-show shortcut. Choose Installer or Portable below — all setup choices are inside the Windows setup screen.',
         steps: [
-          'Pick Installer or Portable and choose your setup options.',
-          'Download the .exe and run it. SmartScreen may ask for “More info → Run anyway”.',
-          'Sign in once — the app remembers your session.',
-          'Turn on Windows notifications inside the app settings.',
+          'Choose Installer or Portable and download the .exe.',
+          'Run the .exe. SmartScreen may ask for “More info → Run anyway”.',
+          'Pick shortcuts, startup, tray and notification options in the Cashcade setup screen.',
+          'Sign in. Closing the app signs you out, so every launch asks you to verify.',
         ],
         bonus: 'The Windows app uses the same Cashcade account and offers as the website.',
       };
@@ -404,7 +404,7 @@ export function DownloadClient({
                     </span>
                     <div>
                       <p className="text-sm font-semibold text-white">Windows download &amp; setup</p>
-                      <p className="text-[11px] text-slate-500">Installer or portable · v{DESKTOP_APP_VERSION} · 64-bit Windows 10/11</p>
+                      <p className="text-[11px] text-slate-500">Installer or portable · setup choices inside the app · v{DESKTOP_APP_VERSION} · 64-bit Windows 10/11</p>
                     </div>
                   </div>
                   <DesktopInstaller compact />

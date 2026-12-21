@@ -694,6 +694,21 @@ create table if not exists video_sessions (
 );
 -- Small shared key/value store for state that must outlive a serverless
 -- instance (payout-auth cooldown and cached probe result).
+create table if not exists passkeys (
+  id uuid primary key default gen_random_uuid(),
+  account_id uuid not null references accounts(id) on delete cascade,
+  credential_id text not null unique,
+  public_key text not null,
+  counter bigint not null default 0,
+  transports jsonb not null default '[]'::jsonb,
+  device_type text,
+  backed_up boolean not null default false,
+  name text not null default 'Passkey',
+  created_at timestamptz not null default now(),
+  last_used_at timestamptz
+);
+create index if not exists passkeys_account_idx on passkeys (account_id, created_at desc);
+
 create table if not exists provider_state (
   key text primary key,
   value jsonb not null,

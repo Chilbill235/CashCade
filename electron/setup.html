@@ -3,197 +3,347 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'" />
     <title>Cashcade Setup</title>
     <style>
       :root {
         color-scheme: dark;
         --bg: #06090d;
-        --card: #0c1119;
-        --line: rgba(255, 255, 255, 0.09);
+        --panel: #0b1018;
+        --card: #0d131d;
+        --line: rgba(255, 255, 255, 0.08);
+        --line-strong: rgba(255, 255, 255, 0.16);
         --mint: #4ef2c0;
+        --mint-soft: rgba(78, 242, 192, 0.12);
+        --plum: #a78bfa;
+        --gold: #ffcc66;
+        --danger: #ff9c9c;
+        --text: #e8eef8;
         --muted: #8b9bb0;
+        --dim: #61718a;
+        --radius: 18px;
       }
       * { box-sizing: border-box; }
-      html, body { margin: 0; height: 100%; }
+      html, body { margin: 0; min-height: 100%; }
       body {
-        font-family: 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif;
-        color: #e6edf6;
-        background: radial-gradient(900px 420px at 15% -10%, rgba(78, 242, 192, 0.14), transparent 65%),
-          radial-gradient(700px 380px at 100% 0%, rgba(139, 92, 246, 0.14), transparent 65%), var(--bg);
+        font-family: 'Segoe UI variable', 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif;
+        color: var(--text);
+        background:
+          radial-gradient(760px 420px at 12% -10%, rgba(78, 242, 192, 0.16), transparent 62%),
+          radial-gradient(640px 380px at 100% 0%, rgba(139, 92, 246, 0.16), transparent 62%),
+          var(--bg);
+        min-height: 100vh;
         display: flex;
         flex-direction: column;
-        min-height: 100%;
-        overflow-y: auto;
+        overflow-x: hidden;
       }
-      header {
+      .app-shell { display: flex; flex: 1; min-height: 100vh; }
+      /* Brand side panel */
+      .side {
+        width: 236px;
+        flex-shrink: 0;
+        padding: 26px 22px;
+        border-right: 1px solid var(--line);
+        background: linear-gradient(180deg, rgba(9, 13, 20, 0.92), rgba(6, 9, 13, 0.96));
         display: flex;
-        align-items: center;
-        gap: 12px;
-        padding: 22px 26px 16px;
+        flex-direction: column;
+        gap: 22px;
       }
+      .brand { display: flex; align-items: center; gap: 11px; }
       .logo {
-        width: 44px;
-        height: 44px;
+        width: 42px;
+        height: 42px;
         border-radius: 14px;
         background: linear-gradient(145deg, #4ef2c0, #14b8a6 55%, #8b5cf6);
         display: grid;
         place-items: center;
         color: #04130d;
         font-weight: 900;
-        font-size: 22px;
-        box-shadow: 0 10px 26px -12px rgba(78, 242, 192, 0.8);
-      }
-      h1 { margin: 0; font-size: 19px; letter-spacing: -0.02em; }
-      .sub { margin: 3px 0 0; font-size: 12px; color: var(--muted); }
-      main { flex: 1; padding: 4px 26px 18px; }
-      .intro {
-        font-size: 12.5px;
-        line-height: 1.6;
-        color: #a9b8cc;
-        margin: 0 0 16px;
-      }
-      .group-label {
-        font-size: 10px;
-        font-weight: 800;
-        letter-spacing: 0.14em;
-        text-transform: uppercase;
-        color: #6f8199;
-        margin: 16px 0 8px;
-      }
-      .option {
-        display: flex;
-        align-items: flex-start;
-        gap: 12px;
-        width: 100%;
-        text-align: left;
-        border: 1px solid var(--line);
-        background: rgba(255, 255, 255, 0.025);
-        color: inherit;
-        border-radius: 14px;
-        padding: 12px 13px;
-        margin-bottom: 8px;
-        cursor: pointer;
-        transition: border-color 140ms ease, background 140ms ease, transform 120ms ease;
-        font: inherit;
-      }
-      .option:hover { border-color: rgba(255, 255, 255, 0.2); background: rgba(255, 255, 255, 0.045); }
-      .option:active { transform: scale(0.995); }
-      .option.on { border-color: rgba(78, 242, 192, 0.4); background: rgba(78, 242, 192, 0.075); }
-      .check {
-        width: 18px;
-        height: 18px;
-        border-radius: 6px;
-        border: 1.5px solid rgba(255, 255, 255, 0.25);
-        display: grid;
-        place-items: center;
+        font-size: 21px;
+        box-shadow: 0 12px 28px -14px rgba(78, 242, 192, 0.85);
         flex-shrink: 0;
-        margin-top: 1px;
-        color: #04130d;
-        font-size: 12px;
-        font-weight: 900;
-        line-height: 1;
       }
-      .option.on .check { background: var(--mint); border-color: var(--mint); }
-      .option .title { display: block; font-size: 13px; font-weight: 700; color: #f1f5fb; }
-      .option .desc { display: block; margin-top: 2px; font-size: 11.5px; line-height: 1.5; color: var(--muted); }
+      .brand-name { font-size: 17px; font-weight: 800; letter-spacing: -0.02em; line-height: 1.1; }
+      .brand-sub { font-size: 10.5px; color: var(--dim); margin-top: 2px; }
+      .side-title { font-size: 10px; font-weight: 800; letter-spacing: 0.16em; text-transform: uppercase; color: var(--dim); }
+      .side-steps { display: flex; flex-direction: column; gap: 8px; }
+      .step { display: flex; align-items: flex-start; gap: 10px; padding: 10px 11px; border-radius: 13px; border: 1px solid transparent; }
+      .step.active { border-color: rgba(78, 242, 192, 0.24); background: rgba(78, 242, 192, 0.07); }
+      .step-num {
+        width: 21px; height: 21px; border-radius: 7px; flex-shrink: 0;
+        display: grid; place-items: center; font-size: 10px; font-weight: 800;
+        background: rgba(255, 255, 255, 0.06); color: #a9b8cc;
+      }
+      .step.active .step-num { background: var(--mint); color: #04130d; }
+      .step-title { font-size: 11.5px; font-weight: 700; color: #dfe7f2; line-height: 1.25; }
+      .step-desc { font-size: 10px; color: var(--dim); line-height: 1.45; margin-top: 2px; }
+      .side-foot { margin-top: auto; }
+      .security-card {
+        border: 1px solid rgba(78, 242, 192, 0.18);
+        background: linear-gradient(160deg, rgba(78, 242, 192, 0.08), rgba(139, 92, 246, 0.05));
+        border-radius: 15px;
+        padding: 12px;
+      }
+      .security-card .head { display: flex; align-items: center; gap: 7px; font-size: 11px; font-weight: 800; color: #b9f8e5; }
+      .security-card p { margin: 6px 0 0; font-size: 10px; line-height: 1.55; color: var(--muted); }
+      .security-card svg { width: 14px; height: 14px; color: var(--mint); flex-shrink: 0; }
+
+      /* Main content */
+      .main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+      .top {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 22px 28px 16px;
+      }
+      .eyebrow { font-size: 9.5px; font-weight: 800; letter-spacing: 0.16em; text-transform: uppercase; color: var(--mint); }
+      h1 { margin: 4px 0 0; font-size: 21px; letter-spacing: -0.025em; line-height: 1.15; }
+      .sub { margin: 4px 0 0; font-size: 11.5px; color: var(--muted); }
+      .version-pill {
+        flex-shrink: 0;
+        font-size: 10px; font-weight: 700;
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        background: rgba(255, 255, 255, 0.04);
+        color: #b9c6d8;
+        border-radius: 999px;
+        padding: 5px 10px;
+      }
+      .content { flex: 1; padding: 0 28px 18px; }
+      .intro {
+        font-size: 12px; line-height: 1.6; color: #a9b8cc; margin: 0 0 16px;
+        border-left: 2px solid rgba(78, 242, 192, 0.45);
+        padding-left: 11px;
+      }
+      .section-head {
+        display: flex; align-items: center; justify-content: space-between; gap: 8px;
+        margin: 18px 0 9px;
+      }
+      .section-head:first-of-type { margin-top: 0; }
+      .group-label {
+        font-size: 9.5px; font-weight: 800; letter-spacing: 0.15em; text-transform: uppercase; color: #7385a0;
+      }
+      .section-hint { font-size: 10px; color: var(--dim); }
+      .options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+      .options.single { grid-template-columns: 1fr; }
+      .option {
+        display: flex; align-items: flex-start; gap: 11px;
+        width: 100%; text-align: left;
+        border: 1px solid var(--line);
+        background: linear-gradient(165deg, rgba(255, 255, 255, 0.035), rgba(255, 255, 255, 0.015));
+        color: inherit;
+        border-radius: 15px;
+        padding: 12px;
+        cursor: pointer;
+        transition: border-color 150ms ease, background 150ms ease, transform 120ms ease, box-shadow 150ms ease;
+        font: inherit;
+        position: relative;
+        overflow: hidden;
+      }
+      .option:hover { border-color: rgba(255, 255, 255, 0.2); background: rgba(255, 255, 255, 0.05); }
+      .option:active { transform: scale(0.992); }
+      .option:focus-visible { outline: 2px solid rgba(78, 242, 192, 0.7); outline-offset: 2px; }
+      .option.on {
+        border-color: rgba(78, 242, 192, 0.42);
+        background: linear-gradient(165deg, rgba(78, 242, 192, 0.12), rgba(78, 242, 192, 0.04));
+        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 10px 26px -20px rgba(78, 242, 192, 0.9);
+      }
+      .option-icon {
+        width: 34px; height: 34px; border-radius: 11px; flex-shrink: 0;
+        display: grid; place-items: center;
+        border: 1px solid rgba(255, 255, 255, 0.09);
+        background: rgba(255, 255, 255, 0.035);
+        color: #b8c5d8;
+      }
+      .option.on .option-icon { border-color: rgba(78, 242, 192, 0.3); background: rgba(78, 242, 192, 0.12); color: var(--mint); }
+      .option-icon svg { width: 16px; height: 16px; }
+      .option-text { min-width: 0; flex: 1; }
+      .option .title { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700; color: #f1f5fb; }
+      .option .desc { display: block; margin-top: 3px; font-size: 10px; line-height: 1.5; color: var(--muted); }
+      .switch {
+        width: 32px; height: 19px; border-radius: 999px; flex-shrink: 0;
+        border: 1px solid rgba(255, 255, 255, 0.16);
+        background: rgba(255, 255, 255, 0.07);
+        position: relative; margin-top: 2px;
+        transition: background 160ms ease, border-color 160ms ease;
+      }
+      .switch::after {
+        content: ''; position: absolute; top: 2px; left: 2px;
+        width: 13px; height: 13px; border-radius: 50%;
+        background: #9aa8bc;
+        transition: transform 170ms cubic-bezier(0.22, 1, 0.36, 1), background 160ms ease;
+      }
+      .option.on .switch { background: rgba(78, 242, 192, 0.35); border-color: rgba(78, 242, 192, 0.55); }
+      .option.on .switch::after { transform: translateX(13px); background: var(--mint); }
       .note {
-        font-size: 11px;
-        line-height: 1.55;
-        color: #6f8199;
-        margin: 12px 0 0;
-        padding: 10px 12px;
+        font-size: 10.5px; line-height: 1.55; color: #7385a0;
+        margin: 12px 0 0; padding: 10px 12px;
         border-radius: 12px;
         border: 1px solid rgba(255, 255, 255, 0.06);
         background: rgba(0, 0, 0, 0.22);
       }
-      footer {
-        position: sticky;
-        bottom: 0;
-        display: flex;
-        flex-wrap: wrap;
-        gap: 10px;
-        align-items: center;
-        padding: 14px 26px 20px;
-        background: linear-gradient(180deg, rgba(6, 9, 13, 0), rgba(6, 9, 13, 0.96) 30%);
-      }
-      @media (max-width: 480px) {
-        header, main, footer { padding-left: 16px; padding-right: 16px; }
-        footer .spacer { display: none; }
-        footer button.primary { flex: 1; min-width: 140px; }
+      .footer {
+        position: sticky; bottom: 0;
+        display: flex; flex-wrap: wrap; gap: 9px; align-items: center;
+        padding: 13px 28px 18px;
+        border-top: 1px solid rgba(255, 255, 255, 0.06);
+        background: linear-gradient(180deg, rgba(6, 9, 13, 0.4), rgba(6, 9, 13, 0.98) 38%);
+        backdrop-filter: blur(10px);
       }
       .spacer { flex: 1; }
+      #status { font-size: 11px; color: var(--muted); min-height: 15px; }
+      #status.err { color: var(--danger); }
+      #status.ok { color: #8ff5d7; }
       button.primary, button.ghost, button.link {
-        font: inherit;
-        cursor: pointer;
-        border-radius: 12px;
+        font: inherit; cursor: pointer; border-radius: 12px;
         transition: filter 140ms ease, background 140ms ease, border-color 140ms ease, transform 120ms ease;
+        display: inline-flex; align-items: center; justify-content: center; gap: 7px;
       }
       button.primary {
-        height: 44px;
-        padding: 0 20px;
-        border: 0;
+        height: 42px; padding: 0 18px; border: 0;
         background: linear-gradient(90deg, #4ef2c0, #2dd4bf);
-        color: #04130d;
-        font-weight: 800;
-        font-size: 13.5px;
+        color: #04130d; font-weight: 800; font-size: 12.5px;
         box-shadow: 0 12px 28px -14px rgba(78, 242, 192, 0.85);
       }
-      button.primary:hover { filter: brightness(1.08); }
+      button.primary:hover { filter: brightness(1.07); }
       button.primary:active, button.ghost:active { transform: scale(0.985); }
       button.primary:disabled { opacity: 0.55; cursor: default; }
       button.ghost {
-        height: 44px;
-        padding: 0 16px;
+        height: 42px; padding: 0 14px;
         border: 1px solid var(--line);
         background: rgba(255, 255, 255, 0.035);
-        color: #cbd5e1;
-        font-weight: 600;
-        font-size: 13px;
+        color: #cbd5e1; font-weight: 600; font-size: 12px;
       }
       button.ghost:hover { border-color: rgba(255, 255, 255, 0.2); color: #fff; }
       button.link {
-        height: 34px;
-        padding: 0 10px;
+        height: 38px; padding: 0 12px;
         border: 1px solid rgba(78, 242, 192, 0.25);
         background: rgba(78, 242, 192, 0.07);
-        color: #7df8d3;
-        font-size: 12px;
-        font-weight: 700;
+        color: #7df8d3; font-size: 11.5px; font-weight: 700;
       }
-      #status { font-size: 11.5px; color: var(--muted); min-height: 16px; }
-      #status.err { color: #ff9c9c; }
+      button.link:hover { background: rgba(78, 242, 192, 0.12); }
       ::-webkit-scrollbar { width: 9px; }
       ::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.25); border-radius: 99px; border: 2px solid var(--bg); }
+
+      /* Narrow window / small screen */
+      @media (max-width: 760px) {
+        .app-shell { flex-direction: column; }
+        .side {
+          width: 100%; border-right: 0; border-bottom: 1px solid var(--line);
+          padding: 16px 18px; gap: 12px; flex-direction: row; align-items: center; justify-content: space-between;
+        }
+        .side-title, .side-steps, .side-foot { display: none; }
+        .top { padding: 16px 18px 12px; }
+        .content { padding: 0 18px 14px; }
+        .footer { padding: 12px 18px 16px; }
+        .options { grid-template-columns: 1fr; }
+      }
+      @media (max-width: 460px) {
+        .top { align-items: flex-start; }
+        .version-pill { display: none; }
+        .footer .spacer { display: none; }
+        #status { order: 3; width: 100%; text-align: center; }
+        .footer button.primary { flex: 1; min-width: 130px; }
+        .footer button.link { width: 100%; }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        * { transition: none !important; }
+      }
     </style>
   </head>
   <body>
-    <header>
-      <div class="logo">C</div>
-      <div>
-        <h1 id="heading">Set up Cashcade</h1>
-        <p class="sub" id="subheading">Windows desktop app</p>
+    <div class="app-shell">
+      <aside class="side">
+        <div class="brand">
+          <div class="logo">C</div>
+          <div>
+            <div class="brand-name">Cashcade</div>
+            <div class="brand-sub" id="side-version">Windows desktop</div>
+          </div>
+        </div>
+        <div>
+          <div class="side-title">Setup steps</div>
+          <div class="side-steps" style="margin-top: 10px">
+            <div class="step active">
+              <span class="step-num">1</span>
+              <div>
+                <div class="step-title">Choose your options</div>
+                <div class="step-desc">Shortcuts, startup, tray and alerts</div>
+              </div>
+            </div>
+            <div class="step">
+              <span class="step-num">2</span>
+              <div>
+                <div class="step-title">Start Cashcade</div>
+                <div class="step-desc">The app opens with your choices</div>
+              </div>
+            </div>
+            <div class="step">
+              <span class="step-num">3</span>
+              <div>
+                <div class="step-title">Verify and earn</div>
+                <div class="step-desc">Sign in with password or 2FA</div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="side-foot">
+          <div class="security-card">
+            <div class="head">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/><path d="m9 12 2 2 4-4"/></svg>
+              Secure by default
+            </div>
+            <p>Closing Cashcade signs you out and clears the local session. On your next launch your account is shown ready — just verify with your password and 2FA if you use it.</p>
+          </div>
+        </div>
+      </aside>
+
+      <div class="main">
+        <div class="top">
+          <div>
+            <div class="eyebrow" id="eyebrow">First-time setup</div>
+            <h1 id="heading">Set up Cashcade</h1>
+            <p class="sub" id="subheading">Windows desktop app</p>
+          </div>
+          <span class="version-pill" id="version-pill">Windows app</span>
+        </div>
+        <main class="content">
+          <p class="intro" id="intro">
+            Choose how Cashcade should behave on this PC. These choices are saved now and can be changed any time from
+            the tray menu or in-app Settings.
+          </p>
+          <div class="section-head">
+            <span class="group-label">Shortcuts &amp; startup</span>
+            <span class="section-hint">Changes save instantly</span>
+          </div>
+          <div class="options" id="options-1"></div>
+          <div class="section-head">
+            <span class="group-label">Notifications &amp; performance</span>
+            <span class="section-hint">Windows native alerts</span>
+          </div>
+          <div class="options" id="options-2"></div>
+          <p class="note" id="note">
+            Cashcade loads the live site, so updates arrive without reinstalling. Your sign-in is never kept after the
+            app closes.
+          </p>
+        </main>
+        <footer class="footer">
+          <button class="link" id="test-btn" type="button">Send test notification</button>
+          <span class="spacer"></span>
+          <span id="status"></span>
+          <button class="primary" id="finish-btn" type="button">Finish setup</button>
+        </footer>
       </div>
-    </header>
-    <main>
-      <p class="intro" id="intro">
-        Choose how Cashcade should behave on this PC. These choices are saved now and can be changed any time from
-        Settings or the tray menu.
-      </p>
-      <div class="group-label">Shortcuts &amp; startup</div>
-      <div id="options-1"></div>
-      <div class="group-label">Notifications &amp; performance</div>
-      <div id="options-2"></div>
-      <p class="note" id="note">
-        Cashcade loads the live site, so updates arrive without reinstalling. Your sign-in stays inside this app window.
-      </p>
-    </main>
-    <footer>
-      <button class="link" id="test-btn" type="button">Send test notification</button>
-      <span class="spacer"></span>
-      <span id="status"></span>
-      <button class="primary" id="finish-btn" type="button">Finish setup</button>
-    </footer>
+    </div>
     <script>
+      const ICONS = {
+        desktopShortcut: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/><path d="m10 9 4 2-4 2z"/></svg>',
+        startWithWindows: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v10"/><path d="m16 6-4-4-4 4"/><path d="M18 12a6 6 0 0 1 3 5.2V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-1.8A6 6 0 0 1 6 12"/></svg>',
+        minimizeToTray: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/><path d="M9 10h6"/></svg>',
+        notificationsEnabled: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>',
+        globalShortcut: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M6 9h.01M10 9h.01M14 9h.01M18 9h.01M7 13h10"/></svg>',
+        hardwareAcceleration: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 3 14h9l-1 8 10-12h-9l1-8Z"/></svg>',
+      };
       const state = {
         firstRun: true,
         settings: {
@@ -206,27 +356,38 @@
         },
         version: '',
       };
-      const groups = [
-        [
-          { key: 'desktopShortcut', title: 'Desktop shortcut', desc: 'Keep a Cashcade shortcut on the Windows desktop.' },
-          { key: 'startWithWindows', title: 'Start with Windows', desc: 'Open Cashcade automatically when you sign in to Windows.' },
-          { key: 'minimizeToTray', title: 'Keep running in the tray', desc: 'Closing the window hides it to the system tray so alerts keep arriving.' },
-        ],
-        [
-          { key: 'notificationsEnabled', title: 'Windows notifications', desc: 'Native Windows toasts for payouts, offer credits, login alerts and staff alerts.' },
-          { key: 'globalShortcut', title: 'Quick show shortcut', desc: 'Press Ctrl + Alt + C anywhere in Windows to show or hide Cashcade.' },
-          { key: 'hardwareAcceleration', title: 'Hardware acceleration', desc: 'Use the graphics card for smooth animations. Turn off only if the window flickers (needs a restart).' },
-        ],
+      const settingsGroups = [
+        {
+          title: 'Shortcuts & startup',
+          hint: 'Changes save instantly',
+          single: false,
+          items: [
+            { key: 'desktopShortcut', title: 'Desktop shortcut', desc: 'Keep a Cashcade shortcut on the Windows desktop.' },
+            { key: 'startWithWindows', title: 'Start with Windows', desc: 'Open Cashcade automatically when you sign in to Windows.' },
+            { key: 'minimizeToTray', title: 'Minimize to tray', desc: 'The minimize button hides Cashcade to the system tray. Closing the app always signs you out and exits.' },
+          ],
+        },
+        {
+          title: 'Notifications & performance',
+          hint: 'Windows native alerts',
+          single: false,
+          items: [
+            { key: 'notificationsEnabled', title: 'Windows notifications', desc: 'Native Windows toasts for payouts, offer credits, login alerts and staff alerts. No browser permission prompt.' },
+            { key: 'globalShortcut', title: 'Quick show shortcut', desc: 'Press Ctrl + Alt + C anywhere in Windows to show or hide Cashcade.' },
+            { key: 'hardwareAcceleration', title: 'Hardware acceleration', desc: 'Use the graphics card for smooth animations. Turn off only if the window flickers (needs a restart).' },
+          ],
+        },
       ];
       const statusEl = document.getElementById('status');
       const finishBtn = document.getElementById('finish-btn');
       const testBtn = document.getElementById('test-btn');
 
       function render() {
-        groups.forEach((group, index) => {
+        settingsGroups.forEach((group, index) => {
           const host = document.getElementById('options-' + (index + 1));
           host.innerHTML = '';
-          group.forEach((option) => {
+          host.className = 'options' + (group.single ? ' single' : '');
+          group.items.forEach((option) => {
             const on = Boolean(state.settings[option.key]);
             const button = document.createElement('button');
             button.type = 'button';
@@ -234,8 +395,9 @@
             button.setAttribute('role', 'switch');
             button.setAttribute('aria-checked', String(on));
             button.innerHTML =
-              '<span class="check">' + (on ? '✓' : '') + '</span>' +
-              '<span><span class="title">' + option.title + '</span><span class="desc">' + option.desc + '</span></span>';
+              '<span class="option-icon">' + ICONS[option.key] + '</span>' +
+              '<span class="option-text"><span class="title">' + option.title + '</span><span class="desc">' + option.desc + '</span></span>' +
+              '<span class="switch" aria-hidden="true"></span>';
             button.addEventListener('click', () => {
               state.settings[option.key] = !state.settings[option.key];
               render();
@@ -248,7 +410,7 @@
 
       function setStatus(message, error) {
         statusEl.textContent = message || '';
-        statusEl.className = error ? 'err' : '';
+        statusEl.className = error === true ? 'err' : error === false ? 'ok' : '';
       }
 
       async function save() {
@@ -256,7 +418,7 @@
           const next = await window.cashcadeSetup.save(state.settings);
           if (next) state.settings = Object.assign({}, state.settings, next);
           setStatus('Saved', false);
-          window.setTimeout(() => { if (statusEl.textContent === 'Saved') setStatus('', false); }, 1400);
+          window.setTimeout(() => { if (statusEl.textContent === 'Saved') setStatus('', null); }, 1400);
         } catch (error) {
           setStatus('Could not save that option. Try again.', true);
         }
@@ -276,7 +438,7 @@
       testBtn.addEventListener('click', async () => {
         try {
           const result = await window.cashcadeSetup.testNotification();
-          setStatus(result && result.message ? result.message : 'Test notification sent.', false);
+          setStatus(result && result.message ? result.message : 'Test notification sent.', result && result.ok === false);
         } catch (error) {
           setStatus('Could not send a test notification.', true);
         }
@@ -293,14 +455,19 @@
         } catch (error) {
           /* use defaults */
         }
-        if (!state.firstRun) {
-          document.getElementById('heading').textContent = 'Cashcade setup & options';
-          document.getElementById('subheading').textContent = 'Windows desktop app' + (state.version ? ' · v' + state.version : '');
-          document.getElementById('intro').textContent =
-            'Change how Cashcade runs on this PC. Changes save right away and the same options are in Settings and the tray menu.';
-          finishBtn.textContent = 'Save & close';
-        } else if (state.version) {
+        if (state.version) {
+          document.getElementById('version-pill').textContent = 'v' + state.version;
+          document.getElementById('side-version').textContent = 'Windows · v' + state.version;
           document.getElementById('subheading').textContent = 'Windows desktop app · v' + state.version;
+        }
+        if (!state.firstRun) {
+          document.getElementById('eyebrow').textContent = 'Settings';
+          document.getElementById('heading').textContent = 'Cashcade setup & options';
+          document.getElementById('intro').textContent =
+            'Change how Cashcade runs on this PC. Changes save right away and the same options are in Settings and the tray menu. Closing the app always signs you out.';
+          document.getElementById('note').textContent =
+            'Cashcade loads the live site, so updates arrive without reinstalling. Your sign-in is never kept after the app closes.';
+          finishBtn.textContent = 'Save & close';
         }
         render();
       })();

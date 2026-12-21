@@ -2,40 +2,105 @@
 
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
-import { Apple, Check, Download, Monitor, Share, Smartphone, type IconComponent } from '@/components/icons';
-import { Segmented } from '@/components/ui';
+import {
+  Apple,
+  ArrowRight,
+  BellRing,
+  Check,
+  Download,
+  Monitor,
+  Rocket,
+  Share,
+  ShieldCheck,
+  Smartphone,
+  Sparkles,
+  WifiOff,
+  type IconComponent,
+} from '@/components/icons';
+import { BrandMark } from '@/components/brand-mark';
 import { DesktopInstaller } from '@/components/desktop-installer';
+import { DESKTOP_APP_VERSION } from '@/lib/desktop-downloads';
 
-type Platform = 'ios' | 'android' | 'desktop';
+type Platform = 'ios' | 'android' | 'windows' | 'browser';
 
-const TABS: Array<{ id: Platform; label: string; icon: IconComponent }> = [
-  { id: 'ios', label: 'iPhone / iPad', icon: Apple },
-  { id: 'android', label: 'Android', icon: Smartphone },
-  { id: 'desktop', label: 'Desktop', icon: Monitor },
+const TABS: Array<{ id: Platform; label: string; short: string; icon: IconComponent }> = [
+  { id: 'ios', label: 'iPhone & iPad', short: 'iOS', icon: Apple },
+  { id: 'android', label: 'Android', short: 'Android', icon: Smartphone },
+  { id: 'windows', label: 'Windows app', short: 'Windows', icon: Monitor },
+  { id: 'browser', label: 'Browser app', short: 'Browser', icon: Sparkles },
 ];
 
-const STEPS: Record<Platform, string[]> = {
+const STEPS: Record<Exclude<Platform, 'windows'>, string[]> = {
   ios: [
-    'Open this page in Safari (not Chrome or an in-app browser).',
+    'Open this page in Safari on your iPhone or iPad.',
     'Tap the Share button in the toolbar.',
     'Choose “Add to Home Screen”, then tap Add.',
-    'Open Cashcade from the Home Screen and enable notifications inside Settings → Notifications.',
+    'Open Cashcade from the Home Screen and allow notifications when asked.',
   ],
   android: [
-    'Open this page in Chrome.',
-    'Tap the three-dot menu and choose “Install app” (or the install banner).',
+    'Open this page in Chrome on your Android phone or tablet.',
+    'Tap “Install Cashcade” below, or open the menu and choose “Install app”.',
     'Confirm the install and open Cashcade from your app drawer.',
-    'Enable notifications when prompted — push is delivered by Chrome even when the app is closed.',
+    'Allow notifications when asked so payout alerts arrive while the app is closed.',
   ],
-  desktop: [
-    'Open this page in Chrome, Edge or Brave.',
-    'Click the install icon in the address bar (or menu → Install Cashcade).',
-    'Launch the installed app from your dock or start menu.',
-    'Allow notifications so payouts and login alerts arrive while the app is closed.',
+  browser: [
+    'Open this page in Chrome, Edge or Brave on your computer.',
+    'Click “Install Cashcade” below, or use the install icon in the address bar.',
+    'Launch Cashcade from your taskbar, dock or Start menu.',
+    'Allow notifications so payouts and login alerts arrive while it is closed.',
   ],
 };
 
-export function InstallGuide() {
+const PLATFORM_HIGHLIGHTS: Record<Platform, Array<{ icon: IconComponent; title: string; body: string }>> = {
+  ios: [
+    { icon: BellRing, title: 'Closed-app push', body: 'Alerts arrive through Apple push on iOS 16.4 and later.' },
+    { icon: WifiOff, title: 'Home Screen app', body: 'Full-screen launch with no Safari bars.' },
+    { icon: ShieldCheck, title: 'Same secure login', body: 'Protected by 2FA and device approvals.' },
+  ],
+  android: [
+    { icon: BellRing, title: 'Background alerts', body: 'Chrome delivers payout and security alerts while closed.' },
+    { icon: WifiOff, title: 'Offline shell', body: 'Opens fast even on a weak connection.' },
+    { icon: Rocket, title: '$0.50 launch bonus', body: 'Paid on the first verified launch from the app.' },
+  ],
+  windows: [
+    { icon: BellRing, title: 'Native Windows toasts', body: 'Payout, offer, login and staff alerts on your desktop.' },
+    { icon: ShieldCheck, title: 'Signs out on close', body: 'Closing Cashcade ends the session for security.' },
+    { icon: Sparkles, title: 'Quick verify on return', body: 'Your saved account opens ready for password or 2FA.' },
+  ],
+  browser: [
+    { icon: BellRing, title: 'Push while closed', body: 'Alerts appear even when no tab is open.' },
+    { icon: WifiOff, title: 'Own window', body: 'Runs like a desktop app without browser tabs.' },
+    { icon: ShieldCheck, title: 'Same account', body: 'Shares your Cashcade balance and offers.' },
+  ],
+};
+
+const FAQS = [
+  {
+    q: 'Does installing change my balance or offers?',
+    a: 'No. Your account, balance, offers and payout history stay exactly the same. Only the way you open Cashcade changes.',
+  },
+  {
+    q: 'How does the Windows app handle my sign-in?',
+    a: 'Closing the Windows app always signs you out and deletes the local session. When you open it again, your account is shown ready — just verify with your password and 2FA if enabled.',
+  },
+  {
+    q: 'What happens to the setup options?',
+    a: 'All setup choices — shortcuts, startup, tray behaviour, notifications, quick-show shortcut and hardware acceleration — live in the Windows setup screen inside the app, not on this page.',
+  },
+  {
+    q: 'Why does Windows SmartScreen warn me?',
+    a: 'The build is not code-signed yet. Choose More info → Run anyway. The file comes straight from the official Cashcade GitHub Releases page.',
+  },
+];
+
+function detectInstallState(): boolean {
+  if (typeof window === 'undefined') return false;
+  const standalone = window.matchMedia('(display-mode: standalone)').matches;
+  const iosStandalone = (window.navigator as unknown as { standalone?: boolean }).standalone === true;
+  return standalone || iosStandalone;
+}
+
+export function InstallGuide({ signedIn = false }: { signedIn?: boolean }) {
   const [platform, setPlatform] = useState<Platform>('android');
   const [installed, setInstalled] = useState(false);
 
@@ -43,134 +108,245 @@ export function InstallGuide() {
     const ua = window.navigator.userAgent;
     if (/iphone|ipad|ipod/i.test(ua)) setPlatform('ios');
     else if (/android/i.test(ua)) setPlatform('android');
-    else setPlatform('desktop');
-    setInstalled(
-      window.matchMedia('(display-mode: standalone)').matches ||
-        (window.navigator as unknown as { standalone?: boolean }).standalone === true,
-    );
+    else if (/windows|macintosh|linux|x11/i.test(ua)) setPlatform('windows');
+    else setPlatform('android');
+    setInstalled(detectInstallState());
   }, []);
 
+  const tab = TABS.find((item) => item.id === platform) ?? TABS[1];
+  const highlights = PLATFORM_HIGHLIGHTS[platform];
+
   return (
-    <div className="space-y-5">
-      <div className="card relative overflow-hidden p-5 sm:p-6">
-        <span
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-x-6 top-0 h-px bg-gradient-to-r from-transparent via-mint-400/50 to-transparent"
-        />
-        <div className="flex items-center gap-2.5">
-          <span className="grid h-8 w-8 place-items-center rounded-xl border border-mint-400/20 bg-mint-400/10 text-mint-300">
-            <Download className="h-4 w-4" />
-          </span>
-          <p className="text-sm font-semibold text-white">Install on your device</p>
-        </div>
-        <p className="mt-1 text-[11px] leading-relaxed text-slate-500">
-          Installing gives you a full-screen app, offline access and — critically on iOS — the ability to receive push
-          notifications while the app is closed.
-        </p>
-
-        <div className="mt-4 grid gap-2 sm:grid-cols-3">
-          {[
-            { label: 'Full-screen app', detail: 'Own window and home-screen icon' },
-            { label: 'Background push', detail: 'Closed-app payout and security alerts' },
-            { label: 'Offline shell', detail: 'Faster launch on weak connections' },
-          ].map((item) => (
-            <div key={item.label} className="rounded-xl border border-white/[0.06] bg-white/[0.025] px-3 py-2.5">
-              <p className="text-[11px] font-semibold text-slate-100">{item.label}</p>
-              <p className="mt-0.5 text-[10px] leading-snug text-slate-500">{item.detail}</p>
-            </div>
-          ))}
-        </div>
-
-        <Segmented
-          ariaLabel="Install platform"
-          value={platform}
-          onChange={setPlatform}
-          items={TABS.map((tab) => ({
-            id: tab.id,
-            label: tab.label,
-            icon: <tab.icon className="h-3.5 w-3.5" />,
-          }))}
-          className="mt-4"
-        />
-
-        {platform === 'desktop' && (
-          <div className="mt-4">
-            <DesktopInstaller compact />
-          </div>
-        )}
-
-        <p className="mt-5 text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-500">
-          {platform === 'desktop' ? 'Or install as a browser app (PWA)' : 'Steps'}
-        </p>
-        <ol className="mt-2 space-y-2">
-          {STEPS[platform].map((step, index) => (
-            <li
-              key={step}
-              className="flex gap-3 rounded-xl border border-white/[0.06] bg-white/[0.025] px-3 py-2.5 transition hover:border-white/[0.12] hover:bg-white/[0.04]"
+    <div className="space-y-4 sm:space-y-6">
+      {/* Platform switcher */}
+      <div
+        role="tablist"
+        aria-label="Choose your platform"
+        className="grid grid-cols-4 gap-1.5 rounded-2xl border border-white/[0.07] bg-[#0E1117]/90 p-1.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)] sm:gap-2"
+      >
+        {TABS.map((item) => {
+          const active = platform === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() => setPlatform(item.id)}
+              className={`flex min-h-[50px] min-w-0 flex-col items-center justify-center gap-1 rounded-xl px-1.5 text-[10.5px] font-semibold transition sm:flex-row sm:gap-2 sm:px-3 sm:text-xs ${
+                active
+                  ? 'bg-gradient-to-b from-mint-400/[0.22] to-mint-400/[0.07] text-mint-100 shadow-[inset_0_0_0_1px_rgba(78,242,192,0.3)]'
+                  : 'text-slate-400 hover:bg-white/[0.045] hover:text-white'
+              }`}
             >
-              <span className="grid h-6 w-6 shrink-0 place-items-center rounded-lg border border-mint-400/20 bg-gradient-to-br from-mint-400/25 to-plum-500/15 text-[10px] font-semibold text-mint-300">
-                {index + 1}
+              <item.icon className={`h-4 w-4 ${active ? 'text-mint-300' : ''}`} />
+              <span className="hidden sm:inline">{item.label}</span>
+              <span className="sm:hidden">{item.short}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Main install panel */}
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,0.95fr)] lg:items-start">
+        <section className="relative overflow-hidden rounded-3xl border border-white/[0.07] bg-[#0B0F16] p-5 shadow-[inset_0_1px_0_rgba(255,255,255,0.05),0_24px_60px_-46px_rgba(0,0,0,0.9)] sm:p-6">
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-8 top-0 h-px bg-gradient-to-r from-transparent via-mint-400/60 to-transparent"
+          />
+          <div className="flex items-start gap-3.5">
+            <span className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl border border-mint-400/25 bg-gradient-to-br from-mint-400/20 to-plum-500/10 text-mint-300">
+              <tab.icon className="h-5 w-5" />
+            </span>
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="pill border-mint-400/20 bg-mint-400/[0.08] text-[9px] text-mint-300">
+                  <Sparkles className="h-2.5 w-2.5" /> {platform === 'windows' ? `Windows v${DESKTOP_APP_VERSION}` : 'Free install'}
+                </span>
+                {platform === 'windows' && (
+                  <span className="pill border-white/10 bg-white/[0.04] text-[9px] text-slate-400">Windows 10 / 11 · 64-bit</span>
+                )}
+                {installed && (
+                  <span className="pill border-emerald-500/25 bg-emerald-500/10 text-[9px] text-emerald-300">
+                    <Check className="h-2.5 w-2.5" /> Installed on this device
+                  </span>
+                )}
+              </div>
+              <h2 className="h-display mt-2 text-xl font-semibold leading-tight text-white sm:text-2xl">
+                {platform === 'ios'
+                  ? 'Cashcade for iPhone & iPad'
+                  : platform === 'android'
+                    ? 'Cashcade for Android'
+                    : platform === 'windows'
+                      ? 'Cashcade for Windows'
+                      : 'Cashcade browser app'}
+              </h2>
+              <p className="mt-1.5 text-[12px] leading-relaxed text-slate-400">
+                {platform === 'ios'
+                  ? 'Add Cashcade to your Home Screen from Safari. Push works while the app is fully closed on iOS 16.4 and later.'
+                  : platform === 'android'
+                    ? 'Install from Chrome for a full-screen dashboard, offline shell and background payout alerts.'
+                    : platform === 'windows'
+                      ? 'Download the desktop app for native toasts, tray alerts and a quick-show shortcut. All setup choices are in the app setup screen.'
+                      : 'Install Cashcade as a progressive web app from Chrome, Edge or Brave. It opens in its own window like a desktop app.'}
+              </p>
+            </div>
+          </div>
+
+          {platform === 'windows' ? (
+            <div className="mt-4">
+              <DesktopInstaller compact />
+            </div>
+          ) : (
+            <>
+              <ol className="mt-4 space-y-2">
+                {STEPS[platform].map((step, index) => (
+                  <li
+                    key={step}
+                    className="flex items-start gap-3 rounded-2xl border border-white/[0.06] bg-white/[0.025] px-3.5 py-3 transition hover:border-mint-400/20 hover:bg-white/[0.04]"
+                  >
+                    <span className="grid h-7 w-7 shrink-0 place-items-center rounded-xl border border-mint-400/20 bg-gradient-to-br from-mint-400/25 to-plum-500/15 text-[11px] font-bold text-mint-300">
+                      {index + 1}
+                    </span>
+                    <p className="text-[12px] leading-relaxed text-slate-300">{step}</p>
+                  </li>
+                ))}
+              </ol>
+
+              {platform === 'ios' && (
+                <div className="mt-3 flex items-start gap-2.5 rounded-2xl border border-gold/25 bg-gold/[0.06] p-3.5">
+                  <BellRing className="mt-0.5 h-4 w-4 shrink-0 text-gold" />
+                  <p className="text-[11px] leading-relaxed text-slate-400">
+                    <span className="font-semibold text-gold">Safari push rules:</span> Apple only allows web push in
+                    Safari 16.4+ for apps added to the Home Screen. Once installed, alerts arrive through APNs even when
+                    the app is closed.
+                  </p>
+                </div>
+              )}
+            </>
+          )}
+
+          <div className="mt-4 grid gap-2 sm:grid-cols-3">
+            {highlights.map((item) => (
+              <div key={item.title} className="rounded-2xl border border-white/[0.06] bg-white/[0.02] p-3">
+                <span className="grid h-8 w-8 place-items-center rounded-xl border border-emerald-500/20 bg-emerald-500/10 text-emerald-300">
+                  <item.icon className="h-4 w-4" />
+                </span>
+                <p className="mt-2 text-[11px] font-semibold text-slate-100">{item.title}</p>
+                <p className="mt-0.5 text-[10px] leading-relaxed text-slate-500">{item.body}</p>
+              </div>
+            ))}
+          </div>
+        </section>
+
+        {/* Side column */}
+        <div className="space-y-4">
+          <section className="relative overflow-hidden rounded-3xl border border-white/[0.07] bg-[#0B0F16] p-5 sm:p-6">
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-x-8 top-0 h-px bg-gradient-to-r from-transparent via-plum-400/60 to-transparent"
+            />
+            <div className="flex items-center gap-2.5">
+              <BrandMark className="h-8 w-8" />
+              <div>
+                <p className="text-sm font-semibold text-white">Why install Cashcade?</p>
+                <p className="text-[10px] text-slate-500">Everything works with your existing account</p>
+              </div>
+            </div>
+            <div className="mt-4 space-y-2">
+              {[
+                { icon: BellRing, title: 'Alerts that reach you', body: 'Payout updates, offer credits and login alerts arrive even when the app is closed.' },
+                { icon: WifiOff, title: 'Fast, full-screen access', body: 'Open Cashcade from your home screen, Start menu, taskbar or dock with no browser tabs.' },
+                { icon: ShieldCheck, title: 'Secure by design', body: 'Same sign-in, 2FA and device approvals. The Windows app signs out every time you close it.' },
+                { icon: Rocket, title: 'Install bonus', body: 'First verified launch from the installed app can earn a one-time $0.50 bonus.' },
+              ].map((item) => (
+                <div key={item.title} className="flex items-start gap-3 rounded-2xl border border-white/[0.06] bg-white/[0.02] px-3.5 py-3">
+                  <span className="grid h-8 w-8 shrink-0 place-items-center rounded-xl border border-emerald-500/20 bg-emerald-500/10 text-emerald-300">
+                    <item.icon className="h-4 w-4" />
+                  </span>
+                  <div className="min-w-0">
+                    <p className="text-[11.5px] font-semibold text-slate-100">{item.title}</p>
+                    <p className="mt-0.5 text-[10.5px] leading-relaxed text-slate-500">{item.body}</p>
+                  </div>
+                </div>
+              ))}
+            </div>
+            <div className="mt-4 flex flex-wrap gap-2">
+              <Link href={signedIn ? '/dashboard/settings?tab=notifications' : '/signup'} className="btn-primary btn-sm min-h-[44px] flex-1 justify-center sm:flex-none">
+                {signedIn ? 'Notification settings' : 'Create free account'}
+              </Link>
+              <Link href={signedIn ? '/dashboard' : '/login'} className="btn-ghost btn-sm min-h-[44px] flex-1 justify-center sm:flex-none">
+                {signedIn ? 'Open dashboard' : 'Sign in'}
+              </Link>
+            </div>
+          </section>
+
+          <section className="rounded-3xl border border-white/[0.07] bg-[#0B0F16] p-5 sm:p-6">
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <p className="text-sm font-semibold text-white">This device</p>
+                <p className="text-[10px] text-slate-500">Install status for the current browser</p>
+              </div>
+              <span
+                className={`pill text-[9px] ${
+                  installed
+                    ? 'border-emerald-500/25 bg-emerald-500/10 text-emerald-300'
+                    : 'border-white/10 bg-white/[0.04] text-slate-400'
+                }`}
+              >
+                {installed ? 'Installed app' : 'Browser tab'}
               </span>
-              <p className="text-xs leading-relaxed text-slate-300">{step}</p>
-            </li>
-          ))}
-        </ol>
-
-        {platform === 'ios' && (
-          <div className="mt-4 rounded-xl border border-gold/25 bg-gold/[0.07] p-3">
-            <p className="text-[11px] font-semibold text-gold">Safari push rules for iOS</p>
-            <p className="mt-1 text-[11px] leading-relaxed text-slate-400">
-              Apple only allows web push in Safari 16.4+ and only for apps added to the Home Screen. Once installed, iOS
-              delivers notifications through APNs even if the app is fully closed — no open tab required.
-            </p>
-          </div>
-        )}
-
-        {platform === 'desktop' && (
-          <div className="mt-4 flex items-start gap-2 rounded-xl border border-white/[0.06] bg-white/[0.02] px-3 py-2.5">
-            <Monitor className="mt-0.5 h-4 w-4 shrink-0 text-mint-300" />
-            <p className="text-[10px] leading-relaxed text-slate-500">
-              Using the .exe? Open Settings → Notifications inside the app and turn on Windows notifications. The desktop
-              app shows native toasts for payouts, offer credits, sign-in alerts and owner alerts, even when the window is
-              hidden in the tray.
-            </p>
-          </div>
-        )}
-
-        <div className="mt-4 flex items-center gap-2 rounded-xl border border-white/[0.06] bg-white/[0.02] px-3 py-2.5">
-          <Share className="h-4 w-4 text-plum-300" />
-          <p className="text-[10px] leading-relaxed text-slate-500">
-            Tip: the install prompt also appears inside the dashboard once your browser supports it.
-          </p>
+            </div>
+            <div className="mt-3 flex items-start gap-2.5 rounded-2xl border border-white/[0.06] bg-white/[0.02] px-3.5 py-3">
+              <span
+                className={`grid h-7 w-7 shrink-0 place-items-center rounded-lg ${
+                  installed ? 'bg-emerald-500/15 text-emerald-300' : 'bg-white/[0.05] text-slate-400'
+                }`}
+              >
+                {installed ? <Check className="h-3.5 w-3.5" /> : <Monitor className="h-3.5 w-3.5" />}
+              </span>
+              <p className="text-[11px] leading-relaxed text-slate-400">
+                {installed
+                  ? 'Cashcade is running as an installed app. Push alerts can arrive while it is closed.'
+                  : 'You are in a browser tab. Pick your platform above to install the app.'}
+              </p>
+            </div>
+            <div className="mt-3 flex items-center gap-2 rounded-2xl border border-white/[0.06] bg-white/[0.02] px-3.5 py-3">
+              <Share className="h-4 w-4 shrink-0 text-plum-300" />
+              <p className="text-[10.5px] leading-relaxed text-slate-500">
+                Tip: the install prompt can also appear inside the dashboard once your browser supports it.
+              </p>
+            </div>
+          </section>
         </div>
       </div>
 
-      <div className="card relative overflow-hidden p-5 sm:p-6">
-        <span
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-x-6 top-0 h-px bg-gradient-to-r from-transparent via-plum-400/50 to-transparent"
-        />
-        <p className="text-sm font-semibold text-white">Is this device installed?</p>
-        <div className="mt-3 flex items-center gap-2">
-          <span className={`grid h-6 w-6 place-items-center rounded-full ${installed ? 'bg-mint-400/15 text-mint-300' : 'bg-white/[0.05] text-slate-500'}`}>
-            {installed ? <Check className="h-3.5 w-3.5" /> : <Monitor className="h-3.5 w-3.5" />}
+      {/* FAQ */}
+      <section className="rounded-3xl border border-white/[0.07] bg-[#0B0F16] p-5 sm:p-6">
+        <div className="flex items-center gap-2.5">
+          <span className="grid h-9 w-9 place-items-center rounded-xl border border-mint-400/20 bg-mint-400/10 text-mint-300">
+            <ShieldCheck className="h-4 w-4" />
           </span>
-          <p className="text-xs text-slate-400">
-            {installed ? 'Running as an installed app — push can arrive while closed.' : 'Running in a browser tab.'}
-          </p>
+          <div>
+            <p className="text-sm font-semibold text-white">Common questions</p>
+            <p className="text-[10px] text-slate-500">Install, setup and security</p>
+          </div>
         </div>
-        <div className="mt-4 flex flex-wrap gap-2">
-          <Link href="/dashboard/settings?tab=notifications" className="btn-primary btn-sm min-h-[44px]">
-            Open notification settings
-          </Link>
-          <Link href="/download" className="btn-ghost btn-sm min-h-[44px]">
-            Download page
-          </Link>
-          <Link href="/dashboard" className="btn-ghost btn-sm min-h-[44px]">
-            Back to dashboard
-          </Link>
+        <div className="mt-4 grid gap-2.5 sm:grid-cols-2">
+          {FAQS.map((item) => (
+            <details
+              key={item.q}
+              className="group rounded-2xl border border-white/[0.06] bg-white/[0.02] px-3.5 py-3 open:border-mint-400/20 open:bg-mint-400/[0.04]"
+            >
+              <summary className="flex cursor-pointer list-none items-center justify-between gap-2 text-[11.5px] font-semibold text-slate-200 marker:hidden">
+                {item.q}
+                <ArrowRight className="h-3.5 w-3.5 shrink-0 text-slate-500 transition group-open:rotate-90 group-open:text-mint-300" />
+              </summary>
+              <p className="mt-2 text-[11px] leading-relaxed text-slate-400">{item.a}</p>
+            </details>
+          ))}
         </div>
-      </div>
+      </section>
     </div>
   );
 }

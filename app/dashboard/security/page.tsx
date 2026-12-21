@@ -26,6 +26,7 @@ import {
   type SessionItem,
 } from '@/components/security/PasswordAndSessionsColumn';
 import { SecurityAuditLogCard, type AuditEvent } from '@/components/security/SecurityAuditLogCard';
+import { PasskeyManager } from '@/components/security/PasskeyManager';
 
 type SecurityOverview = {
   totpEnabled: boolean;
@@ -312,6 +313,8 @@ export default function SecurityPage() {
             }
             onRefresh={loadSecurity}
           />
+
+          <PasskeyManager />
 
           <TelegramVerificationCard
             overview={

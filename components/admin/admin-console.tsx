@@ -408,7 +408,12 @@ export function AdminConsole({
           onOpenUser={setDrawerTarget}
         />
       ) : activeSection === 'moderation' ? (
-        <AdminModerationTab role={role} initial={data.moderation ?? DEFAULT_MODERATION_SETTINGS} />
+        <AdminModerationTab
+          role={role}
+          initial={data.moderation ?? DEFAULT_MODERATION_SETTINGS}
+          bot={data.bot ?? null}
+          runAction={runAction}
+        />
       ) : activeSection === 'users' ? (
         <AdminUsersTab
           data={data}

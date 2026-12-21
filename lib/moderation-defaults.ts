@@ -6,6 +6,34 @@
 export type OfferHoldMode = 'off' | 'high_value';
 export type AutoRestrictionAction = 'timeout' | 'freeze' | 'suspend' | 'ban';
 export type ReviewMinRole = 'mod' | 'admin' | 'owner';
+export type BotAction = 'hold_offers' | 'timeout' | 'freeze' | 'suspend' | 'ban';
+
+export type ModerationBotState = {
+  /** -1 = softer than defaults, +1 = harsher. Adjusts warning thresholds. */
+  bias: number;
+  /** How many staff outcomes the bot has learned from. */
+  outcomes: number;
+  adjustments: number;
+  lastAction: string | null;
+  lastAccountId: string | null;
+  lastUsername: string | null;
+  lastReason: string | null;
+  lastAt: string | null;
+  updatedAt: string | null;
+};
+
+export type ModerationBotRecent = {
+  id: number;
+  action: string;
+  reason: string;
+  username: string;
+  createdAt: string | null;
+};
+
+export type ModerationBotSummary = ModerationBotState & {
+  recent: ModerationBotRecent[];
+  thresholds: { hold: number; timeout: number; freeze: number; suspend: number; ban: number } | null;
+};
 
 export type ModerationSettings = {
   /** Optional site-wide hold policy. Default off; risky users are held per-account. */
@@ -30,6 +58,17 @@ export type ModerationSettings = {
   autoRiskScore: number;
   autoRiskAction: AutoRestrictionAction;
   autoRiskActionHours: number;
+  /** Auto moderation bot: escalates accounts as they collect more warnings. */
+  autoBotEnabled: boolean;
+  botHoldAtWarnings: number;
+  botTimeoutAtWarnings: number;
+  botFreezeAtWarnings: number;
+  botSuspendAtWarnings: number;
+  botBanAtWarnings: number;
+  botTimeoutMinutes: number;
+  botFreezeHours: number;
+  botSuspendHours: number;
+  botBanHours: number;
   /** Default durations (hours) used when staff do not pick one. 0 = permanent. */
   defaultBanHours: number;
   defaultFreezeHours: number;
@@ -60,6 +99,16 @@ export const DEFAULT_MODERATION_SETTINGS: ModerationSettings = {
   autoRiskScore: 0,
   autoRiskAction: 'freeze',
   autoRiskActionHours: 24,
+  autoBotEnabled: true,
+  botHoldAtWarnings: 1,
+  botTimeoutAtWarnings: 2,
+  botFreezeAtWarnings: 3,
+  botSuspendAtWarnings: 4,
+  botBanAtWarnings: 5,
+  botTimeoutMinutes: 60,
+  botFreezeHours: 24,
+  botSuspendHours: 72,
+  botBanHours: 0,
   defaultBanHours: 0,
   defaultFreezeHours: 0,
   defaultSuspendHours: 0,
@@ -108,6 +157,16 @@ export function normalizeModerationSettings(input: Partial<Record<keyof Moderati
     autoRiskScore: clampInt(input.autoRiskScore, 0, 10_000, d.autoRiskScore),
     autoRiskAction: pick(input.autoRiskAction, AUTO_ACTIONS, d.autoRiskAction),
     autoRiskActionHours: clampInt(input.autoRiskActionHours, 0, 24 * 365, d.autoRiskActionHours),
+    autoBotEnabled: typeof input.autoBotEnabled === 'boolean' ? input.autoBotEnabled : d.autoBotEnabled,
+    botHoldAtWarnings: clampInt(input.botHoldAtWarnings, 1, 100, d.botHoldAtWarnings),
+    botTimeoutAtWarnings: clampInt(input.botTimeoutAtWarnings, 1, 100, d.botTimeoutAtWarnings),
+    botFreezeAtWarnings: clampInt(input.botFreezeAtWarnings, 1, 100, d.botFreezeAtWarnings),
+    botSuspendAtWarnings: clampInt(input.botSuspendAtWarnings, 1, 100, d.botSuspendAtWarnings),
+    botBanAtWarnings: clampInt(input.botBanAtWarnings, 1, 100, d.botBanAtWarnings),
+    botTimeoutMinutes: clampInt(input.botTimeoutMinutes, 1, 43_200, d.botTimeoutMinutes),
+    botFreezeHours: clampInt(input.botFreezeHours, 0, 24 * 365, d.botFreezeHours),
+    botSuspendHours: clampInt(input.botSuspendHours, 0, 24 * 365, d.botSuspendHours),
+    botBanHours: clampInt(input.botBanHours, 0, 24 * 365, d.botBanHours),
     defaultBanHours: clampInt(input.defaultBanHours, 0, 24 * 365, d.defaultBanHours),
     defaultFreezeHours: clampInt(input.defaultFreezeHours, 0, 24 * 365, d.defaultFreezeHours),
     defaultSuspendHours: clampInt(input.defaultSuspendHours, 0, 24 * 365, d.defaultSuspendHours),
@@ -128,14 +187,67 @@ export function normalizeModerationSettings(input: Partial<Record<keyof Moderati
 export function offerNeedsReview(
   settings: ModerationSettings,
   payoutCents: number,
-  account?: { riskScore?: number | null; role?: string | null },
+  account?: { riskScore?: number | null; role?: string | null; holdOffers?: boolean | null },
 ): boolean {
   const role = (account?.role ?? 'user').toLowerCase();
   if (role === 'owner' || role === 'admin' || role === 'mod') return false;
+  // Explicit per-user hold set by staff in the user inspector.
+  if (account?.holdOffers === true) return true;
   const riskScore = Math.max(0, Number(account?.riskScore ?? 0));
   if (settings.holdRiskScore > 0 && riskScore >= settings.holdRiskScore) return true;
   if (settings.holdMode === 'high_value') return payoutCents >= settings.holdMinCents;
   return false;
+}
+
+export const DEFAULT_BOT_STATE: ModerationBotState = {
+  bias: 0,
+  outcomes: 0,
+  adjustments: 0,
+  lastAction: null,
+  lastAccountId: null,
+  lastUsername: null,
+  lastReason: null,
+  lastAt: null,
+  updatedAt: null,
+};
+
+/** Thresholds shifted by the learned bias. Higher bias acts earlier, lower acts later. */
+export function botWarningThresholds(settings: ModerationSettings, bias: number) {
+  const shift = Math.round(Math.max(-1, Math.min(1, bias || 0)) * 1.5);
+  const adjust = (value: number) => Math.max(1, value - shift);
+  const hold = adjust(settings.botHoldAtWarnings);
+  const timeout = Math.max(hold, adjust(settings.botTimeoutAtWarnings));
+  const freeze = Math.max(timeout, adjust(settings.botFreezeAtWarnings));
+  const suspend = Math.max(freeze, adjust(settings.botSuspendAtWarnings));
+  const ban = Math.max(suspend, adjust(settings.botBanAtWarnings));
+  return { hold, timeout, freeze, suspend, ban };
+}
+
+/** Picks the strongest bot action for the account's warning count, or null. */
+export function botActionForWarnings(
+  settings: ModerationSettings,
+  warnings: number,
+  bias = 0,
+): { action: BotAction; reason: string } | null {
+  if (!settings.autoBotEnabled) return null;
+  const count = Math.max(0, Math.trunc(Number(warnings) || 0));
+  const t = botWarningThresholds(settings, bias);
+  if (count >= t.ban) {
+    return { action: 'ban', reason: `Auto-mod bot: ${count} warnings reached the ban threshold (${t.ban}).` };
+  }
+  if (count >= t.suspend) {
+    return { action: 'suspend', reason: `Auto-mod bot: ${count} warnings reached the suspend threshold (${t.suspend}).` };
+  }
+  if (count >= t.freeze) {
+    return { action: 'freeze', reason: `Auto-mod bot: ${count} warnings reached the freeze threshold (${t.freeze}).` };
+  }
+  if (count >= t.timeout) {
+    return { action: 'timeout', reason: `Auto-mod bot: ${count} warnings reached the timeout threshold (${t.timeout}).` };
+  }
+  if (count >= t.hold) {
+    return { action: 'hold_offers', reason: `Auto-mod bot: ${count} warning${count === 1 ? '' : 's'} — offers are held for review.` };
+  }
+  return null;
 }
 
 const ROLE_RANK: Record<string, number> = { user: 0, mod: 1, admin: 2, owner: 3 };

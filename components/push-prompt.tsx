@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { BellRing, X } from '@/components/icons';
 import { useLive } from '@/components/live-provider';
 import { enablePush, pushSupported } from '@/lib/push-client';
+import { desktopBridge } from '@/lib/desktop-client';
 
 const SNOOZE_KEY = 'cashcade:push-prompt-snooze';
 const SNOOZE_MS = 7 * 24 * 60 * 60 * 1000;
@@ -24,6 +25,9 @@ export function PushPrompt({ configured }: { configured: boolean }) {
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
+    // The Windows app uses native Electron notifications and already has its
+    // own setup switch. Never show a browser push prompt inside the desktop app.
+    if (desktopBridge()) return;
     if (!configured || !pushSupported()) return;
     if (Notification.permission !== 'default') return;
     const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent);

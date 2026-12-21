@@ -68,7 +68,8 @@ async function creditOfferRewards(
   offer: Offer,
   payoutCents: number,
   meta: Record<string, unknown>,
-): Promise<{ balance: number; streak: number; streakBonus: number; offerBoost: number }> {
+  promoReady = false,
+): Promise<{ balance: number; streak: number; streakBonus: number; offerBoost: number; referralAccountId: string | null }> {
   const locked = await client.query(
     `select referred_by, referral_rewarded, streak_days from accounts where id = $1 for update`,
     [accountId],
@@ -76,7 +77,6 @@ async function creditOfferRewards(
   const accountRow = locked.rows[0];
   if (!accountRow) throw new HttpError(404, 'Account not found.', 'not_found');
 
-  const promoReady = await ensurePromoSchema().then(() => true).catch(() => false);
   const balance = await creditAccount(
     client,
     accountId,
@@ -115,6 +115,7 @@ async function creditOfferRewards(
     );
   }
 
+  let referralAccountId: string | null = null;
   if (accountRow.referred_by && !accountRow.referral_rewarded) {
     await client.query(`update accounts set referral_rewarded = true where id = $1`, [accountId]);
     await creditAccount(
@@ -125,16 +126,25 @@ async function creditOfferRewards(
       'Referral completed their first offer',
       accountId,
     );
-    await notify({
-      accountId: accountRow.referred_by,
-      type: 'bonus',
-      title: 'Referral bonus unlocked',
-      body: 'Someone you invited completed their first offer. +$0.50 credited.',
-      url: '/dashboard/rewards',
-    });
+    // Notified after commit so a pool wait inside the transaction can never
+    // stall the payout.
+    referralAccountId = String(accountRow.referred_by);
   }
 
-  return { balance: finalBalance, streak, streakBonus, offerBoost };
+  return { balance: finalBalance, streak, streakBonus, offerBoost, referralAccountId };
+}
+
+/** Fires the deferred referral notification after the payout committed. */
+async function notifyReferral(referralAccountId: string | null): Promise<void> {
+  if (!referralAccountId) return;
+  await notify({
+    accountId: referralAccountId,
+    type: 'bonus',
+    title: 'Referral bonus unlocked',
+    body: 'Someone you invited completed their first offer. +$0.50 credited.',
+    url: '/dashboard/rewards',
+    toastKey: `referral:${referralAccountId}`,
+  }).catch(() => undefined);
 }
 
 export function evaluateSubmission(
@@ -433,7 +443,8 @@ export async function submitOffer(input: {
   const progress = await one<any>(
     `select id, status, completed_at, started_at,
             extract(epoch from (now() - started_at))::float8 as server_elapsed_seconds,
-            (select risk_score from accounts where id = $1) as risk_score
+            (select risk_score from accounts where id = $1) as risk_score,
+            (select to_jsonb(accounts)->>'hold_offers' from accounts where id = $1) as hold_offers
        from offer_progress
       where account_id = $1 and offer_id = $2 and external_txn_id is null`,
     [input.account.id, offer.slug],
@@ -524,6 +535,7 @@ export async function submitOffer(input: {
     offerNeedsReview(moderation, payoutCents, {
       riskScore: Number(progress.risk_score ?? 0),
       role: input.account.role,
+      holdOffers: progress.hold_offers === true || progress.hold_offers === 'true',
     })
   ) {
     const held = await query<{ id: string }>(
@@ -608,6 +620,7 @@ export async function submitOffer(input: {
     };
   }
 
+  const promoReady = await ensurePromoSchema().then(() => true).catch(() => false);
   const outcome = await tx(async (client) => {
     const marked = await client.query(
       `update offer_progress
@@ -624,8 +637,9 @@ export async function submitOffer(input: {
       throw new HttpError(429, 'This offer was already credited today.', 'daily_locked');
     }
 
-    return creditOfferRewards(client, input.account.id, offer, payoutCents, {});
+    return creditOfferRewards(client, input.account.id, offer, payoutCents, {}, promoReady);
   });
+  await notifyReferral(outcome.referralAccountId);
 
   await notify({
     accountId: input.account.id,
@@ -852,8 +866,13 @@ export async function awardPostback(input: {
     };
   }
 
-  const account = await one<{ id: string; risk_score: number | null; role: string | null }>(
-    `select id, risk_score, role from accounts
+  const account = await one<{
+    id: string;
+    risk_score: number | null;
+    role: string | null;
+    hold_offers: boolean | string | null;
+  }>(
+    `select id, risk_score, role, (to_jsonb(accounts)->>'hold_offers') as hold_offers from accounts
       where id::text = $1 or referral_code = upper($1) or lower(username) = lower($1)
       limit 1`,
     [input.accountRef],
@@ -886,6 +905,7 @@ export async function awardPostback(input: {
     offerNeedsReview(postbackModeration, payout, {
       riskScore: Number(account.risk_score ?? 0),
       role: account.role,
+      holdOffers: account.hold_offers === true || account.hold_offers === 'true',
     })
   ) {
     const held = await query<{ id: string }>(
@@ -1105,10 +1125,32 @@ export async function reviewOfferSubmission(input: {
   if (row.status !== 'pending_review') {
     throw new HttpError(409, 'That offer is no longer waiting for review.', 'not_pending');
   }
-  const offer = findOffer(String(row.offer_id));
-  if (!offer) throw new HttpError(404, 'The offer for this submission no longer exists.', 'offer_not_found');
-  const payoutCents = Math.max(1, Math.round(Number(row.payout_cents ?? offer.payoutCents)));
   const storedMeta = row.meta && typeof row.meta === 'object' ? (row.meta as Record<string, unknown>) : {};
+  const catalogOffer = findOffer(String(row.offer_id));
+  const storedTitle =
+    (typeof storedMeta.offer === 'string' && storedMeta.offer.trim()) || String(row.offer_id);
+  // A held completion must stay approvable even if its catalog entry was
+  // renamed or removed after the user completed it. The payout and title were
+  // saved with the submission, so use a safe stand-in offer instead of failing.
+  const offer: Offer = catalogOffer ?? {
+    slug: String(row.offer_id),
+    title: storedTitle,
+    brand: typeof storedMeta.brand === 'string' ? storedMeta.brand : 'Cashcade partner',
+    glyph: '🎁',
+    accent: 'mint',
+    category: (['survey', 'shopping', 'gaming', 'finance', 'apps', 'video', 'daily'].includes(String(storedMeta.category))
+      ? String(storedMeta.category)
+      : 'shopping') as Offer['category'],
+    payoutCents: Math.max(1, Number(row.payout_cents ?? 0) || 1),
+    minutes: 0,
+    difficulty: 'Easy',
+    tagline: '',
+    description: '',
+    requirements: [],
+    platform: 'Any',
+    steps: [],
+  };
+  const payoutCents = Math.max(1, Math.round(Number(row.payout_cents ?? offer.payoutCents) || offer.payoutCents));
   const reviewMeta = {
     reviewedBy: input.admin.username,
     reviewedById: input.admin.id,
@@ -1130,76 +1172,99 @@ export async function reviewOfferSubmission(input: {
       [input.progressId, JSON.stringify({ ...storedMeta, ...reviewMeta })],
     );
     if (!updated.length) throw new HttpError(409, 'That offer is no longer waiting for review.', 'not_pending');
-    await notify({
-      accountId: row.account_id,
-      type: 'offer',
-      title: 'Offer not approved',
-      body: `${offer.title} was reviewed and not approved${reviewMeta.reviewReason ? `: ${reviewMeta.reviewReason}` : '.'}`,
-      url: '/dashboard/offers',
-      toastKey: `offer-rejected:${offer.slug}:${input.progressId}`,
-      bypassPrefs: true,
-    });
-    await publish(row.account_id, 'offer_reviewed', {
-      slug: offer.slug,
-      status: 'rejected',
-      payoutCents,
-      reason: reviewMeta.reviewReason,
-    });
-    await recordOfferEvent({
-      accountId: row.account_id,
-      offerId: offer.slug,
-      kind: 'rejected',
-      meta: { progressId: input.progressId, reviewed: true, ...reviewMeta },
-    });
+    try {
+      await notify({
+        accountId: row.account_id,
+        type: 'offer',
+        title: 'Offer not approved',
+        body: `${offer.title} was reviewed and not approved${reviewMeta.reviewReason ? `: ${reviewMeta.reviewReason}` : '.'}`,
+        url: '/dashboard/offers',
+        toastKey: `offer-rejected:${offer.slug}:${input.progressId}`,
+        bypassPrefs: true,
+      }).catch(() => undefined);
+      await publish(row.account_id, 'offer_reviewed', {
+        slug: offer.slug,
+        status: 'rejected',
+        payoutCents,
+        reason: reviewMeta.reviewReason,
+      }).catch(() => undefined);
+      await recordOfferEvent({
+        accountId: row.account_id,
+        offerId: offer.slug,
+        kind: 'rejected',
+        meta: { progressId: input.progressId, reviewed: true, ...reviewMeta },
+      }).catch(() => undefined);
+    } catch (error) {
+      console.warn('[offers] reject side effects failed', error);
+    }
     return { ok: true, decision: 'reject', progressId: input.progressId, payoutCents, username: row.username };
   }
 
-  const outcome = await tx(async (client) => {
-    const updated = await client.query(
-      `update offer_progress
-          set status = 'completed',
-              completed_at = now(),
-              meta = $2::jsonb
-        where id = $1 and status = 'pending_review'
-        returning id`,
-      [input.progressId, JSON.stringify({ ...storedMeta, ...reviewMeta })],
+  const promoReady = await ensurePromoSchema().then(() => true).catch(() => false);
+  let outcome: Awaited<ReturnType<typeof creditOfferRewards>>;
+  try {
+    outcome = await tx(async (client) => {
+      const updated = await client.query(
+        `update offer_progress
+            set status = 'completed',
+                completed_at = now(),
+                meta = $2::jsonb
+          where id = $1 and status = 'pending_review'
+          returning id`,
+        [input.progressId, JSON.stringify({ ...storedMeta, ...reviewMeta })],
+      );
+      if (!updated.rows.length) {
+        throw new HttpError(409, 'That offer is no longer waiting for review.', 'not_pending');
+      }
+      return creditOfferRewards(client, row.account_id, offer, payoutCents, { reviewed: true }, promoReady);
+    });
+  } catch (error) {
+    if (error instanceof HttpError) throw error;
+    console.error('[offers] approval credit transaction failed', error);
+    throw new HttpError(
+      500,
+      'The payout could not be saved, so nothing was changed. Check the database connection and try again.',
+      'approval_failed',
     );
-    if (!updated.rows.length) {
-      throw new HttpError(409, 'That offer is no longer waiting for review.', 'not_pending');
-    }
-    return creditOfferRewards(client, row.account_id, offer, payoutCents, { reviewed: true });
-  });
+  }
 
-  await notify({
-    accountId: row.account_id,
-    type: 'offer',
-    title: `+${formatCents(payoutCents + outcome.streakBonus + outcome.offerBoost)} credited`,
-    body: `${offer.title} was confirmed by a moderator${outcome.streakBonus > 0 ? `, plus a ${outcome.streak}-day streak bonus of ${formatCents(outcome.streakBonus)}` : ''}${outcome.offerBoost > 0 ? `${outcome.streakBonus > 0 ? ' and' : ','} an offer boost of ${formatCents(outcome.offerBoost)}` : ''}.`,
-    url: '/dashboard/rewards',
-    icon: offer.glyph,
-    toastKey: `offer-credit:${offer.slug}`,
-    bypassPrefs: true,
-  });
-  await recordOfferEvent({
-    accountId: row.account_id,
-    offerId: offer.slug,
-    kind: 'complete',
-    meta: { payoutCents, progressId: input.progressId, reviewed: true, ...reviewMeta },
-  });
-  await publish(row.account_id, 'offer_reviewed', {
-    slug: offer.slug,
-    status: 'completed',
-    payoutCents,
-    balanceCents: outcome.balance,
-  });
-  await publish(row.account_id, 'offer_completed', {
-    slug: offer.slug,
-    title: offer.title,
-    payoutCents,
-    balanceCents: outcome.balance,
-    streakDays: outcome.streak,
-  });
-  await syncAchievements(row.account_id).catch(() => undefined);
+  // The credit is committed. Side effects must never turn a successful
+  // approval into a server error or a duplicate retry.
+  try {
+    await notifyReferral(outcome.referralAccountId);
+    await notify({
+      accountId: row.account_id,
+      type: 'offer',
+      title: `+${formatCents(payoutCents + outcome.streakBonus + outcome.offerBoost)} credited`,
+      body: `${offer.title} was confirmed by a moderator${outcome.streakBonus > 0 ? `, plus a ${outcome.streak}-day streak bonus of ${formatCents(outcome.streakBonus)}` : ''}${outcome.offerBoost > 0 ? `${outcome.streakBonus > 0 ? ' and' : ','} an offer boost of ${formatCents(outcome.offerBoost)}` : ''}.`,
+      url: '/dashboard/rewards',
+      icon: offer.glyph,
+      toastKey: `offer-credit:${offer.slug}`,
+      bypassPrefs: true,
+    }).catch(() => undefined);
+    await recordOfferEvent({
+      accountId: row.account_id,
+      offerId: offer.slug,
+      kind: 'complete',
+      meta: { payoutCents, progressId: input.progressId, reviewed: true, ...reviewMeta },
+    }).catch(() => undefined);
+    await publish(row.account_id, 'offer_reviewed', {
+      slug: offer.slug,
+      status: 'completed',
+      payoutCents,
+      balanceCents: outcome.balance,
+    }).catch(() => undefined);
+    await publish(row.account_id, 'offer_completed', {
+      slug: offer.slug,
+      title: offer.title,
+      payoutCents,
+      balanceCents: outcome.balance,
+      streakDays: outcome.streak,
+    }).catch(() => undefined);
+    await syncAchievements(row.account_id).catch(() => undefined);
+  } catch (error) {
+    console.warn('[offers] approve side effects failed', error);
+  }
   return {
     ok: true,
     decision: 'approve',

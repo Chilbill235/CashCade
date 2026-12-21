@@ -26,8 +26,8 @@ const ROWS: Array<{ key: ToggleKey; label: string; description: string; icon: Ic
   },
   {
     key: 'minimizeToTray',
-    label: 'Keep running in the tray',
-    description: 'Closing the window hides Cashcade to the system tray so alerts keep arriving.',
+    label: 'Minimize to tray',
+    description: 'The minimize button hides Cashcade to the tray. Closing the app always signs you out and exits.',
     icon: Minimize2,
   },
   {

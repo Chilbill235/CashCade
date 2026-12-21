@@ -8,6 +8,7 @@ import { formatDateTime } from '@/lib/format';
 import { SignInLock, type SignInLockStatus } from '@/components/auth/signin-lock';
 import { TwoFactorGate } from '@/components/auth/two-factor-gate';
 import { GoogleTwoFactorGate } from '@/components/auth/google-two-factor-gate';
+import { PasskeyLoginButton } from '@/components/auth/passkey-login-button';
 import { scorePassword } from '@/lib/password-strength';
 import {
   AlertTriangle,
@@ -1011,6 +1012,7 @@ export function AuthForm({
               className="input input-auth"
               placeholder={isSignup ? 'At least 8 characters' : '••••••••'}
               autoComplete={isSignup ? 'new-password' : 'current-password'}
+              autoFocus={!isSignup && Boolean(initialEmail)}
               value={form.password}
               onChange={update('password')}
               onKeyDown={trackCapsLock}
@@ -1168,6 +1170,17 @@ export function AuthForm({
             </>
           )}
         </button>
+
+        {!isSignup && (
+          <>
+            <div className="my-3 flex items-center gap-3" aria-hidden="true">
+              <span className="h-px flex-1 bg-white/[0.08]" />
+              <span className="text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-600">or verify faster</span>
+              <span className="h-px flex-1 bg-white/[0.08]" />
+            </div>
+            <PasskeyLoginButton email={form.email} nextPath={nextPath} onError={setError} />
+          </>
+        )}
       </form>
 
       <p className="relative mt-3 flex items-center justify-center gap-1.5 text-[10px] text-slate-600">

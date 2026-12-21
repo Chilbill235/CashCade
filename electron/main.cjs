@@ -86,6 +86,8 @@ if (process.platform === 'win32') {
 }
 
 let settings = loadSettingsSync();
+if (typeof settings.rememberedEmail !== 'string') settings.rememberedEmail = '';
+if (typeof settings.rememberedUsername !== 'string') settings.rememberedUsername = '';
 if (settings.hardwareAcceleration === false) {
   app.disableHardwareAcceleration();
 }
@@ -104,7 +106,106 @@ let pollBusy = false;
 let firstPoll = true;
 let currentAccountId = null;
 let unreadCount = 0;
+let quitInProgress = false;
+let quitLogoutDone = false;
+let rememberBusy = false;
 const seenItems = new Set();
+
+/** The app always opens on sign-in. Remembered email only pre-fills the account. */
+function startUrl() {
+  const params = new URLSearchParams({ desktop: '1', next: '/dashboard' });
+  if (settings.rememberedEmail) params.set('email', settings.rememberedEmail);
+  return `${APP_URL}/login?${params.toString()}`;
+}
+
+/**
+ * Stops Chromium from ever asking for notification or media permissions in the
+ * desktop app. Windows toasts are sent by the main process, not the web page.
+ */
+function lockDownPermissions() {
+  try {
+    const ses = session.defaultSession;
+    ses.setPermissionRequestHandler((_webContents, _permission, callback) => callback(false));
+    ses.setPermissionCheckHandler(() => false);
+  } catch (error) {
+    console.warn('[desktop] permission handler failed', error);
+  }
+}
+
+/** Deletes every local cookie and storage entry so no session survives on disk. */
+async function clearElectronSessionData() {
+  try {
+    // Clear the auth cookie and push worker, but keep the local device id so
+    // the next launch is still recognised as this PC (no extra device prompt).
+    await session.defaultSession.clearStorageData({
+      storages: ['cookies', 'serviceworkers', 'cachestorage'],
+    });
+  } catch (error) {
+    console.warn('[desktop] could not clear local session', error);
+  }
+}
+
+/** Ends the server session for this browser session and wipes local storage. */
+async function revokeDesktopSession() {
+  stopPolling();
+  try {
+    const cookie = await sessionCookieHeader();
+    if (cookie) {
+      await fetch(`${APP_URL}/api/auth/logout`, {
+        method: 'POST',
+        headers: {
+          accept: 'application/json',
+          'content-type': 'application/json',
+          cookie,
+          origin: APP_ORIGIN,
+          'x-cashcade-desktop': '1',
+        },
+        body: '{}',
+      });
+    }
+  } catch {
+    /* offline: local data is still cleared below */
+  }
+  await clearElectronSessionData();
+  currentAccountId = null;
+  seenItems.clear();
+}
+
+/**
+ * Reads the signed-in account from the live session and remembers only the
+ * email/username in the local config so the next launch can show a quick
+ * verify screen. No password or session token is stored on disk.
+ */
+async function refreshRememberedAccount() {
+  if (rememberBusy) return;
+  rememberBusy = true;
+  try {
+    const cookie = await sessionCookieHeader();
+    if (!cookie) return;
+    const response = await fetch(`${APP_URL}/api/auth/session`, {
+      cache: 'no-store',
+      headers: { accept: 'application/json', cookie, 'x-cashcade-desktop': '1' },
+    });
+    if (!response.ok) return;
+    const data = await response.json().catch(() => null);
+    const account = data && data.authenticated ? data.account : null;
+    if (!account || typeof account.email !== 'string') return;
+    let changed = false;
+    if (settings.rememberedEmail !== account.email) {
+      settings.rememberedEmail = account.email;
+      changed = true;
+    }
+    if (typeof account.username === 'string' && settings.rememberedUsername !== account.username) {
+      settings.rememberedUsername = account.username;
+      changed = true;
+    }
+    if (changed) saveSettings();
+  } catch {
+    /* offline or signed out */
+  } finally {
+    rememberBusy = false;
+  }
+}
 
 function saveSettings() {
   try {
@@ -303,7 +404,7 @@ function rebuildTrayMenu() {
       click: (item) => updateSettings({ notificationsEnabled: item.checked }),
     },
     {
-      label: 'Keep running in tray when closed',
+      label: 'Minimize to tray instead of taskbar',
       type: 'checkbox',
       checked: Boolean(settings.minimizeToTray),
       click: (item) => updateSettings({ minimizeToTray: item.checked }),
@@ -487,10 +588,10 @@ function openSetupWindow(mode) {
     return;
   }
   const win = new BrowserWindow({
-    width: 540,
-    height: 730,
-    minWidth: 460,
-    minHeight: 600,
+    width: 680,
+    height: 780,
+    minWidth: 520,
+    minHeight: 620,
     show: false,
     title: mode === 'first-run' ? 'Set up Cashcade' : 'Cashcade setup & options',
     backgroundColor: '#06090d',
@@ -548,12 +649,22 @@ function createWindow() {
     maybeRevealMain();
   });
 
+  // Closing the app always ends the session for security. The before-quit
+  // handler revokes the server session and clears cookies before exiting.
   mainWindow.on('close', (event) => {
     if (isQuitting) return;
-    if (settings.minimizeToTray && tray) {
-      event.preventDefault();
-      mainWindow.hide();
-    }
+    event.preventDefault();
+    isQuitting = true;
+    stopPolling();
+    app.quit();
+  });
+
+  // The minimize button can still tuck the window into the tray while the app
+  // stays open, when that option is enabled.
+  mainWindow.on('minimize', (event) => {
+    if (!settings.minimizeToTray || !tray) return;
+    event.preventDefault();
+    mainWindow.hide();
   });
 
   mainWindow.on('closed', () => {
@@ -595,20 +706,26 @@ function createWindow() {
   mainWindow.webContents.on('did-stop-loading', () => {
     setSplash(94, 'Preparing notifications…');
     finishStartup();
+    // After a sign-in completes the email is saved for the next quick verify.
+    setTimeout(() => void refreshRememberedAccount(), 900);
+  });
+  mainWindow.webContents.on('did-navigate-in-page', () => {
+    // Next.js client-side navigation after sign-in does not trigger a full load.
+    setTimeout(() => void refreshRememberedAccount(), 1200);
   });
   mainWindow.webContents.on('did-fail-load', (_event, errorCode, _description, _url, isMainFrame) => {
     if (!isMainFrame || errorCode === -3) return;
     setSplash(34, 'Cannot reach Cashcade. Retrying…');
     if (retryTimer) clearTimeout(retryTimer);
     retryTimer = setTimeout(() => {
-      if (mainWindow && !mainWindow.isDestroyed()) void mainWindow.loadURL(APP_URL).catch(() => undefined);
+      if (mainWindow && !mainWindow.isDestroyed()) void mainWindow.loadURL(startUrl()).catch(() => undefined);
     }, 3000);
   });
   mainWindow.on('closed', () => {
     if (retryTimer) clearTimeout(retryTimer);
   });
 
-  void mainWindow.loadURL(APP_URL).catch(() => undefined);
+  void mainWindow.loadURL(startUrl()).catch(() => undefined);
 }
 
 async function sessionCookieHeader() {
@@ -656,6 +773,7 @@ async function pollNotifications() {
       currentAccountId = data.accountId;
       seenItems.clear();
       firstPoll = true;
+      void refreshRememberedAccount();
     }
     updateUnread(Number(data.unread) || 0);
     const items = Array.isArray(data.items) ? data.items : [];
@@ -761,9 +879,12 @@ function registerIpc() {
     await shell.openExternal(url);
     return { ok: true };
   });
-  ipcMain.handle('desktop:relaunch', () => {
-    app.relaunch();
+  ipcMain.handle('desktop:relaunch', async () => {
+    stopPolling();
     isQuitting = true;
+    await Promise.race([revokeDesktopSession(), new Promise((resolve) => setTimeout(resolve, 2000))]);
+    quitLogoutDone = true;
+    app.relaunch();
     app.exit(0);
   });
   ipcMain.handle('desktop:show-window', () => {
@@ -819,10 +940,15 @@ if (!gotLock) {
 } else {
   app.on('second-instance', () => showWindow());
 
-  app.whenReady().then(() => {
+  app.whenReady().then(async () => {
     // First launch (no saved config yet, or setup was never finished) opens
     // the setup window with the installer defaults already selected.
     firstRun = !configExists() || settings.setupComplete === false;
+    // A crash or force-close could leave a cookie behind. Revoke that session
+    // and clear cookies, then show the remembered account ready for quick
+    // verification on the sign-in screen.
+    await Promise.race([revokeDesktopSession(), new Promise((resolve) => setTimeout(resolve, 2500))]);
+    lockDownPermissions();
     registerIpc();
     createSplash();
     createWindow();
@@ -845,8 +971,18 @@ if (!gotLock) {
     });
   });
 
-  app.on('before-quit', () => {
+  app.on('before-quit', (event) => {
     isQuitting = true;
+    stopPolling();
+    if (quitLogoutDone) return;
+    // Always revoke the server session and clear local cookies before exit.
+    event.preventDefault();
+    if (quitInProgress) return;
+    quitInProgress = true;
+    Promise.race([revokeDesktopSession(), new Promise((resolve) => setTimeout(resolve, 2500))]).finally(() => {
+      quitLogoutDone = true;
+      app.exit(0);
+    });
   });
 
   app.on('will-quit', () => {
