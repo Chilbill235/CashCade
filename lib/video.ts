@@ -1,5 +1,5 @@
 import { randomToken, sha256 } from './crypto';
-import { one, query } from './db';
+import { missingColumns, one, query } from './db';
 import { appBaseUrl } from './apps';
 import type { Offer, PublicVideoQuiz, VideoQuiz } from './offers/catalog';
 
@@ -128,8 +128,17 @@ let schemaReady: Promise<void> | null = null;
 export function ensureVideoSchema(): Promise<void> {
   if (!schemaReady) {
     schemaReady = (async () => {
-      await query(`alter table video_sessions add column if not exists quiz_answers jsonb not null default '{}'::jsonb`);
-      await query(`alter table video_sessions add column if not exists quiz_shown_at jsonb not null default '{}'::jsonb`);
+      const columns: Array<[string, string]> = [
+        ['quiz_answers', "quiz_answers jsonb not null default '{}'::jsonb"],
+        ['quiz_shown_at', "quiz_shown_at jsonb not null default '{}'::jsonb"],
+      ];
+      const missing = await missingColumns('video_sessions', columns.map(([name]) => name));
+      if (!missing.length) return;
+      const clauses = columns
+        .filter(([name]) => missing.includes(name))
+        .map(([, ddl]) => `add column if not exists ${ddl}`)
+        .join(', ');
+      await query(`alter table video_sessions ${clauses}`);
     })().catch((error) => {
       schemaReady = null;
       console.warn('[video] schema heal failed', error?.message ?? error);

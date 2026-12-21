@@ -287,7 +287,7 @@ export function GlobalNotificationActionSheet() {
         onClick={close}
         className="absolute inset-0 bg-black/75 backdrop-blur-sm"
       />
-      <div className="notification-scroll relative w-full max-h-[92dvh] animate-sheet-up overflow-y-auto overscroll-contain rounded-t-[26px] border-t border-white/[0.12] bg-[#0A0D14] p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] shadow-[0_-30px_90px_-20px_rgba(0,0,0,1)] sm:max-w-[27rem] sm:animate-pop-in sm:rounded-[24px] sm:border sm:border-white/[0.12] sm:p-5 sm:pb-5 sm:shadow-[0_32px_90px_-20px_rgba(0,0,0,1)]">
+      <div className="notification-scroll relative w-full max-h-[92dvh] animate-sheet-up overflow-y-auto overscroll-contain rounded-t-[28px] border-t border-white/[0.12] bg-gradient-to-b from-[#0c1018] to-[#080b12] p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] shadow-[0_-30px_90px_-20px_rgba(0,0,0,1)] sm:max-w-[27rem] sm:animate-pop-in sm:rounded-[26px] sm:border sm:border-white/[0.11] sm:p-5 sm:pb-5 sm:shadow-[0_32px_90px_-20px_rgba(0,0,0,1)]">
         <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-white/15 sm:hidden" />
 
         <div className="flex items-start justify-between gap-3">

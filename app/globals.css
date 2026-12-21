@@ -2033,3 +2033,331 @@ header.sticky {
   --cc-header-clear: calc(3.5rem + env(safe-area-inset-top, 0px));
 }
 
+/* ==========================================================================
+   Final UI pass: toast cards, auth card, alignment and overflow fixes.
+   ========================================================================== */
+
+/* Keep text aligned left inside forms and controls even when a parent centres. */
+input,
+select,
+textarea {
+  text-align: left;
+}
+
+.label {
+  display: block;
+  text-align: left;
+  line-height: 1.2;
+}
+
+/* Buttons stay optically centred and never push an icon or label out of line. */
+.btn,
+.btn-primary,
+.btn-ghost,
+.btn-violet {
+  text-align: center;
+  line-height: 1.2;
+  white-space: normal;
+}
+
+.btn > svg,
+.btn-primary > svg,
+.btn-ghost > svg,
+.btn-violet > svg {
+  flex-shrink: 0;
+}
+
+/* Prevent long words, emails or URLs from widening cards and causing sideways
+   scroll on phones. */
+.card,
+section,
+aside,
+main {
+  min-width: 0;
+}
+
+p,
+li,
+h1,
+h2,
+h3,
+h4,
+span,
+a,
+button {
+  overflow-wrap: break-word;
+}
+
+/* Cleaner login/signup/recovery card surface. */
+.input-auth {
+  min-height: 3.35rem;
+  border-radius: 1rem;
+  background-color: #070a12;
+  background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.045), rgba(255, 255, 255, 0.008));
+  box-shadow:
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.055),
+    inset 0 2px 6px rgba(0, 0, 0, 0.26);
+}
+
+.input-auth:hover {
+  border-color: rgba(255, 255, 255, 0.2);
+  background-color: #090d16;
+}
+
+.input-auth:focus {
+  border-color: rgba(78, 242, 192, 0.65);
+  background-color: #0a1019;
+  box-shadow:
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.06),
+    0 0 0 3px rgba(78, 242, 192, 0.12),
+    0 0 28px -14px rgba(78, 242, 192, 0.7);
+}
+
+/* Toast redesign: a compact glass card anchored at the top centre of the
+   viewport on both phones and desktop. It clears the bottom navigation and the
+   mobile keyboard and stays visible above every modal. */
+.toast-card {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  width: 100%;
+  padding: 0.95rem 0.95rem 1.05rem 1rem;
+  border-radius: 1.15rem;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background-color: rgba(8, 11, 18, 0.96);
+  background-image:
+    radial-gradient(120% 140% at 100% 0%, rgba(78, 242, 192, 0.075), transparent 58%),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.055), rgba(255, 255, 255, 0.012));
+  box-shadow:
+    0 24px 64px -24px rgba(0, 0, 0, 0.98),
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.09);
+  backdrop-filter: blur(22px) saturate(140%);
+  -webkit-backdrop-filter: blur(22px) saturate(140%);
+  isolation: isolate;
+  text-align: left;
+  overflow: hidden;
+}
+
+.toast-success {
+  border-color: rgba(78, 242, 192, 0.32);
+  background-image:
+    radial-gradient(120% 140% at 100% 0%, rgba(78, 242, 192, 0.16), transparent 60%),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0.012));
+}
+
+.toast-error {
+  border-color: rgba(255, 107, 107, 0.36);
+  background-image:
+    radial-gradient(120% 140% at 100% 0%, rgba(255, 107, 107, 0.16), transparent 60%),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0.012));
+}
+
+.toast-info {
+  border-color: rgba(139, 92, 246, 0.36);
+  background-image:
+    radial-gradient(120% 140% at 100% 0%, rgba(139, 92, 246, 0.16), transparent 60%),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0.012));
+}
+
+.toast-top-accent {
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 2px;
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0.24), transparent 72%);
+  pointer-events: none;
+}
+
+.toast-success .toast-top-accent { background: linear-gradient(90deg, #7df8d3, rgba(78, 242, 192, 0.1) 72%); }
+.toast-error .toast-top-accent { background: linear-gradient(90deg, #ff8a8a, rgba(255, 107, 107, 0.1) 72%); }
+.toast-info .toast-top-accent { background: linear-gradient(90deg, #c4b5fd, rgba(139, 92, 246, 0.1) 72%); }
+
+.toast-icon {
+  display: grid;
+  place-items: center;
+  height: 2.35rem;
+  width: 2.35rem;
+  flex-shrink: 0;
+  border-radius: 0.9rem;
+  border: 1px solid transparent;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.12),
+    0 10px 22px -14px rgba(0, 0, 0, 0.9);
+}
+
+.toast-eyebrow {
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  line-height: 1.2;
+  color: rgba(148, 163, 184, 0.9);
+}
+
+.toast-title {
+  margin-top: 0.2rem;
+  font-size: 13.5px;
+  font-weight: 700;
+  line-height: 1.32;
+  letter-spacing: -0.01em;
+  color: #ffffff;
+  overflow-wrap: anywhere;
+}
+
+.toast-message {
+  font-size: 12px;
+  line-height: 1.55;
+  color: rgba(203, 213, 225, 0.88);
+  overflow-wrap: anywhere;
+}
+
+.toast-close {
+  display: grid;
+  place-items: center;
+  height: 2rem;
+  width: 2rem;
+  flex-shrink: 0;
+  margin: -0.15rem -0.15rem 0 0;
+  border-radius: 0.7rem;
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  background: rgba(255, 255, 255, 0.03);
+  color: #94a3b8;
+  transition: background-color 150ms ease, color 150ms ease, border-color 150ms ease, transform 120ms ease;
+}
+
+.toast-close:hover {
+  border-color: rgba(255, 255, 255, 0.2);
+  background: rgba(255, 255, 255, 0.08);
+  color: #ffffff;
+}
+
+.toast-close:active {
+  transform: scale(0.92);
+}
+
+.toast-action {
+  white-space: normal;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+
+.toast-bar {
+  height: 3px;
+  margin-top: 0.85rem;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.07);
+  overflow: hidden;
+}
+
+.toast-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+}
+
+@media (max-width: 639px) {
+  .toast-card {
+    padding: 0.85rem 0.8rem 0.95rem 0.85rem;
+    border-radius: 1rem;
+    gap: 0.65rem;
+  }
+
+  .toast-icon {
+    height: 2.1rem;
+    width: 2.1rem;
+    border-radius: 0.8rem;
+  }
+
+  .toast-title {
+    font-size: 13px;
+  }
+}
+
+/* Notification bell panel / sheet: consistent internal spacing and no clipped
+   content on small screens. */
+[data-notification-panel] {
+  text-align: left;
+}
+
+[data-notification-panel] .notification-scroll {
+  scrollbar-gutter: stable;
+}
+
+[data-notification-panel] [role='tab'] {
+  min-height: 2.25rem;
+}
+
+/* Auth layout: keep the form vertically centred without huge empty gaps. */
+.auth-shell {
+  min-height: 100dvh;
+}
+
+/* ==========================================================================
+   Install page: line-by-line text reveal and tab switch animations.
+   ========================================================================== */
+
+@keyframes cc-line-up {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+    filter: blur(5px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+    filter: blur(0);
+  }
+}
+
+@keyframes cc-tab-panel-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.985);
+    filter: blur(3px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    filter: blur(0);
+  }
+}
+
+.reveal-line {
+  animation: cc-line-up 0.66s cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: transform, opacity, filter;
+}
+
+.animate-tab-panel {
+  animation: cc-tab-panel-in 0.42s cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: transform, opacity, filter;
+}
+
+.stagger-item {
+  animation: cc-line-up 0.56s cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: transform, opacity, filter;
+}
+
+.install-tab-button {
+  transition:
+    background-color 240ms ease,
+    color 240ms ease,
+    box-shadow 260ms ease,
+    transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.install-tab-button:active {
+  transform: scale(0.97);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reveal-line,
+  .animate-tab-panel,
+  .stagger-item {
+    animation: none !important;
+    opacity: 1 !important;
+    transform: none !important;
+    filter: none !important;
+  }
+}
+

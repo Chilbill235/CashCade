@@ -51,7 +51,13 @@ export async function latestEventId(accountId: string): Promise<number> {
   return Number(row?.id ?? 0);
 }
 
+let lastPruneAt = 0;
+
 /** Keeps the events table tiny; called opportunistically by the stream. */
 export async function pruneEvents(): Promise<void> {
+  // Every stream close used to fire a DELETE. Throttle to once per 5 minutes
+  // per server instance so stream churn cannot flood the database.
+  if (Date.now() - lastPruneAt < 5 * 60_000) return;
+  lastPruneAt = Date.now();
   await query(`delete from events where created_at < now() - interval '2 days'`).catch(() => undefined);
 }

@@ -22,8 +22,10 @@ export function PageSplash({ label = 'Loading Cashcade' }: { label?: string }) {
       /* private mode — still show once */
     }
     setMounted(true);
-    const fade = setTimeout(() => setVisible(false), 2900);
-    const remove = setTimeout(() => setMounted(false), 3500);
+    // Keep the first-paint splash short. A multi-second overlay made every
+    // page feel broken on slower phones; a quick 350ms fade is enough.
+    const fade = setTimeout(() => setVisible(false), 350);
+    const remove = setTimeout(() => setMounted(false), 700);
     return () => {
       clearTimeout(fade);
       clearTimeout(remove);
@@ -34,7 +36,7 @@ export function PageSplash({ label = 'Loading Cashcade' }: { label?: string }) {
 
   return (
     <div
-      className={`fixed inset-0 z-[200] transition-opacity duration-700 ${visible ? 'opacity-100' : 'pointer-events-none opacity-0'}`}
+      className={`fixed inset-0 z-[200] transition-opacity duration-300 ${visible ? 'opacity-100' : 'pointer-events-none opacity-0'}`}
       aria-hidden={!visible}
     >
       <LoadingScreen label={label} detail="Setting up your live session" />

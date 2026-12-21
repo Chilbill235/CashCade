@@ -207,6 +207,7 @@ async function evaluateQualification(
     const answer = provided[question.id];
     if (
       typeof answer !== 'number' ||
+      !Number.isInteger(answer) ||
       Number.isNaN(answer) ||
       answer < 0 ||
       answer >= question.options.length
@@ -241,6 +242,32 @@ async function evaluateQualification(
     meta: { source },
   });
   return { ok: true };
+}
+
+/** Server-side screener state for an offer: recent pass, 24h lockout, or not screened yet. */
+export async function getOfferQualificationState(
+  accountId: string,
+  offerSlug: string,
+): Promise<'none' | 'qualified' | 'disqualified'> {
+  const offer = findOffer(offerSlug);
+  if (!offer?.qualify?.length) return 'none';
+  const lockedOut = await one(
+    `select 1 from offer_events
+      where account_id = $1 and offer_id = $2 and kind = 'disqualified'
+        and created_at > now() - interval '24 hours'
+      limit 1`,
+    [accountId, offer.slug],
+  ).catch(() => null);
+  if (lockedOut) return 'disqualified';
+  const recent = await one(
+    `select 1 from offer_events
+      where account_id = $1 and offer_id = $2 and kind = 'qualified'
+        and created_at > now() - interval '30 minutes'
+      limit 1`,
+    [accountId, offer.slug],
+  ).catch(() => null);
+  if (recent) return 'qualified';
+  return 'none';
 }
 
 /** Screen an account for an offer before any kind-specific start call. */
@@ -293,6 +320,22 @@ export async function startOffer(
   // profiles that do not match the study. Answer keys stay on the server and a
   // screened-out account cannot keep retrying the same offer for 24 hours.
   if (offer.qualify?.length) {
+    // A failed check locks the offer for 24 hours even if an older pass is still
+    // inside its 30-minute window.
+    const lockedOut = await one(
+      `select 1 from offer_events
+        where account_id = $1 and offer_id = $2 and kind = 'disqualified'
+          and created_at > now() - interval '24 hours'
+        limit 1`,
+      [account.id, offer.slug],
+    ).catch(() => null);
+    if (lockedOut) {
+      throw new HttpError(
+        429,
+        'This study needs a different profile, so it is closed for you today. Try another offer.',
+        'disqualified_cooldown',
+      );
+    }
     let alreadyQualified = false;
     if (!qualifyAnswers) {
       const recent = await one(

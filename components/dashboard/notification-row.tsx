@@ -202,18 +202,24 @@ export function NotificationRow({
     ) : null;
 
   // Action buttons line up under the text column, not under the icon.
-  const actionsInset = compact ? 'pl-16' : 'pl-[4.5rem]';
+  const actionsInset = compact ? 'pl-12' : 'pl-[4.5rem]';
 
   return (
     <>
       <div
         {...longPress}
         data-unread={unread ? 'true' : 'false'}
-        className={`relative px-4 transition ${
-          unread
-            ? 'bg-emerald-400/[0.045] shadow-[inset_2px_0_0_0_rgba(52,211,153,0.65)]'
-            : 'hover:bg-white/[0.025]'
-        } ${compact ? 'py-3' : 'py-4'}`}
+        className={`relative transition ${
+          compact
+            ? `rounded-2xl border px-3 py-3 ${
+                unread
+                  ? 'border-emerald-400/20 bg-gradient-to-br from-emerald-400/[0.10] via-emerald-400/[0.035] to-transparent shadow-[inset_0_1px_0_rgba(255,255,255,0.05)]'
+                  : 'border-white/[0.06] bg-white/[0.022] hover:border-white/[0.12] hover:bg-white/[0.04]'
+              }`
+            : unread
+              ? 'bg-emerald-400/[0.045] shadow-[inset_2px_0_0_0_rgba(52,211,153,0.65)]'
+              : 'hover:bg-white/[0.025]'
+        } ${compact ? '' : 'px-4 py-4'}`}
       >
         <div className="flex items-start gap-3">
           {notification.url ? (
@@ -252,13 +258,13 @@ export function NotificationRow({
               setSheetOpen(true);
             }}
             aria-label={`Actions for ${notification.title}`}
-            className="-mr-1 grid h-8 w-8 shrink-0 place-items-center rounded-lg text-slate-500 transition hover:bg-white/[0.07] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80"
+            className="-mr-0.5 -mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-xl text-slate-500 transition hover:bg-white/[0.08] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80"
           >
             <MoreHorizontal className="h-4 w-4" />
           </button>
         </div>
 
-        {actionsBlock && <div className={`${actionsInset} pr-4`}>{actionsBlock}</div>}
+        {actionsBlock && <div className={`${actionsInset} ${compact ? 'pr-0' : 'pr-4'}`}>{actionsBlock}</div>}
       </div>
 
       {sheetOpen && (

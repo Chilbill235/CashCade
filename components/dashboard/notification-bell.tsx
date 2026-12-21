@@ -298,7 +298,7 @@ export function NotificationBell() {
               aria-modal="true"
               aria-label="Notifications"
               style={dragY > 0 ? { transform: `translateY(${dragY}px)`, transition: 'none' } : undefined}
-              className="fixed inset-x-0 bottom-0 z-[var(--z-modal)] flex max-h-[min(88dvh,42rem)] flex-col overflow-hidden rounded-t-[26px] border-t border-white/[0.12] bg-[#0A0D14] shadow-[0_-30px_90px_-24px_rgba(0,0,0,1)] outline-none animate-sheet-up sm:inset-x-auto sm:bottom-auto sm:right-5 sm:top-[calc(env(safe-area-inset-top,0px)+4.25rem)] sm:max-h-[min(82vh,38rem)] sm:w-[min(92vw,432px)] sm:animate-pop-in sm:rounded-[22px] sm:border sm:border-white/[0.12] sm:shadow-[0_32px_90px_-24px_rgba(0,0,0,0.96)]"
+              className="fixed inset-x-0 bottom-0 z-[var(--z-modal)] flex max-h-[min(90dvh,44rem)] flex-col overflow-hidden rounded-t-[28px] border-t border-white/[0.12] bg-[#080b12] shadow-[0_-32px_100px_-24px_rgba(0,0,0,1)] outline-none backdrop-blur-2xl animate-sheet-up sm:inset-x-auto sm:bottom-auto sm:right-5 sm:top-[calc(env(safe-area-inset-top,0px)+4rem)] sm:max-h-[min(84vh,40rem)] sm:w-[min(93vw,468px)] sm:animate-pop-in sm:rounded-[26px] sm:border sm:border-white/[0.11] sm:shadow-[0_34px_100px_-24px_rgba(0,0,0,0.98)]"
             >
               <div
                 data-no-drag
@@ -313,15 +313,17 @@ export function NotificationBell() {
               </div>
 
               {/* Header: icon + title on the left, close on the right. */}
-              <div className="flex shrink-0 items-center gap-3 px-4 pb-3 pt-2 sm:pt-4">
-                <span className="relative grid h-10 w-10 shrink-0 place-items-center rounded-2xl border border-emerald-400/25 bg-gradient-to-br from-emerald-400/20 to-teal-500/5 text-emerald-300">
-                  <Bell className="h-[18px] w-[18px]" />
+              <div className="relative flex shrink-0 items-center gap-3 border-b border-white/[0.055] bg-gradient-to-r from-emerald-400/[0.09] via-transparent to-violet-500/[0.05] px-4 pb-3.5 pt-2 sm:px-5 sm:pt-4">
+                <span className="relative grid h-11 w-11 shrink-0 place-items-center rounded-2xl border border-emerald-400/30 bg-gradient-to-br from-emerald-400/25 to-teal-500/5 text-emerald-300 shadow-[inset_0_1px_0_rgba(255,255,255,0.12),0_12px_26px_-18px_rgba(78,242,192,0.8)]">
+                  <Bell className="h-[19px] w-[19px]" />
                   {unreadCount > 0 && (
-                    <span className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full bg-emerald-400 ring-2 ring-[#0A0D14]" />
+                    <span className="absolute -right-1 -top-1 grid h-[17px] min-w-[17px] place-items-center rounded-full bg-rose-500 px-1 text-[9px] font-bold leading-none tabular-nums text-white ring-2 ring-[#0A0D14]">
+                      {unreadCount > 99 ? '99+' : unreadCount}
+                    </span>
                   )}
                 </span>
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-[15px] font-bold tracking-tight text-white">Notification center</p>
+                  <p className="truncate text-[16px] font-bold tracking-tight text-white">Notifications</p>
                   <p className="mt-0.5 flex items-center gap-1.5 truncate text-[11px] tabular-nums text-slate-400">
                     <span
                       aria-hidden="true"
@@ -336,14 +338,14 @@ export function NotificationBell() {
                   type="button"
                   onClick={() => setOpen(false)}
                   aria-label="Close notifications"
-                  className="grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-white/[0.08] bg-white/[0.03] text-slate-400 transition hover:border-white/20 hover:bg-white/[0.07] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 active:scale-95"
+                  className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-white/[0.08] bg-white/[0.04] text-slate-300 transition hover:border-white/20 hover:bg-white/[0.09] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 active:scale-95"
                 >
                   <X className="h-4 w-4" />
                 </button>
               </div>
 
               {/* Tabs: four equal columns that never wrap or clip on phones. */}
-              <div className="shrink-0 px-4">
+              <div className="shrink-0 px-4 pt-3.5">
                 <div
                   role="tablist"
                   aria-label="Notification categories"
@@ -383,7 +385,7 @@ export function NotificationBell() {
               </div>
 
               {/* Toolbar: bulk actions on their own row so buttons never crowd the title. */}
-              <div className="flex shrink-0 items-center justify-between gap-2 px-4 pb-2.5 pt-2.5">
+              <div className="flex shrink-0 items-center justify-between gap-2 px-4 pb-3 pt-3">
                 <span className="truncate text-[10.5px] font-medium uppercase tracking-[0.12em] text-slate-500">
                   {filter === 'all' ? `${totalCount} total` : `${counts[filter]} in ${activeFilter.label.toLowerCase()}`}
                 </span>
@@ -444,7 +446,7 @@ export function NotificationBell() {
                 </div>
               )}
 
-              <div className="notification-scroll min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain border-t border-white/[0.06]">
+              <div className="notification-scroll min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain border-t border-white/[0.055] bg-black/20">
                 {totalCount === 0 ? (
                   <div className="px-5 py-12 text-center">
                     <span className="mx-auto grid h-12 w-12 place-items-center rounded-2xl border border-dashed border-white/15 bg-white/[0.02] text-slate-500">
@@ -472,7 +474,7 @@ export function NotificationBell() {
                     </button>
                   </div>
                 ) : (
-                  <div className="divide-y divide-white/[0.055]">
+                  <div className="space-y-2 p-3">
                     {visible.map((notification) => (
                       <NotificationRow
                         key={notification.id}
@@ -489,7 +491,7 @@ export function NotificationBell() {
               <Link
                 href="/dashboard/notifications"
                 onClick={() => setOpen(false)}
-                className="flex shrink-0 items-center justify-center gap-1 border-t border-white/[0.07] bg-white/[0.02] px-4 pt-3 text-[12px] font-semibold text-emerald-300 transition hover:bg-white/[0.045] hover:text-emerald-200 pb-[calc(14px+env(safe-area-inset-bottom,0px))] sm:pb-3"
+                className="mx-3 mb-[calc(0.75rem+env(safe-area-inset-bottom,0px))] mt-1 flex shrink-0 items-center justify-center gap-1.5 rounded-2xl border border-emerald-400/20 bg-emerald-400/[0.08] px-4 py-3 text-[12.5px] font-semibold text-emerald-200 transition hover:border-emerald-400/40 hover:bg-emerald-400/[0.14] hover:text-white sm:mb-3"
               >
                 Open notification center
                 <ChevronRight className="h-3.5 w-3.5" />

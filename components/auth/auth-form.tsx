@@ -551,6 +551,7 @@ export function AuthForm({
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify(payload),
+        signal: AbortSignal.timeout(25_000),
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) {
@@ -604,8 +605,13 @@ export function AuthForm({
       setTwoFactor(false);
       router.push(safePath(nextPath) || '/dashboard');
       router.refresh();
-    } catch {
-      setError('Network error. Check your connection and retry.');
+    } catch (error) {
+      const timedOut = error instanceof Error && (error.name === 'TimeoutError' || error.name === 'AbortError');
+      setError(
+        timedOut
+          ? 'The sign-in request timed out. Check your connection and try again.'
+          : 'Network error. Check your connection and retry.',
+      );
       setLoading(false);
     }
   }
@@ -641,6 +647,7 @@ export function AuthForm({
         totp: code,
         device: getClientDevice(),
       }),
+      signal: AbortSignal.timeout(25_000),
     });
     const data = await response.json().catch(() => ({}));
     if (!response.ok) {
@@ -991,19 +998,9 @@ export function AuthForm({
         </div>
 
         <div>
-          <div className="flex items-baseline justify-between gap-2">
-            <label className="label" htmlFor="password">
-              Password
-            </label>
-            {!isSignup && (
-              <Link
-                href={forgotHref}
-                className="text-[11px] font-medium text-mint-300 transition hover:text-mint-200"
-              >
-                Forgot password?
-              </Link>
-            )}
-          </div>
+          <label className="label" htmlFor="password">
+            Password
+          </label>
           <div className="relative mt-1.5">
             <Lock className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
             <input
@@ -1042,6 +1039,17 @@ export function AuthForm({
             </p>
           )}
           {fieldErrors.password && <p className="mt-1 text-[11px] text-coral">{fieldErrors.password[0]}</p>}
+          {!isSignup && (
+            <div className="mt-2 flex justify-end">
+              <Link
+                href={forgotHref}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-white/[0.07] bg-white/[0.025] px-3 py-1.5 text-[11.5px] font-semibold text-slate-300 transition hover:border-mint-400/30 hover:bg-mint-400/[0.07] hover:text-mint-200"
+              >
+                Forgot password?
+                <ArrowRight className="h-3 w-3" />
+              </Link>
+            </div>
+          )}
           {isSignup && form.password.length > 0 && (
             <div id="password-strength" className="mt-2">
               <div className="flex items-center justify-between gap-2 text-[10.5px]">

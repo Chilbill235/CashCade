@@ -1,7 +1,7 @@
 import { handler, ok, HttpError } from '@/lib/api';
 import { requireAccount } from '@/lib/auth';
 import { findOffer, publicOffer } from '@/lib/offers/catalog';
-import { getOfferProgress } from '@/lib/offers/service';
+import { getOfferProgress, getOfferQualificationState } from '@/lib/offers/service';
 
 export const dynamic = 'force-dynamic';
 
@@ -12,6 +12,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ slug: s
     const offer = findOffer(slug);
     if (!offer) throw new HttpError(404, 'Offer not found.', 'offer_not_found');
     const progress = (await getOfferProgress(account.id)).find((row) => row.offerId === slug) ?? null;
-    return ok({ offer: publicOffer(offer), progress });
+    const qualification = await getOfferQualificationState(account.id, slug);
+    return ok({ offer: publicOffer(offer), progress, qualification });
   });
 }

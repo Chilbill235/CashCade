@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
@@ -35,9 +36,11 @@ type SavedTask = {
 const taskKey = (slug: string) => `cashcade.task.${slug}`;
 
 export function OfferDetail({ slug }: { slug: string }) {
+  const router = useRouter();
   const { toast, refresh } = useLive();
   const [offer, setOffer] = useState<PublicOffer | null>(null);
   const [progress, setProgress] = useState<{ status: string; completedAt: string | null } | null>(null);
+  const [qualification, setQualification] = useState<'none' | 'qualified' | 'disqualified'>('none');
   const [loading, setLoading] = useState(true);
   const [stage, setStage] = useState<Stage>('idle');
   const [stepIndex, setStepIndex] = useState(0);
@@ -47,10 +50,6 @@ export function OfferDetail({ slug }: { slug: string }) {
   const [readLeft, setReadLeft] = useState(QUESTION_SECONDS);
   const [error, setError] = useState<string | null>(null);
   const [resumed, setResumed] = useState(false);
-  const [qualified, setQualified] = useState(false);
-  const [qualifyOpen, setQualifyOpen] = useState(false);
-  const [qualifyAnswers, setQualifyAnswers] = useState<Record<string, number>>({});
-  const [disqualified, setDisqualified] = useState<string | null>(null);
   const restoredRef = useRef(false);
   const [result, setResult] = useState<{
     payoutCents: number;
@@ -71,6 +70,7 @@ export function OfferDetail({ slug }: { slug: string }) {
         if (!active) return;
         setOffer(data.offer);
         setProgress(data.progress ?? null);
+        setQualification(data.qualification ?? 'none');
         setLoading(false);
       })
       .catch((err) => {
@@ -155,63 +155,30 @@ export function OfferDetail({ slug }: { slug: string }) {
     return answers[step.id] !== undefined && readLeft === 0;
   }, [step, remaining, readLeft, answers]);
 
-  async function submitQualify() {
-    if (!offer) return;
-    setError(null);
-    try {
-      const response = await fetch(`/api/offers/${slug}/qualify`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ qualify: qualifyAnswers }),
-      });
-      const data = await response.json().catch(() => ({}));
-      if (!response.ok) {
-        if (String(data?.code ?? '') === 'disqualified_cooldown') {
-          setDisqualified(
-            data?.error ?? 'This study needs a different profile, so it is closed for you today.',
-          );
-          setQualifyOpen(false);
-        }
-        setError(data?.error ?? 'Could not check your answers.');
-        return;
-      }
-      if (data?.qualified === false) {
-        setDisqualified(
-          data?.message ?? 'This study needs a different profile, so it is not available to you today.',
-        );
-        setQualifyOpen(false);
-        return;
-      }
-      setQualified(true);
-      const isTaskOffer = offer.kind !== 'game' && offer.kind !== 'app_store' && offer.kind !== 'video';
-      if (isTaskOffer) void start();
-    } catch {
-      setError('Network error while checking your answers.');
-    }
-  }
-
-  async function start(qualify?: Record<string, number>) {
+  async function start() {
     setError(null);
     try {
       const response = await fetch(`/api/offers/${slug}/start`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify(qualify ? { qualify } : {}),
+        body: JSON.stringify({}),
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) {
-        if (String(data?.code ?? '') === 'disqualified_cooldown') {
-          setDisqualified(data?.error ?? 'This study needs a different profile, so it is closed for you today.');
-          setQualifyOpen(false);
+        const code = String(data?.code ?? '');
+        if (code === 'disqualified_cooldown') {
+          router.replace(`/dashboard/offers/${slug}/disqualified?from=${encodeURIComponent(`/dashboard/offers/${slug}`)}`);
+          return;
+        }
+        if (code === 'qualification_required') {
+          router.replace(`/dashboard/offers/${slug}/screen?from=${encodeURIComponent(`/dashboard/offers/${slug}`)}`);
+          return;
         }
         setError(data?.error ?? 'Could not start this offer.');
         return;
       }
       if (data?.qualified === false) {
-        setDisqualified(
-          data?.message ?? 'This study needs a different profile, so it is not available to you today.',
-        );
-        setQualifyOpen(false);
+        router.replace(`/dashboard/offers/${slug}/disqualified?from=${encodeURIComponent(`/dashboard/offers/${slug}`)}`);
         return;
       }
       try {
@@ -502,100 +469,52 @@ export function OfferDetail({ slug }: { slug: string }) {
                       Find another offer
                     </Link>
                   </div>
-                ) : offer.qualify?.length && !qualified ? (
+                ) : offer.qualify?.length && qualification === 'disqualified' ? (
+                  <div className="rounded-xl border border-coral/25 bg-coral/[0.07] p-4">
+                    <div className="flex items-center gap-2 text-coral">
+                      <ShieldCheck className="h-4 w-4 shrink-0" />
+                      <p className="text-sm font-semibold">Not eligible for this offer</p>
+                    </div>
+                    <p className="mt-1.5 text-xs leading-relaxed text-slate-400">
+                      Your answers did not match this study&apos;s profile. This offer is closed for you for 24 hours.
+                    </p>
+                    <div className="mt-3 flex flex-col gap-2 sm:flex-row">
+                      <Link href="/dashboard/offers" className="btn-primary btn-sm flex-1 justify-center">
+                        Browse other offers
+                      </Link>
+                      <Link
+                        href={`/dashboard/offers/${slug}/disqualified?from=${encodeURIComponent(`/dashboard/offers/${slug}`)}`}
+                        className="btn-ghost btn-sm flex-1 justify-center"
+                      >
+                        View details
+                      </Link>
+                    </div>
+                  </div>
+                ) : offer.qualify?.length && qualification !== 'qualified' ? (
                   <div>
-                    {disqualified ? (
-                      <div className="rounded-xl border border-gold/25 bg-gold/[0.07] p-4">
-                        <p className="text-sm font-semibold text-gold">Not a match for this study</p>
-                        <p className="mt-1.5 text-xs leading-relaxed text-slate-400">{disqualified}</p>
-                        <Link href="/dashboard/offers" className="btn-ghost btn-sm mt-3">
-                          Browse other offers
-                        </Link>
-                      </div>
-                    ) : !qualifyOpen ? (
-                      <>
-                        <div className="flex items-start gap-2.5 rounded-xl border border-plum-500/25 bg-plum-500/[0.07] px-3.5 py-3">
-                          <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-plum-300" />
-                          <p className="text-[11px] leading-relaxed text-slate-400">
-                            This offer starts with a short{' '}
-                            <span className="font-semibold text-slate-200">pre-qualification check</span> (
-                            {(offer.qualify ?? []).length} questions), just like a real survey panel. Matching
-                            profiles continue straight into the offer.
-                          </p>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => setQualifyOpen(true)}
-                          className="btn-primary mt-4 w-full py-3"
-                        >
-                          Start screening check
-                          <ArrowRight className="h-4 w-4" />
-                        </button>
-                      </>
-                    ) : (
-                      <div className="animate-fade-up">
-                        <div className="flex items-center justify-between gap-2">
-                          <p className="label">Pre-qualification</p>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setQualifyOpen(false);
-                              setError(null);
-                            }}
-                            className="text-[11px] font-medium text-slate-400 hover:text-white"
-                          >
-                            Cancel
-                          </button>
-                        </div>
-                        <div className="mt-3 space-y-3">
-                          {(offer.qualify ?? []).map((question) => (
-                            <div key={question.id}>
-                              <p className="text-[12.5px] font-medium text-slate-200">{question.prompt}</p>
-                              <div className="mt-2 space-y-1.5">
-                                {question.options.map((option, index) => {
-                                  const selected = qualifyAnswers[question.id] === index;
-                                  return (
-                                    <button
-                                      key={option}
-                                      type="button"
-                                      aria-pressed={selected}
-                                      onClick={() =>
-                                        setQualifyAnswers((prev) => ({ ...prev, [question.id]: index }))
-                                      }
-                                      className={`quiz-option !py-2.5 ${selected ? 'quiz-option-active' : 'quiz-option-idle'}`}
-                                    >
-                                      <span className={`quiz-check ${selected ? 'quiz-check-on' : 'quiz-check-off'}`}>
-                                        <Check className="h-3 w-3" />
-                                      </span>
-                                      <span className="min-w-0 flex-1 text-[12.5px]">{option}</span>
-                                    </button>
-                                  );
-                                })}
-                              </div>
-                            </div>
-                          ))}
-                        </div>
-                        {error && (
-                          <div className="mt-3 rounded-xl border border-coral/30 bg-coral/10 px-3 py-2.5 text-[11px] leading-relaxed text-coral">
-                            {error}
-                          </div>
-                        )}
-                        <button
-                          type="button"
-                          onClick={() => void submitQualify()}
-                          disabled={(offer.qualify ?? []).some(
-                            (question) => qualifyAnswers[question.id] === undefined,
-                          )}
-                          className="btn-primary mt-4 w-full py-3"
-                        >
-                          Check eligibility &amp; continue
-                          <ArrowRight className="h-4 w-4" />
-                        </button>
-                        <p className="mt-2.5 text-center text-[10px] leading-relaxed text-slate-600">
-                          Answers are checked on the server. A profile that does not match is closed for this offer.
+                    <div className="flex items-start gap-2.5 rounded-xl border border-plum-500/25 bg-plum-500/[0.07] px-3.5 py-3">
+                      <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-plum-300" />
+                      <div className="min-w-0">
+                        <p className="text-xs font-semibold text-white">Qualification check required</p>
+                        <p className="mt-1 text-[11px] leading-relaxed text-slate-400">
+                          Answer {(offer.qualify ?? []).length} short question{
+                            (offer.qualify ?? []).length === 1 ? '' : 's'
+                          }{' '}
+                          on the next page. Every answer is checked on the server. Profiles that do not match go to a
+                          separate result page.
                         </p>
                       </div>
-                    )}
+                    </div>
+                    <Link
+                      href={`/dashboard/offers/${slug}/screen?from=${encodeURIComponent(`/dashboard/offers/${slug}`)}`}
+                      className="btn-primary mt-4 w-full py-3"
+                    >
+                      Start qualification check
+                      <ArrowRight className="h-4 w-4" />
+                    </Link>
+                    <p className="mt-2.5 text-center text-[10px] leading-relaxed text-slate-600">
+                      Takes about 30 seconds. You must answer every question to continue.
+                    </p>
                   </div>
                 ) : offer.kind === 'game' ? (
                   <GameOfferPanel offer={offer} />

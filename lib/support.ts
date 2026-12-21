@@ -1,4 +1,4 @@
-import { one, query, tx } from './db';
+import { missingColumns, one, query, relationExists, tx } from './db';
 import { HttpError } from './api';
 import type { Account } from './auth';
 import { CURRENCIES } from './currencies';
@@ -211,8 +211,48 @@ let schemaPromise: Promise<void> | null = null;
 export function ensureSupportSchema(): Promise<void> {
   if (!schemaPromise) {
     schemaPromise = (async () => {
+      const tables = [
+        'public.support_tickets',
+        'public.support_messages',
+        'public.support_presence',
+        'public.support_macros',
+        'public.support_audit_logs',
+      ];
+      const indexes = [
+        'public.support_tickets_number_key',
+        'public.support_tickets_user_idx',
+        'public.support_messages_ticket_idx',
+        'public.support_presence_seen_idx',
+        'public.support_audit_ticket_idx',
+      ];
+      const [tableFlags, indexFlags, ticketColumns, messageColumns] = await Promise.all([
+        Promise.all(tables.map((name) => relationExists(name))),
+        Promise.all(indexes.map((name) => relationExists(name))),
+        missingColumns('support_tickets', [
+          'ticket_number',
+          'user_id',
+          'priority',
+          'assigned_agent_id',
+          'linked_offer_id',
+          'tags',
+          'closed_at',
+          'unread_by_staff',
+          'csat_score',
+        ]),
+        missingColumns('support_messages', ['meta', 'updated_at']),
+      ]);
+      // On a healthy database skip all ~45 DDL statements. Running them on
+      // every cold start locked the support tables and slowed requests down.
+      if (
+        tableFlags.every(Boolean) &&
+        indexFlags.every(Boolean) &&
+        !ticketColumns.length &&
+        !messageColumns.length
+      ) {
+        return;
+      }
       for (const statement of SUPPORT_DDL) {
-        await query(statement);
+        await query(statement).catch(() => undefined);
       }
     })().catch((error) => {
       schemaPromise = null;

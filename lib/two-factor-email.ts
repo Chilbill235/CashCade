@@ -1,5 +1,5 @@
 import { randomInt } from 'node:crypto';
-import { one, query } from './db';
+import { one, query, relationExists } from './db';
 import { sha256 } from './crypto';
 
 /**
@@ -14,6 +14,7 @@ let schemaReady: Promise<void> | null = null;
 export function ensureEmailCodeSchema(): Promise<void> {
   if (!schemaReady) {
     schemaReady = (async () => {
+      if (await relationExists('public.login_email_codes')) return;
       await query(
         `create table if not exists login_email_codes (
            id bigserial primary key,

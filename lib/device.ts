@@ -95,7 +95,7 @@ export async function lookupIpIntel(ip: string, force = false): Promise<IpIntel 
   }
 
   let data: any = null;
-  const timeout = Number(process.env.IP_INTEL_TIMEOUT_MS || '2500');
+  const timeout = Number(process.env.IP_INTEL_TIMEOUT_MS || '1200');
   // ip-api's free endpoint includes proxy/hosting flags, which is what makes
   // VPN enforcement possible without a paid key. Fall back to ipwho.is for
   // geo data if the first provider is rate-limited or unavailable.

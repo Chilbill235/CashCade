@@ -1,4 +1,4 @@
-import { one, query } from './db';
+import { missingColumns, one, query, relationExists } from './db';
 
 let schemaReady: Promise<void> | null = null;
 
@@ -10,34 +10,45 @@ export function ensureSecuritySchema(): Promise<void> {
   if (!schemaReady) {
     schemaReady = (async () => {
       try {
-        await query(
-          `alter table accounts
-             add column if not exists totp_secret text,
-             add column if not exists totp_enabled boolean not null default false,
-             add column if not exists totp_confirmed_at timestamptz,
-             add column if not exists totp_backup_codes jsonb not null default '[]'::jsonb,
-             add column if not exists phone_number text,
-             add column if not exists phone_verified boolean not null default false,
-             add column if not exists phone_verified_at timestamptz,
-             add column if not exists telegram_chat_id text,
-             add column if not exists telegram_username text,
-             add column if not exists telegram_verified_at timestamptz`,
-        );
-        await query(
-          `create table if not exists audit_log (
-             id bigserial primary key,
-             account_id uuid references accounts(id) on delete set null,
-             action text not null,
-             ip text,
-             user_agent text,
-             meta jsonb not null default '{}'::jsonb,
-             created_at timestamptz not null default now()
-           )`,
-        );
-        await query(
-          `create index if not exists audit_log_account_idx
-             on audit_log (account_id, created_at desc)`,
-        );
+        const columns: Array<[string, string]> = [
+          ['totp_secret', 'totp_secret text'],
+          ['totp_enabled', 'totp_enabled boolean not null default false'],
+          ['totp_confirmed_at', 'totp_confirmed_at timestamptz'],
+          ['totp_backup_codes', 'totp_backup_codes jsonb not null default \'[]\'::jsonb'],
+          ['phone_number', 'phone_number text'],
+          ['phone_verified', 'phone_verified boolean not null default false'],
+          ['phone_verified_at', 'phone_verified_at timestamptz'],
+          ['telegram_chat_id', 'telegram_chat_id text'],
+          ['telegram_username', 'telegram_username text'],
+          ['telegram_verified_at', 'telegram_verified_at timestamptz'],
+        ];
+        const missing = await missingColumns('accounts', columns.map(([name]) => name));
+        if (missing.length) {
+          const clauses = columns
+            .filter(([name]) => missing.includes(name))
+            .map(([, ddl]) => `add column if not exists ${ddl}`)
+            .join(', ');
+          await query(`alter table accounts ${clauses}`);
+        }
+        if (!(await relationExists('public.audit_log'))) {
+          await query(
+            `create table if not exists audit_log (
+               id bigserial primary key,
+               account_id uuid references accounts(id) on delete set null,
+               action text not null,
+               ip text,
+               user_agent text,
+               meta jsonb not null default '{}'::jsonb,
+               created_at timestamptz not null default now()
+             )`,
+          );
+        }
+        if (!(await relationExists('public.audit_log_account_idx'))) {
+          await query(
+            `create index if not exists audit_log_account_idx
+               on audit_log (account_id, created_at desc)`,
+          );
+        }
       } catch (error: any) {
         console.warn('[security] schema check failed (run `npm run db:push`)', error?.message ?? error);
       }

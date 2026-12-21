@@ -1,6 +1,6 @@
 import { createHash, randomBytes, randomInt } from 'node:crypto';
 import { HttpError } from './api';
-import { one, query } from './db';
+import { missingColumns, one, query, relationExists } from './db';
 import { safeEqual } from './crypto';
 import { formatCents } from './format';
 
@@ -62,34 +62,47 @@ function appLink(appUrl: string | undefined, path: string): string | undefined {
 export function ensureTelegramSchema(): Promise<void> {
   if (!schemaReady) {
     schemaReady = (async () => {
-      await query(
-        `alter table accounts
-           add column if not exists telegram_chat_id text,
-           add column if not exists telegram_username text,
-           add column if not exists telegram_verified_at timestamptz,
-           add column if not exists phone_verified boolean not null default false,
-           add column if not exists phone_verified_at timestamptz`,
-      );
-      await query(
-        `create table if not exists telegram_verifications (
-           id bigserial primary key,
-           account_id uuid not null references accounts(id) on delete cascade,
-           code_hash text,
-           link_token text,
-           attempts integer not null default 0,
-           expires_at timestamptz not null,
-           consumed_at timestamptz,
-           created_at timestamptz not null default now()
-         )`,
-      );
-      await query(
-        `create unique index if not exists telegram_verifications_link_token_idx
-           on telegram_verifications (link_token) where link_token is not null`,
-      );
-      await query(
-        `create index if not exists telegram_verifications_account_idx
-           on telegram_verifications (account_id, created_at desc)`,
-      );
+      const columns: Array<[string, string]> = [
+        ['telegram_chat_id', 'telegram_chat_id text'],
+        ['telegram_username', 'telegram_username text'],
+        ['telegram_verified_at', 'telegram_verified_at timestamptz'],
+        ['phone_verified', 'phone_verified boolean not null default false'],
+        ['phone_verified_at', 'phone_verified_at timestamptz'],
+      ];
+      const missing = await missingColumns('accounts', columns.map(([name]) => name));
+      if (missing.length) {
+        const clauses = columns
+          .filter(([name]) => missing.includes(name))
+          .map(([, ddl]) => `add column if not exists ${ddl}`)
+          .join(', ');
+        await query(`alter table accounts ${clauses}`);
+      }
+      if (!(await relationExists('public.telegram_verifications'))) {
+        await query(
+          `create table if not exists telegram_verifications (
+             id bigserial primary key,
+             account_id uuid not null references accounts(id) on delete cascade,
+             code_hash text,
+             link_token text,
+             attempts integer not null default 0,
+             expires_at timestamptz not null,
+             consumed_at timestamptz,
+             created_at timestamptz not null default now()
+           )`,
+        );
+      }
+      if (!(await relationExists('public.telegram_verifications_link_token_idx'))) {
+        await query(
+          `create unique index if not exists telegram_verifications_link_token_idx
+             on telegram_verifications (link_token) where link_token is not null`,
+        );
+      }
+      if (!(await relationExists('public.telegram_verifications_account_idx'))) {
+        await query(
+          `create index if not exists telegram_verifications_account_idx
+             on telegram_verifications (account_id, created_at desc)`,
+        );
+      }
     })().catch((error: any) => {
       schemaReady = null;
       console.warn('[telegram] schema check failed (run `npm run db:push`)', error?.message ?? error);

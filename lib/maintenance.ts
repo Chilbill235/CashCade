@@ -1,4 +1,4 @@
-import { one, query } from './db';
+import { one, query, relationExists } from './db';
 import { publish } from './realtime';
 import type { Account } from './auth';
 
@@ -37,18 +37,19 @@ let stateTableReady: Promise<void> | null = null;
 /** Keeps maintenance working even on a database that never ran the ads setup. */
 async function ensureStateTable(): Promise<void> {
   if (!stateTableReady) {
-    stateTableReady = query(
-      `create table if not exists provider_state (
-         key text primary key,
-         value jsonb not null,
-         updated_at timestamptz not null default now()
-       )`,
-    )
-      .then(() => undefined)
-      .catch((error) => {
-        stateTableReady = null;
-        throw error;
-      });
+    stateTableReady = (async () => {
+      if (await relationExists('public.provider_state')) return;
+      await query(
+        `create table if not exists provider_state (
+           key text primary key,
+           value jsonb not null,
+           updated_at timestamptz not null default now()
+         )`,
+      );
+    })().catch((error) => {
+      stateTableReady = null;
+      throw error;
+    });
   }
   await stateTableReady;
 }

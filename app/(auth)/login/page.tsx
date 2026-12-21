@@ -1,5 +1,4 @@
 import type { Metadata } from 'next';
-import Link from 'next/link';
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { AlertTriangle, CheckCircle2, ShieldCheck } from '@/components/icons';
@@ -62,8 +61,6 @@ export default async function LoginPage({
       : null;
   const banner = reset === 'success';
   const prefillEmail = typeof email === 'string' ? email.slice(0, 200) : '';
-  const signupHref = next && next.startsWith('/') && !next.startsWith('//') ? `/signup?next=${encodeURIComponent(next)}` : '/signup';
-  const forgotHref = `/forgot-password${next ? `?next=${encodeURIComponent(next)}` : ''}${prefillEmail ? `${next ? '&' : '?'}email=${encodeURIComponent(prefillEmail)}` : ''}`;
   const siteName = supportSiteName();
 
   // Google already verified the email. Show only the code-entry screen — no
@@ -108,21 +105,6 @@ export default async function LoginPage({
             Saved account ready: <span className="font-semibold">{prefillEmail}</span>. Enter your password or 2FA code to continue.
           </p>
         )}
-        <div className="mt-4 grid grid-cols-3 gap-2">
-          {[
-            ['$10', 'First cashout'],
-            ['Instant', 'Offer credits'],
-            ['Crypto', 'Payouts'],
-          ].map(([value, label]) => (
-            <div
-              key={label}
-              className="rounded-xl border border-white/[0.06] bg-white/[0.025] px-2 py-2.5 text-center"
-            >
-              <p className="num text-sm font-semibold text-white">{value}</p>
-              <p className="mt-0.5 text-[10px] text-slate-500">{label}</p>
-            </div>
-          ))}
-        </div>
       </div>
 
       {banner && (
@@ -158,26 +140,6 @@ export default async function LoginPage({
         }
       />
 
-      <div className="mt-4 flex items-start gap-2.5 rounded-2xl border border-white/[0.06] bg-white/[0.02] px-3.5 py-3">
-        <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-mint-400/70" />
-        <p className="text-[11px] leading-relaxed text-slate-500">
-          2FA accounts get a dedicated security-code screen. Other new devices may wait for approval from a device that
-          is already signed in.
-        </p>
-      </div>
-
-      {!banner && (
-        <p className="mt-3 text-center text-[11px] text-slate-600">
-          Forgot it?{' '}
-          <Link href={forgotHref} className="font-medium text-mint-300/90 hover:text-mint-200">
-            Reset your password
-          </Link>
-          {' · '}
-          <Link href={signupHref} className="font-medium text-slate-400 hover:text-slate-200">
-            Create account
-          </Link>
-        </p>
-      )}
     </div>
   );
 }

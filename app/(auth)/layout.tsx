@@ -1,6 +1,5 @@
 import Link from 'next/link';
 import { ArrowLeft, BadgeCheck, Coins, LockKeyhole, Radio, ShieldCheck, Wallet } from '@/components/icons';
-import { PageSplash } from '@/components/page-splash';
 import { BrandMark } from '@/components/brand-mark';
 import { supportSiteName } from '@/lib/support';
 
@@ -16,8 +15,6 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
   const siteName = supportSiteName();
   return (
     <div className="relative min-h-dvh lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1.02fr)]">
-      <PageSplash label="Opening secure sign-in" />
-
       {/* Brand panel — desktop only. */}
       <aside className="relative hidden overflow-hidden border-r border-white/[0.06] bg-[#070a11] p-10 lg:flex lg:flex-col xl:p-14">
         <div

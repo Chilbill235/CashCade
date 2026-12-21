@@ -1,5 +1,5 @@
 import { cookies } from 'next/headers';
-import { one, query } from './db';
+import { one, query, relationExists } from './db';
 import { readPayload, signPayload } from './crypto';
 
 const CHALLENGE_COOKIE = 'cashcade_passkey';
@@ -10,6 +10,7 @@ let schemaReady: Promise<void> | null = null;
 export function ensurePasskeySchema(): Promise<void> {
   if (!schemaReady) {
     schemaReady = (async () => {
+      if (await relationExists('public.passkeys')) return;
       await query(`
         create table if not exists passkeys (
           id uuid primary key default gen_random_uuid(),

@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 import bcrypt from 'bcryptjs';
 import { HttpError } from './api';
 import { sha256 } from './crypto';
-import { one, query, tx } from './db';
+import { one, query, relationExists, tx } from './db';
 
 export type PasswordResetInfo = {
   valid: boolean;
@@ -25,6 +25,7 @@ export function ensurePasswordResetSchema(): Promise<void> {
   if (!schemaReady) {
     schemaReady = (async () => {
       try {
+        if (await relationExists('public.password_resets')) return;
         await query(`
           create table if not exists password_resets (
             id uuid primary key default gen_random_uuid(),

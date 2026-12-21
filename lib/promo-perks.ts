@@ -1,4 +1,4 @@
-import { query, type Runner } from './db';
+import { missingColumns, query, relationExists, type Runner } from './db';
 
 let schemaReady: Promise<void> | null = null;
 
@@ -13,49 +13,61 @@ export const COMEBACK_WAIVER_DAYS = 7;
 export function ensurePromoSchema(): Promise<void> {
   if (!schemaReady) {
     schemaReady = (async () => {
-      await query(`
-        create table if not exists promo_campaigns (
-          id uuid primary key default gen_random_uuid(),
-          code text not null unique,
-          promo_type text not null default 'credit',
-          amount_cents integer not null check (amount_cents > 0 and amount_cents <= 1000000),
-          subject text not null default '',
-          message text not null default '',
-          max_claims integer,
-          claims_count integer not null default 0,
-          expires_at timestamptz,
-          active boolean not null default true,
-          created_by uuid references accounts(id) on delete set null,
-          created_at timestamptz not null default now()
-        )
-      `);
-      await query(`
-        create table if not exists promo_claims (
-          id uuid primary key default gen_random_uuid(),
-          campaign_id uuid not null references promo_campaigns(id) on delete cascade,
-          account_id uuid not null references accounts(id) on delete cascade,
-          amount_cents integer not null,
-          claimed_at timestamptz not null default now(),
-          unique (campaign_id, account_id)
-        )
-      `);
-      await query(`create index if not exists promo_claims_account_idx on promo_claims (account_id, claimed_at desc)`);
-      await query(`
-        create table if not exists promo_perks (
-          id uuid primary key default gen_random_uuid(),
-          account_id uuid not null references accounts(id) on delete cascade,
-          campaign_id uuid references promo_campaigns(id) on delete set null,
-          perk_type text not null,
-          amount_cents integer not null default 0,
-          expires_at timestamptz,
-          consumed_at timestamptz,
-          created_at timestamptz not null default now()
-        )
-      `);
-      await query(
-        `create index if not exists promo_perks_lookup_idx on promo_perks (account_id, perk_type, consumed_at)`,
-      );
-      await query(`alter table accounts add column if not exists cashout_waiver_until timestamptz`);
+      if (!(await relationExists('public.promo_campaigns'))) {
+        await query(`
+          create table if not exists promo_campaigns (
+            id uuid primary key default gen_random_uuid(),
+            code text not null unique,
+            promo_type text not null default 'credit',
+            amount_cents integer not null check (amount_cents > 0 and amount_cents <= 1000000),
+            subject text not null default '',
+            message text not null default '',
+            max_claims integer,
+            claims_count integer not null default 0,
+            expires_at timestamptz,
+            active boolean not null default true,
+            created_by uuid references accounts(id) on delete set null,
+            created_at timestamptz not null default now()
+          )
+        `);
+      }
+      if (!(await relationExists('public.promo_claims'))) {
+        await query(`
+          create table if not exists promo_claims (
+            id uuid primary key default gen_random_uuid(),
+            campaign_id uuid not null references promo_campaigns(id) on delete cascade,
+            account_id uuid not null references accounts(id) on delete cascade,
+            amount_cents integer not null,
+            claimed_at timestamptz not null default now(),
+            unique (campaign_id, account_id)
+          )
+        `);
+      }
+      if (!(await relationExists('public.promo_claims_account_idx'))) {
+        await query(`create index if not exists promo_claims_account_idx on promo_claims (account_id, claimed_at desc)`);
+      }
+      if (!(await relationExists('public.promo_perks'))) {
+        await query(`
+          create table if not exists promo_perks (
+            id uuid primary key default gen_random_uuid(),
+            account_id uuid not null references accounts(id) on delete cascade,
+            campaign_id uuid references promo_campaigns(id) on delete set null,
+            perk_type text not null,
+            amount_cents integer not null default 0,
+            expires_at timestamptz,
+            consumed_at timestamptz,
+            created_at timestamptz not null default now()
+          )
+        `);
+      }
+      if (!(await relationExists('public.promo_perks_lookup_idx'))) {
+        await query(
+          `create index if not exists promo_perks_lookup_idx on promo_perks (account_id, perk_type, consumed_at)`,
+        );
+      }
+      if ((await missingColumns('accounts', ['cashout_waiver_until'])).length) {
+        await query(`alter table accounts add column if not exists cashout_waiver_until timestamptz`);
+      }
     })().catch((error) => {
       schemaReady = null;
       throw error;

@@ -921,7 +921,7 @@ export function LiveProvider({ initial, children }: { initial: WalletSnapshot; c
         role="status"
         aria-live="polite"
         aria-atomic="false"
-        className="pointer-events-none fixed bottom-[calc(4.85rem+env(safe-area-inset-bottom,0px))] left-[max(0.65rem,env(safe-area-inset-left,0px))] right-[max(0.65rem,env(safe-area-inset-right,0px))] z-[var(--z-toast)] mx-auto flex max-w-[30rem] flex-col items-stretch gap-2 sm:bottom-[max(1.25rem,env(safe-area-inset-bottom,0px))] sm:left-auto sm:right-[max(1.25rem,env(safe-area-inset-right,0px))] sm:top-auto sm:w-[min(400px,calc(100vw-2.5rem))] sm:max-w-none sm:gap-3"
+        className="pointer-events-none fixed left-1/2 top-[max(0.75rem,env(safe-area-inset-top,0px))] z-[var(--z-toast)] flex w-[min(calc(100vw-1.5rem),26rem)] -translate-x-1/2 flex-col gap-2 sm:top-[max(1.25rem,env(safe-area-inset-top,0px))] sm:w-[min(calc(100vw-2.5rem),27rem)] sm:gap-2.5"
       >
         {visibleToasts.map((toast) => (
           <ToastCard key={toast.id} toast={toast} onDismiss={dismissToast} />
@@ -1088,6 +1088,7 @@ function ToastCard({ toast, onDismiss }: { toast: Toast; onDismiss: (id: number)
       : toast.tone === 'error'
         ? 'border-coral/25 bg-coral/10 text-coral'
         : 'border-plum-500/25 bg-plum-500/10 text-plum-300';
+  const toneLabel = toast.tone === 'success' ? 'Success' : toast.tone === 'error' ? 'Action needed' : 'Update';
   const metaActions = buildNotificationActions({
     type: toast.meta?.type,
     kind: toast.meta?.kind,
@@ -1110,29 +1111,22 @@ function ToastCard({ toast, onDismiss }: { toast: Toast; onDismiss: (id: number)
         leaving ? 'animate-toast-out pointer-events-none' : 'animate-toast-in pointer-events-auto'
       } ${tone}`}
     >
-      <span aria-hidden="true" className={`absolute inset-y-0 left-0 w-[3px] ${barTone}`} />
-      <span
-        className={`mt-0.5 grid h-9 w-9 shrink-0 place-items-center rounded-xl border shadow-[inset_0_1px_0_0_rgba(255,255,255,0.1),0_8px_18px_-12px_rgba(0,0,0,0.9)] ${iconTone}`}
-      >
-        <Icon className="h-[18px] w-[18px]" />
+      <span aria-hidden="true" className="toast-top-accent" />
+      <span className={`toast-icon ${iconTone}`}>
+        <Icon className="h-[19px] w-[19px]" />
       </span>
       <div className="min-w-0 flex-1">
-        <div className="flex items-start justify-between gap-2.5">
+        <div className="flex items-start gap-2">
           <div className="min-w-0 flex-1">
-            {toast.title && (
-              <p className="break-words text-[13px] font-bold leading-snug tracking-[-0.01em] text-white">
-                {toast.title}
-              </p>
-            )}
-            <p className={`break-words text-[11.5px] leading-relaxed text-slate-300/90 ${toast.title ? 'mt-0.5' : ''}`}>
-              {toast.message}
-            </p>
+            <p className="toast-eyebrow">{toneLabel}</p>
+            {toast.title && <p className="toast-title">{toast.title}</p>}
+            <p className={`toast-message ${toast.title ? 'mt-0.5' : ''}`}>{toast.message}</p>
           </div>
           <button
             type="button"
             aria-label="Dismiss notification"
             onClick={finish}
-            className="pointer-events-auto -mr-1 -mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-full border border-white/[0.06] bg-white/[0.03] text-slate-400 transition hover:border-white/20 hover:bg-white/[0.09] hover:text-white active:scale-90"
+            className="toast-close pointer-events-auto"
           >
             <X className="h-3.5 w-3.5" />
           </button>
@@ -1140,7 +1134,7 @@ function ToastCard({ toast, onDismiss }: { toast: Toast; onDismiss: (id: number)
         {approvalId ? (
           settled ? (
             <p
-              className={`pointer-events-auto mt-2 inline-flex min-h-8 items-center gap-1.5 rounded-lg border px-2.5 text-[11px] font-bold ${
+              className={`pointer-events-auto mt-2.5 inline-flex min-h-8 items-center gap-1.5 rounded-lg border px-3 text-[11px] font-bold ${
                 settled === 'approved'
                   ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
                   : 'border-rose-500/30 bg-rose-500/10 text-rose-300'
@@ -1149,30 +1143,30 @@ function ToastCard({ toast, onDismiss }: { toast: Toast; onDismiss: (id: number)
               {settled === 'approved' ? '✓ Approved' : '✕ Denied'}
             </p>
           ) : (
-            <div className="mt-2 flex flex-wrap items-center gap-2">
+            <div className="mt-3 flex flex-wrap items-center gap-2">
               <button
                 type="button"
                 onClick={() => void decide('approve')}
                 disabled={actionBusy !== null}
-                className="pointer-events-auto inline-flex min-h-9 items-center justify-center gap-1.5 rounded-xl border border-transparent bg-gradient-to-r from-emerald-400 to-teal-400 px-3 text-[11px] font-extrabold text-[#04130D] transition hover:brightness-110 disabled:opacity-60"
+                className="pointer-events-auto inline-flex min-h-10 flex-1 items-center justify-center gap-1.5 rounded-xl border border-transparent bg-gradient-to-r from-emerald-400 to-teal-400 px-3 text-[11.5px] font-extrabold text-[#04130D] shadow-[0_10px_24px_-14px_rgba(78,242,192,0.9)] transition hover:brightness-110 disabled:opacity-60"
               >
-                {actionBusy === 'approve' ? <Loader2 className="h-3 w-3 animate-spin" /> : <Check className="h-3 w-3" />}
-                ✓ Approve
+                {actionBusy === 'approve' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />}
+                Approve
               </button>
               <button
                 type="button"
                 onClick={() => void decide('deny')}
                 disabled={actionBusy !== null}
-                className="pointer-events-auto inline-flex min-h-9 items-center justify-center gap-1.5 rounded-xl border border-rose-500/40 bg-rose-500/10 px-3 text-[11px] font-semibold text-rose-300 transition hover:bg-rose-500/15 disabled:opacity-60"
+                className="pointer-events-auto inline-flex min-h-10 flex-1 items-center justify-center gap-1.5 rounded-xl border border-rose-500/35 bg-rose-500/10 px-3 text-[11.5px] font-semibold text-rose-300 transition hover:bg-rose-500/15 disabled:opacity-60"
               >
-                {actionBusy === 'deny' ? <Loader2 className="h-3 w-3 animate-spin" /> : <ShieldX className="h-3 w-3" />}
-                ✕ Deny
+                {actionBusy === 'deny' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <ShieldX className="h-3.5 w-3.5" />}
+                Deny
               </button>
-              {actionError && <p className="basis-full text-[10.5px] text-rose-300">{actionError}</p>}
+              {actionError && <p className="basis-full text-[10.5px] leading-relaxed text-rose-300">{actionError}</p>}
             </div>
           )
         ) : metaActions.length > 0 ? (
-          <div className={`mt-2.5 grid gap-2 ${metaActions.length > 1 ? 'grid-cols-2' : 'grid-cols-1'}`}>
+          <div className={`mt-3 grid gap-2 ${metaActions.length > 1 ? 'grid-cols-2' : 'grid-cols-1'}`}>
             {metaActions.map((action) =>
               action.href ? (
                 <a
@@ -1182,7 +1176,7 @@ function ToastCard({ toast, onDismiss }: { toast: Toast; onDismiss: (id: number)
                     if (action.intent === 'mark_read') void acknowledge();
                     else finish();
                   }}
-                  className={`pointer-events-auto inline-flex min-h-9 items-center justify-center rounded-lg border px-2.5 text-center text-[11px] font-semibold leading-tight transition ${actionClass(action.tone)}`}
+                  className={`toast-action pointer-events-auto inline-flex min-h-10 items-center justify-center rounded-xl border px-3 text-center text-[11.5px] font-semibold leading-tight transition ${actionClass(action.tone)}`}
                 >
                   {action.label}
                 </a>
@@ -1192,7 +1186,7 @@ function ToastCard({ toast, onDismiss }: { toast: Toast; onDismiss: (id: number)
                   type="button"
                   onClick={() => void acknowledge()}
                   disabled={actionBusy !== null}
-                  className={`pointer-events-auto inline-flex min-h-9 items-center justify-center rounded-lg border px-2.5 text-center text-[11px] font-semibold leading-tight transition disabled:opacity-60 ${actionClass(action.tone)}`}
+                  className={`toast-action pointer-events-auto inline-flex min-h-10 items-center justify-center rounded-xl border px-3 text-center text-[11.5px] font-semibold leading-tight transition disabled:opacity-60 ${actionClass(action.tone)}`}
                 >
                   {action.label}
                 </button>
@@ -1204,7 +1198,7 @@ function ToastCard({ toast, onDismiss }: { toast: Toast; onDismiss: (id: number)
             <a
               href={toast.url}
               onClick={() => onDismiss(toast.id)}
-              className="pointer-events-auto mt-2 inline-flex min-h-9 w-full items-center justify-center gap-1.5 rounded-xl border border-white/[0.08] bg-white/[0.04] px-3 py-2 text-[11px] font-semibold text-mint-300 transition hover:border-mint-400/35 hover:bg-mint-400/10 hover:text-mint-200 sm:w-auto"
+              className="toast-action pointer-events-auto mt-3 inline-flex min-h-10 w-full items-center justify-center gap-1.5 rounded-xl border border-white/[0.09] bg-white/[0.04] px-3 py-2 text-[11.5px] font-semibold text-mint-300 transition hover:border-mint-400/35 hover:bg-mint-400/10 hover:text-mint-200"
             >
               View details <span aria-hidden="true">→</span>
             </a>

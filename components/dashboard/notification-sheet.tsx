@@ -193,11 +193,11 @@ export function NotificationSheet({
         onClick={onClose}
         aria-label="Close actions"
       />
-      <div className="relative w-full max-h-[88dvh] animate-sheet-up overflow-y-auto overscroll-contain rounded-t-[26px] border-t border-white/[0.12] bg-[#0A0D14] p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] shadow-[0_-30px_90px_-20px_rgba(0,0,0,1)] sm:max-h-[min(85dvh,36rem)] sm:w-[24rem] sm:animate-pop-in sm:rounded-[24px] sm:border sm:border-white/[0.12] sm:pb-5 sm:shadow-[0_32px_90px_-20px_rgba(0,0,0,1)]">
+      <div className="relative w-full max-h-[88dvh] animate-sheet-up overflow-y-auto overscroll-contain rounded-t-[28px] border-t border-white/[0.12] bg-gradient-to-b from-[#0c1018] to-[#080b12] p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] shadow-[0_-30px_90px_-20px_rgba(0,0,0,1)] sm:max-h-[min(85dvh,36rem)] sm:w-[26rem] sm:animate-pop-in sm:rounded-[26px] sm:border sm:border-white/[0.11] sm:pb-5 sm:shadow-[0_32px_90px_-20px_rgba(0,0,0,1)]">
         <div className="mx-auto mb-4 h-1 w-10 rounded-full bg-white/15 sm:hidden" />
 
         <div className="flex items-start gap-3">
-          <span className={`grid h-11 w-11 shrink-0 place-items-center rounded-2xl border text-[13px] font-bold ${CATEGORY_TILE[category]}`}>
+          <span className={`grid h-12 w-12 shrink-0 place-items-center rounded-2xl border text-[12px] font-bold shadow-[inset_0_1px_0_rgba(255,255,255,0.1)] ${CATEGORY_TILE[category]}`}>
             {CATEGORY_LABEL[category].slice(0, 2)}
           </span>
           <div className="min-w-0 flex-1">

@@ -1,4 +1,4 @@
-import { one, query } from './db';
+import { missingColumns, one, query } from './db';
 import { deleteSessions, logAudit } from './auth';
 import { notify } from './notify';
 import { publish } from './realtime';
@@ -23,9 +23,18 @@ let schemaReady: Promise<void> | null = null;
 export function ensureModerationSchema(): Promise<void> {
   if (!schemaReady) {
     schemaReady = (async () => {
-      await query(`alter table accounts add column if not exists hold_offers boolean not null default false`);
-      await query(`alter table accounts add column if not exists warning_count integer not null default 0`);
-      await query(`alter table accounts add column if not exists last_warning_at timestamptz`);
+      const columns: Array<[string, string]> = [
+        ['hold_offers', 'hold_offers boolean not null default false'],
+        ['warning_count', 'warning_count integer not null default 0'],
+        ['last_warning_at', 'last_warning_at timestamptz'],
+      ];
+      const missing = await missingColumns('accounts', columns.map(([name]) => name));
+      if (!missing.length) return;
+      const clauses = columns
+        .filter(([name]) => missing.includes(name))
+        .map(([, ddl]) => `add column if not exists ${ddl}`)
+        .join(', ');
+      await query(`alter table accounts ${clauses}`);
     })().catch((error) => {
       schemaReady = null;
       console.warn('[moderation] schema heal failed', error?.message ?? error);
