@@ -1,6 +1,7 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Check, Copy, Download, KeyRound, Loader2, QrCode, RefreshCw, ShieldAlert, X } from 'lucide-react';
 import { useLive } from '@/components/live-provider';
 import { getClientDevice } from '@/lib/device-client';
@@ -33,6 +34,8 @@ export function AuthenticatorTwoFactorCard({ overview, onRefresh }: Props) {
   const [busy, setBusy] = useState<string | null>(null);
   const [copiedSecret, setCopiedSecret] = useState(false);
   const [copiedCodes, setCopiedCodes] = useState(false);
+  const [mounted, setMounted] = useState(false);
+  const closeButtonRef = useRef<HTMLButtonElement | null>(null);
 
   const enabled = Boolean(overview?.totpEnabled);
   const codesLeft = overview?.backupCodesRemaining ?? 0;
@@ -71,13 +74,30 @@ export function AuthenticatorTwoFactorCard({ overview, onRefresh }: Props) {
     if (!enabled) await startSetup();
   }
 
+  useEffect(() => setMounted(true), []);
+
+  // Lock the page behind the modal (both html and body scroll), move focus into
+  // the dialog, close on Escape and restore focus to the trigger on close.
   useEffect(() => {
     if (!open) return;
+    const previouslyFocused = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const root = document.documentElement;
+    const previousRootOverflow = root.style.overflow;
+    const previousBodyOverflow = document.body.style.overflow;
+    root.style.overflow = 'hidden';
+    document.body.style.overflow = 'hidden';
+    const focusTimer = window.setTimeout(() => closeButtonRef.current?.focus(), 60);
     function onKey(event: KeyboardEvent) {
       if (event.key === 'Escape') setOpen(false);
     }
     document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
+    return () => {
+      window.clearTimeout(focusTimer);
+      root.style.overflow = previousRootOverflow;
+      document.body.style.overflow = previousBodyOverflow;
+      document.removeEventListener('keydown', onKey);
+      previouslyFocused?.focus?.();
+    };
   }, [open]);
 
   async function verifySetup() {
@@ -297,35 +317,44 @@ export function AuthenticatorTwoFactorCard({ overview, onRefresh }: Props) {
         )}
       </div>
 
-      {open && (
-        <div
-          className="fixed inset-0 z-[60] flex items-end justify-center overflow-y-auto bg-black/75 p-3 backdrop-blur-sm sm:items-center sm:p-4"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Manage authenticator 2FA"
-          onMouseDown={(event) => {
-            if (event.target === event.currentTarget) setOpen(false);
-          }}
-        >
-          <div className="max-h-[calc(100dvh_-_1.5rem)] w-full max-w-lg animate-pop-in overflow-y-auto rounded-2xl border border-white/10 bg-[#0B0E14] pb-[max(1rem,env(safe-area-inset-bottom))] shadow-[0_30px_90px_-20px_rgba(0,0,0,1)] sm:pb-0">
-            <div className="sticky top-0 z-10 flex items-center justify-between gap-3 border-b border-white/[0.08] bg-[#0B0E14]/95 px-5 py-4 backdrop-blur-xl">
-              <div className="min-w-0">
-                <p className="text-sm font-bold text-white">Manage Authenticator 2FA</p>
-                <p className="mt-0.5 text-[11px] text-slate-500">
-                  {enabled ? 'Backup codes and disable controls' : 'Scan the QR code, then verify a 6-digit code'}
-                </p>
+      {open &&
+        mounted &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-[120] flex items-center justify-center overflow-hidden p-3 sm:p-4"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="authenticator-manager-title"
+          >
+            <button
+              type="button"
+              aria-label="Close authenticator manager"
+              tabIndex={-1}
+              onClick={() => setOpen(false)}
+              className="verify-modal-backdrop absolute inset-0 cursor-default bg-black/75 backdrop-blur-sm"
+            />
+            <div className="verify-modal-card relative z-10 flex max-h-[calc(100dvh_-_1.5rem)] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#0B0E14] shadow-[0_30px_90px_-20px_rgba(0,0,0,1)] sm:max-h-[min(90dvh,calc(100dvh_-_2rem))]">
+              <div className="flex shrink-0 items-center justify-between gap-3 border-b border-white/[0.08] bg-[#0B0E14] px-5 py-4">
+                <div className="min-w-0">
+                  <p id="authenticator-manager-title" className="text-[15px] font-bold tracking-tight text-white">
+                    Manage Authenticator 2FA
+                  </p>
+                  <p className="mt-0.5 text-[11px] text-slate-500">
+                    {enabled ? 'Backup codes and disable controls' : 'Scan the QR code, then verify a 6-digit code'}
+                  </p>
+                </div>
+                <button
+                  ref={closeButtonRef}
+                  type="button"
+                  onClick={() => setOpen(false)}
+                  className="grid h-9 w-9 shrink-0 place-items-center rounded-lg text-slate-400 transition hover:bg-white/[0.07] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/60"
+                  aria-label="Close"
+                >
+                  <X className="h-4 w-4" />
+                </button>
               </div>
-              <button
-                type="button"
-                onClick={() => setOpen(false)}
-                className="grid h-9 w-9 shrink-0 place-items-center rounded-lg text-slate-400 transition hover:bg-white/[0.07] hover:text-white"
-                aria-label="Close"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
 
-            <div className="space-y-4 p-5">
+              <div className="no-scrollbar min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:p-6">
               {!enabled && (
                 <>
                   {busy === 'setup' && !setup ? (
@@ -448,11 +477,11 @@ export function AuthenticatorTwoFactorCard({ overview, onRefresh }: Props) {
                         <div className="mt-1.5 flex flex-col gap-2 sm:flex-row">
                           <input
                             id="totp-backup-code"
-                            inputMode="numeric"
-                            autoComplete="one-time-code"
+                            type="text"
+                            autoComplete="off"
                             value={manageCode}
                             onChange={(event) => setManageCode(event.target.value)}
-                            className="code-input h-12 flex-1 text-sm tracking-[0.2em]"
+                            className="code-input h-12 flex-1 text-sm tracking-[0.12em]"
                             placeholder="Authenticator or backup code"
                           />
                           <button
@@ -483,12 +512,12 @@ export function AuthenticatorTwoFactorCard({ overview, onRefresh }: Props) {
                         <div className="mt-1.5 flex flex-col gap-2 sm:flex-row">
                           <input
                             id="totp-disable-code"
-                            inputMode="numeric"
-                            autoComplete="one-time-code"
+                            type="text"
+                            autoComplete="off"
                             value={manageCode}
                             onChange={(event) => setManageCode(event.target.value)}
-                            className="code-input code-input-danger h-12 flex-1 text-sm tracking-[0.2em]"
-                            placeholder="Authenticator or backup code"
+                            className="code-input code-input-danger h-12 flex-1 text-sm tracking-[0.12em]"
+                            placeholder="Password or 6-digit code"
                           />
                           <button
                             type="button"
@@ -505,10 +534,11 @@ export function AuthenticatorTwoFactorCard({ overview, onRefresh }: Props) {
                   )}
                 </>
               )}
+              </div>
             </div>
-          </div>
-        </div>
-      )}
+          </div>,
+          document.body,
+        )}
     </>
   );
 }

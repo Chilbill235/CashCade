@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useRouter } from 'next/navigation';
 import {
   AlertTriangle,
@@ -65,7 +66,29 @@ export default function SecurityPage() {
   const [password, setPassword] = useState('');
   const [confirmText, setConfirmText] = useState('');
   const [deleting, setDeleting] = useState(false);
+  const [mounted, setMounted] = useState(false);
   const highlightTimer = useRef<number | null>(null);
+
+  useEffect(() => setMounted(true), []);
+
+  // Lock page scroll while the close-account dialog is open and close on Escape.
+  useEffect(() => {
+    if (!showDelete) return;
+    const root = document.documentElement;
+    const previousRootOverflow = root.style.overflow;
+    const previousBodyOverflow = document.body.style.overflow;
+    root.style.overflow = 'hidden';
+    document.body.style.overflow = 'hidden';
+    function onKey(event: KeyboardEvent) {
+      if (event.key === 'Escape') setShowDelete(false);
+    }
+    window.addEventListener('keydown', onKey);
+    return () => {
+      root.style.overflow = previousRootOverflow;
+      document.body.style.overflow = previousBodyOverflow;
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [showDelete]);
 
   const loadSecurity = useCallback(async (options?: { silent?: boolean }) => {
     if (!options?.silent) setSecurityLoading(true);
@@ -408,18 +431,25 @@ export default function SecurityPage() {
         </div>
       </div>
 
-      {showDelete && (
-        <div
-          className="fixed inset-0 z-[70] flex items-end justify-center overflow-y-auto bg-black/75 p-4 backdrop-blur-sm sm:items-center"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Close account"
-          onMouseDown={(event) => {
-            if (event.target === event.currentTarget) setShowDelete(false);
-          }}
-        >
-          <div className="max-h-[calc(100dvh_-_2rem)] w-full max-w-sm animate-pop-in overflow-y-auto rounded-2xl border border-white/10 bg-[#0B0E14] p-5">
-            <div className="flex items-start justify-between">
+      {showDelete &&
+        mounted &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-[120] flex items-center justify-center overflow-hidden p-3 sm:p-4"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Close account"
+          >
+            <button
+              type="button"
+              aria-label="Close close account dialog"
+              tabIndex={-1}
+              onClick={() => setShowDelete(false)}
+              className="verify-modal-backdrop absolute inset-0 cursor-default bg-black/75 backdrop-blur-sm"
+            />
+            <div className="verify-modal-card relative z-10 flex max-h-[calc(100dvh_-_1.5rem)] w-full max-w-sm flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#0B0E14] shadow-[0_30px_90px_-20px_rgba(0,0,0,1)] sm:max-h-[min(90dvh,calc(100dvh_-_2rem))]">
+              <div className="no-scrollbar min-h-0 flex-1 overflow-y-auto overscroll-contain p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
+                <div className="flex items-start justify-between">
               <div>
                 <p className="text-sm font-semibold text-white">Close your account</p>
                 <p className="mt-1 text-[11px] text-slate-500">This cannot be undone from the app.</p>
@@ -492,9 +522,11 @@ export default function SecurityPage() {
                 Cancel
               </button>
             </div>
-          </div>
-        </div>
-      )}
+              </div>
+            </div>
+          </div>,
+          document.body,
+        )}
     </div>
   );
 }
