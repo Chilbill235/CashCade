@@ -40,7 +40,7 @@ export function Badge({
 }) {
   return (
     <span
-      className={`pill shadow-[inset_0_1px_0_0_rgba(255,255,255,0.08)] ${TONES[tone] ?? TONES.slate} ${className}`}
+      className={`pill shadow-[inset_0_1px_0_0_rgba(255,255,255,0.08)] backdrop-blur-sm ${TONES[tone] ?? TONES.slate} ${className}`}
     >
       {children}
     </span>
@@ -93,7 +93,7 @@ export function Progress({
       className={`h-2 w-full overflow-hidden rounded-full bg-white/[0.08] shadow-[inset_0_1px_2px_rgba(0,0,0,0.35)] ${className}`}
     >
       <div
-        className={`h-full rounded-full bg-gradient-to-r ${gradient} shadow-[0_0_12px_-2px_currentColor] transition-all duration-300`}
+        className={`progress-shine h-full rounded-full bg-gradient-to-r ${gradient} shadow-[0_0_12px_-2px_currentColor] transition-all duration-500`}
         style={{ width: `${Math.max(0, Math.min(100, value))}%` }}
       />
     </div>
@@ -119,7 +119,7 @@ export function PageHeader({
   icon?: React.ReactNode;
 }) {
   return (
-    <header className="relative isolate animate-fade-up overflow-hidden rounded-[22px] border border-white/[0.07] bg-[#0a0d17]/80 px-4 py-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.05),0_22px_60px_-46px_rgba(0,0,0,0.95)] sm:px-5 sm:py-5">
+    <header className="relative isolate animate-fade-up overflow-hidden rounded-[22px] border border-white/[0.085] bg-gradient-to-b from-[#0c101b]/90 to-[#090c15]/85 px-4 py-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.07),0_26px_70px_-46px_rgba(0,0,0,0.98)] backdrop-blur-xl sm:px-5 sm:py-5">
       <span
         aria-hidden="true"
         className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-mint-400/45 to-transparent"
@@ -150,7 +150,7 @@ export function PageHeader({
               )}
               {badge}
             </div>
-            <h1 className="h-display mt-1 text-[1.55rem] font-semibold leading-[1.15] sm:text-[1.8rem]">
+            <h1 className="h-display mt-1 text-[1.6rem] font-semibold leading-[1.12] tracking-[-0.03em] sm:text-[1.85rem]">
               {titleNode ?? title}
             </h1>
             {subtitle && (
@@ -255,7 +255,7 @@ export function Empty({
   action?: React.ReactNode;
 }) {
   return (
-    <div className="relative flex flex-col items-center justify-center overflow-hidden rounded-2xl border border-dashed border-white/12 bg-gradient-to-b from-white/[0.035] to-transparent px-5 py-10 text-center sm:py-12">
+    <div className="relative flex flex-col items-center justify-center overflow-hidden rounded-2xl border border-dashed border-white/[0.14] bg-gradient-to-b from-white/[0.045] via-white/[0.015] to-transparent px-5 py-10 text-center shadow-[inset_0_1px_0_0_rgba(255,255,255,0.04)] sm:py-12">
       <span
         aria-hidden="true"
         className="pointer-events-none absolute left-1/2 top-0 h-28 w-28 -translate-x-1/2 -translate-y-1/2 rounded-full bg-mint-400/[0.08] blur-2xl"
@@ -361,10 +361,14 @@ export function StatCard({
   const line =
     tone === 'plum' ? 'via-plum-400/70' : tone === 'gold' ? 'via-gold/70' : 'via-mint-400/70';
   return (
-    <div className="card group relative flex h-full flex-col overflow-hidden rounded-2xl p-4 transition duration-200 hover:-translate-y-0.5 hover:border-white/[0.16] sm:p-5">
+    <div className="card card-hover group relative flex h-full flex-col overflow-hidden rounded-2xl p-4 sm:p-5">
       <span
         aria-hidden="true"
         className={`pointer-events-none absolute inset-x-4 top-0 h-px bg-gradient-to-r from-transparent ${line} to-transparent`}
+      />
+      <span
+        aria-hidden="true"
+        className={`pointer-events-none absolute -bottom-10 -left-8 h-24 w-24 rounded-full opacity-50 blur-2xl transition duration-300 group-hover:opacity-100 ${glow}`}
       />
       <span
         aria-hidden="true"
@@ -380,7 +384,7 @@ export function StatCard({
           </span>
         )}
       </div>
-      <p className="num relative mt-2 text-[1.45rem] font-semibold leading-none tracking-tight tabular-nums text-white sm:text-[1.7rem]">
+      <p className="num relative mt-2 text-[1.5rem] font-semibold leading-none tracking-[-0.03em] tabular-nums text-white sm:text-[1.75rem]">
         {value}
       </p>
       {hint && (

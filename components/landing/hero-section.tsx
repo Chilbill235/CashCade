@@ -87,14 +87,14 @@ export function HeroSection({
           <div className="flex flex-col items-stretch gap-2.5 pt-4 sm:flex-row sm:items-center">
             <Link
               href={isSignedIn ? '/dashboard' : '/signup'}
-              className="inline-flex min-h-[46px] items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-emerald-400 to-teal-400 px-5 text-sm font-bold text-[#04130D] shadow-[0_0_30px_rgba(16,185,129,0.3)] transition-all hover:brightness-110 active:scale-[0.99] sm:min-h-[48px]"
+              className="btn-primary btn-lg cta-sheen w-full text-sm font-bold sm:w-auto"
             >
               {isSignedIn ? 'Open dashboard' : 'Create free account'}
               <ArrowRight className="h-4 w-4" />
             </Link>
             <Link
               href={isSignedIn ? '/dashboard/offers' : `/signup?next=${encodeURIComponent('/dashboard/offers')}`}
-              className="inline-flex min-h-[46px] items-center justify-center rounded-xl border border-white/10 bg-[#11151E] px-5 text-sm font-medium text-slate-200 transition-all hover:bg-[#171C28] sm:min-h-[48px]"
+              className="btn-ghost btn-lg w-full text-sm font-medium sm:w-auto"
             >
               Explore live offers
             </Link>

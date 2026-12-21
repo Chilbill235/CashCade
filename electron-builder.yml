@@ -27,6 +27,9 @@ nsis:
   createStartMenuShortcut: true
   shortcutName: Cashcade
   include: build/installer.nsh
+  installerHeader: build/installerHeader.bmp
+  installerSidebar: build/installerSidebar.bmp
+  uninstallerSidebar: build/uninstallerSidebar.bmp
   deleteAppDataOnUninstall: false
 portable:
   artifactName: Cashcade-Portable-${version}.${ext}

@@ -182,6 +182,73 @@
         border: 1px solid rgba(255, 255, 255, 0.06);
         background: rgba(0, 0, 0, 0.22);
       }
+      /* Setup progress view shown while finish runs. */
+      .setup-progress {
+        display: none;
+        border: 1px solid rgba(78, 242, 192, 0.2);
+        border-radius: var(--radius);
+        background:
+          radial-gradient(120% 90% at 100% 0%, rgba(78, 242, 192, 0.08), transparent 60%),
+          linear-gradient(180deg, rgba(255, 255, 255, 0.04), rgba(255, 255, 255, 0.012));
+        padding: 18px;
+      }
+      body.running .setup-progress { display: block; }
+      body.running .intro,
+      body.running .section-head,
+      body.running .options,
+      body.running .note { display: none; }
+      .progress-kicker { font-size: 9.5px; font-weight: 800; letter-spacing: 0.16em; text-transform: uppercase; color: var(--mint); }
+      .setup-progress h2 { margin: 5px 0 0; font-size: 19px; letter-spacing: -0.02em; }
+      .setup-progress .progress-sub { margin: 5px 0 0; font-size: 11.5px; color: var(--muted); line-height: 1.5; }
+      .progress-bar {
+        margin-top: 14px; height: 8px; border-radius: 999px; overflow: hidden;
+        background: rgba(255, 255, 255, 0.07); border: 1px solid rgba(255, 255, 255, 0.05);
+      }
+      .progress-bar > span {
+        display: block; height: 100%; width: 6%; border-radius: 999px;
+        background: linear-gradient(90deg, #22d3a0, #7df8d3, #4ef2c0);
+        box-shadow: 0 0 18px rgba(78, 242, 192, 0.7);
+        transition: width 420ms cubic-bezier(0.22, 1, 0.36, 1);
+      }
+      .progress-steps { list-style: none; margin: 15px 0 0; padding: 0; display: grid; gap: 8px; }
+      .progress-steps li {
+        display: flex; align-items: flex-start; gap: 10px;
+        border: 1px solid rgba(255, 255, 255, 0.06);
+        border-radius: 13px; padding: 10px 11px;
+        background: rgba(255, 255, 255, 0.018);
+        opacity: 0.45; transition: opacity 200ms ease, border-color 200ms ease, background 200ms ease;
+      }
+      .progress-steps li.active {
+        opacity: 1; border-color: rgba(78, 242, 192, 0.35);
+        background: rgba(78, 242, 192, 0.06);
+      }
+      .progress-steps li.done { opacity: 1; border-color: rgba(78, 242, 192, 0.2); }
+      .progress-steps .dot {
+        width: 20px; height: 20px; border-radius: 7px; flex-shrink: 0;
+        display: grid; place-items: center; margin-top: 1px;
+        border: 1px solid rgba(255, 255, 255, 0.12); background: rgba(255, 255, 255, 0.04);
+        color: var(--mint); font-size: 11px; font-weight: 800;
+      }
+      .progress-steps li.active .dot { border-color: rgba(78, 242, 192, 0.5); background: rgba(78, 242, 192, 0.15); }
+      .progress-steps li.active .dot::after {
+        content: ''; width: 10px; height: 10px; border-radius: 50%;
+        border: 2px solid rgba(78, 242, 192, 0.35); border-top-color: var(--mint);
+        animation: spin 700ms linear infinite;
+      }
+      .progress-steps li.done .dot { background: var(--mint); border-color: var(--mint); color: #04130d; }
+      .progress-steps li.done .dot::after { content: '\2713'; animation: none; border: 0; width: auto; height: auto; }
+      .progress-steps .step-copy strong { display: block; font-size: 11.5px; font-weight: 700; color: #eef3fb; }
+      .progress-steps .step-copy small { display: block; margin-top: 2px; font-size: 10px; color: var(--muted); line-height: 1.45; }
+      .progress-note { margin: 13px 0 0; font-size: 10.5px; color: var(--dim); line-height: 1.5; }
+      .progress-files {
+        margin-top: 12px; border-radius: 12px; border: 1px solid rgba(255, 255, 255, 0.06);
+        background: rgba(0, 0, 0, 0.28); padding: 10px 11px;
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 10px; color: #9fb0c6;
+        display: grid; gap: 5px;
+      }
+      .progress-files span { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+      .progress-files em { font-style: normal; color: var(--mint); }
+      @keyframes spin { to { transform: rotate(360deg); } }
       .footer {
         position: sticky; bottom: 0;
         display: flex; flex-wrap: wrap; gap: 9px; align-items: center;
@@ -308,6 +375,36 @@
           <span class="version-pill" id="version-pill">Windows app</span>
         </div>
         <main class="content">
+          <div class="setup-progress" id="progress-panel" aria-live="polite">
+            <div class="progress-kicker">Setup in progress</div>
+            <h2>Preparing Cashcade</h2>
+            <p class="progress-sub" id="progress-sub">Setting up your desktop app. This takes a few seconds.</p>
+            <div class="progress-bar"><span id="progress-fill"></span></div>
+            <ul class="progress-steps" id="progress-steps">
+              <li data-step="0">
+                <span class="dot"></span>
+                <span class="step-copy"><strong>Save your options</strong><small>Shortcuts, startup, tray and notification choices</small></span>
+              </li>
+              <li data-step="1">
+                <span class="dot"></span>
+                <span class="step-copy"><strong>Download and prepare app files</strong><small>Desktop files, icons and the live site shell</small></span>
+              </li>
+              <li data-step="2">
+                <span class="dot"></span>
+                <span class="step-copy"><strong>Register Windows notifications</strong><small>Payout, offer and security alerts</small></span>
+              </li>
+              <li data-step="3">
+                <span class="dot"></span>
+                <span class="step-copy"><strong>Connect to the live site</strong><small>Opening your Cashcade dashboard</small></span>
+              </li>
+            </ul>
+            <div class="progress-files" id="progress-files" aria-hidden="true">
+              <span><b>cashcade.exe</b><em>ready</em></span>
+              <span><b>app.asar</b><em>ready</em></span>
+              <span><b>icons</b><em>ready</em></span>
+            </div>
+            <p class="progress-note">Keep this window open until setup finishes.</p>
+          </div>
           <p class="intro" id="intro">
             Choose how Cashcade should behave on this PC. These choices are saved now and can be changed any time from
             the tray menu or in-app Settings.
@@ -424,12 +521,48 @@
         }
       }
 
+      const progressFill = document.getElementById('progress-fill');
+      const progressSub = document.getElementById('progress-sub');
+      const progressSteps = Array.from(document.querySelectorAll('#progress-steps li'));
+      const wait = (ms) => new Promise((resolve) => window.setTimeout(resolve, ms));
+
+      async function runSetupProgress() {
+        document.body.classList.add('running');
+        testBtn.disabled = true;
+        const labels = [
+          'Saving your choices…',
+          'Downloading and preparing app files…',
+          'Registering Windows notifications…',
+          'Connecting to the live site…',
+        ];
+        const fills = [22, 52, 78, 96];
+        for (let index = 0; index < progressSteps.length; index += 1) {
+          progressSteps.forEach((step, i) => {
+            step.classList.toggle('active', i === index);
+            step.classList.toggle('done', i < index);
+          });
+          if (progressSub) progressSub.textContent = labels[index];
+          if (progressFill) progressFill.style.width = fills[index] + '%';
+          await wait(520);
+        }
+        progressSteps.forEach((step) => {
+          step.classList.remove('active');
+          step.classList.add('done');
+        });
+        if (progressFill) progressFill.style.width = '100%';
+        if (progressSub) progressSub.textContent = 'Setup complete. Opening Cashcade…';
+        await wait(380);
+      }
+
       finishBtn.addEventListener('click', async () => {
         finishBtn.disabled = true;
         setStatus('Finishing setup…', false);
         try {
+          await runSetupProgress();
           await window.cashcadeSetup.finish(state.settings);
         } catch (error) {
+          document.body.classList.remove('running');
+          testBtn.disabled = false;
           setStatus('Setup could not finish. Try again.', true);
           finishBtn.disabled = false;
         }

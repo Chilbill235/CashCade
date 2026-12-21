@@ -64,7 +64,7 @@ export function PublicNavbar({
   }
 
   return (
-    <header className="sticky top-0 z-50 h-14 w-full border-b border-white/[0.07] bg-[#07080C]/80 backdrop-blur-xl sm:h-16">
+    <header className="sticky top-0 z-50 h-14 w-full border-b border-white/[0.08] bg-[#07080C]/80 backdrop-blur-xl shadow-[0_14px_34px_-28px_rgba(0,0,0,0.95),inset_0_-1px_0_0_rgba(78,242,192,0.06)] sm:h-16">
       <div className="relative mx-auto flex h-full max-w-7xl items-center justify-between gap-2 px-4 sm:px-6">
         <Link
           href="/"
@@ -106,7 +106,7 @@ export function PublicNavbar({
               </span>
               <Link
                 href="/dashboard"
-                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-gradient-to-r from-emerald-400 to-teal-400 px-3.5 text-[13px] font-semibold text-[#04130D] shadow-[0_0_24px_rgba(16,185,129,0.28)] transition-all hover:brightness-110 active:scale-[0.98]"
+                className="btn-primary btn-sm cta-sheen !min-h-[44px] !rounded-xl px-3.5 text-[13px] font-semibold"
               >
                 <span className="hidden sm:inline">Open Dashboard</span>
                 <span className="sm:hidden">Dashboard</span>
@@ -123,7 +123,7 @@ export function PublicNavbar({
               </Link>
               <Link
                 href="/signup"
-                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-gradient-to-r from-emerald-400 to-teal-400 px-3.5 text-[13px] font-semibold text-[#04130D] shadow-[0_0_24px_rgba(16,185,129,0.28)] transition-all hover:brightness-110 active:scale-[0.98]"
+                className="btn-primary btn-sm cta-sheen !min-h-[44px] !rounded-xl px-3.5 text-[13px] font-semibold"
               >
                 Start earning
                 <ArrowRight className="hidden h-3.5 w-3.5 sm:block" />
@@ -168,7 +168,7 @@ export function PublicNavbar({
                   <Link
                     href="/dashboard"
                     onClick={() => setOpen(false)}
-                    className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-emerald-400 to-teal-400 px-4 text-sm font-semibold text-[#04130D]"
+                    className="btn-primary cta-sheen min-h-[44px] justify-center rounded-xl px-4 text-sm font-semibold"
                   >
                     Open Dashboard <ArrowRight className="h-4 w-4" />
                   </Link>
@@ -185,7 +185,7 @@ export function PublicNavbar({
                   <Link
                     href="/signup"
                     onClick={() => setOpen(false)}
-                    className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-emerald-400 to-teal-400 px-4 text-sm font-semibold text-[#04130D]"
+                    className="btn-primary cta-sheen min-h-[44px] justify-center rounded-xl px-4 text-sm font-semibold"
                   >
                     Create account <ArrowRight className="h-4 w-4" />
                   </Link>

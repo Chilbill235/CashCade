@@ -11,14 +11,12 @@ import {
   Download,
   LayoutGrid,
   LogOut,
-  Menu,
   Search,
   Settings,
   ShieldCheck,
   ShieldHalf,
   User as UserIcon,
 } from '@/components/icons';
-import { BrandMark } from '@/components/brand/BrandMark';
 import { BalanceAmount } from '@/components/balance-display';
 import { NotificationBell } from '@/components/dashboard/notification-bell';
 import { useLive } from '@/components/live-provider';
@@ -77,23 +75,20 @@ export function DashboardTopBar({
     <header className="sticky top-0 z-[var(--z-sticky)] w-full shrink-0 border-b border-white/[0.08] bg-[#07080c]/80 pt-[env(safe-area-inset-top)] shadow-[0_14px_34px_-28px_rgba(0,0,0,0.95),inset_0_-1px_0_0_rgba(78,242,192,0.05)] backdrop-blur-2xl">
       <div className="flex h-14 w-full items-center justify-between gap-2 px-3 sm:gap-3 sm:px-6">
         {/* Left zone: mobile drawer trigger, mobile brand mark, breadcrumb, AVAILABLE pill */}
-        <div className="flex min-w-0 items-center gap-1.5 sm:gap-3">
+        <div className="flex min-w-0 items-center gap-1 sm:gap-3">
           <button
             type="button"
             onClick={onOpenMobileNav}
-            className="inline-flex h-9 w-9 min-w-9 shrink-0 items-center justify-center rounded-xl border border-white/[0.08] bg-[#0E1117] text-slate-300 transition-all duration-150 hover:border-white/[0.16] hover:bg-[#151A24] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#06090b] active:scale-[0.97] lg:hidden"
+            className="group relative inline-flex h-10 w-10 min-w-10 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-mint-400/25 bg-gradient-to-br from-[#121a24] via-[#0d121b] to-[#080b11] text-mint-200 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.09),0_10px_24px_-14px_rgba(78,242,192,0.55)] transition-all duration-200 hover:border-mint-400/55 hover:text-white hover:shadow-[inset_0_1px_0_0_rgba(255,255,255,0.14),0_12px_28px_-12px_rgba(78,242,192,0.85)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#06090b] active:scale-95 lg:hidden"
             aria-label="Open navigation menu"
           >
-            <Menu className="h-5 w-5" />
+            <span className="pointer-events-none absolute inset-x-2 top-0 h-px bg-gradient-to-r from-transparent via-white/35 to-transparent" aria-hidden="true" />
+            <span className="flex w-[18px] flex-col gap-[4px]" aria-hidden="true">
+              <span className="h-[2px] w-full rounded-full bg-current transition-transform duration-200 group-hover:translate-x-0.5" />
+              <span className="h-[2px] w-[12px] rounded-full bg-current transition-all duration-200 group-hover:w-full" />
+              <span className="h-[2px] w-[15px] rounded-full bg-current transition-all duration-200 group-hover:translate-x-0.5 group-hover:w-full" />
+            </span>
           </button>
-
-          <Link
-            href="/"
-            className="hidden shrink-0 items-center justify-center rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#06090b] min-[360px]:inline-flex sm:hidden"
-            aria-label={`${siteName} home`}
-          >
-            <BrandMark className="h-[34px] w-[34px]" />
-          </Link>
 
           <div className="hidden min-w-0 flex-col sm:flex">
             <span className="mb-1 text-[10px] font-bold uppercase leading-none tracking-[0.14em] text-slate-400/90">

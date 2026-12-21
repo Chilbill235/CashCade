@@ -241,8 +241,12 @@ export function DashboardShell({
           an OLED phone in daylight. */}
       <nav
         aria-label="Primary"
-        className="fixed inset-x-0 bottom-0 z-[var(--z-fixed-nav)] border-t border-white/[0.09] bg-[#060a0e]/90 pb-[env(safe-area-inset-bottom)] shadow-[0_-20px_46px_-18px_rgba(0,0,0,0.98),inset_0_1px_0_0_rgba(255,255,255,0.05)] backdrop-blur-2xl lg:hidden"
+        className="fixed inset-x-0 bottom-0 z-[var(--z-fixed-nav)] border-t border-white/[0.1] bg-[#060a0e]/92 pb-[env(safe-area-inset-bottom)] shadow-[0_-22px_50px_-18px_rgba(0,0,0,0.98),inset_0_1px_0_0_rgba(255,255,255,0.06)] backdrop-blur-2xl lg:hidden"
       >
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-10 -top-px h-px bg-gradient-to-r from-transparent via-mint-400/45 to-transparent"
+        />
         <div className="mx-auto grid max-w-lg grid-cols-5 px-1.5 pt-1.5">
           {MOBILE.map((item) => {
             const active = isNavActive(pathname, item.href, item.exact);
@@ -258,11 +262,11 @@ export function DashboardShell({
                 <span
                   className={`grid h-7 w-12 place-items-center rounded-full transition-all duration-200 ${
                     active
-                      ? 'bg-mint-400/[0.18] shadow-[0_0_20px_-4px_rgba(78,242,192,0.6)] ring-1 ring-mint-400/25'
+                      ? 'bg-mint-400/[0.2] shadow-[0_0_22px_-4px_rgba(78,242,192,0.7)] ring-1 ring-mint-400/30'
                       : 'bg-transparent'
                   }`}
                 >
-                  <item.icon className={`h-5 w-5 transition-transform ${active ? 'scale-105' : ''}`} />
+                  <item.icon className={`h-5 w-5 transition-transform duration-200 ${active ? 'scale-110' : ''}`} />
                 </span>
                 {item.label}
                 {pendingWithdrawals && item.href === '/dashboard/withdrawals' && !active && (

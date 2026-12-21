@@ -4,6 +4,7 @@ import { usePathname } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { PanelLeftClose, PanelLeftOpen, Search, X } from '@/components/icons';
+import { BrandMark } from '@/components/brand/BrandMark';
 import { useLive } from '@/components/live-provider';
 import { SidebarNavItem } from './SidebarNavItem';
 import { SidebarXpCard } from './SidebarXpCard';
@@ -96,14 +97,18 @@ export function DashboardSidebar({
   // Mobile drawer: lock page scroll and close on Escape.
   useEffect(() => {
     if (!mobileOpen) return;
-    const previous = document.body.style.overflow;
+    const root = document.documentElement;
+    const previousRoot = root.style.overflow;
+    const previousBody = document.body.style.overflow;
+    root.style.overflow = 'hidden';
     document.body.style.overflow = 'hidden';
     function onKey(event: KeyboardEvent) {
       if (event.key === 'Escape') onMobileClose();
     }
     window.addEventListener('keydown', onKey);
     return () => {
-      document.body.style.overflow = previous;
+      root.style.overflow = previousRoot;
+      document.body.style.overflow = previousBody;
       window.removeEventListener('keydown', onKey);
     };
   }, [mobileOpen, onMobileClose]);
@@ -142,14 +147,22 @@ export function DashboardSidebar({
               onClick={onMobileClose}
               aria-label="Close navigation"
             />
-            <div className="animate-sidebar-drawer-in absolute inset-y-0 left-0 z-10 flex w-[300px] max-w-[86vw] flex-col border-r border-white/10 bg-[#090B10] pb-[calc(0.75rem+env(safe-area-inset-bottom))] pt-[env(safe-area-inset-top)] shadow-[20px_0_60px_rgba(0,0,0,0.85)]">
-              <div className="flex shrink-0 items-center justify-between gap-2 border-b border-white/[0.07] px-4 py-3.5">
-                <span className="min-w-0 flex-1 truncate px-1 text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-400">
-                  Navigation
+            <div className="animate-sidebar-drawer-in absolute inset-y-0 left-0 z-10 flex w-[300px] max-w-[86vw] flex-col overflow-hidden border-r border-white/10 bg-gradient-to-b from-[#0b0f16] via-[#090B10] to-[#070a0e] pb-[calc(0.75rem+env(safe-area-inset-bottom))] pt-[env(safe-area-inset-top)] shadow-[20px_0_60px_rgba(0,0,0,0.85)]">
+              <div className="relative flex shrink-0 items-center justify-between gap-2 border-b border-white/[0.07] px-4 py-3.5">
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-x-6 top-0 h-px bg-gradient-to-r from-transparent via-mint-400/55 to-transparent"
+                />
+                <span className="flex min-w-0 flex-1 items-center gap-2.5">
+                  <BrandMark className="h-8 w-8 shrink-0" />
+                  <span className="min-w-0">
+                    <span className="h-display block truncate text-[14px] font-semibold text-white">{siteName}</span>
+                    <span className="block text-[9.5px] font-semibold uppercase tracking-[0.16em] text-slate-500">Navigation</span>
+                  </span>
                 </span>
                 <span
                   title={livePillTitle}
-                  className="flex shrink-0 items-center gap-1 rounded-full border border-white/[0.07] bg-white/[0.03] px-2 py-1 text-[9px] font-medium text-slate-500"
+                  className="flex shrink-0 items-center gap-1 rounded-full border border-white/[0.07] bg-white/[0.03] px-2 py-1 text-[9px] font-medium text-slate-400"
                 >
                   <span className={`h-1.5 w-1.5 rounded-full ${connected ? 'animate-pulse bg-emerald-400' : 'bg-slate-600'}`} />
                   {connected ? 'live' : 'sync'}
@@ -158,9 +171,9 @@ export function DashboardSidebar({
                   type="button"
                   onClick={onMobileClose}
                   aria-label="Close navigation"
-                  className="grid h-11 w-11 shrink-0 place-items-center rounded-xl border border-white/10 text-slate-400 transition hover:border-white/20 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#090B10]"
+                  className="group grid h-10 w-10 shrink-0 place-items-center rounded-2xl border border-white/10 bg-white/[0.04] text-slate-300 transition-all duration-200 hover:border-rose-400/40 hover:bg-rose-500/10 hover:text-rose-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#090B10] active:scale-95"
                 >
-                  <X className="h-4 w-4" />
+                  <X className="h-[18px] w-[18px] transition-transform duration-200 group-hover:rotate-90" />
                 </button>
               </div>
 
@@ -174,7 +187,6 @@ export function DashboardSidebar({
               >
                 <Search className="h-3.5 w-3.5 shrink-0" />
                 <span className="min-w-0 flex-1 truncate">Search or jump to...</span>
-                <kbd className="kbd ml-auto">⌘K</kbd>
               </button>
 
               <nav className="no-scrollbar sidebar-nav-scroll mt-3 min-h-0 flex-1 space-y-4 overflow-y-auto overflow-x-hidden overscroll-contain px-3 pb-2">
