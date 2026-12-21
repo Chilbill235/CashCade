@@ -4,6 +4,8 @@ export type DesktopSettings = {
   startWithWindows: boolean;
   globalShortcut: boolean;
   hardwareAcceleration: boolean;
+  desktopShortcut?: boolean;
+  setupComplete?: boolean;
   requiresRestart?: boolean;
 };
 
@@ -21,6 +23,7 @@ export type DesktopBridge = {
   openExternal: (url: string) => Promise<{ ok: boolean }>;
   relaunch: () => Promise<void>;
   showWindow: () => Promise<{ ok: boolean }>;
+  openSetup: () => Promise<{ ok: boolean }>;
   onSettingsChanged: (callback: (settings: DesktopSettings) => void) => () => void;
   onNavigate: (callback: (url: string) => void) => () => void;
 };

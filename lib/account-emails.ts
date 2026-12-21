@@ -146,7 +146,7 @@ export async function queueWithdrawalEmail(input: {
       actionUrl,
       baseUrl: baseUrl(),
     }),
-    text: `${input.title}\n\n${input.message}\n\nTrack: ${actionUrl}`,
+    text: `Hi ${account.username},\n\n${input.title}\n\n${input.message}\n${input.amount ? `\nAmount: ${[input.amount, input.currency].filter(Boolean).join(' ')}` : ''}${input.status ? `\nStatus: ${input.status}` : ''}\n\nTrack your payout: ${actionUrl}\n\nCashcade — Paid offers, surveys and app tasks. Payouts by NOWPayments.`,
     tags: ['withdrawal'],
   });
 }

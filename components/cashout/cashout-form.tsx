@@ -666,7 +666,11 @@ export function CashoutForm() {
             onClearAddress={() => updateAddress('')}
           />
         )}
+      </div>
 
+      {/* Full-width row below the form so the sticky summary never scrolls over
+          the activity/limits cards behind it. */}
+      <div className="min-w-0 lg:col-span-12">
         <ActivityAndLimitsBento
           meta={meta}
           ownerBypass={ownerBypass}

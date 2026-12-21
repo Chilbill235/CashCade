@@ -172,11 +172,11 @@ export function welcomeEmailHtml(input: { username: string; baseUrl?: string }) 
 
 export function welcomeEmailText(input: { username: string; baseUrl?: string }) {
   const base = safeBaseUrl(input.baseUrl ?? publicSiteUrl());
-  return `Hi ${input.username},\n\nWelcome to Cashcade. Your account is ready.\n\nComplete surveys, app tasks and micro-offers, and approved credits land in your balance instantly.\n\nFind your first offer: ${base}/dashboard/offers\n\nAccount, payout and security emails are sent to this address.`;
+  return `Hi ${input.username},\n\nWelcome to Cashcade. Your account is ready.\n\nComplete surveys, app tasks and micro-offers, and approved credits land in your balance instantly.\n\nFind your first offer: ${base}/dashboard/offers\n\nNeed help? Visit ${base}/dashboard/support\n\nCashcade — Paid offers, surveys and app tasks. Payouts by NOWPayments.`;
 }
 
 export function twoFactorCodeEmailText(input: { username: string; code: string; expiresMinutes: number }) {
-  return `Hi ${input.username},\n\nYour Cashcade security code is ${input.code}.\nIt expires in ${input.expiresMinutes} minutes and works once.\n\nIf you did not try to sign in, ignore this email.`;
+  return `Hi ${input.username},\n\nYour Cashcade security code is ${input.code}.\nIt expires in ${input.expiresMinutes} minutes and works once.\n\nIf you did not try to sign in, ignore this email. Cashcade staff will never ask you for this code.`;
 }
 
 export function withdrawalEmailSubject(input: {
@@ -347,8 +347,8 @@ function emailShell(input: EmailShellInput): string {
   const btnAccent = input.button?.accent ?? accent;
   const button = input.button
     ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" class="cc-btn" style="margin:4px 0 28px;">
-        <tr><td align="left" bgcolor="${btnAccent}" style="border-radius:15px;mso-padding-alt:16px 30px;box-shadow:0 14px 30px -16px ${btnAccent};">
-          <a href="${escapeHtml(input.button.href)}" style="display:inline-block;padding:16px 30px;border-radius:15px;background-color:${btnAccent};background-image:linear-gradient(135deg,rgba(255,255,255,0.24),rgba(255,255,255,0) 48%,rgba(0,0,0,0.12));font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:15px;line-height:1.2;font-weight:800;color:#04110d;text-decoration:none;letter-spacing:-0.01em;">${escapeHtml(input.button.label)} &nbsp;&rarr;</a>
+        <tr><td align="left" bgcolor="${btnAccent}" style="border-radius:14px;mso-padding-alt:15px 28px;box-shadow:0 16px 34px -18px ${btnAccent};">
+          <a href="${escapeHtml(input.button.href)}" style="display:inline-block;padding:15px 28px;border-radius:14px;background-color:${btnAccent};background-image:linear-gradient(135deg,rgba(255,255,255,0.24),rgba(255,255,255,0) 48%,rgba(0,0,0,0.12));font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:15px;line-height:1.2;font-weight:800;color:#04110d;text-decoration:none;letter-spacing:-0.01em;text-align:center;">${escapeHtml(input.button.label)} &nbsp;&rarr;</a>
         </td></tr>
       </table>`
     : '';
@@ -367,14 +367,24 @@ function emailShell(input: EmailShellInput): string {
   <meta name="format-detection" content="telephone=no,address=no,email=no,date=no,url=no">
   <title>${escapeHtml(input.subject)}</title>
   <style>
+    body { -webkit-font-smoothing: antialiased; }
+    a { -webkit-tap-highlight-color: transparent; }
     @media only screen and (max-width:620px) {
-      .cc-wrap { padding:14px 8px !important; }
+      .cc-wrap { padding:16px 10px 24px !important; }
       .cc-card { width:100% !important; border-radius:22px !important; }
-      .cc-pad { padding-left:20px !important; padding-right:20px !important; }
-      .cc-title { font-size:25px !important; line-height:1.2 !important; }
-      .cc-hero { height:auto !important; }
-      .cc-btn a { display:block !important; text-align:center !important; }
-      .cc-foot-links a { display:inline-block !important; margin:0 10px 6px 0 !important; }
+      .cc-pad { padding-left:22px !important; padding-right:22px !important; }
+      .cc-head { padding-top:20px !important; padding-bottom:18px !important; }
+      .cc-body { padding-top:26px !important; padding-bottom:4px !important; }
+      .cc-title { font-size:25px !important; line-height:1.18 !important; letter-spacing:-0.03em !important; }
+      .cc-hero { height:auto !important; max-height:220px !important; object-fit:cover !important; }
+      .cc-lead { font-size:14.5px !important; line-height:1.65 !important; }
+      .cc-btn a { display:block !important; text-align:center !important; width:100% !important; box-sizing:border-box !important; }
+      .cc-foot-links a { display:inline-block !important; margin:0 12px 8px 0 !important; }
+      .cc-badge { display:none !important; }
+      .cc-tag { display:none !important; }
+    }
+    @media (max-width:380px) {
+      .cc-pad { padding-left:18px !important; padding-right:18px !important; }
     }
   </style>
 </head>
@@ -382,35 +392,35 @@ function emailShell(input: EmailShellInput): string {
   <div style="display:none;font-size:1px;line-height:1px;max-height:0;max-width:0;opacity:0;overflow:hidden;mso-hide:all;color:#05070d;">${escapeHtml(input.preheader ?? input.subject)}</div>
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#05070d" style="background-color:#05070d;">
     <tr>
-      <td align="center" class="cc-wrap" style="padding:32px 12px;">
-        <table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" class="cc-card" style="width:600px;max-width:600px;border-collapse:separate;background-color:#0b111c;background-image:linear-gradient(180deg,#0d1524,#0a0e17 44%,#080c14);border:1px solid #223047;border-radius:28px;overflow:hidden;">
-          <tr><td style="height:5px;background-color:${accent};background-image:linear-gradient(90deg,${accent},#8b5cf6);font-size:0;line-height:0;">&nbsp;</td></tr>
+      <td align="center" class="cc-wrap" style="padding:36px 12px 44px;">
+        <table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" class="cc-card" style="width:600px;max-width:600px;border-collapse:separate;background-color:#0b111c;background-image:linear-gradient(180deg,#0e1626,#0a0e17 46%,#080c14);border:1px solid #223047;border-radius:26px;overflow:hidden;">
+          <tr><td style="height:4px;background-color:${accent};background-image:linear-gradient(90deg,${accent},#8b5cf6);font-size:0;line-height:0;">&nbsp;</td></tr>
           <tr>
-            <td class="cc-pad" style="padding:24px 28px 20px;background-color:#0b111c;border-bottom:1px solid rgba(255,255,255,0.045);">
+            <td class="cc-pad cc-head" style="padding:22px 30px 20px;background-color:#0b111c;border-bottom:1px solid rgba(255,255,255,0.055);">
               <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
                 <tr>
-                  <td width="46" valign="middle">
-                    <img src="${escapeHtml(logo)}" width="42" height="42" alt="Cashcade" style="display:block;width:42px;height:42px;border:0;border-radius:13px;outline:none;text-decoration:none;">
+                  <td width="48" valign="middle">
+                    <img src="${escapeHtml(logo)}" width="44" height="44" alt="Cashcade" style="display:block;width:44px;height:44px;border:0;border-radius:14px;outline:none;text-decoration:none;box-shadow:0 8px 20px -10px rgba(78,242,192,0.55);">
                   </td>
-                  <td style="padding-left:12px;vertical-align:middle;">
-                    <span style="display:block;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:21px;line-height:1.1;font-weight:800;letter-spacing:-0.03em;color:#f8fafc;">Cashcade</span>
-                    <span style="display:block;margin-top:4px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:8.5px;line-height:1;font-weight:800;letter-spacing:0.18em;text-transform:uppercase;color:#6b7c93;">Earn &middot; Track &middot; Cash out</span>
+                  <td style="padding-left:13px;vertical-align:middle;">
+                    <span style="display:block;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:20px;line-height:1.05;font-weight:800;letter-spacing:-0.03em;color:#f8fafc;">Cashcade</span>
+                    <span class="cc-tag" style="display:block;margin-top:5px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:8.5px;line-height:1;font-weight:800;letter-spacing:0.18em;text-transform:uppercase;color:#6b7c93;">Earn &middot; Track &middot; Cash out</span>
                   </td>
-                  <td align="right" valign="middle">${badge}</td>
+                  <td align="right" valign="middle" class="cc-badge">${badge}</td>
                 </tr>
               </table>
             </td>
           </tr>
           ${
             hero
-              ? `<tr><td bgcolor="#081018" style="padding:0;font-size:0;line-height:0;background-color:#081018;"><img src="${escapeHtml(hero)}" width="600" height="257" alt="${escapeHtml(input.hero?.alt ?? 'Cashcade')}" class="cc-hero" style="display:block;width:100%;max-width:600px;height:auto;border:0;outline:none;text-decoration:none;"></td></tr>`
+              ? `<tr><td bgcolor="#081018" style="padding:0;font-size:0;line-height:0;background-color:#081018;"><img src="${escapeHtml(hero)}" width="600" height="240" alt="${escapeHtml(input.hero?.alt ?? 'Cashcade')}" class="cc-hero" style="display:block;width:100%;max-width:600px;height:auto;border:0;outline:none;text-decoration:none;"></td></tr>`
               : ''
           }
           <tr>
-            <td class="cc-pad" style="padding:32px 30px 8px;background-color:#0b111c;">
-              <p style="margin:0 0 11px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:10px;line-height:1.4;font-weight:800;letter-spacing:0.18em;text-transform:uppercase;color:${accent};"><span style="display:inline-block;width:6px;height:6px;margin-right:7px;border-radius:999px;background-color:${accent};vertical-align:1px;"></span>${escapeHtml(input.badge ?? 'Cashcade')}</p>
-              <h1 class="cc-title" style="margin:0 0 16px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:31px;line-height:1.12;font-weight:800;letter-spacing:-0.04em;color:#f8fafc;">${escapeHtml(input.heading)}</h1>
-              <p style="margin:0 0 16px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:15px;line-height:1.7;color:#d2dceb;">${input.intro}</p>
+            <td class="cc-pad cc-body" style="padding:34px 30px 10px;background-color:#0b111c;">
+              <p style="margin:0 0 12px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:10px;line-height:1.4;font-weight:800;letter-spacing:0.18em;text-transform:uppercase;color:${accent};"><span style="display:inline-block;width:6px;height:6px;margin-right:7px;border-radius:999px;background-color:${accent};vertical-align:1px;"></span>${escapeHtml(input.badge ?? 'Cashcade')}</p>
+              <h1 class="cc-title" style="margin:0 0 16px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:30px;line-height:1.14;font-weight:800;letter-spacing:-0.035em;color:#f8fafc;">${escapeHtml(input.heading)}</h1>
+              <p class="cc-lead" style="margin:0 0 16px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:15.5px;line-height:1.7;color:#d6e0ee;">${input.intro}</p>
               ${paragraphs}
               ${details}
               ${callout}
@@ -418,13 +428,14 @@ function emailShell(input: EmailShellInput): string {
             </td>
           </tr>
           <tr>
-            <td class="cc-pad" style="padding:22px 30px 28px;background-color:#070b12;border-top:1px solid #1b2536;">
-              <p style="margin:0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:12px;line-height:1.7;color:#8b9bb0;">${input.footer ?? 'This is an automated security message from Cashcade.'}</p>
-              <p class="cc-foot-links" style="margin:16px 0 0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:11px;line-height:1.6;"><a href="${base}/dashboard" style="color:#7df8d3;text-decoration:none;font-weight:700;">Dashboard</a>&nbsp;&nbsp;&middot;&nbsp;&nbsp;<a href="${base}/dashboard/security" style="color:#7df8d3;text-decoration:none;font-weight:700;">Security center</a>&nbsp;&nbsp;&middot;&nbsp;&nbsp;<a href="${base}/dashboard/support" style="color:#7df8d3;text-decoration:none;font-weight:700;">Support</a></p>
-              <p style="margin:14px 0 0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:10px;line-height:1.6;color:#4b5a6d;">Cashcade &middot; Paid offers, surveys and app tasks &middot; Payouts by NOWPayments<br>Sent securely from cashcade &middot; Never share codes or passwords by email.</p>
+            <td class="cc-pad" style="padding:22px 30px 26px;background-color:#070b12;border-top:1px solid #1b2536;">
+              <p style="margin:0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:12px;line-height:1.75;color:#8b9bb0;">${input.footer ?? 'This is an automated security message from Cashcade.'}</p>
+              <p class="cc-foot-links" style="margin:16px 0 0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:11.5px;line-height:1.6;"><a href="${base}/dashboard" style="color:#7df8d3;text-decoration:none;font-weight:700;">Dashboard</a>&nbsp;&nbsp;&middot;&nbsp;&nbsp;<a href="${base}/dashboard/security" style="color:#7df8d3;text-decoration:none;font-weight:700;">Security center</a>&nbsp;&nbsp;&middot;&nbsp;&nbsp;<a href="${base}/dashboard/support" style="color:#7df8d3;text-decoration:none;font-weight:700;">Support</a></p>
+              <p style="margin:14px 0 0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:10.5px;line-height:1.7;color:#4b5a6d;">Cashcade &middot; Paid offers, surveys and app tasks &middot; Payouts by NOWPayments<br>Sent securely by Cashcade &middot; Never share codes or passwords by email.</p>
             </td>
           </tr>
         </table>
+        <p style="margin:18px 0 0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;font-size:10.5px;line-height:1.6;color:#3d4b5d;text-align:center;">You received this email because it relates to your Cashcade account.</p>
       </td>
     </tr>
   </table>
@@ -468,7 +479,8 @@ export function passwordResetEmailHtml(input: {
 export function passwordResetEmailText(input: { username: string; resetUrl: string; expiresMinutes: number }) {
   return `Hi ${input.username},
 
-Reset your Cashcade password within ${input.expiresMinutes} minutes:
+We received a request to reset your Cashcade password.
+Open this link within ${input.expiresMinutes} minutes:
 ${input.resetUrl}
 
 This link works once. If you did not request it, ignore this email. Your password stays the same.
@@ -517,9 +529,11 @@ export function securityAlertEmailText(input: { username: string; title: string;
 ${input.title}
 
 ${input.message}
-${input.actionUrl ? `\nReview: ${input.actionUrl}` : ''}
+${input.actionUrl ? `\nReview this activity: ${input.actionUrl}` : ''}
 
-If this was not you, reset your password and sign out all sessions.`;
+If this was not you, reset your password and sign out all sessions now.
+
+Cashcade staff never ask for your password or authenticator code by email.`;
 }
 
 export function withdrawalEmailHtml(input: {
@@ -550,7 +564,7 @@ export function withdrawalEmailHtml(input: {
       { label: 'Status', value: input.status ?? '' },
     ],
     button: { href: input.actionUrl, label: 'Track withdrawal' },
-    footer: 'Payouts are processed by NOWPayments. You can follow every status change from your Cashcade withdrawals page.',
+    footer: 'Payouts are processed by NOWPayments. Follow every status change from your Cashcade withdrawals page, or contact support if a payout looks wrong.',
   });
 }
 

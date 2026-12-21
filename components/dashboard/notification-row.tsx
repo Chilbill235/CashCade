@@ -15,10 +15,10 @@ import {
 import { useLive } from '@/components/live-provider';
 import { ApprovalActions } from '@/components/auth/approval-actions';
 import { NotificationSheet, useLongPress } from '@/components/dashboard/notification-sheet';
-import { Badge } from '@/components/ui';
 import {
   actionClass,
   buildNotificationActions,
+  CATEGORY_LABEL,
   CATEGORY_TILE,
   notificationCategory,
   type NotificationCategory,
@@ -39,9 +39,10 @@ const CATEGORY_ICON: Record<NotificationCategory, typeof Bell> = {
 
 /**
  * One notification row shared by the bell popover (`compact`) and the
- * notification center. Tapping opens it; the ••• button or a press-and-hold
- * opens its actions, which is the only reliable way to reach them on phones
- * whose OS notifications do not render action buttons.
+ * notification center. Everything after the icon lives in a single content
+ * column, so title, body, live time and action buttons always line up on both
+ * phones and desktop. Tapping opens it; the ••• button or a press-and-hold
+ * opens its actions.
  */
 export function NotificationRow({
   notification,
@@ -89,8 +90,8 @@ export function NotificationRow({
     }
   }
 
-  // Opening a notification is an implicit read. Refreshing here is what makes
-  // the dot and the bell badge clear immediately instead of on some later poll.
+  // Opening a notification is an implicit read. Refresh here so the dot and
+  // the bell badge clear immediately instead of on a later poll.
   function markRead() {
     if (!unread) return;
     fetch('/api/notifications', {
@@ -100,7 +101,10 @@ export function NotificationRow({
       body: JSON.stringify({ ids: [notification.id] }),
     })
       .catch(() => undefined)
-      .finally(() => void refresh());
+      .finally(() => {
+        void refresh();
+        onChanged?.();
+      });
   }
 
   function handleOpen() {
@@ -108,124 +112,154 @@ export function NotificationRow({
     markRead();
   }
 
-  const content = (
+  const textContent = (
     <>
       <span
-        className={`mt-0.5 grid h-10 w-10 shrink-0 place-items-center rounded-xl border shadow-[inset_0_1px_0_0_rgba(255,255,255,0.06)] ${CATEGORY_TILE[category]}`}
+        className={`grid shrink-0 place-items-center rounded-xl border shadow-[inset_0_1px_0_0_rgba(255,255,255,0.06)] ${
+          compact ? 'h-9 w-9' : 'h-10 w-10'
+        } ${CATEGORY_TILE[category]}`}
       >
-        <CategoryIcon className="h-4 w-4" />
+        <CategoryIcon className={compact ? 'h-[16px] w-[16px]' : 'h-[18px] w-[18px]'} />
       </span>
-      <div className="min-w-0 flex-1">
-        <div className="flex items-center gap-2">
-          <p className={`truncate font-medium text-white ${compact ? 'text-xs' : 'text-sm'}`}>{notification.title}</p>
-          {unread && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-mint-400" />}
-          {!compact && notification.priority === 'high' && <Badge tone="coral">priority</Badge>}
-        </div>
-        <p
-          className={`mt-0.5 text-slate-400 ${
-            compact ? 'line-clamp-2 text-[11.5px] leading-relaxed' : 'text-xs leading-relaxed'
+      <span className="block min-w-0 flex-1">
+        <span className="flex items-start gap-2">
+          <span
+            className={`min-w-0 flex-1 break-words font-semibold leading-snug text-white ${
+              compact ? 'text-[12.5px]' : 'text-[13.5px]'
+            }`}
+          >
+            {notification.title}
+          </span>
+          {unread && (
+            <span
+              aria-label="Unread"
+              className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.8)]"
+            />
+          )}
+        </span>
+        <span
+          className={`mt-0.5 block break-words text-slate-400 ${
+            compact ? 'line-clamp-2 text-[11.5px] leading-relaxed' : 'text-[12.5px] leading-relaxed'
           }`}
         >
           {notification.body}
-        </p>
-        <p
+        </span>
+        <span
           suppressHydrationWarning
-          className="mt-1 flex flex-wrap items-center gap-x-1.5 text-[10px] tabular-nums text-slate-600"
+          className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[10.5px] tabular-nums text-slate-500"
           title={`Exact time: ${formatDateTime(notification.createdAt)}`}
         >
-          <span className="font-medium text-slate-500" suppressHydrationWarning>
+          <span className="rounded-md border border-white/[0.06] bg-white/[0.03] px-1.5 py-0.5 font-semibold uppercase tracking-[0.08em] text-slate-400">
+            {CATEGORY_LABEL[category]}
+          </span>
+          <span className="font-medium text-slate-400">
             <LiveTime iso={notification.createdAt} />
           </span>
-          {!compact && (
-            <span suppressHydrationWarning className="text-slate-700">
-              · {formatDateTime(notification.createdAt)}
-            </span>
-          )}
-        </p>
-      </div>
+          {!compact && <span className="text-slate-600">· {formatDateTime(notification.createdAt)}</span>}
+        </span>
+      </span>
     </>
   );
+
+  const actionsBlock =
+    notification.approvalId && !notification.readAt ? (
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        <ApprovalActions approvalId={notification.approvalId} compact onResolved={() => onChanged?.()} />
+      </div>
+    ) : !notification.approvalId && actions.length > 0 ? (
+      <div
+        className={`mt-3 grid gap-2 ${
+          actions.length === 1 ? 'grid-cols-1' : compact ? 'grid-cols-2' : 'grid-cols-2 sm:flex sm:flex-wrap'
+        }`}
+      >
+        {actions.map((action) =>
+          action.href ? (
+            <Link
+              key={action.key}
+              href={action.href}
+              onClick={handleOpen}
+              className={`inline-flex min-h-9 items-center justify-center rounded-lg border px-3 text-center text-[11.5px] font-semibold leading-tight transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 ${actionClass(
+                action.tone,
+              )}`}
+            >
+              {action.label}
+            </Link>
+          ) : (
+            <button
+              key={action.key}
+              type="button"
+              onClick={() => void acknowledge()}
+              disabled={acting !== null}
+              className={`inline-flex min-h-9 items-center justify-center rounded-lg border px-3 text-center text-[11.5px] font-semibold leading-tight transition hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 disabled:opacity-50 ${actionClass(
+                action.tone,
+              )}`}
+            >
+              {acting === 'ack' ? 'Saving…' : action.label}
+            </button>
+          ),
+        )}
+      </div>
+    ) : null;
+
+  // Action buttons line up under the text column, not under the icon.
+  const actionsInset = compact ? 'pl-16' : 'pl-[4.5rem]';
 
   return (
     <>
       <div
         {...longPress}
         data-unread={unread ? 'true' : 'false'}
-        className={`flex items-start gap-2 px-4 transition hover:bg-white/[0.03] ${compact ? 'py-3' : 'py-4'} ${
+        className={`relative px-4 transition ${
           unread
-            ? 'bg-emerald-400/[0.035] shadow-[inset_2px_0_0_0_rgba(52,211,153,0.55)]'
-            : 'opacity-75'
-        }`}
+            ? 'bg-emerald-400/[0.045] shadow-[inset_2px_0_0_0_rgba(52,211,153,0.65)]'
+            : 'hover:bg-white/[0.025]'
+        } ${compact ? 'py-3' : 'py-4'}`}
       >
-        {notification.url ? (
-          <Link href={notification.url} onClick={handleOpen} className="flex min-w-0 flex-1 gap-3">
-            {content}
-          </Link>
-        ) : (
-          // A notification without a deep link used to be a dead tap. It now
-          // opens its own actions instead.
+        <div className="flex items-start gap-3">
+          {notification.url ? (
+            <Link
+              href={notification.url}
+              onClick={handleOpen}
+              className={`flex min-w-0 flex-1 items-start gap-3 rounded-xl transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 ${
+                unread ? '' : 'opacity-80 hover:opacity-100'
+              }`}
+            >
+              {textContent}
+            </Link>
+          ) : (
+            // A notification without a deep link used to be a dead tap. It now
+            // opens its own actions instead.
+            <button
+              type="button"
+              onClick={() => {
+                // Mark read in place, but do not fire `onOpen`: inside the bell
+                // popover that closes the parent and would unmount this sheet.
+                markRead();
+                setSheetOpen(true);
+              }}
+              aria-label={`Open actions for ${notification.title}`}
+              className={`flex min-w-0 flex-1 items-start gap-3 rounded-xl text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 ${
+                unread ? '' : 'opacity-80 hover:opacity-100'
+              }`}
+            >
+              {textContent}
+            </button>
+          )}
           <button
             type="button"
             onClick={() => {
-              // Mark read in place, but do not fire `onOpen`: inside the bell
-              // popover that closes the parent and would unmount this sheet.
-              markRead();
+              if (unread) markRead();
               setSheetOpen(true);
             }}
-            aria-label={`Open actions for ${notification.title}`}
-            className="flex min-w-0 flex-1 gap-3 text-left"
+            aria-label={`Actions for ${notification.title}`}
+            className="-mr-5 grid h-8 w-8 shrink-0 place-items-center rounded-lg text-slate-500 transition hover:bg-white/[0.07] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80"
           >
-            {content}
+            <MoreHorizontal className="h-4 w-4" />
           </button>
-        )}
-        <button
-          type="button"
-          onClick={() => setSheetOpen(true)}
-          aria-label={`Actions for ${notification.title}`}
-          className="grid h-9 w-9 shrink-0 place-items-center rounded-lg text-slate-500 transition hover:bg-white/[0.06] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#06090b]"
-        >
-          <MoreHorizontal className="h-4 w-4" />
-        </button>
+        </div>
+
+        {actionsBlock && <div className={`${actionsInset} pr-4`}>{actionsBlock}</div>}
       </div>
-
-      {/* Sign-in approvals are actionable in place — the push button may not
-          exist on this device (iOS renders no action buttons at all). A read
-          approval has already been decided, so its buttons are not offered
-          again. */}
-      {notification.approvalId && !notification.readAt && (
-        <div className="px-4 pb-3 pl-[4.25rem]">
-          <ApprovalActions approvalId={notification.approvalId} compact onResolved={() => onChanged?.()} />
-        </div>
-      )}
-
-      {!notification.approvalId && actions.length > 0 && (
-        <div className="px-4 pb-3 pl-[4.25rem]">
-          <div className="flex flex-wrap items-center gap-1.5">
-            {actions.map((action) =>
-              action.href ? (
-                <Link
-                  key={action.key}
-                  href={action.href}
-                  onClick={handleOpen}
-                  className={`inline-flex min-h-10 items-center justify-center rounded-xl border px-3.5 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#06090b] ${actionClass(action.tone)}`}
-                >
-                  {action.label}
-                </Link>
-              ) : (
-                <button
-                  key={action.key}
-                  type="button"
-                  onClick={() => void acknowledge()}
-                  disabled={acting !== null}
-                  className={`inline-flex min-h-10 items-center justify-center rounded-xl border px-3.5 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#06090b] disabled:opacity-50 ${actionClass(action.tone)}`}
-                >
-                  {acting === 'ack' ? 'Saving…' : action.label}
-                </button>
-              ),
-            )}
-          </div>
-        </div>
-      )}
 
       {sheetOpen && (
         <NotificationSheet notification={notification} onClose={() => setSheetOpen(false)} onChanged={onChanged} />

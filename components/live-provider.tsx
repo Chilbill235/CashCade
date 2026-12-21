@@ -904,11 +904,10 @@ export function LiveProvider({ initial, children }: { initial: WalletSnapshot; c
     [snapshot, tick, connected, lastEventAt, ads, refresh, refreshAds, pushToast],
   );
 
-  // Toast stack placement. Phones anchor the stack under the top header inside
-  // the safe-area insets; desktop anchors it in the bottom-right corner with a
-  // controlled width. The stack sits on the dedicated toast layer above every
-  // modal and nav bar, and never renders more than three cards at once so the
-  // viewport is never flooded.
+  // Toast stack placement. Phones anchor the stack at the bottom, clear of the
+  // bottom navigation and safe-area inset; desktop anchors it in the
+  // bottom-right corner. The stack sits on the dedicated toast layer above
+  // every modal and nav bar, and never renders more than three cards at once.
   const visibleToasts = [...toasts].reverse().slice(0, 3);
   return (
     <LiveContext.Provider value={value}>
@@ -917,7 +916,7 @@ export function LiveProvider({ initial, children }: { initial: WalletSnapshot; c
         role="status"
         aria-live="polite"
         aria-atomic="false"
-        className="pointer-events-none fixed left-[max(0.5rem,env(safe-area-inset-left,0px))] right-[max(0.5rem,env(safe-area-inset-right,0px))] top-[calc(env(safe-area-inset-top,0px)+0.5rem)] z-[var(--z-toast)] mx-auto flex max-w-[30rem] flex-col items-stretch gap-2 sm:bottom-[max(1.25rem,env(safe-area-inset-bottom,0px))] sm:left-auto sm:right-[max(1.25rem,env(safe-area-inset-right,0px))] sm:top-auto sm:w-[min(410px,calc(100vw-2.5rem))] sm:max-w-none sm:gap-3"
+        className="pointer-events-none fixed bottom-[calc(4.85rem+env(safe-area-inset-bottom,0px))] left-[max(0.65rem,env(safe-area-inset-left,0px))] right-[max(0.65rem,env(safe-area-inset-right,0px))] z-[var(--z-toast)] mx-auto flex max-w-[30rem] flex-col items-stretch gap-2 sm:bottom-[max(1.25rem,env(safe-area-inset-bottom,0px))] sm:left-auto sm:right-[max(1.25rem,env(safe-area-inset-right,0px))] sm:top-auto sm:w-[min(400px,calc(100vw-2.5rem))] sm:max-w-none sm:gap-3"
       >
         {visibleToasts.map((toast) => (
           <ToastCard key={toast.id} toast={toast} onDismiss={dismissToast} />
@@ -1108,19 +1107,19 @@ function ToastCard({ toast, onDismiss }: { toast: Toast; onDismiss: (id: number)
     >
       <span aria-hidden="true" className={`absolute inset-y-0 left-0 w-[3px] ${barTone}`} />
       <span
-        className={`mt-0.5 grid h-9 w-9 shrink-0 place-items-center rounded-xl border shadow-[inset_0_1px_0_0_rgba(255,255,255,0.1),0_8px_18px_-12px_rgba(0,0,0,0.9)] sm:h-10 sm:w-10 ${iconTone}`}
+        className={`mt-0.5 grid h-9 w-9 shrink-0 place-items-center rounded-xl border shadow-[inset_0_1px_0_0_rgba(255,255,255,0.1),0_8px_18px_-12px_rgba(0,0,0,0.9)] ${iconTone}`}
       >
-        <Icon className="h-[18px] w-[18px] sm:h-5 sm:w-5" />
+        <Icon className="h-[18px] w-[18px]" />
       </span>
       <div className="min-w-0 flex-1">
         <div className="flex items-start justify-between gap-2.5">
-          <div className="min-w-0">
+          <div className="min-w-0 flex-1">
             {toast.title && (
-              <p className="break-words text-[13.5px] font-bold leading-snug tracking-[-0.01em] text-white">
+              <p className="break-words text-[13px] font-bold leading-snug tracking-[-0.01em] text-white">
                 {toast.title}
               </p>
             )}
-            <p className={`break-words text-[12px] leading-relaxed text-slate-300/90 ${toast.title ? 'mt-1' : ''}`}>
+            <p className={`break-words text-[11.5px] leading-relaxed text-slate-300/90 ${toast.title ? 'mt-0.5' : ''}`}>
               {toast.message}
             </p>
           </div>
@@ -1128,7 +1127,7 @@ function ToastCard({ toast, onDismiss }: { toast: Toast; onDismiss: (id: number)
             type="button"
             aria-label="Dismiss notification"
             onClick={finish}
-            className="pointer-events-auto -mr-1 -mt-1 grid h-8 w-8 shrink-0 place-items-center rounded-full border border-white/[0.06] bg-white/[0.03] text-slate-400 transition hover:border-white/20 hover:bg-white/[0.09] hover:text-white active:scale-90"
+            className="pointer-events-auto -mr-1 -mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-full border border-white/[0.06] bg-white/[0.03] text-slate-400 transition hover:border-white/20 hover:bg-white/[0.09] hover:text-white active:scale-90"
           >
             <X className="h-3.5 w-3.5" />
           </button>
@@ -1168,7 +1167,7 @@ function ToastCard({ toast, onDismiss }: { toast: Toast; onDismiss: (id: number)
             </div>
           )
         ) : metaActions.length > 0 ? (
-          <div className="mt-2 flex flex-wrap items-center gap-1.5">
+          <div className={`mt-2.5 grid gap-2 ${metaActions.length > 1 ? 'grid-cols-2' : 'grid-cols-1'}`}>
             {metaActions.map((action) =>
               action.href ? (
                 <a
@@ -1178,7 +1177,7 @@ function ToastCard({ toast, onDismiss }: { toast: Toast; onDismiss: (id: number)
                     if (action.intent === 'mark_read') void acknowledge();
                     else finish();
                   }}
-                  className={`pointer-events-auto inline-flex min-h-9 items-center justify-center rounded-xl border px-3 text-[11px] font-semibold transition ${actionClass(action.tone)}`}
+                  className={`pointer-events-auto inline-flex min-h-9 items-center justify-center rounded-lg border px-2.5 text-center text-[11px] font-semibold leading-tight transition ${actionClass(action.tone)}`}
                 >
                   {action.label}
                 </a>
@@ -1188,7 +1187,7 @@ function ToastCard({ toast, onDismiss }: { toast: Toast; onDismiss: (id: number)
                   type="button"
                   onClick={() => void acknowledge()}
                   disabled={actionBusy !== null}
-                  className={`pointer-events-auto inline-flex min-h-9 items-center justify-center rounded-xl border px-3 text-[11px] font-semibold transition disabled:opacity-60 ${actionClass(action.tone)}`}
+                  className={`pointer-events-auto inline-flex min-h-9 items-center justify-center rounded-lg border px-2.5 text-center text-[11px] font-semibold leading-tight transition disabled:opacity-60 ${actionClass(action.tone)}`}
                 >
                   {action.label}
                 </button>

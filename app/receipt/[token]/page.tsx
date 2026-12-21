@@ -93,7 +93,7 @@ export default async function ReceiptPage({ params }: { params: Promise<{ token:
             </div>
 
             {/* Right sticky rail: metadata, sharing and signup. */}
-            <aside className="min-w-0 space-y-4 lg:sticky lg:top-20 lg:col-span-5 lg:h-fit lg:space-y-5">
+            <aside className="notification-scroll min-w-0 space-y-4 lg:sticky lg:top-20 lg:col-span-5 lg:h-fit lg:max-h-[calc(100dvh-6rem)] lg:space-y-5 lg:overflow-y-auto">
               <ReceiptMetadataCard
                 shortId={receipt.shortId}
                 status={receipt.status}

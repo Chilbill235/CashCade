@@ -15,7 +15,7 @@ import {
 } from '@/components/icons';
 import { desktopBridge, type DesktopSettings } from '@/lib/desktop-client';
 
-type ToggleKey = 'notificationsEnabled' | 'minimizeToTray' | 'startWithWindows' | 'globalShortcut' | 'hardwareAcceleration';
+type ToggleKey = 'notificationsEnabled' | 'minimizeToTray' | 'startWithWindows' | 'desktopShortcut' | 'globalShortcut' | 'hardwareAcceleration';
 
 const ROWS: Array<{ key: ToggleKey; label: string; description: string; icon: IconComponent }> = [
   {
@@ -35,6 +35,12 @@ const ROWS: Array<{ key: ToggleKey; label: string; description: string; icon: Ic
     label: 'Start with Windows',
     description: 'Open Cashcade automatically when you sign in to Windows.',
     icon: Power,
+  },
+  {
+    key: 'desktopShortcut',
+    label: 'Desktop shortcut',
+    description: 'Keep a Cashcade shortcut on the Windows desktop.',
+    icon: Monitor,
   },
   {
     key: 'globalShortcut',
@@ -149,6 +155,9 @@ export function DesktopSettingsPanel() {
       </div>
 
       <div className="mt-3 flex flex-wrap gap-2">
+        <button type="button" onClick={() => void bridge.openSetup()} className="btn-ghost btn-sm">
+          <Monitor className="h-3.5 w-3.5" /> Open app setup
+        </button>
         <button type="button" onClick={() => void testNotification('offer')} disabled={busy === 'test'} className="btn-ghost btn-sm">
           {busy === 'test' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}
           Test Windows alert

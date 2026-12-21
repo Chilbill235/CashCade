@@ -3,14 +3,11 @@
 import Link from 'next/link';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Check, ExternalLink, Loader2, ShieldX, Trash2, X } from '@/components/icons';
-
-function ArrowRightGlyph() {
-  return <span aria-hidden="true">→</span>;
-}
+import { ArrowRight, Check, ExternalLink, Loader2, ShieldX, Trash2, X } from '@/components/icons';
 import { useLive } from '@/components/live-provider';
 import { formatDateTime } from '@/lib/format';
 import { LiveTime } from '@/components/ui/live-time';
+import { CATEGORY_LABEL, CATEGORY_TILE, notificationCategory } from '@/lib/notification-ui';
 import type { NotificationView } from '@/lib/types';
 
 /**
@@ -93,6 +90,12 @@ export function NotificationSheet({
   const { refresh, toast } = useLive();
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const category = notificationCategory({
+    type: notification.type,
+    title: notification.title,
+    url: notification.url,
+    approvalId: notification.approvalId,
+  });
 
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
@@ -164,7 +167,7 @@ export function NotificationSheet({
     });
 
   const rowClass =
-    'flex min-h-11 w-full items-center gap-2.5 rounded-xl border border-white/[0.07] bg-white/[0.03] px-3 text-xs font-medium text-slate-200 transition hover:border-white/20 hover:bg-white/[0.06] disabled:opacity-50';
+    'flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-white/[0.08] bg-white/[0.035] px-3.5 text-[12.5px] font-semibold text-slate-200 transition hover:border-white/20 hover:bg-white/[0.07] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 disabled:opacity-50';
   const primaryLabel =
     notification.type === 'cashout'
       ? 'Track payout'
@@ -179,42 +182,57 @@ export function NotificationSheet({
   return createPortal(
     <div
       data-notification-sheet=""
-      className="fixed inset-0 z-[var(--z-modal)]"
+      className="fixed inset-0 z-[var(--z-modal)] flex items-end justify-center sm:items-center sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-label={`Actions for ${notification.title}`}
     >
-      <button type="button" className="absolute inset-0 bg-ink-950/75 backdrop-blur-sm" onClick={onClose} aria-label="Close actions" />
-      <div className="absolute inset-x-0 bottom-0 max-h-[85dvh] animate-sheet-up overflow-y-auto overscroll-contain rounded-t-3xl border-t border-white/10 bg-ink-900 px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3 sm:inset-x-auto sm:left-1/2 sm:top-1/2 sm:max-h-[min(85dvh,34rem)] sm:w-[23rem] sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-2xl sm:border sm:pb-4">
-        <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-white/15 sm:hidden" />
+      <button
+        type="button"
+        className="absolute inset-0 bg-black/75 backdrop-blur-sm"
+        onClick={onClose}
+        aria-label="Close actions"
+      />
+      <div className="relative w-full max-h-[88dvh] animate-sheet-up overflow-y-auto overscroll-contain rounded-t-[26px] border-t border-white/[0.12] bg-[#0A0D14] p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] shadow-[0_-30px_90px_-20px_rgba(0,0,0,1)] sm:max-h-[min(85dvh,36rem)] sm:w-[24rem] sm:animate-pop-in sm:rounded-[24px] sm:border sm:border-white/[0.12] sm:pb-5 sm:shadow-[0_32px_90px_-20px_rgba(0,0,0,1)]">
+        <div className="mx-auto mb-4 h-1 w-10 rounded-full bg-white/15 sm:hidden" />
 
         <div className="flex items-start gap-3">
+          <span className={`grid h-11 w-11 shrink-0 place-items-center rounded-2xl border text-[13px] font-bold ${CATEGORY_TILE[category]}`}>
+            {CATEGORY_LABEL[category].slice(0, 2)}
+          </span>
           <div className="min-w-0 flex-1">
-            <p className="text-sm font-semibold text-white">{notification.title}</p>
-            <p className="mt-1 line-clamp-3 text-[11px] leading-relaxed text-slate-400">{notification.body}</p>
-            <p className="mt-1 text-[10px] text-slate-600">
-              {formatDateTime(notification.createdAt)} · <LiveTime iso={notification.createdAt} />
+            <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-slate-500">
+              {CATEGORY_LABEL[category]} · {notification.readAt ? 'READ' : 'UNREAD'}
             </p>
+            <p className="mt-0.5 break-words text-[15px] font-bold leading-snug text-white">{notification.title}</p>
           </div>
           <button
             type="button"
             onClick={onClose}
             aria-label="Close"
-            className="grid h-7 w-7 shrink-0 place-items-center rounded-lg text-slate-500 transition hover:bg-white/[0.06] hover:text-white"
+            className="grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-white/[0.07] bg-white/[0.03] text-slate-400 transition hover:border-white/20 hover:bg-white/[0.07] hover:text-white"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
+        <p className="mt-3 break-words text-[12.5px] leading-relaxed text-slate-300">{notification.body}</p>
+        <p suppressHydrationWarning className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[10.5px] tabular-nums text-slate-500">
+          <span className="rounded-md border border-white/[0.06] bg-white/[0.03] px-1.5 py-0.5">
+            <LiveTime iso={notification.createdAt} />
+          </span>
+          <span>{formatDateTime(notification.createdAt)}</span>
+        </p>
+
         {/* Already decided (the resolve marks the inbox copy read) — do not
             offer a second Approve on a used request. */}
         {notification.approvalId && !notification.readAt && (
-          <div className="mt-3 grid grid-cols-2 gap-2">
+          <div className="mt-4 grid grid-cols-2 gap-2">
             <button
               type="button"
               onClick={() => void decide('approve')}
               disabled={busy !== null}
-              className="btn-primary btn-sm justify-center"
+              className="btn-primary btn-sm min-h-11 justify-center"
             >
               {busy === 'approve' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />}
               Approve
@@ -223,7 +241,7 @@ export function NotificationSheet({
               type="button"
               onClick={() => void decide('deny')}
               disabled={busy !== null}
-              className="btn-ghost btn-sm justify-center border-coral/30 text-coral"
+              className="btn-ghost btn-sm min-h-11 justify-center border-coral/30 text-coral hover:border-coral/45 hover:bg-coral/10"
             >
               {busy === 'deny' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <ShieldX className="h-3.5 w-3.5" />}
               Deny
@@ -231,10 +249,7 @@ export function NotificationSheet({
           </div>
         )}
 
-        <div className="mt-3 space-y-1.5">
-          {/* The two action buttons mirrored from the OS notification. iPhone
-              Safari ignores notification actions, so tapping the push opens
-              this sheet with the same primary action + "Got it". */}
+        <div className="mt-4 space-y-2">
           {notification.url && !notification.readAt ? (
             <div className="grid grid-cols-2 gap-2">
               <Link
@@ -254,7 +269,7 @@ export function NotificationSheet({
                 className="btn-primary btn-sm min-h-11 justify-center"
               >
                 {primaryLabel}
-                <ArrowRightGlyph />
+                <ArrowRight className="h-3.5 w-3.5" />
               </Link>
               <button
                 type="button"
@@ -274,7 +289,7 @@ export function NotificationSheet({
           ) : null}
           {!notification.readAt && !notification.url && (
             <button type="button" onClick={() => void markRead()} disabled={busy !== null} className={rowClass}>
-              {busy === 'read' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5 text-slate-400" />}
+              {busy === 'read' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5 text-slate-300" />}
               Got it · Mark as read
             </button>
           )}
@@ -282,16 +297,20 @@ export function NotificationSheet({
             type="button"
             onClick={() => void remove()}
             disabled={busy !== null}
-            className={`${rowClass} border-coral/25 text-coral hover:border-coral/40 hover:bg-coral/10`}
+            className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-coral/25 bg-coral/[0.05] px-3.5 text-[12.5px] font-semibold text-coral transition hover:border-coral/45 hover:bg-coral/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 disabled:opacity-50"
           >
             {busy === 'delete' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />}
             Delete notification
           </button>
         </div>
 
-        {error && <p className="mt-2 rounded-lg border border-coral/25 bg-coral/10 px-2.5 py-2 text-[11px] text-coral">{error}</p>}
+        {error && (
+          <p role="alert" className="mt-3 rounded-xl border border-coral/25 bg-coral/10 px-3 py-2 text-[11.5px] text-coral">
+            {error}
+          </p>
+        )}
 
-        <p className="mt-3 text-center text-[10px] leading-relaxed text-slate-600">
+        <p className="mt-3 text-center text-[10.5px] leading-relaxed text-slate-600">
           Tip: on a phone, press and hold any notification to open these actions.
         </p>
       </div>

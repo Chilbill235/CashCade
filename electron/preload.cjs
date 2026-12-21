@@ -14,6 +14,7 @@ contextBridge.exposeInMainWorld('cashcadeDesktop', {
   openExternal: (url) => ipcRenderer.invoke('desktop:open-external', url),
   relaunch: () => ipcRenderer.invoke('desktop:relaunch'),
   showWindow: () => ipcRenderer.invoke('desktop:show-window'),
+  openSetup: () => ipcRenderer.invoke('desktop:open-setup'),
   onSettingsChanged: (callback) => {
     if (typeof callback !== 'function') return () => undefined;
     const listener = (_event, settings) => callback(settings);

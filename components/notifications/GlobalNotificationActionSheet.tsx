@@ -287,7 +287,7 @@ export function GlobalNotificationActionSheet() {
         onClick={close}
         className="absolute inset-0 bg-black/75 backdrop-blur-sm"
       />
-      <div className="relative w-full max-h-[92dvh] animate-sheet-up overflow-y-auto overscroll-contain rounded-t-3xl border-t border-white/12 bg-[#0B0E14]/98 p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] shadow-[0_-30px_90px_-20px_rgba(0,0,0,1)] backdrop-blur-2xl sm:max-w-md sm:animate-pop-in sm:rounded-3xl sm:border sm:border-white/12 sm:p-5 sm:pb-5 sm:shadow-[0_32px_90px_-20px_rgba(0,0,0,1)]">
+      <div className="notification-scroll relative w-full max-h-[92dvh] animate-sheet-up overflow-y-auto overscroll-contain rounded-t-[26px] border-t border-white/[0.12] bg-[#0A0D14] p-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))] shadow-[0_-30px_90px_-20px_rgba(0,0,0,1)] sm:max-w-[27rem] sm:animate-pop-in sm:rounded-[24px] sm:border sm:border-white/[0.12] sm:p-5 sm:pb-5 sm:shadow-[0_32px_90px_-20px_rgba(0,0,0,1)]">
         <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-white/15 sm:hidden" />
 
         <div className="flex items-start justify-between gap-3">
@@ -409,10 +409,10 @@ export function GlobalNotificationActionSheet() {
             )}
           </div>
         ) : (
-          <div className="mt-4 space-y-4">
-            {sheet.body && <p className="text-sm leading-relaxed text-slate-300">{sheet.body}</p>}
+          <div className="mt-4 space-y-3">
+            {sheet.body && <p className="break-words text-[13px] leading-relaxed text-slate-300">{sheet.body}</p>}
             {notificationActions.length > 0 && (
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="grid gap-2">
                 {notificationActions.map((action) =>
                   action.href ? (
                     <Link
@@ -422,7 +422,7 @@ export function GlobalNotificationActionSheet() {
                         if (action.intent === 'mark_read' && sheet.notificationId) void markRead(sheet.notificationId);
                         close();
                       }}
-                      className={`inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border px-4 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/60 ${actionClass(action.tone)}`}
+                      className={`inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl border px-4 text-[12.5px] font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/60 ${actionClass(action.tone)}`}
                     >
                       {action.label}
                       <ChevronRight className="h-3.5 w-3.5" />
@@ -435,7 +435,7 @@ export function GlobalNotificationActionSheet() {
                         if (action.intent === 'mark_read' && sheet.notificationId) void markRead(sheet.notificationId);
                         close();
                       }}
-                      className={`inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border px-4 text-xs font-semibold transition ${actionClass(action.tone)}`}
+                      className={`inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-xl border px-4 text-[12.5px] font-semibold transition ${actionClass(action.tone)}`}
                     >
                       {action.label}
                     </button>
@@ -446,7 +446,7 @@ export function GlobalNotificationActionSheet() {
             <Link
               href="/dashboard/notifications"
               onClick={close}
-              className="inline-flex min-h-[40px] w-full items-center justify-center gap-1.5 rounded-xl border border-white/[0.07] text-xs font-semibold text-slate-300 transition hover:border-white/20 hover:text-white"
+              className="inline-flex min-h-10 w-full items-center justify-center gap-1.5 rounded-xl border border-white/[0.07] bg-white/[0.02] text-[12px] font-semibold text-slate-300 transition hover:border-white/20 hover:text-white"
             >
               Open notification center <ChevronRight className="h-3.5 w-3.5" />
             </Link>

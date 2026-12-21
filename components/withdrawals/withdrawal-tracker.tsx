@@ -460,7 +460,7 @@ export function WithdrawalTracker({ id }: { id: string }) {
           </div>
         </div>
 
-        <div className="min-w-0 space-y-4 lg:sticky lg:top-20 lg:col-span-5 lg:h-fit lg:space-y-5">
+        <div className="notification-scroll min-w-0 space-y-4 lg:sticky lg:top-20 lg:col-span-5 lg:h-fit lg:max-h-[calc(100dvh-6rem)] lg:space-y-5 lg:overflow-y-auto">
           <section className="card p-4 sm:p-5 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.06)]">
             <p className="label">Payout details</p>
             <dl className="mt-3 divide-y divide-white/[0.05]">

@@ -1952,3 +1952,84 @@ aside[aria-label$='sidebar'] nav a {
   transition-duration: 180ms;
   transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
 }
+
+/* ======================================================================
+   Notification, scrolling and overlay fixes (desktop + mobile)
+   ====================================================================== */
+
+/* Scrollbar gutter only helps on desktop where the page scrollbar is visible.
+   On phones and tablets it reserved an empty strip and made the page look
+   shifted sideways when sheets opened. */
+@media (max-width: 1023px) {
+  html {
+    scrollbar-gutter: auto;
+  }
+}
+
+/* Quiet thin scrollbars inside notification lists and sheets. */
+.notification-scroll {
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(148, 163, 184, 0.28) transparent;
+}
+.notification-scroll::-webkit-scrollbar {
+  width: 6px;
+}
+.notification-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+.notification-scroll::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.24);
+}
+.notification-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(148, 163, 184, 0.4);
+}
+
+/* The bell panel and sheets keep their own internal scroll area and never
+   bounce the page behind them. */
+[data-notification-panel],
+[data-notification-sheet] > div {
+  overscroll-behavior: contain;
+}
+
+/* Keep the sticky top bar crisp above scrolling cards without letting blurred
+   glass layers bleed through notification surfaces. */
+header.sticky {
+  isolation: isolate;
+}
+
+/* Consistent, centred toast layout at every width. */
+.toast-card {
+  align-items: flex-start;
+  text-align: left;
+}
+.toast-card .toast-bar {
+  margin-top: 0;
+}
+.toast-card button,
+.toast-card a {
+  white-space: normal;
+}
+
+/* On small phones, keep notification action buttons from overflowing the
+   card even with long labels. */
+@media (max-width: 380px) {
+  .toast-card {
+    padding: 0.7rem 0.65rem 0.9rem 0.8rem;
+  }
+}
+
+/* Avoid sideways rubber-banding on iOS while still allowing vertical
+   scrolling everywhere. */
+@supports (overflow: clip) {
+  body {
+    overflow-x: clip;
+  }
+}
+
+/* Anchor jumps and sticky summary cards clear the real header height. */
+:root {
+  --cc-header-clear: calc(3.5rem + env(safe-area-inset-top, 0px));
+}
+

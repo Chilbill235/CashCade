@@ -8,20 +8,25 @@ import { formatElapsed } from '@/lib/format';
  *
  * Every `<LiveTime />` on screen subscribes to the same interval, so a page can
  * render fifty timestamps and still only wake the browser once a second. The
- * clock stops ticking when no component is mounted or the tab is hidden.
+ * clock stops ticking when no component is mounted or the tab is hidden, and
+ * re-syncs the moment the tab becomes visible or focused again.
  */
-let nowMs = 0;
+let nowMs = typeof window === 'undefined' ? 0 : Date.now();
 let timer: ReturnType<typeof setInterval> | null = null;
 const listeners = new Set<() => void>();
 
 function emit() {
-  nowMs = Date.now();
+  const next = Date.now();
+  // Skip identical ticks so hidden or throttled tabs do not force re-renders.
+  if (next === nowMs) return;
+  nowMs = next;
   for (const listener of listeners) listener();
 }
 
 function start() {
   if (timer !== null) return;
   nowMs = Date.now();
+  for (const listener of listeners) listener();
   timer = setInterval(() => {
     // A background tab has nothing to repaint; resume the moment it is visible.
     if (document.visibilityState === 'hidden') return;
@@ -35,17 +40,22 @@ function stop() {
   timer = null;
 }
 
+function onWake() {
+  if (document.visibilityState === 'visible') emit();
+}
+
 function subscribe(listener: () => void) {
   listeners.add(listener);
   start();
-  const onVisible = () => {
-    if (document.visibilityState === 'visible') emit();
-  };
-  document.addEventListener('visibilitychange', onVisible);
+  document.addEventListener('visibilitychange', onWake);
+  window.addEventListener('focus', onWake);
   return () => {
     listeners.delete(listener);
-    document.removeEventListener('visibilitychange', onVisible);
-    if (listeners.size === 0) stop();
+    if (listeners.size === 0) {
+      document.removeEventListener('visibilitychange', onWake);
+      window.removeEventListener('focus', onWake);
+      stop();
+    }
   };
 }
 
@@ -84,7 +94,8 @@ export function DailyReset({ prefix = 'resets in', className }: { prefix?: strin
 
 /**
  * A timestamp that keeps counting: "12s ago", "1m 06s ago", "2h 04m ago",
- * or "in 3m 20s" for a future time — without a page reload.
+ * or "in 3m 20s" for a future time — without a page reload. Updates every
+ * second from the shared clock.
  */
 export function LiveTime({
   iso,
@@ -100,7 +111,7 @@ export function LiveTime({
   const now = useNowMs();
   const fallback =
     typeof iso === 'string' ? Date.parse(iso) : iso instanceof Date ? iso.getTime() : Date.now();
-  const label = formatElapsed(iso, now || fallback);
+  const label = formatElapsed(iso, now || fallback || Date.now());
   return (
     <span className={className} suppressHydrationWarning>
       {prefix}
