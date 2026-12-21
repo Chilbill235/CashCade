@@ -5,7 +5,8 @@ import { useEffect, useState } from 'react';
 import { ArrowLeft, Check, Download, Loader2, Radio, Rocket, Smartphone } from '@/components/icons';
 import { Badge } from '@/components/ui';
 import { BrandMark } from '@/components/brand-mark';
-import { DESKTOP_DOWNLOAD_URLS } from '@/lib/desktop-downloads';
+import { DESKTOP_APP_VERSION } from '@/lib/desktop-downloads';
+import { DesktopInstaller } from '@/components/desktop-installer';
 
 type InstallPromptEvent = Event & {
   prompt: () => Promise<void>;
@@ -98,7 +99,7 @@ export function DownloadClient({
           </Link>
         </div>
 
-        <div className="mx-auto mt-14 max-w-md animate-fade-up">
+                      <div className={`mx-auto animate-fade-up ${isDesktop ? 'max-w-2xl' : 'max-w-md'}`}>
           <div className="card glow-ring relative overflow-hidden p-6 text-center sm:p-7">
             <span
               aria-hidden="true"
@@ -127,30 +128,13 @@ export function DownloadClient({
                 {campaign}
               </Badge>
               {clickId && <Badge tone="plum">click #{clickId}</Badge>}
-              <Badge tone="slate">v1.4.2</Badge>
+              <Badge tone="slate">v{DESKTOP_APP_VERSION}</Badge>
             </div>
 
             {isDesktop ? (
-              <>
-                <a
-                  href={DESKTOP_DOWNLOAD_URLS.installer}
-                  className="btn-primary mt-6 w-full py-3"
-                >
-                  <Download className="h-4 w-4" />
-                  Download installer (.exe) · 184 MB
-                </a>
-                <a
-                  href={DESKTOP_DOWNLOAD_URLS.portable}
-                  className="btn-ghost mt-2 w-full py-2.5"
-                >
-                  <Download className="h-4 w-4" />
-                  Download portable .exe · 156 MB
-                </a>
-                <p className="mt-3 text-[10px] leading-relaxed text-slate-500">
-                  Windows 10 or 11, 64-bit. SmartScreen may warn because the build is unsigned — choose More info → Run
-                  anyway. The app loads the live site, so it always shows the newest version.
-                </p>
-              </>
+              <div className="mt-6 text-left">
+                <DesktopInstaller compact />
+              </div>
             ) : (
               <button type="button" onClick={install} disabled={state === 'installing'} className="btn-primary mt-6 w-full py-3">
                 {state === 'installing' ? (
@@ -173,9 +157,9 @@ export function DownloadClient({
             <div className="mt-6 space-y-2 text-left">
               {(isDesktop
                 ? [
-                    ['1', 'Run the installer and open Cashcade from the Start Menu or desktop'],
-                    ['2', 'Sign in once — the app remembers your session'],
-                    ['3', 'Open Settings → Notifications and turn on push for payout and offer alerts'],
+                    ['1', 'Pick an edition and setup options, then download and run the file'],
+                    ['2', 'Sign in once — the app remembers your session and keeps you signed in'],
+                    ['3', 'Open Settings → Notifications and turn on Windows notifications for payout and owner alerts'],
                   ]
                 : [
                     ['1', 'Install from the browser prompt (or Share → Add to Home Screen on iOS)'],

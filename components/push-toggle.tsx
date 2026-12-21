@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { BellRing, Download, Loader2, Send, ShieldAlert, Smartphone, Trash2 } from '@/components/icons';
 import { currentPushState, disablePush, enablePush, pushSupported } from '@/lib/push-client';
+import { desktopBridge } from '@/lib/desktop-client';
 import { getClientDevice } from '@/lib/device-client';
 import { useLive } from '@/components/live-provider';
 
@@ -23,6 +24,7 @@ export function PushToggle({ configured }: { configured: boolean }) {
     Array<{ id: string; platform: string; deviceId: string | null; label: string }>
   >([]);
   const [nativeConfigured, setNativeConfigured] = useState(false);
+  const [desktop, setDesktop] = useState(false);
 
   async function loadDevices() {
     try {
@@ -71,6 +73,7 @@ export function PushToggle({ configured }: { configured: boolean }) {
   }
 
   useEffect(() => {
+    setDesktop(Boolean(desktopBridge()));
     setSupported(pushSupported());
     setPermission(
       typeof Notification !== 'undefined' && 'permission' in Notification ? Notification.permission : 'unsupported',
@@ -147,6 +150,13 @@ export function PushToggle({ configured }: { configured: boolean }) {
   async function sendTest(kind: 'offer' | 'approval' = 'offer') {
     setBusy(true);
     try {
+      const bridge = desktopBridge();
+      if (bridge) {
+        const result = await bridge.testNotification(kind === 'approval' ? 'security' : 'offer');
+        setMessage(result.message);
+        toast(result.message, result.ok ? 'success' : 'error');
+        return;
+      }
       const response = await fetch('/api/push/test', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
@@ -188,8 +198,8 @@ export function PushToggle({ configured }: { configured: boolean }) {
     }
   }
 
-  const blocked = !configured || !supported;
-  const permissionDenied = permission === 'denied' && !enabled;
+  const blocked = (!configured && !desktop) || !supported;
+  const permissionDenied = !desktop && permission === 'denied' && !enabled;
 
   return (
     <div className="card p-5">
@@ -199,9 +209,13 @@ export function PushToggle({ configured }: { configured: boolean }) {
             <BellRing className="h-5 w-5" />
           </span>
           <div>
-            <p className="text-sm font-semibold text-white">Browser push notifications</p>
+            <p className="text-sm font-semibold text-white">
+              {desktop ? 'Windows desktop notifications' : 'Browser push notifications'}
+            </p>
             <p className="mt-1 max-w-sm text-xs leading-relaxed text-slate-500">
-              OS push is for when Cashcade is closed or in the background. While any Cashcade tab or app window is visible, you get an in-app toast instead — never both.
+              {desktop
+                ? 'Native Windows toasts from the desktop app. They work while the window is hidden or in the tray, without a browser push service. While the app is visible you get the in-app toast instead — never both.'
+                : 'OS push is for when Cashcade is closed or in the background. While any Cashcade tab or app window is visible, you get an in-app toast instead — never both.'}
             </p>
           </div>
         </div>
@@ -214,7 +228,7 @@ export function PushToggle({ configured }: { configured: boolean }) {
         </span>
       </div>
 
-      {!configured && (
+      {!configured && !desktop && (
         <p className="mt-4 flex items-start gap-2 rounded-xl border border-gold/25 bg-gold/[0.07] px-3 py-2.5 text-[11px] text-gold">
           <ShieldAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" />
           Add NEXT_PUBLIC_VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY to this deployment to deliver real pushes. You can still
@@ -238,7 +252,7 @@ export function PushToggle({ configured }: { configured: boolean }) {
         </div>
       )}
 
-      {iosGate && (
+      {iosGate && !desktop && (
         <div className="mt-4 rounded-xl border border-gold/25 bg-gold/[0.07] p-3">
           <p className="text-[11px] font-semibold text-gold">iOS needs the Home Screen app</p>
           <p className="mt-1 text-[11px] leading-relaxed text-slate-400">
@@ -262,31 +276,33 @@ export function PushToggle({ configured }: { configured: boolean }) {
           className={enabled ? 'btn-ghost btn-sm' : 'btn-primary btn-sm'}
         >
           {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
-          {enabled ? 'Disable on this device' : 'Enable push'}
+          {enabled ? 'Disable on this device' : desktop ? 'Enable notifications' : 'Enable push'}
         </button>
         <button type="button" onClick={() => void sendTest('offer')} disabled={busy || !enabled} className="btn-ghost btn-sm">
           <Send className="h-3.5 w-3.5" />
-          Send test
+          {desktop ? 'Test Windows alert' : 'Send test'}
         </button>
-        <button
-          type="button"
-          onClick={() => void sendTest('approval')}
-          disabled={busy || !enabled || iosGate}
-          className="btn-ghost btn-sm"
-          title="Sends a real Approve/Deny prompt to this device"
-        >
-          <ShieldAlert className="h-3.5 w-3.5" />
-          Test approval
-        </button>
+        {!desktop && (
+          <button
+            type="button"
+            onClick={() => void sendTest('approval')}
+            disabled={busy || !enabled || iosGate}
+            className="btn-ghost btn-sm"
+            title="Sends a real Approve/Deny prompt to this device"
+          >
+            <ShieldAlert className="h-3.5 w-3.5" />
+            Test approval
+          </button>
+        )}
       </div>
 
       <p className="mt-3 text-[10px] leading-relaxed text-slate-500">
-        Tip: after tapping <span className="text-slate-300">Send test</span>, press and hold the notification on
-        Android (or expand it on desktop) to see its action buttons. iOS Safari does not draw action buttons; tapping
-        the push opens the matching screen with the same actions.
+        {desktop
+          ? 'Tip: click a Windows toast to open the matching Cashcade screen. The tray icon shows unread count and the app flashes on the taskbar when a new alert arrives while hidden.'
+          : 'Tip: after tapping Send test, press and hold the notification on Android (or expand it on desktop) to see its action buttons. iOS Safari does not draw action buttons; tapping the push opens the matching screen with the same actions.'}
       </p>
 
-      {devices.length > 0 && (
+      {!desktop && devices.length > 0 && (
         <div className="mt-4 rounded-xl border border-white/[0.06] bg-white/[0.02] p-3">
           <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-500">
             Devices receiving push

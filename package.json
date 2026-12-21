@@ -1,6 +1,6 @@
 {
   "name": "cashcade",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "main": "electron/main.cjs",
   "description": "Cashcade - paid offers, surveys and app tasks with crypto cashouts via NOWPayments.",

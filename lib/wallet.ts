@@ -12,6 +12,8 @@ import type { CashoutRuleView, NotificationView, WalletSnapshot } from './types'
 export const FIRST_CASHOUT_MIN_CENTS = 1_000;
 export const LATER_CASHOUT_PERCENT = 5;
 export const LATER_CASHOUT_FLOOR_CENTS = 500;
+/** The 5% rule never pushes the minimum above $10. */
+export const LATER_CASHOUT_CAP_CENTS = 1_000;
 
 export function computeCashoutRule(account: {
   cashout_count: number;
@@ -51,17 +53,17 @@ export function computeCashoutRule(account: {
   const percentMin = Math.round((lifetime * LATER_CASHOUT_PERCENT) / 100);
   const minCents = first
     ? FIRST_CASHOUT_MIN_CENTS
-    : Math.max(LATER_CASHOUT_FLOOR_CENTS, percentMin);
+    : Math.min(LATER_CASHOUT_CAP_CENTS, Math.max(LATER_CASHOUT_FLOOR_CENTS, percentMin));
   return {
     minCents,
     firstCashout: first,
     ownerBypass: false,
     percent: LATER_CASHOUT_PERCENT,
     percentMinCents: percentMin,
-    label: first ? '$10.00 minimum for your first cashout' : '5% of lifetime earnings minimum',
+    label: first ? '$10.00 minimum for your first cashout' : '$5–$10 minimum (5% of lifetime, capped)',
     detail: first
       ? 'New accounts unlock crypto cashouts at $10.00. Your minimum drops to the 5% rule once you have completed a payout.'
-      : `After your first payout the minimum is ${LATER_CASHOUT_PERCENT}% of lifetime earnings (${formatCents(percentMin)}), with a $5.00 floor. You have earned ${formatCents(lifetime)} so far.`,
+      : `After your first payout the minimum is ${LATER_CASHOUT_PERCENT}% of lifetime earnings, with a $5.00 floor and a $10.00 cap. Your minimum is ${formatCents(minCents)}. You have earned ${formatCents(lifetime)} so far.`,
   };
 }
 

@@ -7,6 +7,7 @@ import {
   Check,
   Copy,
   Info,
+  Trash2,
   Keyboard,
   LifeBuoy,
   Loader2,
@@ -250,6 +251,36 @@ export function SupportAgentDesk({ bootstrap }: { bootstrap: SupportBootstrap })
 
   const patchRef = useRef(patchTicket);
   patchRef.current = patchTicket;
+
+  const deleteTicket = useCallback(
+    async (ticketId?: string) => {
+      const id = ticketId ?? selectedIdRef.current;
+      if (!id) return;
+      if (typeof window !== 'undefined' && !window.confirm('Delete this ticket and all its messages? This cannot be undone.')) return;
+      try {
+        const response = await fetch(`/api/support/tickets/${id}`, { method: 'DELETE' });
+        if (!response.ok) return;
+        setTickets((prev) => prev.filter((item) => item.id !== id));
+        setSelectedIds((prev) => {
+          const next = new Set(prev);
+          next.delete(id);
+          return next;
+        });
+        if (selectedIdRef.current === id) {
+          selectedIdRef.current = null;
+          setSelectedId(null);
+          setDetail(null);
+          setMobileChat(false);
+        }
+        broadcastSupport({ type: 'ticket_refresh', ticketId: id });
+        void fetchAnalytics();
+        void fetchTickets();
+      } catch {
+        /* ignore */
+      }
+    },
+    [fetchAnalytics, fetchTickets],
+  );
 
   const handleEvent = useCallback(
     (event: SupportStreamEvent) => {
@@ -500,20 +531,35 @@ export function SupportAgentDesk({ bootstrap }: { bootstrap: SupportBootstrap })
   );
 
   const bulkAction = useCallback(
-    async (action: 'resolve' | 'assign' | 'priority') => {
+    async (action: 'resolve' | 'assign' | 'priority' | 'delete') => {
       const ids = [...selectedIds];
       if (!ids.length) return;
+      if (
+        action === 'delete' &&
+        typeof window !== 'undefined' &&
+        !window.confirm(`Delete ${ids.length} ticket${ids.length === 1 ? '' : 's'} and all messages? This cannot be undone.`)
+      ) {
+        return;
+      }
       const payload =
         action === 'resolve'
           ? { ids, action: 'resolve' as const }
           : action === 'assign'
             ? { ids, action: 'assign' as const, agentId: me.id }
-            : { ids, action: 'priority' as const, priority: 'high' as const };
+            : action === 'delete'
+              ? { ids, action: 'delete' as const }
+              : { ids, action: 'priority' as const, priority: 'high' as const };
       await fetch('/api/support/tickets/bulk', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify(payload),
       }).catch(() => undefined);
+      if (action === 'delete' && selectedIdRef.current && ids.includes(selectedIdRef.current)) {
+        selectedIdRef.current = null;
+        setSelectedId(null);
+        setDetail(null);
+        setMobileChat(false);
+      }
       setSelectedIds(new Set());
       void fetchTickets();
       void fetchAnalytics();
@@ -794,6 +840,15 @@ export function SupportAgentDesk({ bootstrap }: { bootstrap: SupportBootstrap })
                         ))}
                       </select>
                     </div>
+                    <button
+                      type="button"
+                      onClick={() => void deleteTicket()}
+                      title="Delete ticket"
+                      aria-label="Delete ticket"
+                      className="press grid h-10 min-w-10 place-items-center rounded-xl border border-rose-400/20 bg-rose-500/[0.08] text-rose-300 transition hover:border-rose-400/40 hover:bg-rose-500/[0.16] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400/70 focus-visible:ring-offset-2 focus-visible:ring-offset-[#06090b]"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
                     <button
                       type="button"
                       onClick={toggleContext}

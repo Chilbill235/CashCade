@@ -18,6 +18,7 @@ import {
 import { useLive } from '@/components/live-provider';
 import { Badge, CopyField, PageHeader, Segmented } from '@/components/ui';
 import { PushToggle } from '@/components/push-toggle';
+import { DesktopSettingsPanel } from '@/components/desktop/desktop-settings-panel';
 import { AppearanceSettings } from '@/components/appearance-settings';
 import { formatCents } from '@/lib/format';
 import { isSoundMuted, setSoundMuted } from '@/lib/sound';
@@ -588,6 +589,7 @@ export default function SettingsPage() {
               </div>
             </div>
             <PushToggle configured={snapshot.providers.push} />
+            <DesktopSettingsPanel />
             <div className="card p-4 sm:p-5">
               <p className="text-sm font-semibold text-white">Device subscriptions</p>
               <p className="mt-1 text-[11px] leading-relaxed text-slate-500">

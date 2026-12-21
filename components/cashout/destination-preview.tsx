@@ -1,8 +1,10 @@
 'use client';
 
-import { useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { AlertTriangle, Check, Copy, ShieldCheck, Trash2, Wallet } from '@/components/icons';
 import { CryptoIcon } from '@/components/crypto-icon';
+import type { AddressVerifyResult } from '@/lib/address-verify';
+import { AddressVerifyModal } from './address-verify-modal';
 import { checkAddress, type Currency } from './types';
 
 export function DestinationPreview({
@@ -17,11 +19,23 @@ export function DestinationPreview({
   onClear?: () => void;
 }) {
   const [copied, setCopied] = useState(false);
+  const [verifyOpen, setVerifyOpen] = useState(false);
+  const [verifiedKey, setVerifiedKey] = useState<string | null>(null);
   const value = address.trim();
   const ready = value.length >= 20;
   const check = checkAddress(currency, value);
   const warning = ready && check.state === 'warning' ? check.message : null;
   const valid = check.state === 'valid';
+  const verifyKey = currency ? `${currency.code}:${value}` : null;
+  const verified = Boolean(verifyKey && verifiedKey === verifyKey);
+
+  useEffect(() => {
+    setVerifiedKey(null);
+  }, [verifyKey]);
+
+  const handleVerifyResult = useCallback((result: AddressVerifyResult) => {
+    setVerifiedKey(result.valid ? `${result.currency}:${result.address}` : null);
+  }, []);
 
   async function copyAddress() {
     try {
@@ -54,8 +68,8 @@ export function DestinationPreview({
                 : 'border-white/10 bg-white/[0.04] text-slate-300'
           }`}
         >
-          <span className={`h-1.5 w-1.5 rounded-full ${valid ? 'bg-mint-400' : ready ? 'bg-gold' : 'bg-slate-500'}`} />
-          {valid ? 'ready' : ready ? 'check' : 'waiting'}
+          <span className={`h-1.5 w-1.5 rounded-full ${verified || valid ? 'bg-mint-400' : ready ? 'bg-gold' : 'bg-slate-500'}`} />
+          {verified ? 'verified' : valid ? 'ready' : ready ? 'check' : 'waiting'}
         </span>
       </div>
 
@@ -148,11 +162,19 @@ export function DestinationPreview({
       )}
 
       {ready && (
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-          <span className="inline-flex min-h-8 items-center gap-1.5 rounded-lg border border-mint-400/25 bg-mint-400/[0.08] px-2.5 py-1.5 text-[10.5px] font-semibold text-mint-300">
-            {valid ? <Check className="h-3 w-3 shrink-0" /> : <ShieldCheck className="h-3 w-3 shrink-0" />}
-            Verify {currency?.network ?? 'network'} network
-          </span>
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-white/[0.06] pt-3">
+          <button
+            type="button"
+            onClick={() => setVerifyOpen(true)}
+            className={`press inline-flex min-h-[38px] items-center gap-1.5 rounded-xl border px-3 py-1.5 text-[11px] font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#06090b] ${
+              verified
+                ? 'border-mint-400/40 bg-mint-400/[0.14] text-mint-200 hover:bg-mint-400/[0.2]'
+                : 'border-mint-400/25 bg-mint-400/[0.08] text-mint-300 hover:border-mint-400/45 hover:bg-mint-400/[0.14]'
+            }`}
+          >
+            {verified ? <Check className="h-3.5 w-3.5 shrink-0" /> : <ShieldCheck className="h-3.5 w-3.5 shrink-0" />}
+            {verified ? 'Verified' : `Verify ${currency?.network ?? 'network'} address`}
+          </button>
           {onClear && (
             <button
               type="button"
@@ -167,10 +189,20 @@ export function DestinationPreview({
       )}
 
       <p className={`mt-2.5 text-[11px] leading-relaxed ${valid ? 'text-mint-300/80' : 'text-slate-400'}`}>
-        {valid
-          ? 'This exact address receives the payout. Check the network before you confirm.'
-          : 'The preview updates as you type or pick a saved address.'}
+        {verified
+          ? 'Server check passed. This exact address receives the payout on the selected network.'
+          : valid
+            ? 'This exact address receives the payout. Run the address check before you confirm.'
+            : 'The preview updates as you type or pick a saved address.'}
       </p>
+
+      <AddressVerifyModal
+        open={verifyOpen}
+        onClose={() => setVerifyOpen(false)}
+        currency={currency}
+        address={value}
+        onResult={handleVerifyResult}
+      />
     </div>
   );
 }

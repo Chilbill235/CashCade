@@ -20,6 +20,7 @@ import { queueWithdrawalEmail } from './account-emails';
 import { appBaseUrl } from './apps';
 import { receiptToken } from './receipt';
 import { raiseOwnerAlert } from './alerts';
+import { verifyAddress } from './address-verify';
 
 export function mapWithdrawal(row: any): WithdrawalView {
   const currency = currencyByCode(row.currency);
@@ -107,8 +108,13 @@ export async function requestWithdrawal(input: {
   if (!currency) throw new HttpError(400, 'Choose a supported crypto currency.', 'unsupported_currency');
 
   const address = input.address.trim();
-  if (!currency.addressPattern.test(address)) {
-    throw new HttpError(422, `That does not look like a valid ${currency.ticker} (${currency.network}) address. ${currency.addressHint}.`, 'bad_address');
+  const addressCheck = verifyAddress(currency.code, address);
+  if (!addressCheck.valid) {
+    throw new HttpError(
+      422,
+      `That does not look like a valid ${currency.ticker} (${currency.network}) address. ${currency.addressHint}.`,
+      'bad_address',
+    );
   }
 
   const amountCents = Math.round(Number(input.amountCents));
@@ -628,6 +634,51 @@ export async function syncWithdrawal(
   }
 
   return getWithdrawalDetail(accountId, id);
+}
+
+/** Staff (owner, admin, mod) may view any payout; normal users stay scoped to their own. */
+async function loadWithdrawalForViewer(
+  viewer: { id: string; role: string },
+  id: string,
+): Promise<{ row: any; isStaff: boolean } | null> {
+  const isStaff = viewer.role === 'owner' || viewer.role === 'admin' || viewer.role === 'mod';
+  const row = isStaff
+    ? await one<any>(`select * from withdrawals where id = $1`, [id])
+    : await loadWithdrawal(viewer.id, id);
+  if (!row) return null;
+  return { row, isStaff };
+}
+
+export async function getWithdrawalDetailForViewer(
+  viewer: { id: string; role: string },
+  id: string,
+): Promise<WithdrawalDetailView | null> {
+  const access = await loadWithdrawalForViewer(viewer, id);
+  if (!access) return null;
+  return access.isStaff ? getWithdrawalDetail(access.row.account_id, id) : getWithdrawalDetail(viewer.id, id);
+}
+
+export async function syncWithdrawalForViewer(
+  viewer: { id: string; role: string },
+  id: string,
+  options: { force?: boolean } = {},
+): Promise<WithdrawalDetailView | null> {
+  const access = await loadWithdrawalForViewer(viewer, id);
+  if (!access) return null;
+  const { row } = access;
+
+  const staleMs = Date.now() - new Date(row.updated_at).getTime();
+  if (!FINAL_STATUSES.has(row.status) && (options.force || staleMs >= 3_000)) {
+    try {
+      await refreshWithdrawalRow(row);
+    } catch (error) {
+      console.warn('[withdrawal] sync failed', error);
+    }
+  }
+
+  return access.isStaff
+    ? getWithdrawalDetail(row.account_id, id)
+    : getWithdrawalDetail(viewer.id, id);
 }
 
 /**

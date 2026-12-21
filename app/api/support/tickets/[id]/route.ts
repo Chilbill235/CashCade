@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { assertSameOrigin, handler, ok, readJson } from '@/lib/api';
 import { requireAccount } from '@/lib/auth';
 import { rateLimit } from '@/lib/rate-limit';
-import { getTicketDetail, patchTicket } from '@/lib/support';
+import { deleteSupportTicket, getTicketDetail, patchTicket } from '@/lib/support';
 
 export const dynamic = 'force-dynamic';
 
@@ -22,6 +22,17 @@ export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> 
     const { id } = await ctx.params;
     const ticket = await getTicketDetail(account, id);
     return ok({ ticket });
+  });
+}
+
+export async function DELETE(req: Request, ctx: { params: Promise<{ id: string }> }) {
+  return handler(async () => {
+    assertSameOrigin(req);
+    const account = await requireAccount();
+    const { id } = await ctx.params;
+    await rateLimit(`support-delete:${account.id}`, 60, 60);
+    const result = await deleteSupportTicket(account, id);
+    return ok(result);
   });
 }
 

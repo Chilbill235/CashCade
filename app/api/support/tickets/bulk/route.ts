@@ -8,7 +8,7 @@ export const dynamic = 'force-dynamic';
 
 const schema = z.object({
   ids: z.array(z.string().uuid()).min(1).max(50),
-  action: z.enum(['resolve', 'close', 'assign', 'priority']),
+  action: z.enum(['resolve', 'close', 'assign', 'priority', 'delete']),
   agentId: z.string().uuid().nullable().optional(),
   priority: z.enum(['low', 'normal', 'high', 'urgent']).optional(),
 });

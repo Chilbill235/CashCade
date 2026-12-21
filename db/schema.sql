@@ -395,6 +395,7 @@ alter table support_tickets add column if not exists linked_offer_id text;
 alter table support_tickets add column if not exists tags jsonb not null default '[]'::jsonb;
 alter table support_tickets add column if not exists first_response_at timestamptz;
 alter table support_tickets add column if not exists resolved_at timestamptz;
+alter table support_tickets add column if not exists closed_at timestamptz;
 alter table support_tickets add column if not exists last_message_at timestamptz not null default now();
 alter table support_tickets add column if not exists last_message_preview text;
 alter table support_tickets add column if not exists unread_by_staff integer not null default 1;

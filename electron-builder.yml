@@ -7,6 +7,11 @@ directories:
 files:
   - electron/**/*
   - package.json
+extraResources:
+  - from: build/icon.png
+    to: icon.png
+  - from: public/icons
+    to: icons
 win:
   icon: build/icon.png
   target:
@@ -16,9 +21,12 @@ win:
 nsis:
   oneClick: false
   perMachine: false
+  allowElevation: true
   allowToChangeInstallationDirectory: true
-  createDesktopShortcut: true
+  createDesktopShortcut: false
   createStartMenuShortcut: true
   shortcutName: Cashcade
+  include: build/installer.nsh
+  deleteAppDataOnUninstall: false
 portable:
   artifactName: Cashcade-Portable-${version}.${ext}

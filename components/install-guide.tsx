@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { Apple, Check, Download, Monitor, Share, Smartphone, type IconComponent } from '@/components/icons';
 import { Segmented } from '@/components/ui';
-import { DESKTOP_DOWNLOAD_URLS } from '@/lib/desktop-downloads';
+import { DesktopInstaller } from '@/components/desktop-installer';
 
 type Platform = 'ios' | 'android' | 'desktop';
 
@@ -80,41 +80,9 @@ export function InstallGuide() {
           className="mt-4"
         />
 
-        {platform === 'desktop' && (
-          <div className="mt-4 overflow-hidden rounded-2xl border border-mint-400/25 bg-gradient-to-br from-mint-400/[0.12] via-[#0b1118] to-plum-500/[0.08] p-4 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.08),0_18px_40px_-30px_rgba(78,242,192,0.7)]">
-            <div className="flex items-start gap-3">
-              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-mint-400/25 bg-mint-400/15 text-mint-300">
-                <Monitor className="h-5 w-5" />
-              </span>
-              <div className="min-w-0 flex-1">
-                <p className="text-sm font-semibold text-white">Cashcade for Windows</p>
-                <p className="mt-0.5 text-[11px] leading-relaxed text-slate-400">
-                  Real desktop app with its own window, taskbar icon and push notifications. Version 1.0.0, 64-bit Windows 10 or 11.
-                </p>
-              </div>
-            </div>
-            <a
-              href={DESKTOP_DOWNLOAD_URLS.installer}
-              className="btn-primary mt-3.5 w-full py-3"
-            >
-              <Download className="h-4 w-4" />
-              Download installer (.exe) · 184 MB
-            </a>
-            <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-              <a
-                href={DESKTOP_DOWNLOAD_URLS.portable}
-                className="btn-ghost btn-sm"
-              >
-                <Download className="h-3.5 w-3.5" />
-                Portable .exe · 156 MB
-              </a>
-              <span className="text-[10px] text-slate-500">No install needed for portable</span>
-            </div>
-            <p className="mt-3 text-[10px] leading-relaxed text-slate-500">
-              The installer adds Start Menu and desktop shortcuts. The app loads the live Cashcade site, so updates arrive at
-              once without reinstalling. Windows may show a SmartScreen warning because the build is not code-signed: choose
-              More info → Run anyway.
-            </p>
+                {platform === 'desktop' && (
+          <div className="mt-4">
+            <DesktopInstaller compact />
           </div>
         )}
 
@@ -149,8 +117,9 @@ export function InstallGuide() {
           <div className="mt-4 flex items-start gap-2 rounded-xl border border-white/[0.06] bg-white/[0.02] px-3 py-2.5">
             <Monitor className="mt-0.5 h-4 w-4 shrink-0 text-mint-300" />
             <p className="text-[10px] leading-relaxed text-slate-500">
-              Using the .exe? Open Settings → Notifications inside the app and turn on push. The app window then shows
-              payouts, offer credits and sign-in alerts, even when it is in the background.
+              Using the .exe? Open Settings → Notifications inside the app and turn on Windows notifications. The desktop
+              app shows native toasts for payouts, offer credits, sign-in alerts and owner alerts, even when the window is
+              hidden in the tray.
             </p>
           </div>
         )}

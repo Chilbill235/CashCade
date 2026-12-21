@@ -103,6 +103,7 @@ const SUPPORT_DDL: string[] = [
   `alter table support_tickets add column if not exists tags jsonb not null default '[]'::jsonb`,
   `alter table support_tickets add column if not exists first_response_at timestamptz`,
   `alter table support_tickets add column if not exists resolved_at timestamptz`,
+  `alter table support_tickets add column if not exists closed_at timestamptz`,
   `alter table support_tickets add column if not exists last_message_at timestamptz not null default now()`,
   `alter table support_tickets add column if not exists last_message_preview text`,
   `alter table support_tickets add column if not exists unread_by_staff integer not null default 1`,
@@ -219,6 +220,33 @@ export function ensureSupportSchema(): Promise<void> {
     });
   }
   return schemaPromise;
+}
+
+let lastSupportSweepAt = 0;
+
+/**
+ * Automatic ticket housekeeping. Resolved tickets close after a set time and
+ * closed tickets are deleted after the retention window. Tunable with
+ * SUPPORT_AUTO_CLOSE_HOURS (default 72) and SUPPORT_RETENTION_DAYS (default 30).
+ */
+async function sweepSupportTickets(): Promise<void> {
+  if (Date.now() - lastSupportSweepAt < 5 * 60_000) return;
+  lastSupportSweepAt = Date.now();
+  const closeHours = Math.max(1, Math.round(Number(process.env.SUPPORT_AUTO_CLOSE_HOURS || 72)));
+  const retentionDays = Math.max(1, Math.round(Number(process.env.SUPPORT_RETENTION_DAYS || 30)));
+  await query(
+    `update support_tickets
+        set status = 'closed', closed_at = coalesce(closed_at, now()), updated_at = now()
+      where status = 'resolved'
+        and coalesce(resolved_at, updated_at) < now() - make_interval(hours => $1)`,
+    [closeHours],
+  ).catch(() => undefined);
+  await query(
+    `delete from support_tickets
+      where status = 'closed'
+        and coalesce(closed_at, updated_at) < now() - make_interval(days => $1)`,
+    [retentionDays],
+  ).catch(() => undefined);
 }
 
 const iso = (value: unknown): string | null => (value ? new Date(value as string).toISOString() : null);
@@ -444,6 +472,7 @@ export async function listTickets(
   } = {},
 ): Promise<SupportTicketSummary[]> {
   await ensureSupportSchema();
+  await sweepSupportTickets();
   const staff = isSupportStaff(account);
   const where: string[] = [];
   const params: unknown[] = [];
@@ -494,6 +523,7 @@ export async function getTicketDetail(
   ticketId: string,
 ): Promise<SupportTicketDetail> {
   await ensureSupportSchema();
+  await sweepSupportTickets();
   const staff = isSupportStaff(account);
   const row = await one<any>(`${TICKET_SELECT} where t.id = $1`, [ticketId]);
   if (!row) throw new HttpError(404, 'Ticket not found.', 'not_found');
@@ -925,6 +955,7 @@ export async function addSupportMessage(
         `update support_tickets
             set status = coalesce($2, status),
                 resolved_at = case when $2 = 'resolved' then coalesce(resolved_at, now()) when $2 in ('open', 'in_progress', 'waiting_user') then null else resolved_at end,
+                closed_at = case when $2 = 'closed' then coalesce(closed_at, now()) when $2 in ('open', 'in_progress', 'waiting_user') then null else closed_at end,
                 last_message_at = now(),
                 last_message_preview = case when $3 = 'text' then $4 else last_message_preview end,
                 unread_by_staff = 0,
@@ -1089,6 +1120,7 @@ export async function patchTicket(
           `update support_tickets
               set status = $2,
                   resolved_at = case when $2 = 'resolved' then coalesce(resolved_at, now()) when $2 in ('open', 'in_progress', 'waiting_user') then null else resolved_at end,
+                  closed_at = case when $2 = 'closed' then coalesce(closed_at, now()) else null end,
                   updated_at = now()
             where id = $1`,
           [ticketId, next],
@@ -1133,7 +1165,7 @@ export async function patchTicket(
       if (!staff && ticket.user_id !== account.id) throw new HttpError(404, 'Ticket not found.', 'not_found');
       await tx(async (client) => {
         await client.query(
-          `update support_tickets set status = 'open', resolved_at = null, updated_at = now() where id = $1`,
+          `update support_tickets set status = 'open', resolved_at = null, closed_at = null, updated_at = now() where id = $1`,
           [ticketId],
         );
         await insertSystemEvent(client, ticketId, `${account.username} reopened the conversation`, {
@@ -1166,6 +1198,17 @@ export async function patchTicket(
   }
 
   return getTicketDetail(account, ticketId);
+}
+
+export async function deleteSupportTicket(account: Account, ticketId: string): Promise<{ deleted: boolean }> {
+  requireStaffRole(account);
+  await ensureSupportSchema();
+  const rows = await query<{ id: string }>(
+    `delete from support_tickets where id = $1 returning id`,
+    [ticketId],
+  );
+  if (!rows.length) throw new HttpError(404, 'Ticket not found.', 'not_found');
+  return { deleted: true };
 }
 
 export async function setSupportTyping(
@@ -1214,7 +1257,7 @@ export async function bulkUpdateTickets(
   account: Account,
   input: {
     ids: string[];
-    action: 'resolve' | 'close' | 'assign' | 'priority';
+    action: 'resolve' | 'close' | 'assign' | 'priority' | 'delete';
     agentId?: string | null;
     priority?: string;
   },
@@ -1223,6 +1266,14 @@ export async function bulkUpdateTickets(
   await ensureSupportSchema();
   const ids = [...new Set(input.ids)].slice(0, 50);
   if (!ids.length) throw new HttpError(422, 'Select at least one ticket.', 'validation_error');
+
+  if (input.action === 'delete') {
+    const rows = await query<{ id: string }>(
+      `delete from support_tickets where id = any($1::uuid[]) returning id`,
+      [ids],
+    );
+    return { updated: rows.length };
+  }
 
   if (input.action === 'assign') {
     let targetName: string | null = null;
@@ -1268,7 +1319,10 @@ export async function bulkUpdateTickets(
   const status: TicketStatus = input.action === 'resolve' ? 'resolved' : 'closed';
   const rows = await query<{ id: string }>(
     `update support_tickets
-        set status = $2, resolved_at = coalesce(resolved_at, now()), updated_at = now()
+        set status = $2,
+            resolved_at = coalesce(resolved_at, now()),
+            closed_at = case when $2 = 'closed' then coalesce(closed_at, now()) else null end,
+            updated_at = now()
       where id = any($1::uuid[]) returning id`,
     [ids, status],
   );

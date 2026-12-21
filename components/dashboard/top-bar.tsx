@@ -72,11 +72,6 @@ export function DashboardTopBar({
     );
   }
 
-  const avatarAccent = isOwner || isAdmin
-    ? 'bg-amber-400'
-    : isMod
-      ? 'bg-emerald-400'
-      : 'bg-slate-400';
 
   return (
     <header className="sticky top-0 z-[var(--z-sticky)] w-full shrink-0 border-b border-white/[0.08] bg-[#07080c]/80 pt-[env(safe-area-inset-top)] shadow-[0_14px_34px_-28px_rgba(0,0,0,0.95),inset_0_-1px_0_0_rgba(78,242,192,0.05)] backdrop-blur-2xl">
@@ -102,7 +97,7 @@ export function DashboardTopBar({
 
           <div className="hidden min-w-0 flex-col sm:flex">
             <span className="mb-1 text-[10px] font-bold uppercase leading-none tracking-[0.14em] text-slate-400/90">
-              Dashboard
+              {siteName}
             </span>
             <span className="truncate text-sm font-bold leading-none tracking-tight text-white lg:text-[15px]">
               {currentLabel}
@@ -185,10 +180,6 @@ export function DashboardTopBar({
               aria-expanded={openMenu === 'avatar'}
             >
               {account.username.slice(0, 1).toUpperCase()}
-              <span
-                aria-hidden="true"
-                className={`absolute right-1 top-1 h-1.5 w-1.5 rounded-full ${avatarAccent} ring-2 ring-[#07080C]`}
-              />
             </button>
             {openMenu === 'avatar' && (
               <>
@@ -215,6 +206,21 @@ export function DashboardTopBar({
                       {copied ? <Check className="h-3 w-3 text-emerald-400" /> : <Copy className="h-3 w-3" />}
                     </button>
                   </div>
+                  {(isOwner || isAdmin || isMod) && (
+                    <Link
+                      href="/dashboard/admin"
+                      onClick={() => setOpenMenu(null)}
+                      className="flex min-h-[44px] items-center gap-2.5 border-b border-white/[0.06] bg-amber-400/[0.05] px-4 text-xs font-semibold text-amber-200 transition hover:bg-amber-400/[0.1]"
+                    >
+                      {isMod ? <ShieldCheck className="h-3.5 w-3.5" /> : <Crown className="h-3.5 w-3.5" />}
+                      {isMod ? 'Mod console' : 'Owner console'}
+                      {(snapshot.adminUnread ?? 0) > 0 && (
+                        <span className="ml-auto grid h-[18px] min-w-[18px] place-items-center rounded-full bg-amber-400 px-1 text-[10px] font-bold leading-none tabular-nums text-[#1A1203]">
+                          {(snapshot.adminUnread ?? 0) > 99 ? '99+' : snapshot.adminUnread}
+                        </span>
+                      )}
+                    </Link>
+                  )}
                   <Link
                     href="/dashboard/settings"
                     onClick={() => setOpenMenu(null)}

@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { Crown, LogOut, Settings, ShieldCheck, ShieldHalf } from '@/components/icons';
+import { useLive } from '@/components/live-provider';
 
 function RoleBadge({ role }: { role: string }) {
   if (role === 'owner') {
@@ -52,6 +53,8 @@ export function SidebarUserFooter({
   const isAdmin = role === 'admin';
   const isMod = role === 'mod';
   const isStaff = isOwner || isAdmin || isMod;
+  const { snapshot } = useLive();
+  const alertCount = isStaff ? (snapshot.adminUnread ?? 0) : 0;
   const [open, setOpen] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
 
@@ -82,31 +85,22 @@ export function SidebarUserFooter({
           aria-label={`${username} — account menu`}
           aria-haspopup="menu"
           aria-expanded={showPopover}
-          className="relative mx-auto grid h-[52px] w-[52px] place-items-center rounded-2xl border border-white/[0.08] bg-[#11151E] transition hover:border-emerald-500/35 hover:bg-[#151A24] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#090B10]"
+          className="relative mx-auto grid h-11 w-11 place-items-center rounded-[14px] border border-white/[0.08] bg-[#11151E] transition-all duration-200 hover:border-emerald-500/35 hover:bg-[#151A24] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#090B10]"
         >
           <span
-            className={`grid h-9 w-9 place-items-center rounded-xl font-display text-sm font-semibold transition group-hover:scale-105 ${
+            className={`grid h-8 w-8 place-items-center rounded-[10px] font-display text-xs font-semibold transition group-hover:scale-105 ${
               isOwner ? 'bg-amber-500/20 text-amber-300' : isAdmin ? 'bg-violet-500/20 text-violet-300' : isMod ? 'bg-emerald-500/20 text-emerald-300' : 'bg-emerald-500/15 text-emerald-300'
             }`}
           >
             {username.slice(0, 1).toUpperCase()}
           </span>
-          {isStaff && (
-            <span
-              className={`absolute -right-1 -top-1 grid h-5 w-5 place-items-center rounded-full border-2 border-[#090B10] ${
-                isOwner ? 'bg-amber-400 text-[#1A1203]' : isAdmin ? 'bg-violet-400 text-[#150A24]' : 'bg-emerald-400 text-[#042016]'
-              }`}
-            >
-              {isOwner ? <Crown className="h-2.5 w-2.5" /> : isMod ? <ShieldCheck className="h-2.5 w-2.5" /> : <ShieldHalf className="h-2.5 w-2.5" />}
-            </span>
-          )}
         </button>
 
         {showPopover && (
           <div
             role="menu"
             aria-label="Account menu"
-            className="absolute bottom-0 left-full z-[75] ml-3 w-64 rounded-2xl border border-white/10 bg-[#0B0E14]/95 p-1.5 shadow-[0_22px_60px_-18px_rgba(0,0,0,0.95)] backdrop-blur-xl"
+            className="animate-pop-in absolute bottom-0 left-full z-[75] ml-3 w-64 origin-bottom-left rounded-2xl border border-white/10 bg-[#0B0E14]/95 p-1.5 shadow-[0_22px_60px_-18px_rgba(0,0,0,0.95)] backdrop-blur-xl"
           >
             <div className="border-b border-white/[0.07] px-3 py-2.5">
               <p className="flex items-center gap-2 text-[12.5px] font-semibold text-white">
@@ -115,6 +109,25 @@ export function SidebarUserFooter({
               </p>
               <p className="mt-1 truncate text-[10.5px] text-slate-500">{email}</p>
             </div>
+            {isStaff && (
+              <Link
+                href="/dashboard/admin"
+                role="menuitem"
+                onClick={() => {
+                  setOpen(false);
+                  onNavigate?.();
+                }}
+                className="flex min-h-[44px] items-center gap-2.5 rounded-xl bg-amber-400/[0.06] px-3 text-xs font-semibold text-amber-200 transition hover:bg-amber-400/[0.12] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0B0E14]"
+              >
+                {isMod ? <ShieldCheck className="h-3.5 w-3.5" /> : <Crown className="h-3.5 w-3.5" />}
+                {isMod ? 'Mod console' : 'Owner console'}
+                {alertCount > 0 && (
+                  <span className="ml-auto grid h-[18px] min-w-[18px] place-items-center rounded-full bg-amber-400 px-1 text-[10px] font-bold leading-none tabular-nums text-[#1A1203]">
+                    {alertCount > 99 ? '99+' : alertCount}
+                  </span>
+                )}
+              </Link>
+            )}
             <Link
               href="/dashboard/settings"
               role="menuitem"
@@ -160,15 +173,6 @@ export function SidebarUserFooter({
         }`}
       >
         {username.slice(0, 1).toUpperCase()}
-        {isStaff && (
-          <span
-            className={`absolute -right-1 -top-1 grid h-4 w-4 place-items-center rounded-full border-2 border-[#11151E] ${
-              isOwner ? 'bg-amber-400 text-[#1A1203]' : isAdmin ? 'bg-violet-400 text-[#150A24]' : 'bg-emerald-400 text-[#042016]'
-            }`}
-          >
-            {isOwner ? <Crown className="h-2 w-2" /> : isMod ? <ShieldCheck className="h-2 w-2" /> : <ShieldHalf className="h-2 w-2" />}
-          </span>
-        )}
       </Link>
       <div className="min-w-0 flex-1">
         <p className="flex items-center gap-1.5 truncate text-xs font-semibold text-white">

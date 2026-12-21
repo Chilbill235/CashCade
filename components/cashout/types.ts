@@ -120,13 +120,62 @@ export function checkAddress(currency: Currency | undefined, value: string): Add
       ? { state: 'valid', message: null, validLabel: null }
       : { state: 'short', message: null, validLabel: null };
   }
-  if (rule.re.test(trimmed)) return { state: 'valid', message: null, validLabel: rule.validLabel };
+  if (rule.re.test(trimmed)) {
+    if (codeIsSolana(currency)) {
+      const length = base58ByteLength(trimmed);
+      if (length !== 32) {
+        return {
+          state: 'warning',
+          message: 'Solana addresses must decode to exactly 32 bytes. Check the address for a typo.',
+          validLabel: null,
+        };
+      }
+    }
+    return { state: 'valid', message: null, validLabel: rule.validLabel };
+  }
   if (trimmed.length < 20) return { state: 'short', message: null, validLabel: null };
   return { state: 'warning', message: rule.warning, validLabel: null };
 }
 
+const B58_ALPHABET = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
+
+/** Decoded byte length of a base58 string, or null when it has invalid characters. */
+function base58ByteLength(value: string): number | null {
+  const bytes: number[] = [0];
+  for (const char of value) {
+    const digit = B58_ALPHABET.indexOf(char);
+    if (digit === -1) return null;
+    let carry = digit;
+    for (let i = 0; i < bytes.length; i += 1) {
+      const next = bytes[i] * 58 + carry;
+      bytes[i] = next & 0xff;
+      carry = next >> 8;
+    }
+    while (carry > 0) {
+      bytes.push(carry & 0xff);
+      carry >>= 8;
+    }
+  }
+  for (const char of value) {
+    if (char === '1') bytes.push(0);
+    else break;
+  }
+  return bytes.length;
+}
+
 const EVM_RE = /^0x[a-fA-F0-9]{40}$/;
 const TRON_RE = /^T[1-9A-HJ-NP-Za-km-z]{33}$/;
+const SOL_RE = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
+
+function codeIsSolana(currency: Currency | undefined): boolean {
+  if (!currency) return false;
+  const code = currency.code.toLowerCase();
+  return code === 'sol' || code === 'usdcsol';
+}
+
+function isSolanaCurrency(currency: Currency): boolean {
+  return codeIsSolana(currency);
+}
 
 function isEvmCurrency(currency: Currency): boolean {
   const code = currency.code.toLowerCase();
@@ -163,6 +212,15 @@ export function smartNetworkSuggestion(
   if (TRON_RE.test(trimmed) && !isTronCurrency(currency)) {
     const candidates = currencies.filter(isTronCurrency);
     for (const preferred of ['usdttrc20', 'trx']) {
+      const match = candidates.find((item) => item.code === preferred);
+      if (match) return match;
+    }
+    return candidates[0] ?? null;
+  }
+
+  if (SOL_RE.test(trimmed) && base58ByteLength(trimmed) === 32 && !isSolanaCurrency(currency)) {
+    const candidates = currencies.filter(isSolanaCurrency);
+    for (const preferred of ['sol', 'usdcsol']) {
       const match = candidates.find((item) => item.code === preferred);
       if (match) return match;
     }

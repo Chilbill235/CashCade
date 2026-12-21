@@ -1,4 +1,5 @@
 import { clientDeviceLabel, getClientDevice } from './device-client';
+import { desktopBridge } from './desktop-client';
 
 const SW_PATH = '/sw.js';
 
@@ -42,6 +43,7 @@ async function serverPublicKey(): Promise<string | null> {
 }
 
 export function pushSupported(): boolean {
+  if (desktopBridge()) return true;
   return (
     typeof window !== 'undefined' &&
     'serviceWorker' in navigator &&
@@ -57,6 +59,8 @@ export function pushSupported(): boolean {
  * missing device id is backfilled. Safe to call on every page load.
  */
 export async function syncPushSubscription(): Promise<void> {
+  // The Windows app uses native Electron notifications, not browser web push.
+  if (desktopBridge()) return;
   if (!pushSupported() || Notification.permission !== 'granted') return;
   const key = await serverPublicKey();
   if (!key) return;
@@ -102,6 +106,14 @@ export async function syncPushSubscription(): Promise<void> {
 }
 
 export async function enablePush(): Promise<{ ok: boolean; message: string }> {
+  const desktop = desktopBridge();
+  if (desktop) {
+    try {
+      return await desktop.enablePush();
+    } catch {
+      return { ok: false, message: 'Could not turn on Windows notifications. Try again.' };
+    }
+  }
   const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent);
   if (!pushSupported()) {
     return {
@@ -198,6 +210,14 @@ export async function enablePush(): Promise<{ ok: boolean; message: string }> {
 }
 
 export async function disablePush(): Promise<{ ok: boolean; message: string }> {
+  const desktop = desktopBridge();
+  if (desktop) {
+    try {
+      return await desktop.disablePush();
+    } catch {
+      return { ok: false, message: 'Could not turn off Windows notifications. Try again.' };
+    }
+  }
   if (!pushSupported()) return { ok: false, message: 'This browser does not support web push.' };
   try {
     const registration = await navigator.serviceWorker.getRegistration('/');
@@ -219,6 +239,14 @@ export async function disablePush(): Promise<{ ok: boolean; message: string }> {
 }
 
 export async function currentPushState(): Promise<boolean> {
+  const desktop = desktopBridge();
+  if (desktop) {
+    try {
+      return await desktop.pushEnabled();
+    } catch {
+      return false;
+    }
+  }
   if (!pushSupported()) return false;
   try {
     const registration = await navigator.serviceWorker.getRegistration('/');

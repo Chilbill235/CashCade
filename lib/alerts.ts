@@ -131,7 +131,21 @@ export async function raiseOwnerAlert(input: {
   }
 }
 
+let lastAlertSweepAt = 0;
+
+/** Old read alerts are removed after 7 days, and any alert after 30 days. */
+async function sweepOwnerAlerts(): Promise<void> {
+  if (Date.now() - lastAlertSweepAt < 60 * 60_000) return;
+  lastAlertSweepAt = Date.now();
+  await query(
+    `delete from owner_alerts
+      where (read_at is not null and read_at < now() - interval '7 days')
+         or created_at < now() - interval '30 days'`,
+  ).catch(() => undefined);
+}
+
 export async function getOwnerAlerts(limit = 50): Promise<OwnerAlert[]> {
+  await sweepOwnerAlerts();
   const rows = await query<any>(
     `select id::float8 as id, kind, severity, title, body, url, account_id, read_at, created_at, meta
        from owner_alerts
@@ -143,6 +157,7 @@ export async function getOwnerAlerts(limit = 50): Promise<OwnerAlert[]> {
 }
 
 export async function getOwnerAlertCount(): Promise<{ unread: number; total: number }> {
+  await sweepOwnerAlerts();
   const row = await one<{ unread: number; total: number }>(
     `select count(*) filter (where read_at is null)::int as unread,
             count(*)::int as total
@@ -176,5 +191,9 @@ export async function markOwnerAlertsRead(ids?: number[]): Promise<number> {
     : await query<{ id: number }>(
         `update owner_alerts set read_at = now() where read_at is null returning id`,
       );
+  if (rows.length) {
+    const owners = await query<{ id: string }>(`select id from accounts where role = 'owner'`).catch(() => []);
+    await Promise.allSettled(owners.map((owner) => publish(owner.id, 'owner_alert_count', { unread: 0 })));
+  }
   return rows.length;
 }

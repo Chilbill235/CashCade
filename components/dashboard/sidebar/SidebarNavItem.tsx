@@ -28,19 +28,23 @@ function IconWell({
   item,
   active,
   badge,
+  compact,
 }: {
   item: SidebarNavItemConfig;
   active: boolean;
   badge: string | null;
+  compact?: boolean;
 }) {
   const tone = SIDEBAR_TONES[item.tone];
   const ownerAlert = item.badge === 'owner-alerts' && badge != null;
   return (
     <span
-      className={`relative grid h-9 w-9 shrink-0 place-items-center overflow-hidden rounded-xl border transition-colors duration-200 ${
+      className={`relative grid shrink-0 place-items-center overflow-hidden border transition-all duration-200 ${
+        compact ? 'h-10 w-10 rounded-[13px]' : 'h-8 w-8 rounded-[11px]'
+      } ${
         active
           ? 'border-emerald-400/45 bg-gradient-to-br from-emerald-400/30 via-emerald-500/12 to-teal-500/[0.04] shadow-[0_0_18px_-5px_rgba(52,211,153,0.55),inset_0_1px_0_0_rgba(255,255,255,0.18)]'
-          : `border-white/[0.07] group-hover:border-white/[0.16] ${tone.well}`
+          : `border-white/[0.06] group-hover:border-white/[0.16] ${tone.well}`
       } ${ownerAlert ? 'ring-1 ring-amber-400/50' : ''}`}
     >
       <span
@@ -55,7 +59,9 @@ function IconWell({
       )}
       <item.icon
         strokeWidth={1.85}
-        className={`relative h-5 w-5 shrink-0 transition-colors duration-150 ${
+        className={`relative shrink-0 transition-colors duration-150 ${
+          compact ? 'h-[17px] w-[17px]' : 'h-[17px] w-[17px]'
+        } ${
           active
             ? 'text-emerald-200 drop-shadow-[0_0_6px_rgba(52,211,153,0.55)]'
             : tone.icon
@@ -64,7 +70,7 @@ function IconWell({
       {item.onlineDot && (
         <span
           aria-hidden="true"
-          className="absolute bottom-0.5 right-0.5 h-2.5 w-2.5 rounded-full border-2 border-[#090B10] bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.85)]"
+          className="absolute bottom-0.5 right-0.5 h-2 w-2 rounded-full border-2 border-[#090B10] bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.85)]"
         />
       )}
     </span>
@@ -97,38 +103,25 @@ export function SidebarNavItem({
         title={item.label}
         aria-current={active ? 'page' : undefined}
         aria-label={accessibleLabel}
-        className={`group relative mx-auto flex min-h-[60px] w-full flex-col items-center justify-center gap-1.5 overflow-hidden rounded-2xl border px-0.5 py-2 text-center transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#090B10] ${
+        className={`group relative mx-auto flex h-11 w-11 items-center justify-center rounded-[14px] border transition-all duration-200 active:scale-[0.95] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#090B10] ${
           active
-            ? 'border-emerald-400/35 bg-gradient-to-b from-emerald-500/[0.18] to-emerald-500/[0.06] shadow-[0_0_20px_rgba(16,185,129,0.15),inset_0_1px_0_0_rgba(255,255,255,0.12)]'
-            : 'border-transparent hover:border-white/[0.08] hover:bg-white/[0.05]'
+            ? 'border-emerald-400/30 bg-gradient-to-b from-emerald-500/[0.16] to-emerald-500/[0.05] shadow-[0_0_18px_rgba(16,185,129,0.14),inset_0_1px_0_0_rgba(255,255,255,0.1)]'
+            : 'border-transparent hover:border-white/[0.07] hover:bg-white/[0.045]'
         }`}
       >
-        {active && (
-          <span
-            aria-hidden="true"
-            className="absolute bottom-0 left-1/2 h-[3px] w-5 -translate-x-1/2 rounded-full bg-emerald-400 shadow-[0_0_10px_#10B981]"
-          />
-        )}
-        <IconWell item={item} active={active} badge={badge} />
-        <span
-          className={`max-w-full truncate px-0.5 text-[10px] font-semibold leading-tight tracking-tight ${
-            active ? 'text-white' : 'text-slate-400 group-hover:text-slate-200'
-          }`}
-        >
-          {item.shortLabel}
-        </span>
+        <IconWell item={item} active={active} badge={badge} compact />
         {badge != null &&
           (badge === '•' ? (
             <span
               aria-hidden="true"
-              className={`absolute right-1.5 top-1 h-2 w-2 rounded-full ${
+              className={`absolute right-0.5 top-0.5 h-2 w-2 rounded-full ${
                 item.badge === 'owner-alerts' ? 'bg-amber-400' : 'bg-emerald-400'
-              } shadow-[0_0_8px_currentColor]`}
+              } shadow-[0_0_8px_currentColor] ring-2 ring-[#080b11]`}
             />
           ) : (
             <span
               aria-hidden="true"
-              className={`absolute right-1 top-1 grid h-4 min-w-4 place-items-center rounded-full px-1 text-[8.5px] font-bold leading-none tabular-nums ${badgeClasses(item)}`}
+              className={`absolute -right-0.5 -top-0.5 grid h-[17px] min-w-[17px] place-items-center rounded-full px-1 text-[9px] font-bold leading-none tabular-nums ring-2 ring-[#080b11] ${badgeClasses(item)}`}
             >
               {badge}
             </span>

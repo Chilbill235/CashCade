@@ -233,27 +233,20 @@ export function DashboardSidebar({
         className={`sticky left-0 top-0 z-[var(--z-sticky)] hidden h-dvh max-h-dvh shrink-0 flex-col self-start border-r border-white/[0.07] bg-[#080b11]/92 pb-5 pt-4 shadow-[12px_0_40px_-30px_rgba(0,0,0,0.95),inset_-1px_0_0_0_rgba(255,255,255,0.03)] backdrop-blur-xl lg:flex ${
           collapsed ? 'px-2' : 'px-3'
         } ${ready ? 'transition-[width,padding] duration-[250ms] ease-[cubic-bezier(0.22,1,0.36,1)]' : ''}`}
-        style={{ width: collapsed ? 80 : 272 }}
+        style={{ width: collapsed ? 72 : 272 }}
         aria-label={`${siteName} sidebar`}
       >
         {collapsed ? (
-          <div className="flex shrink-0 flex-col items-center gap-2">
-            <span
-              title={livePillTitle}
-              className={`mt-2 h-2.5 w-2.5 rounded-full ${
-                connected ? 'bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.8)]' : 'bg-slate-600'
-              }`}
-              aria-hidden="true"
-            />
+          <div className="flex shrink-0 justify-center">
             <button
               type="button"
               onClick={toggleCollapse}
               aria-label="Expand sidebar (⌘B)"
               aria-expanded={false}
               title="Expand sidebar (⌘B)"
-              className="grid h-11 w-11 shrink-0 place-items-center rounded-xl text-slate-500 transition hover:bg-white/[0.06] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#090B10]"
+              className="grid h-9 w-9 shrink-0 place-items-center rounded-xl text-slate-500 transition-colors duration-200 hover:bg-white/[0.06] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#090B10]"
             >
-              <PanelLeftOpen className="h-4 w-4" />
+              <PanelLeftOpen className="h-[17px] w-[17px]" />
             </button>
           </div>
         ) : (
@@ -282,15 +275,15 @@ export function DashboardSidebar({
         )}
 
         {collapsed ? (
-          <div className="mx-auto mt-3.5 flex shrink-0 justify-center">
+          <div className="mx-auto mt-2 flex shrink-0 justify-center">
             <button
               type="button"
               onClick={onOpenPalette}
               aria-label="Quick search and jump (⌘K)"
               title="Quick search and jump (⌘K)"
-              className="grid h-11 w-11 place-items-center rounded-xl border border-white/[0.08] bg-[#11151E] text-slate-400 transition hover:border-emerald-500/30 hover:bg-[#161B26] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#090B10]"
+              className="grid h-10 w-10 place-items-center rounded-xl border border-white/[0.07] bg-[#11151E] text-slate-400 transition-colors duration-200 hover:border-emerald-500/30 hover:bg-[#161B26] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#090B10]"
             >
-              <Search className="h-5 w-5" />
+              <Search className="h-[17px] w-[17px]" />
             </button>
           </div>
         ) : (
@@ -308,7 +301,7 @@ export function DashboardSidebar({
 
         <nav
           className={`no-scrollbar sidebar-nav-scroll mt-3 min-h-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain pb-1 ${
-            collapsed ? 'space-y-2' : 'space-y-4'
+            collapsed ? 'space-y-1.5' : 'space-y-4'
           }`}
         >
           {groups.map((group, index) => {
@@ -334,7 +327,7 @@ export function DashboardSidebar({
                     <span className="h-px flex-1 bg-gradient-to-r from-white/[0.07] to-transparent" aria-hidden="true" />
                   </p>
                 )}
-                <div className={collapsed ? 'space-y-1' : 'space-y-0.5'}>
+                <div className={collapsed ? 'flex flex-col items-center gap-0.5' : 'space-y-0.5'}>
                   {group.items.map((item) => (
                     <SidebarNavItem
                       key={item.href}
@@ -351,8 +344,8 @@ export function DashboardSidebar({
         </nav>
 
         <div
-          className={`mt-3 flex shrink-0 flex-col gap-2.5 border-t border-white/[0.06] pt-3 ${
-            collapsed ? 'items-center' : ''
+          className={`mt-2 flex shrink-0 flex-col border-t border-white/[0.06] ${
+            collapsed ? 'items-center gap-2 pt-2.5' : 'gap-2.5 pt-3'
           }`}
         >
           <SidebarXpCard level={level} collapsed={collapsed} />

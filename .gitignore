@@ -1,7 +1,9 @@
 node_modules
 .next
 out
-build
+build/*
+!build/installer.nsh
+!build/icon.png
 .DS_Store
 *.pem
 npm-debug.log*
@@ -20,5 +22,7 @@ next-env.d.ts
 
 # Desktop build outputs (150-250 MB each). Upload the .exe files to the
 # GitHub release instead; see WINDOWS-APP.md.
+dist-electron/
+public/downloads/
 dist-electron/
 public/downloads/

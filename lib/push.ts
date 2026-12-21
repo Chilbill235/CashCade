@@ -461,7 +461,9 @@ async function sendWebPushToAccount(
   const badgePath = payload.badge && /\.(png|jpe?g|webp)$/i.test(payload.badge)
     ? payload.badge
     : '/api/brand/icon?size=72&variant=badge';
-  const imagePath = payload.image ?? `/api/push/card-image?kind=${encodeURIComponent(kind)}`;
+  const imagePath =
+    payload.image ??
+    `/api/push/card-image?kind=${encodeURIComponent(kind)}${payload.title ? `&title=${encodeURIComponent(payload.title.slice(0, 80))}` : ''}`;
   const modalUrl = payload.approvalId
     ? absoluteUrl(`/dashboard/security?notifModal=security_approval&requestId=${encodeURIComponent(payload.approvalId)}`)
     : undefined;

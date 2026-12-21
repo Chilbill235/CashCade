@@ -1,3 +1,5 @@
+import { readFile } from 'node:fs/promises';
+import path from 'node:path';
 import { ImageResponse } from 'next/og';
 
 export const dynamic = 'force-dynamic';
@@ -5,14 +7,25 @@ export const dynamic = 'force-dynamic';
 type Variant = 'default' | 'security' | 'payout' | 'offer' | 'support' | 'quest' | 'staff' | 'badge';
 
 const VARIANTS: Record<string, { color: string; glow: string; glyph: string }> = {
-  default: { color: '#34D399', glow: 'rgba(52,211,153,0.35)', glyph: 'C' },
-  security: { color: '#F59E0B', glow: 'rgba(245,158,11,0.35)', glyph: '✓' },
-  payout: { color: '#2DD4BF', glow: 'rgba(45,212,191,0.35)', glyph: '$' },
-  offer: { color: '#38BDF8', glow: 'rgba(56,189,248,0.35)', glyph: '★' },
-  support: { color: '#A78BFA', glow: 'rgba(167,139,250,0.35)', glyph: '?' },
-  quest: { color: '#FB7185', glow: 'rgba(251,113,133,0.35)', glyph: '◆' },
-  staff: { color: '#FCD34D', glow: 'rgba(252,211,77,0.35)', glyph: '♛' },
+  default: { color: '#34D399', glow: 'rgba(52,211,153,0.4)', glyph: 'C' },
+  security: { color: '#FBBF24', glow: 'rgba(251,191,36,0.4)', glyph: '✓' },
+  payout: { color: '#2DD4BF', glow: 'rgba(45,212,191,0.4)', glyph: '$' },
+  offer: { color: '#38BDF8', glow: 'rgba(56,189,248,0.4)', glyph: '★' },
+  support: { color: '#A78BFA', glow: 'rgba(167,139,250,0.4)', glyph: '?' },
+  quest: { color: '#FB7185', glow: 'rgba(251,113,133,0.4)', glyph: '◆' },
+  staff: { color: '#FCD34D', glow: 'rgba(252,211,77,0.4)', glyph: '♛' },
 };
+
+let iconDataPromise: Promise<string | null> | null = null;
+
+async function loadIconDataUrl(): Promise<string | null> {
+  if (!iconDataPromise) {
+    iconDataPromise = readFile(path.join(process.cwd(), 'public', 'icons', 'icon-512.png'))
+      .then((buffer) => `data:image/png;base64,${buffer.toString('base64')}`)
+      .catch(() => null);
+  }
+  return iconDataPromise;
+}
 
 function clampSize(raw: string | null): number {
   const parsed = Number(raw);
@@ -30,6 +43,8 @@ export async function GET(req: Request) {
   const headers = {
     'Cache-Control': 'public, max-age=86400, immutable',
   };
+
+  const iconData = await loadIconDataUrl();
 
   if (variant === 'badge') {
     return new ImageResponse(
@@ -65,7 +80,8 @@ export async function GET(req: Request) {
 
   const config = VARIANTS[variant] ?? VARIANTS.default;
   const fontSize = Math.round(size * 0.36);
-  const ring = Math.round(size * 0.12);
+  const ring = Math.max(3, Math.round(size * 0.055));
+  const inner = Math.round(size * 0.74);
 
   return new ImageResponse(
     (
@@ -76,26 +92,64 @@ export async function GET(req: Request) {
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'center',
-          background: `radial-gradient(circle at 30% 20%, ${config.glow} 0%, #080C12 62%, #05070A 100%)`,
+          background: `radial-gradient(circle at 30% 20%, ${config.glow} 0%, #080C12 60%, #05070A 100%)`,
         }}
       >
         <div
           style={{
-            width: size - ring * 2,
-            height: size - ring * 2,
+            width: size - ring * 4,
+            height: size - ring * 4,
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
-            borderRadius: Math.round(size * 0.26),
-            border: `${Math.max(2, Math.round(size * 0.035))}px solid ${config.color}`,
-            background: 'linear-gradient(145deg, #101722 0%, #080C12 100%)',
-            color: config.color,
-            fontSize,
-            fontWeight: 800,
-            fontFamily: 'sans-serif',
+            borderRadius: Math.round(size * 0.27),
+            border: `${ring}px solid ${config.color}`,
+            background: 'linear-gradient(145deg, #131B28 0%, #080C12 100%)',
+            boxShadow: `inset 0 0 ${Math.round(size * 0.12)}px ${config.glow}`,
+            position: 'relative',
+            overflow: 'hidden',
           }}
         >
-          {config.glyph}
+          {iconData ? (
+            <img
+              src={iconData}
+              width={inner}
+              height={inner}
+              style={{ borderRadius: Math.round(size * 0.19) }}
+            />
+          ) : (
+            <span
+              style={{
+                display: 'flex',
+                color: config.color,
+                fontSize,
+                fontWeight: 800,
+                fontFamily: 'sans-serif',
+              }}
+            >
+              {config.glyph}
+            </span>
+          )}
+          <div
+            style={{
+              position: 'absolute',
+              right: Math.round(size * 0.0),
+              bottom: Math.round(size * 0.0),
+              width: Math.round(size * 0.28),
+              height: Math.round(size * 0.28),
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              borderRadius: 999,
+              background: config.color,
+              color: '#06100D',
+              fontSize: Math.round(size * 0.17),
+              fontWeight: 800,
+              border: `${Math.max(2, Math.round(size * 0.025))}px solid #080C12`,
+            }}
+          >
+            {config.glyph}
+          </div>
         </div>
       </div>
     ),

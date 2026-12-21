@@ -54,7 +54,7 @@ export function TicketQueueSidebar({
   onToggleSelect: (id: string) => void;
   onClearSelection: () => void;
   onSelect: (id: string) => void;
-  onBulk: (action: 'resolve' | 'assign' | 'priority') => void;
+  onBulk: (action: 'resolve' | 'assign' | 'priority' | 'delete') => void;
   typingByTicket: Record<string, { name: string; mode: 'reply' | 'internal_note' }>;
   counts: { open: number; my: number; unassigned: number; waiting: number; resolved: number };
   now: number;
@@ -111,7 +111,7 @@ export function TicketQueueSidebar({
       return new Date(b.lastMessageAt).getTime() - new Date(a.lastMessageAt).getTime();
     });
 
-  async function runBulk(action: 'resolve' | 'assign' | 'priority') {
+  async function runBulk(action: 'resolve' | 'assign' | 'priority' | 'delete') {
     setBulkBusy(true);
     try {
       await onBulk(action);
@@ -231,6 +231,14 @@ export function TicketQueueSidebar({
             className="press inline-flex min-h-9 items-center rounded-lg border border-amber-400/25 bg-amber-400/10 px-2.5 text-[10.5px] text-amber-200 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#06090b]"
           >
             Mark high
+          </button>
+          <button
+            type="button"
+            disabled={bulkBusy}
+            onClick={() => void runBulk('delete')}
+            className="press inline-flex min-h-9 items-center rounded-lg border border-rose-400/25 bg-rose-500/10 px-2.5 text-[10.5px] text-rose-200 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400/70 focus-visible:ring-offset-2 focus-visible:ring-offset-[#06090b]"
+          >
+            Delete
           </button>
           <button type="button" onClick={onClearSelection} className="ml-auto inline-flex min-h-9 items-center px-2 text-[10.5px] text-slate-400 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/80 focus-visible:ring-offset-2 focus-visible:ring-offset-[#06090b]">
             Clear
