@@ -17,7 +17,7 @@ import {
   Smartphone,
 } from '@/components/icons';
 
-export type TwoFactorMode = 'app' | 'email' | 'backup';
+export type TwoFactorMode = 'app' | 'email' | 'password';
 
 type EmailSendResult = { maskedEmail?: string; expiresInMinutes?: number };
 
@@ -33,7 +33,7 @@ function maskEmail(email: string): string {
  *
  * The card is kept compact so every control fits on one phone screen. Users
  * can verify with the authenticator app, request a one-time code to the linked
- * email, or enter a backup code.
+ * email, or type their account password (or a saved backup code).
  */
 export function TwoFactorGate({
   email,
@@ -55,7 +55,7 @@ export function TwoFactorGate({
   const [mounted, setMounted] = useState(false);
   const [mode, setMode] = useState<TwoFactorMode>('app');
   const [digits, setDigits] = useState<string[]>(['', '', '', '', '', '']);
-  const [backupCode, setBackupCode] = useState('');
+  const [passwordCode, setPasswordCode] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState(false);
@@ -68,10 +68,10 @@ export function TwoFactorGate({
   const cardRef = useRef<HTMLDivElement>(null);
   const inputs = useRef<Array<HTMLInputElement | null>>([]);
 
-  const code = mode === 'backup' ? backupCode.trim() : digits.join('');
+  const code = mode === 'password' ? passwordCode.trim() : digits.join('');
   const ready =
-    mode === 'backup'
-      ? code.replace(/[^a-zA-Z0-9]/g, '').length >= 6
+    mode === 'password'
+      ? code.length >= 6
       : /^\d{6}$/.test(code) && (mode !== 'email' || emailSent);
 
   useEffect(() => {
@@ -84,7 +84,7 @@ export function TwoFactorGate({
     document.body.style.overflow = 'hidden';
     cardRef.current?.focus();
     const timer = window.setTimeout(() => {
-      if (mode !== 'backup' && (mode !== 'email' || emailSent)) inputs.current[0]?.focus();
+      if (mode !== 'password' && (mode !== 'email' || emailSent)) inputs.current[0]?.focus();
     }, 80);
     return () => {
       document.body.style.overflow = previous;
@@ -134,7 +134,7 @@ export function TwoFactorGate({
   }
 
   function onPaste(event: React.ClipboardEvent<HTMLDivElement>) {
-    if (mode === 'backup') return;
+    if (mode === 'password') return;
     const pasted = event.clipboardData.getData('text').replace(/[^0-9]/g, '').slice(0, 6);
     if (!pasted) return;
     event.preventDefault();
@@ -148,7 +148,7 @@ export function TwoFactorGate({
     setError(null);
     setSendError(null);
     setDigits(['', '', '', '', '', '']);
-    setBackupCode('');
+    setPasswordCode('');
   }
 
   async function sendEmailCode() {
@@ -189,7 +189,7 @@ export function TwoFactorGate({
   const tabs: Array<{ id: TwoFactorMode; label: string }> = [
     { id: 'app', label: 'Authenticator' },
     { id: 'email', label: 'Email code' },
-    { id: 'backup', label: 'Backup code' },
+    { id: 'password', label: 'Password' },
   ];
 
   const digitInputs = (
@@ -390,35 +390,36 @@ export function TwoFactorGate({
                     </div>
                   )}
 
-                  {mode === 'backup' && (
+                  {mode === 'password' && (
                     <div>
                       <div className="flex items-center justify-between">
-                        <label className="label" htmlFor="two-factor-backup">
-                          Backup code
+                        <label className="label" htmlFor="two-factor-password">
+                          Account password
                         </label>
                         <span className="rounded-full border border-white/[0.08] bg-white/[0.03] px-2 py-0.5 text-[9px] font-medium text-slate-500">
-                          Single use
+                          or backup code
                         </span>
                       </div>
                       <div className="relative mt-1.5">
                         <KeyRound className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-mint-300" />
                         <input
-                          id="two-factor-backup"
-                          className="input input-auth !h-12 pl-10 text-center font-mono text-[14px] font-semibold tracking-[0.16em]"
-                          placeholder="XXXX-XXXX"
-                          autoComplete="one-time-code"
-                          autoCapitalize="characters"
+                          id="two-factor-password"
+                          className="input input-auth !h-12 pl-10 text-center text-[13px] font-semibold tracking-[0.06em]"
+                          placeholder="Password or backup code"
+                          autoComplete="current-password"
+                          autoCapitalize="none"
+                          autoCorrect="off"
                           spellCheck={false}
-                          maxLength={20}
-                          value={backupCode}
+                          maxLength={200}
+                          value={passwordCode}
                           onChange={(event) => {
-                            setBackupCode(event.target.value.toUpperCase().replace(/[^A-Z0-9-]/g, '').slice(0, 20));
+                            setPasswordCode(event.target.value);
                             setError(null);
                           }}
                         />
                       </div>
                       <p className="mt-1.5 text-[10px] leading-relaxed text-slate-500">
-                        Use one of the backup codes you saved when you turned on 2FA.
+                        Type your account password, or one of the backup codes you saved when you turned on 2FA.
                       </p>
                     </div>
                   )}

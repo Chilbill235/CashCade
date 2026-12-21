@@ -31,18 +31,6 @@ export async function POST(req: Request) {
     if (result.status === 'pending') {
       return ok({ ok: true, status: 'pending' });
     }
-    if (result.status === 'approval_required') {
-      return ok({
-        ok: true,
-        status: 'approval_required',
-        approvalRequired: true,
-        approvalToken: result.approvalToken,
-        expiresAt: result.expiresAt,
-        deviceLabel: result.deviceLabel,
-        approverLabel: result.approverLabel,
-        ip: result.ip,
-      });
-    }
     return ok({
       ok: true,
       status: 'completed',

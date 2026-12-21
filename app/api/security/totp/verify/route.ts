@@ -43,6 +43,14 @@ export async function POST(req: Request) {
         where id = $1`,
       [account.id, JSON.stringify(backupCodes.map(hashBackupCode))],
     );
+    // 2FA now covers sign-in on its own, so any pending device-approval prompt
+    // for this account is redundant and would make the user verify twice.
+    await query(
+      `update login_approvals
+          set status = 'cancelled', resolved_at = now()
+        where account_id = $1 and status = 'pending'`,
+      [account.id],
+    ).catch(() => undefined);
     const audit = requestAuditContext(clientIp(req), req.headers.get('user-agent') ?? '', body.device);
     await logAudit(account.id, 'totp_enabled', { ...audit, backupCodesIssued: backupCodes.length });
     await notify({

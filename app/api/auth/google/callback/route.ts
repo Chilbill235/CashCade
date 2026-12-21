@@ -16,7 +16,6 @@ import {
 import { queueSecurityEmail } from '@/lib/account-emails';
 import { clientIp, userAgent, HttpError } from '@/lib/api';
 import { notify } from '@/lib/notify';
-import { createLoginApproval, loginApprovalContext, notifyApprovalRequest } from '@/lib/approvals';
 import {
   GOOGLE_2FA_COOKIE,
   GOOGLE_DEVICE_COOKIE,
@@ -196,51 +195,21 @@ export async function GET(req: NextRequest) {
             ),
           );
 
-      if (!known) {
-        const context = await loginApprovalContext(existing.id, ip).catch(() => null);
-        if (context?.required) {
-          const approval = await createLoginApproval({
-            accountId: existing.id,
-            ip,
-            userAgent: ua,
-            label: deviceLabel(ua),
-            device,
-          }).catch((error) => {
-            console.warn('[google] sign-in approval unavailable', error);
-            return null;
-          });
-
-          if (approval) {
-            await logAudit(existing.id, 'login_approval_requested', {
-              ...requestAuditContext(ip, ua, device),
-              approvalId: approval.id,
-              google: true,
-            });
-            await notifyApprovalRequest({
-              accountId: existing.id,
-              approvalId: approval.id,
-              token: approval.token,
-              label: deviceLabel(ua),
-              deviceIds: context.approverDeviceIds,
-              excludeDeviceId: device?.id ?? null,
-              excludeUserAgent: ua.slice(0, 400),
-              google: true,
-            });
-
-            const wait = new URL('/login', req.url);
-            wait.searchParams.set('approval', approval.token);
-            wait.searchParams.set('expires', approval.expiresAt.toISOString());
-            wait.searchParams.set('device', deviceLabel(ua));
-            if (context.approverLabel) wait.searchParams.set('approver', context.approverLabel);
-            wait.searchParams.set('ip', ip);
-            if (nextPath !== '/dashboard') wait.searchParams.set('next', nextPath);
-            return NextResponse.redirect(wait);
-          }
-        }
-      }
     }
 
+    // Google already verified this person, so sign in directly. Device approval
+    // is a separate step for password sign-ins only and must never stack on
+    // top of Google sign-in.
     const session = await createSession(accountId, { ip, userAgent: ua, device });
+    await query(
+      `update login_approvals
+          set status = 'cancelled', resolved_at = now()
+        where account_id = $1
+          and status = 'pending'
+          and coalesce(ip, '') = coalesce($2, '')
+          and coalesce(user_agent, '') = coalesce($3, '')`,
+      [accountId, ip, ua.slice(0, 400)],
+    ).catch(() => undefined);
     await recordDevice(accountId, device, { ip, userAgent: ua, sessionId: session.sessionId }).catch(() => undefined);
     await setSessionCookie(session.token, session.expiresAt);
     await query(`update accounts set last_login_at = now(), updated_at = now() where id = $1`, [accountId]);

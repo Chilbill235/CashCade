@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { cookies } from 'next/headers';
+import bcrypt from 'bcryptjs';
 import { handler, ok, readJson, assertSameOrigin, clientIp, userAgent, HttpError } from '@/lib/api';
 import { one, query } from '@/lib/db';
 import { readPayload } from '@/lib/crypto';
@@ -32,7 +33,7 @@ type GoogleTwoFactorChallenge = {
 };
 
 const schema = z.object({
-  code: z.string().trim().min(6).max(40),
+  code: z.string().trim().min(6).max(200),
 });
 
 async function clearChallengeCookie() {
@@ -105,10 +106,13 @@ export async function POST(req: Request) {
       totp_enabled: boolean | null;
       totp_secret: string | null;
       totp_backup_codes: unknown;
+      password_hash: string | null;
+      password_set: boolean;
     }>(
       `select id, email, username, status, status_reason, status_until,
               coalesce((to_jsonb(accounts)->>'totp_enabled')::boolean, false) as totp_enabled,
-              totp_secret, totp_backup_codes
+              coalesce((to_jsonb(accounts)->>'password_set')::boolean, true) as password_set,
+              password_hash, totp_secret, totp_backup_codes
          from accounts where id = $1 limit 1`,
       [challenge.accountId],
     );
@@ -184,11 +188,20 @@ export async function POST(req: Request) {
         await logAudit(row.id, 'login_google_email_code_used', requestAuditContext(ip, ua, device));
       }
     }
+    // The account password is an accepted standalone 2FA fallback, typed again
+    // on the code screen. Google-only accounts without a password cannot use it.
+    if (!valid && row.password_set && row.password_hash && code.length >= 6) {
+      const passwordOk = await bcrypt.compare(code, row.password_hash).catch(() => false);
+      if (passwordOk) {
+        valid = true;
+        await logAudit(row.id, 'login_google_password_fallback_used', requestAuditContext(ip, ua, device));
+      }
+    }
     if (!valid) {
       await logAudit(row.id, 'login_google_2fa_failed', requestAuditContext(ip, ua, device));
       throw new HttpError(
         401,
-        'That code is not valid. Try the next authenticator code, an emailed code or a backup code.',
+        'That code is not valid. Try the next authenticator code, an emailed code, a backup code or your password.',
         'invalid_totp',
         { twoFactorRequired: true },
       );

@@ -1,13 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { HttpError } from './api';
-import {
-  createAccount,
-  createSession,
-  logAudit,
-  requestAuditContext,
-  requestLoginApproval,
-  setSessionCookie,
-} from './auth';
+import { createAccount, createSession, logAudit, requestAuditContext, setSessionCookie } from './auth';
 import { one, query } from './db';
 import {
   assertDeviceAllowed,
@@ -174,14 +167,6 @@ export async function confirmTelegramLogin(
 
 export type TelegramLoginStatus =
   | { status: 'pending' }
-  | {
-      status: 'approval_required';
-      approvalToken: string;
-      expiresAt: string;
-      deviceLabel: string;
-      approverLabel: string | null;
-      ip: string;
-    }
   | { status: 'completed'; accountId: string; snapshot: Awaited<ReturnType<typeof getWalletSnapshot>> };
 
 /**
@@ -227,10 +212,9 @@ export async function completeTelegramLogin(
     status: string;
     status_reason: string | null;
     status_until: string | null;
-    totp_enabled: boolean;
     telegram_username: string | null;
   }>(
-    `select id, username, email, status, status_reason, status_until, totp_enabled, telegram_username
+    `select id, username, email, status, status_reason, status_until, telegram_username
        from accounts where id = $1`,
     [row.account_id],
   ).catch(() => null);
@@ -250,14 +234,6 @@ export async function completeTelegramLogin(
       statusUrl: '/suspended?state=banned',
     });
   }
-  if (account.totp_enabled) {
-    throw new HttpError(
-      403,
-      'This account uses authenticator 2FA. Sign in with your password and authenticator code.',
-      'totp_required',
-    );
-  }
-
   const consumed = await query<{ id: string }>(
     `update telegram_login_tokens
         set status = 'consumed', consumed_at = now()
@@ -289,25 +265,9 @@ export async function completeTelegramLogin(
         [account.id, meta.userAgent.slice(0, 400), meta.ip],
       ).catch(() => null);
 
-  const approval = await requestLoginApproval({
-    accountId: account.id,
-    ip: meta.ip,
-    userAgent: meta.userAgent,
-    device: meta.device,
-    totpEnabled: false,
-    known: Boolean(known),
-  });
-  if (approval) {
-    return {
-      status: 'approval_required',
-      approvalToken: approval.approval.token,
-      expiresAt: approval.approval.expiresAt.toISOString(),
-      deviceLabel: approval.deviceLabel,
-      approverLabel: approval.approverLabel,
-      ip: approval.ip,
-    };
-  }
-
+  // Telegram already verified this person (their chat confirmed the one-time
+  // login link), so sign in directly. Device approval is a separate step for
+  // password sign-ins only and must never stack on top of Telegram login.
   const session = await createSession(account.id, {
     ip: meta.ip,
     userAgent: meta.userAgent,
@@ -323,6 +283,16 @@ export async function completeTelegramLogin(
   await query(`update accounts set last_login_at = now(), updated_at = now() where id = $1`, [account.id]).catch(
     () => undefined,
   );
+  // Any pending device-approval prompt this browser left behind is stale now.
+  await query(
+    `update login_approvals
+        set status = 'cancelled', resolved_at = now()
+      where account_id = $1
+        and status = 'pending'
+        and coalesce(ip, '') = coalesce($2, '')
+        and coalesce(user_agent, '') = coalesce($3, '')`,
+    [account.id, meta.ip, meta.userAgent.slice(0, 400)],
+  ).catch(() => undefined);
 
   const audit = requestAuditContext(meta.ip, meta.userAgent, meta.device);
   await logAudit(account.id, 'login', {

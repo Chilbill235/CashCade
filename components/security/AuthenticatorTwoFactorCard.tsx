@@ -161,7 +161,7 @@ export function AuthenticatorTwoFactorCard({ overview, onRefresh }: Props) {
   async function disable() {
     const clean = manageCode.replace(/\D/g, '');
     if (clean.length < 6) {
-      toast('Enter your current password or a 6-digit code to turn off 2FA.', 'error');
+      toast('Enter a 6-digit authenticator or backup code to turn off 2FA.', 'error');
       return;
     }
     setBusy('disable');
@@ -472,7 +472,7 @@ export function AuthenticatorTwoFactorCard({ overview, onRefresh }: Props) {
                       )}
                       <div>
                         <label htmlFor="totp-backup-code" className="text-[11px] font-semibold text-slate-300">
-                          Enter a 6-digit code to generate new codes
+                          Enter an authenticator or backup code
                         </label>
                         <div className="mt-1.5 flex flex-col gap-2 sm:flex-row">
                           <input
@@ -507,7 +507,7 @@ export function AuthenticatorTwoFactorCard({ overview, onRefresh }: Props) {
                       </p>
                       <div>
                         <label htmlFor="totp-disable-code" className="text-[11px] font-semibold text-slate-300">
-                          Current password or 6-digit code
+                          Authenticator or backup code
                         </label>
                         <div className="mt-1.5 flex flex-col gap-2 sm:flex-row">
                           <input
@@ -517,7 +517,7 @@ export function AuthenticatorTwoFactorCard({ overview, onRefresh }: Props) {
                             value={manageCode}
                             onChange={(event) => setManageCode(event.target.value)}
                             className="code-input code-input-danger h-12 flex-1 text-sm tracking-[0.12em]"
-                            placeholder="Password or 6-digit code"
+                            placeholder="Authenticator or backup code"
                           />
                           <button
                             type="button"

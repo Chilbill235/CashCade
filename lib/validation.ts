@@ -31,7 +31,8 @@ export const signupSchema = z.object({
 export const loginSchema = z.object({
   email: z.string().trim().email('Enter a valid email address.'),
   password: z.string().min(1, 'Enter your password.').max(200),
-  totp: z.string().trim().max(32).optional(),
+  // Also carries a backup code or the account password when used as a 2FA fallback.
+  totp: z.string().trim().max(200).optional(),
   device: clientDeviceSchema,
 });
 

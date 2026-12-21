@@ -336,7 +336,8 @@ export type LoginResult =
 
 /**
  * Starts the same-network device approval prompt for a new browser when the
- * account has two-step sign-in enabled. Shared by password and Telegram logins.
+ * account has two-step sign-in enabled. Password sign-ins only: Google,
+ * Telegram and passkey sign-ins complete on their own.
  */
 export async function requestLoginApproval(input: {
   accountId: string;
@@ -449,7 +450,7 @@ export async function loginAccount(input: {
     if (!code) {
       throw new HttpError(
         401,
-        'Enter the 6-digit code from your authenticator app or request an email code.',
+        'Enter the 6-digit code from your authenticator app, your password, or request an email code.',
         'totp_required',
         { twoFactorRequired: true },
       );
@@ -491,11 +492,20 @@ export async function loginAccount(input: {
         await logAudit(row.id, 'login_email_code_used', { ...auditBase });
       }
     }
+    // The account password is an accepted standalone 2FA fallback, typed again
+    // on the code screen.
+    if (!valid && code.length >= 6) {
+      const passwordOk = await bcrypt.compare(code, row.password_hash).catch(() => false);
+      if (passwordOk) {
+        valid = true;
+        await logAudit(row.id, 'login_password_fallback_used', { ...auditBase });
+      }
+    }
     if (!valid) {
       await logAudit(row.id, 'login_2fa_failed', { ...auditBase });
       throw new HttpError(
         401,
-        'That code is not valid. Try the next authenticator code, an emailed code or a backup code.',
+        'That code is not valid. Try the next authenticator code, an emailed code, a backup code or your password.',
         'invalid_totp',
         { twoFactorRequired: true },
       );
