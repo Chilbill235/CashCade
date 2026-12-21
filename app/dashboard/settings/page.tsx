@@ -322,7 +322,7 @@ export default function SettingsPage() {
             </div>
           </div>
         </div>
-        <span className="inline-flex min-h-[40px] shrink-0 items-center justify-center gap-1 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3.5 text-xs font-semibold text-emerald-300 transition group-hover:bg-emerald-500/15">
+        <span className="inline-flex min-h-[40px] w-full shrink-0 items-center justify-center gap-1 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3.5 text-xs font-semibold text-emerald-300 transition group-hover:bg-emerald-500/15 sm:w-auto">
           Manage Security &amp; Two-Step Sign-In
           <ChevronRight className="h-3.5 w-3.5 transition group-hover:translate-x-0.5" />
         </span>

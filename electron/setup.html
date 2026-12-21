@@ -110,10 +110,16 @@
         position: sticky;
         bottom: 0;
         display: flex;
+        flex-wrap: wrap;
         gap: 10px;
         align-items: center;
         padding: 14px 26px 20px;
         background: linear-gradient(180deg, rgba(6, 9, 13, 0), rgba(6, 9, 13, 0.96) 30%);
+      }
+      @media (max-width: 480px) {
+        header, main, footer { padding-left: 16px; padding-right: 16px; }
+        footer .spacer { display: none; }
+        footer button.primary { flex: 1; min-width: 140px; }
       }
       .spacer { flex: 1; }
       button.primary, button.ghost, button.link {

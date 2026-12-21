@@ -158,13 +158,13 @@ export function DesktopInstaller({ compact = false }: { compact?: boolean }) {
         </div>
       </div>
 
-      <div className="mt-4 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.12em]">
+      <div className="mt-4 flex flex-wrap items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.12em]">
         {['1 · Edition', '2 · Options', '3 · Download'].map((label, index) => {
           const active = index === 0 || (index === 1 && edition) || (index === 2 && state !== 'idle');
           return (
             <span
               key={label}
-              className={`rounded-full border px-2 py-1 ${
+              className={`whitespace-nowrap rounded-full border px-2 py-1 ${
                 active
                   ? 'border-mint-400/35 bg-mint-400/10 text-mint-200'
                   : 'border-white/[0.07] bg-white/[0.02] text-slate-500'
@@ -227,7 +227,7 @@ export function DesktopInstaller({ compact = false }: { compact?: boolean }) {
       </div>
 
       <div className="mt-4">
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
           <p className="text-[11px] font-semibold text-white">Setup options</p>
           {edition === 'portable' && (
             <span className="text-[10px] text-slate-500">Portable keeps only notification choice</span>

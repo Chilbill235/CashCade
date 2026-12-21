@@ -128,6 +128,8 @@ export function GameShell({ offer }: { offer: PublicOffer }) {
           'Game completed',
           undefined,
           `offer-credit:${offer.slug}`,
+          false,
+          'reward',
         );
       }
       return true;

@@ -154,6 +154,8 @@ export function AppInstallPanel({ offer }: { offer: PublicOffer }) {
               'Install verified',
               undefined,
               `offer-credit:${offer.slug}`,
+              false,
+              'reward',
             );
           }
         }

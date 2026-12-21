@@ -269,13 +269,13 @@ export function DownloadClient({
                 </h1>
                 <p className="mt-2.5 max-w-xl text-sm leading-relaxed text-slate-400">{copy.lead}</p>
 
-                <div className="mt-5 flex flex-wrap items-center gap-2">
+                <div className="mt-5 grid gap-2 sm:flex sm:flex-wrap sm:items-center">
                   {!isWindows ? (
                     <button
                       type="button"
                       onClick={install}
                       disabled={state === 'installing'}
-                      className="btn-primary min-h-[48px] px-5 py-3"
+                      className="btn-primary min-h-[48px] w-full justify-center px-5 py-3 sm:w-auto"
                     >
                       {state === 'installing' ? (
                         <Loader2 className="h-4 w-4 animate-spin" />
@@ -291,16 +291,16 @@ export function DownloadClient({
                           : 'Install Cashcade'}
                     </button>
                   ) : (
-                    <a href="#windows-download" className="btn-primary min-h-[48px] px-5 py-3">
+                    <a href="#windows-download" className="btn-primary min-h-[48px] w-full justify-center px-5 py-3 sm:w-auto">
                       <Monitor className="h-4 w-4" /> Choose Windows edition
                     </a>
                   )}
                   {!signedIn && (
-                    <Link href="/signup" className="btn-ghost min-h-[48px] px-4 py-3">
+                    <Link href="/signup" className="btn-ghost min-h-[48px] w-full justify-center px-4 py-3 sm:w-auto">
                       Create an account <ArrowRight className="h-4 w-4" />
                     </Link>
                   )}
-                  <Link href="/install" className="btn-ghost min-h-[48px] px-4 py-3">
+                  <Link href="/install" className="btn-ghost min-h-[48px] w-full justify-center px-4 py-3 sm:w-auto">
                     Full install guide
                   </Link>
                 </div>
@@ -367,7 +367,7 @@ export function DownloadClient({
             <div
               role="tablist"
               aria-label="Download platforms"
-              className="no-scrollbar flex gap-1.5 overflow-x-auto rounded-2xl border border-white/[0.07] bg-[#0E1117] p-1.5"
+              className="grid grid-cols-2 gap-1.5 rounded-2xl border border-white/[0.07] bg-[#0E1117] p-1.5 sm:flex"
             >
               {PLATFORM_TABS.map((tab) => {
                 const selected = active === tab.id;
@@ -378,7 +378,7 @@ export function DownloadClient({
                     role="tab"
                     aria-selected={selected}
                     onClick={() => selectPlatform(tab.id)}
-                    className={`flex min-h-[46px] flex-1 shrink-0 items-center justify-center gap-2 rounded-xl px-3 text-xs font-semibold transition ${
+                    className={`flex min-h-[46px] min-w-0 items-center justify-center gap-2 rounded-xl px-3 text-xs font-semibold transition sm:flex-1 ${
                       selected
                         ? 'bg-gradient-to-b from-emerald-500/[0.22] to-emerald-500/[0.08] text-emerald-200 shadow-[inset_0_0_0_1px_rgba(16,185,129,0.28)]'
                         : 'text-slate-400 hover:bg-white/[0.045] hover:text-white'

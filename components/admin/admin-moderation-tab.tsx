@@ -405,7 +405,7 @@ export function AdminModerationTab({
             type="button"
             disabled={saving}
             onClick={() => void save()}
-            className="btn-primary min-h-[44px] justify-center px-4 text-xs"
+            className="btn-primary min-h-[44px] w-full justify-center px-4 text-xs sm:w-auto"
           >
             {saving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />}
             {saving ? 'Saving…' : 'Save moderation rules'}

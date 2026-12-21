@@ -159,7 +159,7 @@ export function DashboardShell({
 
         <main
           id="dashboard-main"
-          className="relative isolate mx-auto w-full min-w-0 max-w-7xl overflow-x-clip px-4 pb-[calc(7.5rem+env(safe-area-inset-bottom))] pt-4 sm:px-6 sm:pt-6 lg:px-8 lg:pb-12"
+          className="relative isolate mx-auto w-full min-w-0 max-w-7xl overflow-x-clip px-4 pb-[calc(5.75rem+env(safe-area-inset-bottom))] pt-4 sm:px-6 sm:pt-6 lg:px-8 lg:pb-12"
         >
           <span
             aria-hidden="true"

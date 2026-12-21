@@ -139,7 +139,7 @@ export function AdminReviewTab({
                       )}
                     </div>
                   </div>
-                  <div className="text-right">
+                  <div className="ml-auto shrink-0 text-right">
                     <p className="num text-lg font-semibold tabular-nums text-amber-300">{formatCents(review.payoutCents)}</p>
                     <p className="text-[10px] text-slate-500">
                       Submitted <RelativeTime iso={review.submittedAt} />
@@ -176,12 +176,12 @@ export function AdminReviewTab({
                       className="input mt-1.5 min-h-[44px] text-xs"
                     />
                   </label>
-                  <div className="grid grid-cols-2 gap-2">
+                  <div className="grid gap-2 sm:grid-cols-2">
                     <button
                       type="button"
                       disabled={Boolean(busy)}
                       onClick={() => void decide(review, 'approve')}
-                      className="admin-action admin-action-mint min-h-[46px] justify-center text-xs"
+                      className="admin-action admin-action-mint min-h-[46px] w-full justify-center text-xs"
                     >
                       {working ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />}
                       Approve &amp; pay {formatCents(review.payoutCents)}
@@ -190,7 +190,7 @@ export function AdminReviewTab({
                       type="button"
                       disabled={Boolean(busy)}
                       onClick={() => void decide(review, 'reject')}
-                      className="admin-action admin-action-danger min-h-[46px] justify-center text-xs"
+                      className="admin-action admin-action-danger min-h-[46px] w-full justify-center text-xs"
                     >
                       {working ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <XCircle className="h-3.5 w-3.5" />}
                       Reject
