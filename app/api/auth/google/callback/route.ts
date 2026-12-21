@@ -26,7 +26,7 @@ import {
   googleConfigured,
 } from '@/lib/google';
 import { assertIpAllowed } from '@/lib/moderation';
-import { assertDeviceAllowed, assertNetworkAllowed, recordDevice, type DeviceInput } from '@/lib/device';
+import { assertDeviceAllowed, assertNetworkAllowed, isKnownDevice, recordDevice, type DeviceInput } from '@/lib/device';
 
 export const dynamic = 'force-dynamic';
 
@@ -92,22 +92,34 @@ export async function GET(req: NextRequest) {
     // browser must not be able to create a fresh account through Google.
     await assertDeviceAllowed(device);
 
-    const existing = await one<{
+    type GoogleAccountRow = {
       id: string;
       status: string;
       status_reason: string | null;
       status_until: string | null;
       role: Account['role'];
       totp_enabled: boolean | null;
-    }>(
-      `select id, status, status_reason, status_until, role,
-              coalesce((to_jsonb(accounts)->>'totp_enabled')::boolean, false) as totp_enabled
-         from accounts
-        where google_id = $1 or lower(email) = lower($2)
-        order by (google_id is not null) desc
-        limit 1`,
-      [profile.sub, profile.email],
-    );
+      google_id: string | null;
+    };
+    const accountColumns = `id, status, status_reason, status_until, role, google_id,
+              coalesce((to_jsonb(accounts)->>'totp_enabled')::boolean, false) as totp_enabled`;
+    const [byGoogle, byEmail] = await Promise.all([
+      one<GoogleAccountRow>(`select ${accountColumns} from accounts where google_id = $1 limit 1`, [profile.sub]),
+      one<GoogleAccountRow>(
+        `select ${accountColumns} from accounts where lower(email) = lower($1) limit 1`,
+        [profile.email],
+      ),
+    ]);
+    // Strict linking: one Google account can only ever belong to one Cashcade
+    // account, and an account linked to a different Google account stays with
+    // that account instead of being silently re-linked.
+    if (byGoogle && byEmail && byGoogle.id !== byEmail.id) {
+      return failRedirect(req, 'google_conflict');
+    }
+    if (!byGoogle && byEmail?.google_id && byEmail.google_id !== profile.sub) {
+      return failRedirect(req, 'google_linked_other');
+    }
+    const existing = byGoogle ?? byEmail ?? null;
 
     if (existing) {
       const restrictionExpired =
@@ -167,35 +179,22 @@ export async function GET(req: NextRequest) {
         url: '/dashboard/offers',
       });
     } else {
-      await query(`update accounts set google_id = coalesce(google_id, $2), updated_at = now() where id = $1`, [
-        accountId,
-        profile.sub,
-      ]);
+      // Only fill an empty link. A different Google account is never overwritten.
+      try {
+        await query(
+          `update accounts set google_id = $2, updated_at = now() where id = $1 and google_id is null`,
+          [accountId, profile.sub],
+        );
+      } catch {
+        return failRedirect(req, 'google_conflict');
+      }
     }
 
-    // Same rule as password sign-in: a browser this account has never signed in
-    // from stays out until a device already signed in on this network confirms
-    // it. The waiting tab is sent to the login screen, which polls the token.
-    let known = true;
-    if (existing) {
-      known = device?.id
-        ? Boolean(
-            await one(
-              `select 1 from sessions
-                where account_id = $1 and device_id = $2 and revoked_at is null limit 1`,
-              [existing.id, device.id],
-            ),
-          )
-        : Boolean(
-            await one(
-              `select 1 from sessions
-                where account_id = $1 and coalesce(user_agent, '') = $2 and coalesce(ip, '') = $3 and revoked_at is null
-                limit 1`,
-              [existing.id, ua.slice(0, 400), ip],
-            ),
-          );
-
-    }
+    // A recognised browser profile signs in quietly; only a device this account
+    // has never used before raises the "new device" alert and email.
+    const known = existing
+      ? await isKnownDevice(existing.id, device, { userAgent: ua, ip }).catch(() => false)
+      : true;
 
     // Google already verified this person, so sign in directly. Device approval
     // is a separate step for password sign-ins only and must never stack on
@@ -219,36 +218,32 @@ export async function GET(req: NextRequest) {
       newDevice: !known,
     });
 
-    if (!isNew) {
+    if (!isNew && !known) {
       await notify({
         accountId,
         type: 'login',
-        title: known ? 'Signed in with Google' : 'New device signed in',
-        body: known
-          ? `Signed in with Google from ${deviceLabel(ua)}.`
-          : `${deviceLabel(ua)} · ${ip} signed in with Google. If this wasn't you, revoke the session in Settings → Security.`,
-        url: known ? '/dashboard' : '/dashboard/settings?tab=security',
-        priority: known ? 'normal' : 'high',
+        title: 'New device signed in',
+        body: `${deviceLabel(ua)} · ${ip} signed in with Google. If this wasn't you, revoke the session in Settings → Security.`,
+        url: '/dashboard/settings?tab=security',
+        priority: 'high',
         dedupeKey: `google-login:${new Date().toISOString().slice(0, 13)}:${session.sessionId}`,
         // The browser that just signed in does not need to be told it did.
         excludeDeviceId: device?.id ?? null,
       });
-      if (!known) {
-        void queueSecurityEmail({
-          accountId,
-          title: 'New device signed in to Cashcade with Google',
-          message: 'A new device signed in to your account with Google. If this was not you, sign out all sessions and review your security settings.',
-          path: '/dashboard/security',
-          details: [
-            { label: 'Device', value: deviceLabel(ua) },
-            { label: 'Device UUID', value: device?.id ?? 'not provided' },
-            { label: 'Platform', value: device?.platform ?? 'unknown' },
-            { label: 'Timezone', value: device?.timezone ?? 'unknown' },
-            { label: 'IP address', value: ip },
-            { label: 'Time', value: new Date().toUTCString() },
-          ],
-        }).catch(() => undefined);
-      }
+      void queueSecurityEmail({
+        accountId,
+        title: 'New device signed in to Cashcade with Google',
+        message: 'A new device signed in to your account with Google. If this was not you, sign out all sessions and review your security settings.',
+        path: '/dashboard/security',
+        details: [
+          { label: 'Device', value: deviceLabel(ua) },
+          { label: 'Device UUID', value: device?.id ?? 'not provided' },
+          { label: 'Platform', value: device?.platform ?? 'unknown' },
+          { label: 'Timezone', value: device?.timezone ?? 'unknown' },
+          { label: 'IP address', value: ip },
+          { label: 'Time', value: new Date().toUTCString() },
+        ],
+      }).catch(() => undefined);
     }
 
     return NextResponse.redirect(new URL(nextPath, req.url));

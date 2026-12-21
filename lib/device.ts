@@ -165,6 +165,48 @@ export async function lookupIpIntel(ip: string, force = false): Promise<IpIntel 
   return intel;
 }
 
+/**
+ * True when this account has signed in from this browser before. Uses the
+ * persistent device profile, so signing out and back in is still recognised
+ * instead of firing a false "new device" alert. Falls back to session rows for
+ * devices recorded before profiles existed.
+ */
+export async function isKnownDevice(
+  accountId: string,
+  input?: DeviceInput | null,
+  fallback?: { userAgent?: string | null; ip?: string | null },
+): Promise<boolean> {
+  const device = normalizeDevice(input);
+  if (device.id || device.fingerprint) {
+    const profile = await one(
+      `select 1 from device_profiles
+        where account_id = $1
+          and (($2::text is not null and device_id = $2) or ($3::text is not null and fingerprint = $3))
+        limit 1`,
+      [accountId, device.id, device.fingerprint],
+    ).catch(() => null);
+    if (profile) return true;
+    const session = await one(
+      `select 1 from sessions
+        where account_id = $1
+          and (($2::text is not null and device_id = $2) or ($3::text is not null and fingerprint = $3))
+        limit 1`,
+      [accountId, device.id, device.fingerprint],
+    ).catch(() => null);
+    return Boolean(session);
+  }
+  if (!fallback?.userAgent || !fallback?.ip) return false;
+  const row = await one(
+    `select 1 from sessions
+      where account_id = $1
+        and coalesce(user_agent, '') = $2
+        and coalesce(ip, '') = $3
+      limit 1`,
+    [accountId, fallback.userAgent.slice(0, 400), fallback.ip],
+  ).catch(() => null);
+  return Boolean(row);
+}
+
 export async function assertDeviceAllowed(input?: DeviceInput | null): Promise<void> {
   const device = normalizeDevice(input);
   if (!device.id && !device.fingerprint) return;

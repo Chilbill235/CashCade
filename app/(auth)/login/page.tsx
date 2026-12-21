@@ -16,6 +16,8 @@ const OAUTH_ERRORS: Record<string, string> = {
   google_state: 'That Google sign-in link expired. Please try again.',
   google_failed: 'Google sign-in could not be completed. Please try again.',
   google_unverified: 'That Google account does not have a verified email address.',
+  google_conflict: 'That email belongs to a different Cashcade account. Sign in with your original method.',
+  google_linked_other: 'This account is already linked to a different Google account. Unlink it in Security Center first.',
 };
 
 export const metadata: Metadata = { title: 'Sign in' };
@@ -75,7 +77,7 @@ export default async function LoginPage({
 
   return (
     <div>
-      <div className="mb-6">
+      <div className="auth-stagger mb-6">
         <div className="flex flex-wrap items-center gap-2">
           <span className="inline-flex items-center gap-1.5 rounded-full border border-mint-400/20 bg-mint-400/[0.08] px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-mint-300">
             <span className="h-1.5 w-1.5 rounded-full bg-mint-400 animate-blink" />

@@ -30,6 +30,17 @@ export function ensureSecuritySchema(): Promise<void> {
             .join(', ');
           await query(`alter table accounts ${clauses}`);
         }
+        // Strict linking: one Google account and one Telegram chat can belong to
+        // one Cashcade account only. Old duplicate data cannot build the index;
+        // the app-level conflict checks still protect new links.
+        await query(
+          `create unique index if not exists accounts_google_id_key
+             on accounts (google_id) where google_id is not null`,
+        ).catch(() => undefined);
+        await query(
+          `create unique index if not exists accounts_telegram_chat_key
+             on accounts (telegram_chat_id) where telegram_chat_id is not null`,
+        ).catch(() => undefined);
         if (!(await relationExists('public.audit_log'))) {
           await query(
             `create table if not exists audit_log (

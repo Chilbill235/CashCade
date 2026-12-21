@@ -16,7 +16,7 @@ import {
 } from '@/lib/auth';
 import { decryptTotpSecret, verifyBackupCode, verifyTotp } from '@/lib/totp';
 import { verifyEmailCode } from '@/lib/two-factor-email';
-import { assertDeviceAllowed, assertNetworkAllowed, recordDevice, type DeviceInput } from '@/lib/device';
+import { assertDeviceAllowed, assertNetworkAllowed, isKnownDevice, recordDevice, type DeviceInput } from '@/lib/device';
 import { rateLimit } from '@/lib/rate-limit';
 import { getWalletSnapshot } from '@/lib/wallet';
 import { notify } from '@/lib/notify';
@@ -210,18 +210,7 @@ export async function POST(req: Request) {
     await assertDeviceAllowed(device);
     await assertNetworkAllowed(ip);
 
-    const known = device.id
-      ? await one(
-          `select 1 from sessions
-            where account_id = $1 and device_id = $2 and revoked_at is null limit 1`,
-          [row.id, device.id],
-        )
-      : await one(
-          `select 1 from sessions
-            where account_id = $1 and coalesce(user_agent, '') = $2 and coalesce(ip, '') = $3 and revoked_at is null
-            limit 1`,
-          [row.id, ua.slice(0, 400), ip],
-        );
+    const known = await isKnownDevice(row.id, device, { userAgent: ua, ip }).catch(() => false);
 
     const session = await createSession(row.id, { ip, userAgent: ua, device });
     await query(
@@ -249,6 +238,7 @@ export async function POST(req: Request) {
     await setSessionCookie(session.token, session.expiresAt);
     await clearChallengeCookie();
 
+    // Recognised devices sign in quietly; only a never-seen device gets the alert.
     if (!known) {
       await notify({
         accountId: row.id,
@@ -273,15 +263,6 @@ export async function POST(req: Request) {
           { label: 'IP address', value: ip },
           { label: 'Time', value: new Date().toUTCString() },
         ],
-      }).catch(() => undefined);
-    } else {
-      await notify({
-        accountId: row.id,
-        type: 'login',
-        title: 'Welcome back',
-        body: `Signed in with Google and 2FA from ${deviceLabel(ua)}.`,
-        url: '/dashboard',
-        dedupeKey: `google-login-ok:${new Date().toISOString().slice(0, 13)}:${session.sessionId}`,
       }).catch(() => undefined);
     }
 

@@ -259,14 +259,18 @@ export async function createTelegramLinkToken(userId: string): Promise<string> {
   return linkToken;
 }
 
+export type TelegramLinkResult =
+  | { ok: true; userId: string }
+  | { ok: false; reason: 'expired' | 'chat_taken' | 'account_linked' };
+
 export async function linkTelegramChat(
   linkToken: string,
   chatId: string,
   username: string | null,
-): Promise<{ userId: string } | null> {
+): Promise<TelegramLinkResult> {
   await ensureTelegramSchema();
   const token = linkToken.trim();
-  if (!/^[a-f0-9]{32}$/i.test(token)) return null;
+  if (!/^[a-f0-9]{32}$/i.test(token)) return { ok: false, reason: 'expired' };
   const row = await one<{ id: string; account_id: string }>(
     `select id::text as id, account_id
        from telegram_verifications
@@ -274,10 +278,35 @@ export async function linkTelegramChat(
       order by created_at desc limit 1`,
     [token],
   ).catch(() => null);
-  if (!row) return null;
+  if (!row) return { ok: false, reason: 'expired' };
+
+  // Strict linking: a Telegram chat belongs to one Cashcade account at most.
+  const chatOwner = await one<{ id: string }>(
+    `select id from accounts where telegram_chat_id = $1 limit 1`,
+    [chatId],
+  ).catch(() => null);
+  if (chatOwner && chatOwner.id !== row.account_id) {
+    await query(`update telegram_verifications set consumed_at = now() where id = $1`, [row.id]).catch(
+      () => undefined,
+    );
+    return { ok: false, reason: 'chat_taken' };
+  }
+
+  // And one account has at most one linked Telegram chat. The user must unlink
+  // the old chat in Security Center before connecting a different one.
+  const target = await one<{ telegram_chat_id: string | null }>(
+    `select telegram_chat_id from accounts where id = $1 limit 1`,
+    [row.account_id],
+  ).catch(() => null);
+  if (target?.telegram_chat_id && target.telegram_chat_id !== chatId) {
+    await query(`update telegram_verifications set consumed_at = now() where id = $1`, [row.id]).catch(
+      () => undefined,
+    );
+    return { ok: false, reason: 'account_linked' };
+  }
 
   const cleanUsername = username ? username.trim().replace(/^@/, '').slice(0, 64) || null : null;
-  await query(
+  const updated = await query<{ id: string }>(
     `update accounts
         set telegram_chat_id = $2,
             telegram_username = $3,
@@ -285,11 +314,15 @@ export async function linkTelegramChat(
             phone_verified = false,
             phone_verified_at = null,
             updated_at = now()
-      where id = $1`,
+      where id = $1
+        and (telegram_chat_id is null or telegram_chat_id = $2)
+        and not exists (select 1 from accounts other where other.telegram_chat_id = $2 and other.id <> $1)
+      returning id`,
     [row.account_id, chatId, cleanUsername],
-  );
+  ).catch(() => []);
   await query(`update telegram_verifications set consumed_at = now() where id = $1`, [row.id]);
-  return { userId: row.account_id };
+  if (!updated.length) return { ok: false, reason: 'chat_taken' };
+  return { ok: true, userId: row.account_id };
 }
 
 export async function verifyTelegramOtp(

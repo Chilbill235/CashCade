@@ -22,7 +22,7 @@ export default async function SignupPage({
 
   return (
     <div>
-      <div className="mb-6">
+      <div className="auth-stagger mb-6">
         <div className="flex flex-wrap items-center gap-2">
           <span className="inline-flex items-center gap-1.5 rounded-full border border-mint-400/20 bg-mint-400/[0.08] px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-mint-300">
             <span className="h-1.5 w-1.5 rounded-full bg-mint-400 animate-blink" />

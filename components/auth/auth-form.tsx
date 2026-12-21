@@ -750,7 +750,7 @@ export function AuthForm({
   }
 
   return (
-    <div className="relative overflow-hidden rounded-[28px] border border-white/[0.09] bg-[#080b14]/92 p-5 shadow-[inset_0_1px_0_rgba(255,255,255,0.065),0_34px_90px_-50px_rgba(0,0,0,0.98)] backdrop-blur-2xl sm:p-6">
+    <div className="auth-card relative overflow-hidden rounded-[28px] border border-white/[0.09] bg-[#080b14]/92 p-5 shadow-[inset_0_1px_0_rgba(255,255,255,0.065),0_34px_90px_-50px_rgba(0,0,0,0.98)] backdrop-blur-2xl sm:p-6">
       <span
         aria-hidden="true"
         className="pointer-events-none absolute inset-x-8 top-0 h-px bg-gradient-to-r from-transparent via-mint-400/45 to-transparent"
@@ -862,7 +862,7 @@ export function AuthForm({
           </div>
         ) : (
           <>
-            <div className="space-y-2.5">
+            <div className="auth-stagger space-y-2.5">
               {googleEnabled ? (
                 <a
                   href={`/api/auth/google?next=${encodeURIComponent(safeNext || '/dashboard')}`}
@@ -871,7 +871,7 @@ export function AuthForm({
                     event.preventDefault();
                     startGoogle();
                   }}
-                  className="group flex min-h-[52px] w-full items-center justify-center gap-3 rounded-2xl bg-white px-4 text-sm font-semibold text-ink-950 shadow-[0_14px_44px_-22px_rgba(255,255,255,0.6)] transition hover:-translate-y-px hover:bg-slate-100 active:translate-y-0"
+                  className="auth-ctrl group flex min-h-[52px] w-full items-center justify-center gap-3 rounded-2xl bg-white px-4 text-sm font-semibold text-ink-950 shadow-[0_14px_44px_-22px_rgba(255,255,255,0.6)] transition hover:-translate-y-px hover:bg-slate-100 active:translate-y-0"
                 >
                   <span className="grid h-8 w-8 place-items-center rounded-full bg-white shadow-sm">
                     <GoogleMark className="h-4 w-4" />
@@ -901,7 +901,7 @@ export function AuthForm({
                 onClick={() => void startTelegram()}
                 disabled={telegramBusy || loading}
                 title={telegramEnabled ? 'Sign in with Telegram' : 'Telegram bot credentials are not configured'}
-                className={`group flex min-h-[52px] w-full items-center justify-center gap-3 rounded-2xl border px-4 text-sm font-semibold transition active:translate-y-px disabled:cursor-not-allowed disabled:opacity-60 ${
+                className={`auth-ctrl group flex min-h-[52px] w-full items-center justify-center gap-3 rounded-2xl border px-4 text-sm font-semibold transition active:translate-y-px disabled:cursor-not-allowed disabled:opacity-60 ${
                   telegramEnabled
                     ? 'border-[#2AABEE]/35 bg-[#2AABEE]/[0.1] text-sky-100 hover:border-[#2AABEE]/60 hover:bg-[#2AABEE]/[0.16]'
                     : 'border-white/10 bg-white/[0.04] text-slate-300 hover:border-white/20 hover:bg-white/[0.07]'
@@ -952,7 +952,7 @@ export function AuthForm({
         </Link>
       )}
 
-      <form onSubmit={onSubmit} className="relative space-y-3">
+      <form onSubmit={onSubmit} className="auth-stagger relative space-y-3">
         {isSignup && (
           <div>
             <label className="label" htmlFor="username">
@@ -1162,10 +1162,11 @@ export function AuthForm({
 
         <button
           type="submit"
-          className="btn-primary mt-1 min-h-[3.25rem] w-full rounded-2xl px-5 py-3.5 text-[15px]"
+          className="btn-primary auth-cta mt-1 min-h-[3.25rem] w-full rounded-2xl px-5 py-3.5 text-[15px]"
           disabled={loading}
           aria-busy={loading}
         >
+          {!loading && <span className="btn-sheen" aria-hidden="true" />}
           {loading ? (
             <>
               <ButtonDots />

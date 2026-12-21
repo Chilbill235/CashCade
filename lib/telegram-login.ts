@@ -1,14 +1,8 @@
 import { randomBytes } from 'node:crypto';
 import { HttpError } from './api';
-import { createAccount, createSession, logAudit, requestAuditContext, setSessionCookie } from './auth';
+import { createAccount, createSession, deviceLabel, logAudit, requestAuditContext, setSessionCookie } from './auth';
 import { one, query } from './db';
-import {
-  assertDeviceAllowed,
-  assertNetworkAllowed,
-  normalizeDevice,
-  recordDevice,
-  type DeviceInput,
-} from './device';
+import { assertDeviceAllowed, assertNetworkAllowed, isKnownDevice, recordDevice, type DeviceInput } from './device';
 import { notify } from './notify';
 import { supportSiteName } from './support';
 import { ensureTelegramSchema } from './telegram-otp';
@@ -248,22 +242,10 @@ export async function completeTelegramLogin(
   await assertDeviceAllowed(meta.device);
   await assertNetworkAllowed(meta.ip);
 
-  const normalized = normalizeDevice(meta.device);
-  const known = normalized.id
-    ? await one(
-        `select 1 from sessions
-          where account_id = $1 and device_id = $2 and revoked_at is null limit 1`,
-        [account.id, normalized.id],
-      ).catch(() => null)
-    : await one(
-        `select 1 from sessions
-          where account_id = $1
-            and coalesce(user_agent, '') = $2
-            and coalesce(ip, '') = $3
-            and revoked_at is null
-          limit 1`,
-        [account.id, meta.userAgent.slice(0, 400), meta.ip],
-      ).catch(() => null);
+  const known = await isKnownDevice(account.id, meta.device, {
+    userAgent: meta.userAgent,
+    ip: meta.ip,
+  }).catch(() => false);
 
   // Telegram already verified this person (their chat confirmed the one-time
   // login link), so sign in directly. Device approval is a separate step for
@@ -302,20 +284,18 @@ export async function completeTelegramLogin(
     newDevice: !known,
     twoFactor: false,
   });
-  await notify({
-    accountId: account.id,
-    type: 'login',
-    title: known ? 'Welcome back' : 'New device signed in',
-    body: known
-      ? `Signed in with Telegram as @${account.telegram_username ?? account.username}.`
-      : `Signed in with Telegram as @${account.telegram_username ?? account.username} from a new browser.`,
-    url: '/dashboard',
-    priority: known ? 'normal' : 'high',
-    dedupeKey: `telegram-login:${session.sessionId}`,
-    suppressTelegram: true,
-  }).catch(() => undefined);
-
+  // Recognised browsers sign in quietly. Only a new device gets the alert.
   if (!known) {
+    await notify({
+      accountId: account.id,
+      type: 'login',
+      title: 'New device signed in',
+      body: `${deviceLabel(meta.userAgent)} · ${meta.ip} signed in with Telegram as @${account.telegram_username ?? account.username}. If this wasn't you, open Security Center and unlink Telegram.`,
+      url: '/dashboard',
+      priority: 'high',
+      dedupeKey: `telegram-login:${session.sessionId}`,
+      suppressTelegram: true,
+    }).catch(() => undefined);
     await notify({
       accountId: account.id,
       type: 'system',

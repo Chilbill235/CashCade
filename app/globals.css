@@ -2361,3 +2361,178 @@ button {
   }
 }
 
+/* ======================================================================
+   Auth experience: login, signup, recovery and 2FA screens
+   ====================================================================== */
+@keyframes auth-card-in {
+  from {
+    opacity: 0;
+    transform: translateY(18px) scale(0.975);
+    filter: blur(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    filter: blur(0);
+  }
+}
+
+@keyframes auth-stagger-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+    filter: blur(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+    filter: blur(0);
+  }
+}
+
+@keyframes auth-aura-drift {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 0.65;
+  }
+  50% {
+    transform: translate3d(-14px, 18px, 0) scale(1.18);
+    opacity: 1;
+  }
+}
+
+@keyframes auth-beam {
+  0% {
+    transform: translateX(-120%) skewX(-18deg);
+    opacity: 0;
+  }
+  20% {
+    opacity: 0.9;
+  }
+  60% {
+    opacity: 0.6;
+  }
+  100% {
+    transform: translateX(180%) skewX(-18deg);
+    opacity: 0;
+  }
+}
+
+@keyframes auth-halo {
+  0%, 100% {
+    opacity: 0.45;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.85;
+    transform: scale(1.06);
+  }
+}
+
+.auth-card {
+  animation: auth-card-in 0.6s cubic-bezier(0.22, 1, 0.36, 1) both;
+  box-shadow:
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.07),
+    0 40px 110px -50px rgba(0, 0, 0, 0.98),
+    0 0 70px -46px rgba(78, 242, 192, 0.65);
+}
+
+.auth-card::after {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(78, 242, 192, 0.75), rgba(139, 92, 246, 0.55), transparent);
+  background-size: 200% 100%;
+  animation: shimmer 4.5s linear infinite;
+  pointer-events: none;
+}
+
+.auth-stagger > * {
+  animation: auth-stagger-in 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.auth-stagger > *:nth-child(1) { animation-delay: 30ms; }
+.auth-stagger > *:nth-child(2) { animation-delay: 80ms; }
+.auth-stagger > *:nth-child(3) { animation-delay: 130ms; }
+.auth-stagger > *:nth-child(4) { animation-delay: 180ms; }
+.auth-stagger > *:nth-child(5) { animation-delay: 230ms; }
+.auth-stagger > *:nth-child(6) { animation-delay: 280ms; }
+.auth-stagger > *:nth-child(7) { animation-delay: 330ms; }
+.auth-stagger > *:nth-child(8) { animation-delay: 380ms; }
+.auth-stagger > *:nth-child(n + 9) { animation-delay: 420ms; }
+
+.auth-aura {
+  animation: auth-aura-drift 18s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.auth-ctrl {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+}
+
+.auth-ctrl::after {
+  content: '';
+  position: absolute;
+  inset: -60% auto -60% 0;
+  width: 38%;
+  background: linear-gradient(100deg, transparent, rgba(255, 255, 255, 0.28), transparent);
+  transform: translateX(-160%) skewX(-14deg);
+  transition: transform 0.7s cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
+}
+
+.auth-ctrl:hover::after,
+.auth-ctrl:focus-visible::after {
+  transform: translateX(320%) skewX(-14deg);
+}
+
+.auth-cta::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: radial-gradient(120% 160% at 50% 0%, rgba(255, 255, 255, 0.4), transparent 55%);
+  opacity: 0.55;
+  pointer-events: none;
+  animation: auth-halo 4.2s ease-in-out infinite;
+}
+
+.auth-cta {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+}
+
+.auth-cta .btn-sheen {
+  position: absolute;
+  top: -60%;
+  bottom: -60%;
+  left: 0;
+  width: 40%;
+  background: linear-gradient(100deg, transparent, rgba(255, 255, 255, 0.65), transparent);
+  transform: translateX(-160%) skewX(-14deg);
+  animation: auth-beam 3.8s ease-in-out infinite;
+  pointer-events: none;
+}
+
+.auth-pill-glow {
+  box-shadow: 0 0 0 1px rgba(78, 242, 192, 0.08), 0 0 26px -12px rgba(78, 242, 192, 0.65);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .auth-card,
+  .auth-stagger > *,
+  .auth-aura,
+  .auth-cta::before,
+  .auth-cta .btn-sheen,
+  .auth-card::after {
+    animation: none !important;
+    opacity: 1 !important;
+    transform: none !important;
+    filter: none !important;
+  }
+}
+

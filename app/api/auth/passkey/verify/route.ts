@@ -5,6 +5,7 @@ import { createSession, logAudit, setSessionCookie } from '@/lib/auth';
 import { query } from '@/lib/db';
 import { rateLimit } from '@/lib/rate-limit';
 import { assertIpAllowed } from '@/lib/moderation';
+import { recordDevice, type DeviceInput } from '@/lib/device';
 import { getWalletSnapshot } from '@/lib/wallet';
 import { accountStatusBody, accountStatusCode, statusViewFor } from '@/lib/account-status';
 import {
@@ -110,11 +111,17 @@ export async function POST(req: Request) {
       ).catch(() => undefined);
     }
 
+    const device = (body.device && typeof body.device === 'object' ? body.device : null) as DeviceInput | null;
     const session = await createSession(passkey.account_id, {
       ip,
       userAgent: ua,
-      device: body.device && typeof body.device === 'object' ? body.device : null,
+      device,
     });
+    await recordDevice(passkey.account_id, device, {
+      ip,
+      userAgent: ua,
+      sessionId: session.sessionId,
+    }).catch(() => undefined);
     await setSessionCookie(session.token, session.expiresAt);
     await query(`update accounts set last_login_at = now(), updated_at = now() where id = $1`, [passkey.account_id]).catch(() => undefined);
     await logAudit(passkey.account_id, 'login', {

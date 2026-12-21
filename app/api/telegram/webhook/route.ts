@@ -241,14 +241,20 @@ async function handleMessage(message: TelegramMessage, siteName: string, appUrl:
       }
 
       const linked = await linkTelegramChat(arg, chatId, username);
-      if (!linked) {
-        await reply(
-          chatId,
-          `⌛ <b>Connect link expired</b>\n${DIVIDER}\n\n` +
-            `This Telegram connect link is invalid or has already been used.\n\n` +
-            `Open <b>Security Center</b> on ${site}, tap <b>Connect Telegram</b> again, then press <b>Start</b> in the new chat link.`,
-          helperButtons(appUrl, { includeLogin: true }),
-        );
+      if (!linked.ok) {
+        const message =
+          linked.reason === 'chat_taken'
+            ? `⛔ <b>This Telegram chat is already linked</b>\n${DIVIDER}\n\n` +
+              `This Telegram chat is linked to another ${site} account.\n\n` +
+              `Open <b>Security Center</b> on that account and unlink it first, then try again here.`
+            : linked.reason === 'account_linked'
+              ? `⛔ <b>This account already has Telegram linked</b>\n${DIVIDER}\n\n` +
+                `Your ${site} account is already linked to a different Telegram chat.\n\n` +
+                `Open <b>Security Center</b>, unlink the old Telegram chat, then connect this one.`
+              : `⌛ <b>Connect link expired</b>\n${DIVIDER}\n\n` +
+                `This Telegram connect link is invalid or has already been used.\n\n` +
+                `Open <b>Security Center</b> on ${site}, tap <b>Connect Telegram</b> again, then press <b>Start</b> in the new chat link.`;
+        await reply(chatId, message, helperButtons(appUrl, { includeLogin: true }));
         return;
       }
       // Send the 6-digit verification code immediately after tapping Start.

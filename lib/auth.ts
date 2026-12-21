@@ -13,6 +13,7 @@ import {
   assertDeviceAllowed,
   assertNetworkAllowed,
   auditDeviceFields,
+  isKnownDevice,
   normalizeDevice,
   recordDevice,
   type DeviceInput,
@@ -307,19 +308,31 @@ export async function setSessionCookie(token: string, expiresAt: Date) {
 
 export async function clearSessionCookie() {
   const store = await cookies();
-  store.set({
-    name: SESSION_COOKIE,
-    value: '',
-    httpOnly: true,
-    sameSite: 'lax',
-    secure: process.env.NODE_ENV === 'production',
-    path: '/',
-    domain: sessionCookieDomain(),
-    // Both forms are set: some browsers and proxies honour Expires but ignore
-    // maxAge, and an uncleared cookie is a session that never ends.
-    maxAge: 0,
-    expires: new Date(0),
-  });
+  // Every auth cookie is cleared together: a leftover OAuth/2FA challenge or
+  // passkey cookie after sign-out could finish a sign-in that should be dead.
+  const names = [
+    SESSION_COOKIE,
+    'cashcade_google_state',
+    'cashcade_google_next',
+    'cashcade_google_device',
+    'cashcade_google_2fa',
+    'cashcade_passkey',
+  ];
+  for (const name of names) {
+    store.set({
+      name,
+      value: '',
+      httpOnly: true,
+      sameSite: 'lax',
+      secure: process.env.NODE_ENV === 'production',
+      path: '/',
+      domain: sessionCookieDomain(),
+      // Both forms are set: some browsers and proxies honour Expires but ignore
+      // maxAge, and an uncleared cookie is a session that never ends.
+      maxAge: 0,
+      expires: new Date(0),
+    });
+  }
 }
 
 export type LoginResult =
@@ -521,24 +534,13 @@ export async function loginAccount(input: {
   // from the client is what actually identifies a browser. It falls back to
   // user agent + IP for clients that cannot send one.
   const device = normalizeDevice(input.device);
-  const known = device.id
-    ? await one(
-        `select 1 from sessions
-          where account_id = $1
-            and device_id = $2
-            and revoked_at is null
-          limit 1`,
-        [row.id, device.id],
-      )
-    : await one(
-        `select 1 from sessions
-          where account_id = $1
-            and coalesce(user_agent, '') = $2
-            and coalesce(ip, '') = $3
-            and revoked_at is null
-          limit 1`,
-        [row.id, input.userAgent.slice(0, 400), input.ip],
-      );
+  // Recognised means this browser profile has signed into this account before.
+  // Device profiles keep that memory across sign-out and session expiry, so a
+  // known device never gets a false "new device" alert or email.
+  const known = await isKnownDevice(row.id, input.device, {
+    userAgent: input.userAgent,
+    ip: input.ip,
+  }).catch(() => false);
 
   // A new device must be confirmed by a device that is already signed in from
   // the same network right now. This only kicks in for that concurrent
@@ -652,16 +654,8 @@ export async function loginAccount(input: {
         { label: 'Time', value: new Date().toUTCString() },
       ],
     }).catch(() => undefined);
-  } else {
-    await notify({
-      accountId: row.id,
-      type: 'login',
-      title: 'Welcome back',
-      body: `Signed in from ${deviceLabel(input.userAgent)}.`,
-      url: '/dashboard',
-      dedupeKey: `login-ok:${new Date().toISOString().slice(0, 13)}:${session.sessionId}`,
-    });
   }
+  // Recognised devices sign in quietly: no login toast, push or email.
 
   return { approvalRequired: false, token: session.token, expiresAt: session.expiresAt, accountId: row.id };
 }
@@ -897,8 +891,14 @@ export async function revokeCurrentSession(): Promise<{
   if (token) {
     const tokenHash = sha256(token);
     try {
-      const row = await one<{ id: string; account_id: string; device_id: string | null }>(
-        `select id, account_id, device_id from sessions where token_hash = $1`,
+      const row = await one<{
+        id: string;
+        account_id: string;
+        device_id: string | null;
+        ip: string | null;
+        user_agent: string | null;
+      }>(
+        `select id, account_id, device_id, ip, user_agent from sessions where token_hash = $1`,
         [tokenHash],
       );
       if (row) {
@@ -906,12 +906,22 @@ export async function revokeCurrentSession(): Promise<{
         deviceId = row.device_id;
         await query(`delete from sessions where id = $1`, [row.id]);
         revoked = true;
+        // Drop the device pairing data: push subscription and any pending
+        // sign-in approval prompt this browser left behind.
         if (deviceId) {
           await query(`delete from push_subscriptions where account_id = $1 and device_id = $2`, [
             row.account_id,
             deviceId,
           ]).catch(() => undefined);
         }
+        await query(
+          `update login_approvals
+              set status = 'cancelled', resolved_at = now()
+            where account_id = $1 and status = 'pending'
+              and coalesce(ip, '') = coalesce($2, '')
+              and coalesce(user_agent, '') = coalesce($3, '')`,
+          [row.account_id, row.ip ?? '', row.user_agent ?? ''],
+        ).catch(() => undefined);
         // The audit log is the record that survives the delete.
         await logAudit(row.account_id, 'logout', { deviceId });
       }

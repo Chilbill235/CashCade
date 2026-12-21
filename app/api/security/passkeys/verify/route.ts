@@ -93,7 +93,11 @@ export async function POST(req: Request) {
       ],
     );
     if (!inserted.length) {
-      throw new HttpError(409, 'That passkey is already registered.', 'passkey_exists');
+      throw new HttpError(
+        409,
+        'This passkey is already linked to a Cashcade account. Sign in with it, or add a different passkey.',
+        'passkey_exists',
+      );
     }
 
     await logAudit(account.id, 'passkey_added', {

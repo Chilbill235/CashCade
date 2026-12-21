@@ -19,6 +19,35 @@ export async function signOutToLogin(): Promise<void> {
     /* the cookie is cleared server-side regardless; navigate anyway */
   }
 
+  // Remove everything this session left in the browser. The cookie is gone
+  // server-side, and this also clears cached account data so it cannot be read
+  // from a shared machine. Only the device id and appearance preference stay,
+  // so the next sign-in on this browser is still recognised.
+  try {
+    window.sessionStorage.clear();
+  } catch {
+    /* storage unavailable */
+  }
+  try {
+    const keep = new Set(['cashcade_device_id', 'cashcade:appearance']);
+    const remove: string[] = [];
+    for (let i = 0; i < window.localStorage.length; i += 1) {
+      const key = window.localStorage.key(i);
+      if (key && !keep.has(key)) remove.push(key);
+    }
+    remove.forEach((key) => window.localStorage.removeItem(key));
+  } catch {
+    /* storage unavailable */
+  }
+  try {
+    if ('caches' in window) {
+      const keys = await window.caches.keys();
+      await Promise.all(keys.map((key) => window.caches.delete(key)));
+    }
+  } catch {
+    /* cache storage unavailable */
+  }
+
   try {
     const nav = navigator as Navigator & { clearAppBadge?: () => Promise<void> };
     await nav.clearAppBadge?.().catch(() => undefined);

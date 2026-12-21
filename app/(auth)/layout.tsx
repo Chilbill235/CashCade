@@ -45,7 +45,7 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
           </span>
         </div>
 
-        <div className="relative my-auto max-w-[30rem] py-10">
+        <div className="auth-stagger relative my-auto max-w-[30rem] py-10">
           <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-mint-300/80">
             Earn on your schedule
           </p>
@@ -59,7 +59,7 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
             request to on-chain confirmation.
           </p>
 
-          <ul className="mt-7 space-y-2.5">
+          <ul className="auth-stagger mt-7 space-y-2.5">
             {HIGHLIGHTS.map((item) => (
               <li
                 key={item.title}
@@ -103,12 +103,17 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
       <div className="relative isolate flex min-h-dvh flex-col overflow-hidden bg-[#05060b]">
         <span
           aria-hidden="true"
-          className="pointer-events-none absolute -right-24 -top-28 -z-10 h-80 w-80 rounded-full bg-mint-400/[0.07] blur-3xl"
+          className="auth-aura pointer-events-none absolute -right-24 -top-28 -z-10 h-80 w-80 rounded-full bg-mint-400/[0.12] blur-3xl"
         />
         <span
           aria-hidden="true"
-          className="pointer-events-none absolute -bottom-28 -left-24 -z-10 h-72 w-72 rounded-full bg-plum-500/[0.09] blur-3xl"
+          className="auth-aura pointer-events-none absolute -bottom-28 -left-24 -z-10 h-72 w-72 rounded-full bg-plum-500/[0.12] blur-3xl [animation-delay:-6s]"
         />
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-48 bg-[radial-gradient(60%_100%_at_50%_0%,rgba(78,242,192,0.10),transparent_70%)]"
+        />
+        <div className="pointer-events-none absolute inset-0 -z-10 grid-lines opacity-[0.14]" aria-hidden="true" />
         <div className="relative flex items-center justify-between gap-3 px-5 py-4 sm:px-8 sm:py-5">
           <Link
             href="/"
@@ -130,7 +135,7 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
         <div className="relative flex flex-1 flex-col items-center justify-center gap-5 px-4 pb-8 pt-3 sm:px-8 sm:pb-10">
           <div className="w-full max-w-[28rem]">{children}</div>
           {/* Compact trust strip for phones and tablets where the brand panel is hidden. */}
-          <ul className="grid w-full max-w-[28rem] grid-cols-3 gap-2 lg:hidden">
+          <ul className="auth-stagger grid w-full max-w-[28rem] grid-cols-3 gap-2 lg:hidden">
             {[
               { icon: LockKeyhole, label: 'Encrypted session' },
               { icon: Coins, label: 'Instant credits' },
