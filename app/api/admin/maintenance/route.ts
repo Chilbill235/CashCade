@@ -26,7 +26,7 @@ async function requireMaintenanceManager() {
 export async function GET() {
   return handler(async () => {
     const admin = await requireMaintenanceManager();
-    const settings = await getMaintenanceSettings();
+    const settings = await getMaintenanceSettings({ fresh: true });
     return ok({
       ...settings,
       canManage: true,

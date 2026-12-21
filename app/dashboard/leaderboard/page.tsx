@@ -19,18 +19,49 @@ export default function LeaderboardPage() {
   const { tick } = useLive();
   const [range, setRange] = useState<'week' | 'all'>('week');
   const [data, setData] = useState<Result | null>(null);
+  const [updating, setUpdating] = useState(false);
+
+  // Clear only when the range changes; live refreshes keep the current board on
+  // screen instead of flashing "Calculating ranks…" every few seconds.
+  useEffect(() => {
+    setData(null);
+  }, [range]);
 
   useEffect(() => {
     let active = true;
-    setData(null);
-    fetch(`/api/leaderboard?range=${range}`, { cache: 'no-store' })
-      .then((response) => (response.ok ? response.json() : null))
-      .then((payload) => {
-        if (active) setData(payload);
-      })
-      .catch(() => undefined);
+    const load = async (quiet: boolean) => {
+      if (!quiet) setUpdating(true);
+      try {
+        const response = await fetch(`/api/leaderboard?range=${range}`, { cache: 'no-store' });
+        if (!response.ok) return;
+        const payload = (await response.json()) as Result;
+        if (!active) return;
+        setData(payload);
+      } catch {
+        /* offline: keep the last board */
+      } finally {
+        if (active) setUpdating(false);
+      }
+    };
+    void load(true);
+    // The board is global: another user's earnings never send this account an
+    // SSE event, so poll while visible and refresh on focus/reconnect. This
+    // account's own credits still refresh instantly through `tick`.
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') void load(true);
+    }, 8_000);
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') void load(true);
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('focus', onVisible);
+    window.addEventListener('online', onVisible);
     return () => {
       active = false;
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('focus', onVisible);
+      window.removeEventListener('online', onVisible);
     };
   }, [range, tick]);
 
@@ -45,6 +76,12 @@ export default function LeaderboardPage() {
         title="Leaderboard"
         icon={<Trophy className="h-5 w-5" />}
         subtitle="Top earners across the wall. Usernames are partially masked — only totals are public."
+        badge={
+          <Badge tone="mint">
+            <span className={`h-1.5 w-1.5 rounded-full ${updating ? 'animate-pulse bg-mint-400' : 'bg-mint-400'}`} />
+            Live
+          </Badge>
+        }
       />
 
       <Segmented
@@ -154,7 +191,8 @@ export default function LeaderboardPage() {
               {[
                 'Positive ledger entries only — cashouts and refunds do not count.',
                 'Weekly window starts Monday 00:00 UTC.',
-                'Bonuses, missions and check-ins count toward your total.',
+                'Top 3 each week win $5.00 / $3.00 / $2.00, paid every Monday 00:05 UTC.',
+                'Bonuses, missions, check-ins and leaderboard prizes count toward your total.',
                 'Usernames are masked to three characters for privacy.',
               ].map((item) => (
                 <li key={item} className="flex gap-2">

@@ -3,7 +3,12 @@ import { publish } from './realtime';
 import type { Account } from './auth';
 
 const MAINTENANCE_KEY = 'maintenance';
-const SETTINGS_TTL_MS = 5_000;
+/**
+ * Very short cache. Every status endpoint reads through `getMaintenanceSettings`
+ * with `fresh: true` so an admin toggle is visible on the next request — no
+ * stale 5s window where clients kept seeing the old ON/OFF state.
+ */
+const SETTINGS_TTL_MS = 500;
 const MOD_CACHE_TTL_MS = 60_000;
 
 export type MaintenanceSettings = {
@@ -83,7 +88,8 @@ export function clearMaintenanceCache() {
   cache = null;
 }
 
-export async function getMaintenanceSettings(): Promise<MaintenanceSettings> {
+export async function getMaintenanceSettings(options?: { fresh?: boolean }): Promise<MaintenanceSettings> {
+  if (options?.fresh) cache = null;
   if (cache && cache.expiresAt > Date.now()) {
     const cached = cache.value;
     // A cached window can pass its end time too; never serve a stale ON value.
@@ -132,7 +138,7 @@ export async function updateMaintenanceSettings(
   patch: Partial<Pick<MaintenanceSettings, 'enabled' | 'title' | 'message' | 'endsAt' | 'allowStaff'>>,
   actor: Pick<Account, 'id' | 'username'>,
 ): Promise<MaintenanceSettings> {
-  const current = await getMaintenanceSettings();
+  const current = await getMaintenanceSettings({ fresh: true });
   const next: MaintenanceSettings = {
     enabled: patch.enabled ?? current.enabled,
     title: patch.title !== undefined ? cleanText(patch.title, 80, DEFAULTS.title) : current.title,

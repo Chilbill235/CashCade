@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   BellRing,
   Check,
@@ -125,6 +125,12 @@ export default function SettingsPage() {
   const [soundsOn, setSoundsOn] = useState(true);
   const [overview, setOverview] = useState<SecurityOverview | null>(null);
   const [prefsLoaded, setPrefsLoaded] = useState(false);
+  // Per-key request sequencing: a toggle that is still saving must never be
+  // overwritten by an older response or by the SSE refresh echo, otherwise a
+  // fast on→off flip appeared to jump back on its own.
+  const prefSeq = useRef(0);
+  const prefLatest = useRef(new Map<string, number>());
+  const prefInFlight = useRef(new Set<string>());
 
   useEffect(() => {
     setOrigin(window.location.origin);
@@ -190,7 +196,17 @@ export default function SettingsPage() {
       fetch('/api/prefs', { cache: 'no-store' })
         .then((response) => (response.ok ? response.json() : null))
         .then((data) => {
-          if (data?.prefs) setPrefs((prev) => (prev ? { ...prev, ...data.prefs } : data.prefs));
+          if (!data?.prefs) return;
+          setPrefs((prev) => {
+            if (!prev) return data.prefs;
+            const merged: Prefs = { ...prev };
+            for (const [key, value] of Object.entries(data.prefs as Partial<Prefs>)) {
+              // Leave a key alone while this tab has a newer write in flight.
+              if (prefInFlight.current.has(key)) continue;
+              (merged as Record<string, unknown>)[key] = value;
+            }
+            return merged;
+          });
         })
         .catch(() => undefined);
     };
@@ -200,21 +216,37 @@ export default function SettingsPage() {
 
   async function updatePref(key: keyof Prefs, value: boolean | number | string) {
     if (!prefs) return;
-    const previous = prefs;
-    setPrefs({ ...prefs, [key]: value });
-    const response = await fetch('/api/prefs', {
-      method: 'PATCH',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ [key]: value }),
-    }).catch(() => null);
+    const keyName = String(key);
+    const previous = prefs[key];
+    const seq = ++prefSeq.current;
+    prefLatest.current.set(keyName, seq);
+    prefInFlight.current.add(keyName);
+    setPrefs((current) => (current ? { ...current, [key]: value } : current));
+    let response: Response | null = null;
+    try {
+      response = await fetch('/api/prefs', {
+        method: 'PATCH',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ [key]: value }),
+      });
+    } catch {
+      response = null;
+    }
+    const latest = prefLatest.current.get(keyName) === seq;
+    if (latest) prefInFlight.current.delete(keyName);
     if (!response?.ok) {
-      setPrefs(previous);
-      const data = await response?.json().catch(() => null);
-      toast(data?.error ?? 'Could not save that preference.', 'error');
+      if (latest) {
+        setPrefs((current) => (current ? { ...current, [key]: previous } : current));
+        const data = await response?.json().catch(() => null);
+        toast(data?.error ?? 'Could not save that preference. Check your connection and try again.', 'error');
+      }
       return;
     }
     const saved = await response.json().catch(() => null);
-    if (saved?.prefs) setPrefs((prev) => (prev ? { ...prev, ...saved.prefs } : prev));
+    if (latest && saved?.prefs && saved.prefs[key] !== undefined) {
+      const savedValue = saved.prefs[key];
+      setPrefs((current) => (current ? { ...current, [key]: savedValue } : current));
+    }
     await refresh();
     if (key === 'sponsoredAds') void refreshAds();
   }

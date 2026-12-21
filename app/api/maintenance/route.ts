@@ -6,7 +6,7 @@ export const dynamic = 'force-dynamic';
 
 export async function GET() {
   return handler(async () => {
-    const settings = await getMaintenanceSettings();
+    const settings = await getMaintenanceSettings({ fresh: true });
     const account = await getSessionAccount().catch(() => null);
     const bypass = settings.enabled ? await isMaintenanceBypass(account, settings) : true;
     const canManage = account ? await canManageMaintenance(account) : false;

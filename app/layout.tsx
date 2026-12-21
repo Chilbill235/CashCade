@@ -8,6 +8,7 @@ import { getLandingData } from '@/lib/landing';
 import { publicSiteUrl } from '@/lib/site-url';
 import { supportSiteName } from '@/lib/support';
 import './globals.css';
+import './maintenance-ui.css';
 
 // Bundled locally so the build does not depend on fetching Google Fonts.
 // The file is the latin subset of Space Grotesk (variable, 300-700).

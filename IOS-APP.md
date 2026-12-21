@@ -1,117 +1,86 @@
-# Install Cashcade on an iPhone
+# Cashcade iOS app (IPA) — build from Windows
 
-There are two ways to put Cashcade on a real iPhone. Pick one.
+The iOS app is a thin Capacitor shell that loads the deployed Cashcade site.
+Nothing in the app needs Mac-only code until Xcode signs the build, so an IPA
+can be produced from a Windows PC through a free GitHub Actions macOS runner.
 
-## Option 1: PWA (no Mac needed)
+## What you need
 
-The site is already a full PWA. This works today.
+- This repository on GitHub (or upload it to a repo).
+- A free GitHub account (the macOS runner is included in the free tier for
+  public repos; private repos use a few included minutes).
+- An Apple ID for installing on an iPhone. No paid developer account is needed
+  if you sideload with **Sideloadly** or **AltStore** (free Apple ID signing
+  expires after 7 days). For TestFlight / App Store you need the paid Apple
+  Developer Program and a Mac or cloud Mac (Codemagic, Xcode Cloud, MacinCloud).
 
-1. Open the live site in **Safari** on the iPhone. Do not use Chrome.
-2. Tap **Share**.
-3. Tap **Add to Home Screen**, then **Add**.
-4. Open Cashcade from the Home Screen. Sign in.
-5. Go to **Settings** (or `/install`) and turn on **Push notifications**.
-6. Allow notifications when iOS asks.
+## Step 1 — Push the site URL
 
-Notes:
+The shell loads `CAPACITOR_SERVER_URL` (default `https://cash-cade.vercel.app`).
+If your production domain is different, add a repository variable named
+`CAPACITOR_SERVER_URL` with your URL (**Settings → Secrets and variables →
+Actions → Variables**).
 
-- iOS 16.4 or newer delivers web push to Home Screen apps. A normal Safari tab gets no push.
-- Hold a push notification to see actions such as **Open**, **Dismiss**, and payout actions. The service worker (`public/sw.js`) already registers these actions.
-- Actions open the right page in the app. Approve and dismiss actions call the existing API.
+## Step 2 — Run the iOS build workflow
 
-## Option 2: Native IPA (needs a Mac with Xcode)
+1. Open **Actions → iOS IPA → Run workflow** (or push a tag like `v1.2.0`).
+2. Wait about 6–10 minutes. The workflow:
+   - runs `npx cap add ios` (creates `ios/`) and `npx cap sync ios`,
+   - builds the app for `iphoneos` with code signing disabled,
+   - zips `Payload/App.app` into `Cashcade-unsigned.ipa`,
+   - uploads it as the **Cashcade-unsigned-ipa** artifact.
+3. Download and unzip the artifact to get `Cashcade-unsigned.ipa`.
 
-Windows cannot sign an iOS app. Use a Mac (or a cloud Mac such as MacinCloud) with Xcode 15 or newer and an Apple ID added to Xcode.
+The workflow lives at `.github/workflows/ios.yml`.
 
-The app is server-rendered, so the native shell loads the live site. This keeps every page, API route and update in one place.
+## Step 3 — Install on the iPhone (from Windows)
 
-### Steps
+1. Install **Sideloadly** from https://sideloadly.io on Windows and iTunes
+   (or the Apple Devices app) for the iPhone driver.
+2. Connect the iPhone with a cable, trust the PC, and open Sideloadly.
+3. Drop `Cashcade-unsigned.ipa` into Sideloadly, enter your Apple ID, press
+   **Start**. Sideloadly signs the IPA on Windows and installs it.
+4. On the iPhone, trust the developer certificate in **Settings → General →
+   VPN & Device Management** (first install only).
+5. Open **Cashcade** from the home screen and sign in.
 
-```bash
-npm install
-export CAPACITOR_SERVER_URL="https://your-production-domain.com"
-npx cap add ios
-npm run ios:sync
-npm run ios:open
-```
+Re-run Sideloadly every 7 days with a fresh build when the free certificate
+expires, or use a paid Apple Developer account for 1-year profiles.
 
-In Xcode:
+## Optional — signed IPA / TestFlight
 
-1. Select the **App** target, then **Signing & Capabilities**.
-2. Pick your **Team** (your Apple ID).
-3. Change the **Bundle Identifier** if `app.cashcade.mobile` is taken, and update `appId` in `capacitor.config.ts`.
-4. Connect the iPhone with a USB cable. Trust the computer on the phone.
-5. Pick the iPhone as the run target and press **Run**.
+- **Codemagic / Xcode Cloud / Mac**: connect the repo, set the signing team and
+  upload the App Store Connect API key. The Capacitor project in `ios/App` is a
+  normal Xcode project (workspace `ios/App/App.xcworkspace`).
+- **Running locally on a Mac:**
+  ```bash
+  npm install
+  npx cap add ios
+  CAPACITOR_SERVER_URL=https://cash-cade.vercel.app npx cap sync ios
+  npx cap open ios
+  ```
+  Then Product → Archive → Distribute App.
 
-### Build an IPA file
+## Native push (APNs)
 
-1. In Xcode choose **Product → Archive**.
-2. In Organizer, choose **Distribute App**.
-3. Choose **Ad Hoc** for your own registered devices, or **Development** for a quick install.
-4. Export the `.ipa` file.
-5. Install it on the iPhone with Apple Configurator, or drag it into Devices and Simulators in Xcode.
+Native iOS push is optional; the web build uses Web Push when the site is added
+to the Home Screen (iOS 16.4+). To send native pushes from the shell:
 
-For a personal device you can also use a free Apple ID. The app stops working after 7 days, then run it from Xcode again. A paid Apple Developer account gives 1-year builds and TestFlight.
+1. Create an APNs Auth Key (.p8) in the Apple Developer portal and note the Key
+   ID and Team ID.
+2. Set server env vars used by `/api/push/native`: `APNS_KEY_ID`,
+   `APNS_TEAM_ID`, `APNS_BUNDLE_ID` (`app.cashcade.mobile`), `APNS_PRIVATE_KEY`
+   (the .p8 contents), `APNS_PRODUCTION=true` for TestFlight/App Store.
+3. In Xcode (or the cloud Mac) enable **Push Notifications** and **Background
+   Modes → Remote notifications** for the App target, then rebuild.
 
-### Native iOS push (APNs) with action buttons
+The in-app **Settings → Notifications → Native app push (iOS)** list shows
+devices once they register.
 
-The app already includes the native push bridge (`components/native-push-bridge.tsx`).
-It registers the APNs token with `/api/push/native` and runs the actions.
+## Quick check before a release
 
-1. In Xcode, select **App → Signing & Capabilities → + Capability → Push Notifications**.
-2. Add **Background Modes** and tick **Remote notifications**.
-3. In Apple Developer → **Keys**, create a key with **Apple Push Notifications service (APNs)**. Download the `.p8` file once.
-4. Set these server values (Vercel env or `.env`):
-
-```bash
-APNS_KEY_ID=ABC123DEFG
-APNS_TEAM_ID=DEF1234567
-APNS_BUNDLE_ID=app.cashcade.mobile   # must match capacitor.config.ts appId
-APNS_PRIVATE_KEY="-----BEGIN PRIVATE KEY-----\n...\n-----END PRIVATE KEY-----"
-APNS_ENVIRONMENT=production          # or sandbox for Xcode debug builds
-```
-
-5. In `ios/App/App/AppDelegate.swift`, add the notification categories and the delegate methods:
-
-```swift
-import UserNotifications
-
-// In application(_:didFinishLaunchingWithOptions:) add:
-let open = UNNotificationAction(identifier: "open", title: "Open", options: [.foreground])
-let markRead = UNNotificationAction(identifier: "mark_read", title: "Got it", options: [])
-let approve = UNNotificationAction(identifier: "approve", title: "Approve", options: [.foreground])
-let deny = UNNotificationAction(identifier: "deny", title: "Deny", options: [.destructive, .foreground])
-let categories: Set<UNNotificationCategory> = [
-  UNNotificationCategory(identifier: "CASH_APPROVAL", actions: [approve, deny], intentIdentifiers: []),
-  UNNotificationCategory(identifier: "CASH_OFFER", actions: [open, markRead], intentIdentifiers: []),
-  UNNotificationCategory(identifier: "CASH_CASHOUT", actions: [open, markRead], intentIdentifiers: []),
-  UNNotificationCategory(identifier: "CASH_LOGIN", actions: [open, markRead], intentIdentifiers: []),
-  UNNotificationCategory(identifier: "CASH_BONUS", actions: [open, markRead], intentIdentifiers: []),
-  UNNotificationCategory(identifier: "CASH_SYSTEM", actions: [open, markRead], intentIdentifiers: []),
-  UNNotificationCategory(identifier: "CASH_MARKETING", actions: [open, markRead], intentIdentifiers: [])
-]
-UNUserNotificationCenter.current().setNotificationCategories(categories)
-UNUserNotificationCenter.current().delegate = self
-
-// Add this extension in the same file:
-extension AppDelegate: UNUserNotificationCenterDelegate {
-  func userNotificationCenter(_ center: UNUserNotificationCenter,
-                              willPresent notification: UNNotification,
-                              withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
-    completionHandler([.banner, .sound, .badge])
-  }
-}
-```
-
-6. Run `npm run ios:sync`, open Xcode, and run on the iPhone. Accept the notification prompt.
-7. Go to **Settings → Notifications → Send test**. Hold the notification to see the buttons.
-
-Notes:
-
-- An Xcode debug build uses the APNs **sandbox**. Set `APNS_ENVIRONMENT=sandbox` until you export a release or Ad Hoc build.
-- Without APNs keys, the native app still receives pushes through the installed PWA Web Push path, and the site keeps working everywhere else.
-- `lib/native-push.ts` sends each push with the matching category. `lib/push.ts` delivers to both APNs tokens and web push subscriptions.
-
-### App Store note
-
-Apple may reject a shell that only loads a website under guideline 4.2. For a personal install this is fine. For the App Store, add native value (for example native push, haptics or an offline shell) or ship as a PWA.
+- The website builds and is reachable at `CAPACITOR_SERVER_URL` over HTTPS.
+- `npx tsc --noEmit` passes.
+- The workflow's `Cashcade-unsigned.ipa` artifact exists and is > 5 MB.
+- If the app opens to a blank screen, check that the production URL loads in
+  Safari and that `CAPACITOR_SERVER_URL` has no trailing slash errors.

@@ -87,6 +87,58 @@ function remainingLabel(ms: number): string {
   return `${minutes}m`;
 }
 
+function remainingParts(ms: number) {
+  const total = Math.max(0, Math.ceil(ms / 1000));
+  return {
+    days: Math.floor(total / 86400),
+    hours: Math.floor((total % 86400) / 3600),
+    minutes: Math.floor((total % 3600) / 60),
+    seconds: total % 60,
+  };
+}
+
+/** Live countdown boxes (days / hours / minutes / seconds), ticking every second. */
+function CountdownBoxes({ ms }: { ms: number }) {
+  const parts = remainingParts(ms);
+  const boxes: Array<[number, string]> = [];
+  if (parts.days > 0) boxes.push([parts.days, parts.days === 1 ? 'Day' : 'Days']);
+  boxes.push([parts.hours, 'Hours'], [parts.minutes, 'Minutes'], [parts.seconds, 'Seconds']);
+  return (
+    <div className="mt-3 flex gap-1.5 sm:gap-2.5" role="timer" aria-live="off">
+      {boxes.map(([value, label], index) => (
+        <div key={label} className="time-box">
+          <p
+            suppressHydrationWarning
+            className={`num text-[1.65rem] font-semibold leading-none tabular-nums sm:text-3xl ${
+              index === boxes.length - 1 ? 'mx-tick text-gold' : 'text-white'
+            }`}
+          >
+            {String(value).padStart(2, '0')}
+          </p>
+          <p className="mt-1.5 text-[8.5px] font-semibold uppercase tracking-[0.16em] text-slate-500 sm:text-[9px]">
+            {label}
+          </p>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function StatusBackdrop() {
+  return (
+    <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 overflow-hidden">
+      <span className="mx-aurora absolute -left-24 top-[-8rem] h-96 w-96 rounded-full bg-mint-400/[0.12] blur-3xl" />
+      <span className="mx-aurora-rev absolute -right-24 bottom-[-10rem] h-[26rem] w-[26rem] rounded-full bg-plum-500/[0.16] blur-3xl" />
+      <span className="absolute left-1/2 top-1/2 h-[36rem] w-[36rem] -translate-x-1/2 -translate-y-1/2">
+        <span className="mx-ring-outer absolute inset-0 rounded-full border border-dashed border-white/[0.04]" />
+      </span>
+      <span className="absolute left-1/2 top-1/2 h-[52rem] w-[52rem] -translate-x-1/2 -translate-y-1/2">
+        <span className="mx-ring-inner absolute inset-0 rounded-full border border-white/[0.02]" />
+      </span>
+    </div>
+  );
+}
+
 function StatusRow({
   label,
   value,
@@ -137,15 +189,17 @@ export function SuspendedView({
   const [deviceInfo, setDeviceInfo] = useState<{ id: string; label: string } | null>(null);
   const statusRef = useRef(account.status);
   const restoredRef = useRef(false);
+  const expiryCheckedRef = useRef(false);
 
   statusRef.current = status;
 
   // Client-only identity, read after mount so the server render stays stable.
+  // The countdown ticks every second so the boxes never sit frozen.
   useEffect(() => {
     const device = getClientDevice();
     setDeviceInfo({ id: device.id, label: clientDeviceLabel() });
     setNow(Date.now());
-    const timer = window.setInterval(() => setNow(Date.now()), 30_000);
+    const timer = window.setInterval(() => setNow(Date.now()), 1_000);
     return () => window.clearInterval(timer);
   }, []);
 
@@ -325,6 +379,19 @@ export function SuspendedView({
   const remainingMs = now && until ? new Date(until).getTime() - now : null;
   const expired = remainingMs != null && remainingMs <= 0;
 
+  // The moment a temporary restriction runs out, ask the server once more so
+  // access comes back on its own instead of waiting for the next poll.
+  useEffect(() => {
+    if (!until || !expired) {
+      expiryCheckedRef.current = false;
+      return;
+    }
+    if (expiryCheckedRef.current || restoredRef.current) return;
+    expiryCheckedRef.current = true;
+    const timer = window.setTimeout(() => void checkAccess(), 600);
+    return () => window.clearTimeout(timer);
+  }, [until, expired, checkAccess]);
+
   // A block can coexist with an active account, so it is the headline and the
   // account status is the secondary line.
   const eyebrow = blocked
@@ -384,12 +451,9 @@ export function SuspendedView({
   if (restored) {
     return (
       <div className="relative isolate flex min-h-dvh justify-center overflow-hidden py-16">
-        <span
-          aria-hidden="true"
-          className="pointer-events-none absolute left-1/2 top-0 -z-10 h-72 w-72 -translate-x-1/2 -translate-y-1/3 rounded-full bg-mint-400/[0.12] blur-3xl"
-        />
+        <StatusBackdrop />
         <div
-          className="card glow-ring relative mx-auto w-[calc(100%_-_2.5rem)] max-w-lg animate-pop-in border border-mint-400/30 p-7 text-center"
+          className="card glow-ring mx-card-in relative mx-auto w-[calc(100%_-_2.5rem)] max-w-lg border border-mint-400/30 p-7 text-center"
           role="status"
           aria-live="assertive"
         >
@@ -412,15 +476,12 @@ export function SuspendedView({
   const accent = blocked ? 'gold' : active ? 'mint' : banned || suspended ? 'coral' : timeout ? 'gold' : 'sky';
 
   return (
-    <div className="relative isolate flex min-h-dvh justify-center overflow-hidden py-10 sm:py-16">
+    <div className="relative isolate flex min-h-dvh justify-center overflow-hidden py-8 sm:py-16">
       <div className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-[420px] grid-lines opacity-20" aria-hidden="true" />
-      <span
-        aria-hidden="true"
-        className="pointer-events-none absolute left-1/2 top-0 -z-10 h-80 w-80 -translate-x-1/2 -translate-y-1/3 rounded-full bg-mint-400/[0.09] blur-3xl"
-      />
-      <div className="relative mx-auto flex w-[calc(100%_-_2.5rem)] max-w-xl flex-col justify-center">
+      <StatusBackdrop />
+      <div className="relative mx-auto flex w-[calc(100%_-_1.5rem)] max-w-xl flex-col justify-center sm:w-[calc(100%_-_2.5rem)]">
       <div
-        className={`card glow-ring relative overflow-hidden border ${
+        className={`card glow-ring mx-card-in relative overflow-hidden border backdrop-blur-xl ${
           accent === 'coral'
             ? 'border-coral/25'
             : accent === 'sky'
@@ -430,6 +491,18 @@ export function SuspendedView({
                 : 'border-mint-400/25'
         }`}
       >
+        <div
+          aria-hidden="true"
+          className={`h-1 w-full bg-gradient-to-r ${
+            accent === 'coral'
+              ? 'from-coral/70 via-rose-400/50 to-plum-500/40'
+              : accent === 'sky'
+                ? 'from-sky-400/70 via-cyan-300/50 to-mint-400/40'
+                : accent === 'gold'
+                  ? 'from-gold/80 via-amber-300/50 to-mint-400/40'
+                  : 'from-mint-400/80 via-emerald-300/50 to-plum-400/40'
+          }`}
+        />
         <span
           aria-hidden="true"
           className={`pointer-events-none absolute inset-x-8 top-0 z-10 h-px bg-gradient-to-r from-transparent to-transparent ${
@@ -454,7 +527,9 @@ export function SuspendedView({
           }`}
         >
           <span
-            className={`grid h-11 w-11 shrink-0 place-items-center rounded-2xl ${
+            className={`relative grid h-11 w-11 shrink-0 place-items-center rounded-2xl ${
+              !active ? 'mx-ping-ring' : ''
+            } ${
               accent === 'coral'
                 ? 'bg-coral/15 text-coral'
                 : accent === 'sky'
@@ -570,27 +645,39 @@ export function SuspendedView({
 
           {until && (!active || blocked) && (
             <div
-              className={`rounded-xl border px-4 py-3 ${
-                expired ? 'border-mint-400/25 bg-mint-400/[0.06]' : 'border-gold/25 bg-gold/[0.07]'
+              className={`rounded-2xl border px-3.5 py-3.5 sm:px-4 ${
+                expired ? 'border-mint-400/25 bg-mint-400/[0.06]' : 'border-gold/25 bg-gold/[0.06]'
               }`}
             >
-              <p className={`label flex items-center gap-1.5 ${expired ? 'text-mint-300' : 'text-gold/80'}`}>
-                <Clock3 className="h-3 w-3" />
-                {expired ? 'Lifting now' : 'Temporary restriction'}
-              </p>
-              <p suppressHydrationWarning className="mt-1 text-sm text-white">
-                {expired ? (
-                  'This restriction has ended — access returns on the next check.'
-                ) : (
-                  <>
-                    Lifts automatically on {formatDateTime(until)}
-                    {remainingMs != null && (
-                      <span className="text-slate-400"> · about {remainingLabel(remainingMs)} left</span>
-                    )}
-                  </>
-                )}
-              </p>
-              {!expired && <p className="mt-1 text-[10.5px] text-slate-500">No action needed from you.</p>}
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className={`label flex items-center gap-1.5 ${expired ? 'text-mint-300' : 'text-gold/90'}`}>
+                  <Clock3 className="h-3 w-3" />
+                  {expired ? 'Lifting now' : 'Temporary restriction'}
+                </p>
+                <span
+                  className={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[9.5px] font-semibold uppercase tracking-[0.12em] ${
+                    expired ? 'bg-mint-400/15 text-mint-300' : 'bg-gold/10 text-gold'
+                  }`}
+                >
+                  <span className={`h-1.5 w-1.5 rounded-full ${expired ? 'animate-ping bg-mint-400' : 'animate-pulse bg-gold'}`} />
+                  {expired ? 'Checking access' : 'Live countdown'}
+                </span>
+              </div>
+              {expired ? (
+                <p className="mt-2 flex items-center gap-2 text-sm text-white">
+                  <Loader2 className="h-4 w-4 animate-spin text-mint-300" />
+                  This restriction has ended — checking access now.
+                </p>
+              ) : (
+                <>
+                  {remainingMs != null && <CountdownBoxes ms={remainingMs} />}
+                  <p suppressHydrationWarning className="mt-2.5 text-[11.5px] leading-relaxed text-slate-400">
+                    Lifts automatically on <span className="text-slate-200">{formatDateTime(until)}</span>
+                    {remainingMs != null && <span className="text-slate-500"> · about {remainingLabel(remainingMs)} left</span>}.
+                    No action needed — this page checks by itself every few seconds.
+                  </p>
+                </>
+              )}
             </div>
           )}
 
@@ -727,6 +814,14 @@ export function SuspendedSignedOut({
   // public status route instead of guessing from the URL, which keeps the page
   // honest after an unblock (or when the link was shared with someone else).
   const [live, setLive] = useState<{ blocked: boolean; code: string; expiresAt: string | null } | null>(null);
+  const [now, setNow] = useState<number | null>(null);
+  const expiryDoneRef = useRef(false);
+
+  useEffect(() => {
+    setNow(Date.now());
+    const timer = window.setInterval(() => setNow(Date.now()), 1_000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   useEffect(() => {
     const current = getClientDevice();
@@ -805,15 +900,61 @@ export function SuspendedSignedOut({
     });
   }
 
+  const untilIso = blocked ? live?.expiresAt ?? null : accountState ? until ?? null : null;
+  const remainingMs = now && untilIso ? new Date(untilIso).getTime() - now : null;
+  const expired = remainingMs != null && remainingMs <= 0;
+
+  // A block or temporary restriction lifts by itself: poll the public gate
+  // while visible and re-check the moment its countdown hits zero.
+  useEffect(() => {
+    if (!blocked) return;
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') void recheck();
+    }, 10_000);
+    return () => window.clearInterval(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [blocked]);
+
+  useEffect(() => {
+    if (!expired || expiryDoneRef.current) return;
+    expiryDoneRef.current = true;
+    if (blocked) {
+      const timer = window.setTimeout(() => void recheck(), 700);
+      return () => window.clearTimeout(timer);
+    }
+    if (accountState) {
+      const timer = window.setTimeout(() => window.location.replace('/login'), 1_100);
+      return () => window.clearTimeout(timer);
+    }
+    return undefined;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [expired, blocked, accountState]);
+
   return (
-    <div className="shell flex min-h-dvh max-w-lg flex-col justify-center py-16">
-      <div className={`card p-6 text-center sm:p-7 ${blocked ? 'border border-coral/20' : ''}`}>
+    <div className="relative isolate flex min-h-dvh justify-center overflow-hidden py-10 sm:py-16">
+      <StatusBackdrop />
+      <div className="relative mx-auto flex w-[calc(100%_-_1.5rem)] max-w-lg flex-col justify-center sm:w-[calc(100%_-_2.5rem)]">
+      <div className={`card glow-ring mx-card-in relative overflow-hidden p-5 text-center backdrop-blur-xl sm:p-7 ${blocked ? 'border border-coral/20' : ''}`}>
+        <div
+          aria-hidden="true"
+          className={`h-1 w-full bg-gradient-to-r ${
+            blocked
+              ? 'from-coral/70 via-rose-400/50 to-plum-500/40'
+              : banned || suspended
+                ? 'from-coral/60 via-gold/40 to-plum-500/40'
+                : timeout
+                  ? 'from-gold/70 via-amber-300/50 to-mint-400/40'
+                  : 'from-plum-400/70 via-sky-400/50 to-mint-400/40'
+          }`}
+        />
         <span
-          className={`mx-auto grid h-12 w-12 place-items-center rounded-2xl ${
-            blocked ? 'bg-coral/15 text-coral' : 'bg-white/[0.04] text-slate-400'
+          className={`relative mx-auto grid h-14 w-14 place-items-center rounded-2xl ${
+            !requestedBlock || (live && live.blocked) ? 'mx-ping-ring' : ''
+          } ${
+            blocked ? 'bg-coral/15 text-coral' : banned || suspended ? 'bg-coral/10 text-coral' : timeout ? 'bg-gold/15 text-gold' : 'bg-sky-400/10 text-sky-300'
           }`}
         >
-          {blocked ? <ShieldAlert className="h-5 w-5" /> : <Lock className="h-5 w-5" />}
+          {blocked ? <ShieldAlert className="h-6 w-6" /> : banned || suspended ? <ShieldAlert className="h-6 w-6" /> : timeout ? <Clock3 className="h-6 w-6" /> : <Lock className="h-6 w-6" />}
         </span>
         <h1 className="h-display mt-4 text-2xl font-semibold">
           {requestedBlock && live && !live.blocked
@@ -848,21 +989,62 @@ export function SuspendedSignedOut({
 
         {accountState && (
           <div className="mt-4 rounded-2xl border border-white/[0.08] bg-white/[0.025] p-4 text-left">
-            <p className="label">Reason</p>
+            <div className="flex items-center justify-between gap-2">
+              <p className="label">Reason</p>
+              <span className="rounded-md bg-white/[0.05] px-1.5 py-0.5 font-mono text-[9.5px] uppercase tracking-wide text-slate-500">
+                {state || 'restricted'}
+              </span>
+            </div>
             <p className="mt-1 break-words text-sm leading-relaxed text-slate-200">
               {reason || 'No reason was included with this restriction.'}
             </p>
-            <p suppressHydrationWarning className="mt-2 inline-flex items-center gap-1.5 rounded-full border border-gold/25 bg-gold/[0.08] px-3 py-1 text-[11px] text-gold">
-              <Clock3 className="h-3 w-3" />
-              {until ? `Lifts automatically on ${formatDateTime(until)}` : 'This restriction has no automatic end date.'}
-            </p>
+            {untilIso && expired ? (
+              <p suppressHydrationWarning className="mt-3 flex items-center gap-2 rounded-xl border border-mint-400/25 bg-mint-400/[0.06] px-3 py-2 text-[11.5px] text-mint-200">
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                This restriction has ended — returning you to sign in…
+              </p>
+            ) : untilIso && remainingMs != null ? (
+              <>
+                <CountdownBoxes ms={remainingMs} />
+                <p suppressHydrationWarning className="mt-2.5 text-[11px] leading-relaxed text-slate-400">
+                  Lifts automatically on <span className="text-slate-200">{formatDateTime(untilIso)}</span>. This page
+                  checks by itself — no reload needed.
+                </p>
+              </>
+            ) : (
+              <p className="mt-2 inline-flex items-center gap-1.5 rounded-full border border-gold/25 bg-gold/[0.08] px-3 py-1 text-[11px] text-gold">
+                <Clock3 className="h-3 w-3" /> This restriction has no automatic end date.
+              </p>
+            )}
           </div>
         )}
 
-        {blocked && live?.expiresAt && (
-          <p suppressHydrationWarning className="mt-2 inline-flex items-center gap-1.5 rounded-full border border-gold/25 bg-gold/[0.08] px-3 py-1 text-[11px] text-gold">
-            <Clock3 className="h-3 w-3" /> Lifts automatically on {formatDateTime(live.expiresAt)}
-          </p>
+        {blocked && untilIso && (
+          <div className="mt-4 rounded-2xl border border-gold/25 bg-gold/[0.06] p-4 text-left">
+            <div className="flex items-center justify-between gap-2">
+              <p className="label flex items-center gap-1.5 text-gold/90">
+                <Clock3 className="h-3 w-3" /> Temporary block
+              </p>
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-gold/10 px-2 py-0.5 text-[9.5px] font-semibold uppercase tracking-[0.12em] text-gold">
+                <span className={`h-1.5 w-1.5 rounded-full ${expired ? 'animate-ping bg-mint-400' : 'animate-pulse bg-gold'}`} />
+                {expired ? 'Checking access' : 'Live countdown'}
+              </span>
+            </div>
+            {expired ? (
+              <p className="mt-2 flex items-center gap-2 text-sm text-white">
+                <Loader2 className="h-4 w-4 animate-spin text-mint-300" />
+                This block has ended — checking access now.
+              </p>
+            ) : remainingMs != null ? (
+              <>
+                <CountdownBoxes ms={remainingMs} />
+                <p suppressHydrationWarning className="mt-2.5 text-[11px] leading-relaxed text-slate-400">
+                  Lifts automatically on <span className="text-slate-200">{formatDateTime(untilIso)}</span>. This page
+                  re-checks on its own — no reload needed.
+                </p>
+              </>
+            ) : null}
+          </div>
         )}
 
         {blocked && device && (
@@ -918,6 +1100,7 @@ export function SuspendedSignedOut({
       <p className="mt-2 flex items-center justify-center gap-1.5 text-[11px] text-slate-600">
         <ShieldCheck className="h-3 w-3" /> Cashcade Trust &amp; Safety
       </p>
+      </div>
     </div>
   );
 }

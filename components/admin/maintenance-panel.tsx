@@ -115,6 +115,12 @@ export function MaintenancePanel() {
         return false;
       }
       apply(json as MaintenanceSettings);
+      // Tell the root gate, the admin console and every other listener in this
+      // tab immediately. Without this the toggle only showed on the next 15s
+      // poll (and the gate kept blocking with the old value in the meantime).
+      window.dispatchEvent(
+        new CustomEvent('cashcade:maintenance-changed', { detail: json }),
+      );
       setNotice(successText);
       return true;
     } catch {
